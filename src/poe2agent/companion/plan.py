@@ -104,6 +104,13 @@ def _check_rows(value: Any) -> list[Row]:
             continue
         if not isinstance(row.get("showGearInField", True), bool):
             continue
+        resists = row.get("resists")
+        if resists is not None and not (
+            isinstance(resists, dict)
+            and set(resists) <= {"fire", "cold", "lightning", "chaos"}
+            and all(type(n) in (int, float) and math.isfinite(n) and n >= 0 for n in resists.values())
+        ):
+            row = {key: value for key, value in row.items() if key != "resists"}  # the rest still holds
         rows.setdefault(level, row)
     return [row for _, row in sorted(rows.items())]
 

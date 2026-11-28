@@ -38,6 +38,13 @@ CONFIDENCE = {"high", "medium", "low"}
 DETECT = {"speech", "manual"}
 ACT_KEYS = ("act", "title", "town", "route", "sideBosses", "zones", "patch", "contentRevision")
 SIDE_BOSS_KEYS = ("id", "name", "zone", "reward", "verdict")
+# A zone's time when the player has none yet (no run has a finished visit there), for estimates such
+# as the cost of going back for a missed upgrade: a typical campaign zone's clear.
+DEFAULT_ZONE_SECONDS = 150
+# What an act boss's prep notes may say (actBoss prep): the resistances that matter in the fight and
+# the level to be, as the act's own zone notes source them.
+PREP_KEYS = {"resist", "level", "note"}
+PREP_RESISTS = {"fire", "cold", "lightning", "chaos"}
 # The uncut gems a side objective gives, tracked on the page whatever its verdict: each one is
 # {type: skill | support | spirit, level: optional gem level or tier, from: optional NPC who hands it over}.
 GEM_TYPES = {"skill", "support", "spirit"}
@@ -427,6 +434,16 @@ class Content:
                     if not self.zone(boss["zone"]):
                         out.append(f"{name}: actBoss zone {boss['zone']} has no entry")
                     out += self._defeat_problems(f"{name}: actBoss", boss)
+                    prep = boss.get("prep")
+                    if prep is not None:
+                        level = prep.get("level") if isinstance(prep, dict) else None
+                        resists = prep.get("resist") if isinstance(prep, dict) else None
+                        if not isinstance(prep, dict) or not prep or set(prep) - PREP_KEYS:
+                            out.append(f"{name}: actBoss prep must name some of {sorted(PREP_KEYS)}")
+                        elif resists is not None and (not isinstance(resists, list) or set(resists) - PREP_RESISTS):
+                            out.append(f"{name}: actBoss prep resist must be a list of {sorted(PREP_RESISTS)}")
+                        elif level is not None and (not isinstance(level, int) or isinstance(level, bool) or level <= 0):
+                            out.append(f"{name}: actBoss prep level must be a positive whole number")
             for zone_id in act.get("route") or []:
                 if not self.zone(zone_id):
                     out.append(f"{name}: route zone {zone_id} has no entry")
@@ -444,6 +461,8 @@ class Content:
                 upgrade = boss.get("upgrade")
                 if upgrade is not None and (not isinstance(upgrade, str) or not upgrade or len(upgrade) > UPGRADE_LENGTH):
                     out.append(f"{where}: upgrade must be a few words, at most {UPGRADE_LENGTH} characters")
+                if boss.get("collectLater") is not None and not isinstance(boss["collectLater"], bool):
+                    out.append(f"{where}: collectLater must be true or false")
                 for key in ("passives", "ascendancy"):
                     value = boss.get(key)
                     if value is not None and (not isinstance(value, int) or isinstance(value, bool) or value <= 0):

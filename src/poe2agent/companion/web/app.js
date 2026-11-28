@@ -1337,7 +1337,7 @@ function fieldHtml() {
     const right = `<div class="aside">${actLineHtml(st)}${actOpen ? upgradesHtml(st) : ""}<div class="info">${infoHtml(st)}</div></div>`;
     // On a phone the steps, tips and act list wait behind a Details button (shown there only).
     const details = `<button class="btn sm detailsbtn" data-action="details"><span>${detailsOpen ? "Hide steps & notes" : "Steps & notes"}</span></button>`;
-    return heroHtml(st) + `<div class="glance2">${twinHtml(st)}<div class="grow solo">${campaignCardHtml(st) || trialHtml(st)}</div></div>` + details + (map ? `<div class="main">${left}${sketch(st)}</div>` : `<div class="main withups">${left}${right}</div>`) + footHtml(st);
+    return heroHtml(st) + `<div class="glance2">${twinHtml(st)}<div class="grow solo">${campaignSlotHtml(st) || bossPrepHtml(st) || trialHtml(st)}</div></div>` + details + (map ? `<div class="main">${left}${sketch(st)}</div>` : `<div class="main withups">${left}${right}</div>`) + footHtml(st);
   }
   const main = st.layout
     ? `<div class="main"><div class="left">${stepsHtml(st)}<div class="info">${infoHtml(st)}</div></div>${sketch(st)}</div>`
@@ -1574,11 +1574,14 @@ function itemsHtml() {
     : "";
   // With an exported build plan the right-hand column says what it wants at this level; without one
   // the column keeps its placeholder.
-  const planned = planCardHtml(st, !!collect);
+  // Missed upgrades still worth a trip back, with what it costs from here (town only, never the field).
+  const backRows = goBackHtml(st.goBack, true);
+  const back = backRows ? `<div class="labs"><span class="lab">Worth going back?</span><span class="fine">× if not</span></div>${backRows}` : "";
+  const planned = planCardHtml(st, !!(collect || back));
   // A finished item check takes the right-hand column until it is closed.
   const right = itemCheck && itemCheck.checked
     ? itemCheckHtml(itemCheck)
-    : `${collect}${planned || `<div class="lab${collect ? " gapped" : ""}">Checked item</div><div class="later${collect ? " small" : ""}"><b>Nothing checked yet</b><span>The verdict on a checked item shows here.</span></div>`}`;
+    : `${collect}${back}${planned || `<div class="lab${collect || back ? " gapped" : ""}">Checked item</div><div class="later${collect ? " small" : ""}"><b>Nothing checked yet</b><span>The verdict on a checked item shows here.</span></div>`}`;
   return `${heroHtml(st)}${vendor}${itemCheckBarHtml()}<div class="cols town${planOf(st) ? " planned" : ""}"><div class="col">${summary}</div><div class="col">${middle}</div><div class="col">${right}</div></div>${footHtml(st, true)}`;
 }
 
@@ -1641,7 +1644,7 @@ function day(epoch) {
 
 // The end-of-act card stays in the Run view after it leaves the Field view.
 function lastActRun() {
-  return state && state.lastAct ? `<div class="actrun">${actCardBody(state.lastAct)}</div>` : "";
+  return state && state.lastAct ? `<div class="actrun">${actCardBody(state.lastAct, { dismiss: true, coachLimit: 2 })}</div>` : "";
 }
 
 function runHtml() {
@@ -1709,7 +1712,8 @@ function runHtml() {
   }).join("");
   const slow = (pick ? pick.zones : []).filter((z) => z.status === "done" && z.area !== currentZone && z.best != null && z.seconds > z.best).sort((a, b) => (b.seconds - b.best) - (a.seconds - a.best)).slice(0, 3);
   let middle = `<div class="lab">Splits · ${esc(pick ? pick.title : "")}</div><div class="sps">${zoneRows || `<div class="empty">No zones timed.</div>`}</div>`;
-  middle += `<div class="sub"><div class="lab">Slowest against the baseline</div>${slow.length ? slow.map((z) => `<div class="kv noted"><span>${esc(z.shortName || z.name)}<small>${clock(z.seconds)} · baseline ${clock(z.best)}</small></span><b class="bad">+${clock(z.seconds - z.best)}</b></div>`).join("") : `<div class="empty">Every zone matched the baseline.</div>`}</div>`;
+  if (pick && pick.coaching) middle += pick.coaching.length ? `<div class="sub">${coachHtml(pick.coaching, 3)}</div>` : `<div class="sub"><div class="lab">Where time went</div><div class="empty">No zone lost much against the baseline.</div></div>`;
+  else middle += `<div class="sub"><div class="lab">Slowest against the baseline</div>${slow.length ? slow.map((z) => `<div class="kv noted"><span>${esc(z.shortName || z.name)}<small>${clock(z.seconds)} · baseline ${clock(z.best)}</small></span><b class="bad">+${clock(z.seconds - z.best)}</b></div>`).join("") : `<div class="empty">Every zone matched the baseline.</div>`}</div>`;
 
   // Upgrades and deaths per act, one line each.
   let right = `${stopButton ? `<div class="stoprow">${stopButton}</div>` : ""}<div class="lab">Upgrades and deaths</div><div class="uds">${splits.map((s) => {
@@ -2327,6 +2331,8 @@ document.addEventListener("click", (event) => {
     reportAct = actRow.dataset.ract;
     return render();
   }
+  const skip = target.closest("[data-goback]");
+  if (skip) return hideGoBack(skip.dataset.goback);
   const button = target.closest("[data-action]");
   if (button) act(button.dataset.action);
 });
@@ -2524,25 +2530,89 @@ let actCardArea = null; // the zone the card was first shown in
 
 // The end-of-act card: the act's time against its baseline large, then the timing that matters next,
 // the run so far against the baselines and the predicted finish, then upgrades and deaths.
-function actCardBody(last) {
+function actCardBody(last, opts = {}) {
   const delta = last.delta;
   const vs = delta == null ? "" : `<span class="acd ${paceClass(delta)}">${signed(delta)}</span>`;
   const ups = `${last.collected.length} of ${last.collected.length + last.missed.length}`;
   // Missed upgrades as red chips naming the zone each was in.
   const where = last.missedWhere || last.missed.map((upgrade) => ({ upgrade }));
-  const missed = where.length ? `<div class="mchips">${where.map((item) => `<span class="mchip">${icon(item.kind || "boon")}<b>${esc(item.upgrade)}</b>${item.zoneName ? `<small>missed in ${esc(String(item.zoneName).replace(/^The /, ""))}</small>` : "<small>missed</small>"}</span>`).join("")}</div>` : "";
+  // A missed upgrade still worth a trip back (views.go_back) says the cost inside its chip.
+  const backs = (last.goBack || []).filter((g) => !goBackHidden.includes(goBackKey(g.name)));
+  const backOf = (item) => backs.find((g) => g.name === item.name);
+  const chip = (item) => {
+    const back = item.name ? backOf(item) : null;
+    const where = item.zoneName ? `<small>missed in ${esc(String(item.zoneName).replace(/^The /, ""))}</small>` : "<small>missed</small>";
+    return `<span class="mchip${back ? " back" : ""}">${icon(item.kind || "boon")}<b>${esc(item.upgrade)}</b>${where}${back ? `<em class="gbw">${esc(back.words)}</em>` : ""}</span>`;
+  };
+  const missed = where.length ? `<div class="mchips">${where.map(chip).join("")}</div>` : "";
   const slow = last.slowest ? `<p>Slowest: ${esc(last.slowest.zoneName)} <span class="bad">+${clock(last.slowest.lost)}</span></p>` : "";
   const timing = [];
   if (last.runSeconds != null) {
     timing.push(`<span><em>Run so far</em><b>${clock(last.runSeconds)}</b>${last.runDelta != null ? `<small class="${paceClass(last.runDelta)}">${signed(last.runDelta)}</small>` : ""}</span>`);
   }
-  const proj = state && state.run && state.run.projection;
+  // The campaign-done card has no finish left to predict: the run so far and the final act's time say it.
+  const proj = !opts.campaign && state && state.run && state.run.projection;
   if (proj && proj.run && proj.run.eta != null) {
     const eta = proj.run.baseline ? proj.run.eta - proj.run.baseline : null;
     timing.push(`<span><em>Predicted finish</em><b class="${paceClass(eta)}">${clock(proj.run.eta)}</b>${eta != null ? `<small class="${paceClass(eta)}">${signed(eta)}</small>` : ""}</span>`);
   }
   const base = last.baseline != null ? `<div class="actb">baseline ${clock(last.baseline)}</div>` : "";
-  return `<div class="lab">${esc(last.title)} done</div><div class="act1"><b>${clock(last.seconds)}</b>${vs}</div>${base}${timing.length ? `<div class="act3">${timing.join("")}</div>` : ""}<div class="act2"><span>${icon("passives")}<b>${ups}</b> upgrades</span><span><b class="${last.deaths ? "bad" : ""}">${last.deaths}</b> ${last.deaths === 1 ? "death" : "deaths"}</span></div>${missed}${slow}`;
+  // Coaching (views.coaching) replaces the one slowest zone when the server sends it.
+  const coach = last.coaching ? coachHtml(last.coaching, opts.coachLimit || 3) : slow;
+  // Without chips naming them (an older server), the trips back are listed on their own.
+  const back = last.missedWhere ? "" : goBackHtml(last.goBack, !!opts.dismiss);
+  return `<div class="lab">${esc(last.title)} done</div><div class="act1"><b>${clock(last.seconds)}</b>${vs}</div>${base}${timing.length ? `<div class="act3">${timing.join("")}</div>` : ""}<div class="act2"><span>${icon("passives")}<b>${ups}</b> upgrades</span><span><b class="${last.deaths ? "bad" : ""}">${last.deaths}</b> ${last.deaths === 1 ? "death" : "deaths"}</span></div>${missed}${back}${coach}`;
+}
+
+// Where an act lost time against its baseline (views.coaching): the zone and the time lost, the
+// reasons the log shows (or that it shows none) and one tip from the zone's notes.
+function coachHtml(items, limit) {
+  const rows = (items || []).slice(0, limit);
+  if (!rows.length) return "";
+  const row = (c) => `<div class="crow"><div class="cr1"><b>${esc(String(c.zoneName || "").replace(/^The /, ""))}</b><span class="clost bad">+${clock(c.lost)}</span></div><div class="cr2">${esc((c.reasons || []).length ? c.reasons.join(" · ") : "nothing in the log says why")}</div>${c.tip ? `<p class="ctip">${esc(c.tip)}</p>` : ""}</div>`;
+  return `<div class="coach"><div class="lab">Where time went</div>${rows.map(row).join("")}</div>`;
+}
+
+// Missed upgrades worth a trip back (views.go_back): a calm suggestion with its cost from town. The ×
+// hides one for the rest of the run on this device.
+const GO_BACK_KEY = "companion.goBackHidden";
+let goBackHidden = [];
+try { goBackHidden = JSON.parse(localStorage.getItem(GO_BACK_KEY) || "[]"); } catch (_) { goBackHidden = []; }
+function goBackKey(name) {
+  return `${(state && state.run && state.run.id) ?? "-"}:${name}`;
+}
+function hideGoBack(name) {
+  goBackHidden = [...goBackHidden.filter((key) => key !== goBackKey(name)), goBackKey(name)].slice(-50);
+  try { localStorage.setItem(GO_BACK_KEY, JSON.stringify(goBackHidden)); } catch (_) { /* not kept */ }
+  render();
+}
+function goBackHtml(items, dismissable) {
+  const shown = (items || []).filter((g) => !goBackHidden.includes(goBackKey(g.name)));
+  if (!shown.length) return "";
+  const row = (g) => `<div class="gb">${icon(g.kind || "boon")}<div class="gbx"><b>${esc(g.upgrade)}</b><span>${esc(g.words)}</span></div>${dismissable ? `<button class="tiny gbx-x" data-goback="${esc(g.name)}" aria-label="Not worth it: hide">×</button>` : ""}</div>`;
+  return `<div class="goback">${shown.map(row).join("")}</div>`;
+}
+
+// The known campaign done in the glance's one slot: the final act's time and the run so far against
+// their baselines on one line (the full card is in the Items view).
+function campaignSlotHtml(st) {
+  const c = st.campaign;
+  if (!c || !c.show) return "";
+  const vs = (delta) => (delta != null ? ` <span class="${paceClass(delta)}">${signed(delta)}</span>` : "");
+  const act = c.seconds != null ? `${esc(c.title)} ${clock(c.seconds)}${vs(c.delta)}` : "";
+  const run = c.runSeconds != null ? `run ${clock(c.runSeconds)}${vs(c.runDelta)}` : "";
+  return `<section class="gslot prep ready camp"><div class="lab">Known campaign done · ${esc(c.acts)}</div><div class="prow">${icon("onlevel")}<div class="prx"><b>${[act, run].filter(Boolean).join(" · ")}</b></div></div></section>`;
+}
+
+// Before an act boss (views.boss_prep): one line on the defence its notes say matters, against the
+// build check. Calm unless something falls short; a boss without notes stays neutral. In the zone
+// before the boss a trial being played keeps the slot.
+function bossPrepHtml(st) {
+  const prep = st.bossPrep;
+  if (!prep || (prep.where === "before" && st.nextTrial && st.nextTrial.now)) return "";
+  const kind = (prep.resists || [])[0] || "defences";
+  const head = prep.where === "boss" ? "Act boss here" : "Act boss next";
+  return `<section class="gslot prep ${esc(prep.state)}"><div class="lab">${esc(head)} · ${esc(String(prep.zoneName || "").replace(/^The /, ""))}</div><div class="prow">${icon(kind)}<div class="prx"><b>${esc(prep.words)}</b></div></div></section>`;
 }
 
 // The known campaign done (views.campaign_summary): the final act and the whole run against their
@@ -2551,7 +2621,7 @@ function actCardBody(last) {
 function campaignCardHtml(st) {
   const c = st.campaign;
   if (!c || !c.show) return "";
-  const body = actCardBody({ ...c, title: c.title, runSeconds: c.runSeconds, runDelta: c.runDelta });
+  const body = actCardBody({ ...c, title: c.title, runSeconds: c.runSeconds, runDelta: c.runDelta }, { campaign: true, dismiss: true });
   const total = c.runBaseline != null ? ` · run baseline ${clock(c.runBaseline)}` : "";
   return `<section class="actrun campaign"><div class="lab good">Known campaign done · ${esc(c.acts)}</div>${body}<div class="fine">${esc(c.later)}${esc(total)}</div></section>`;
 }
@@ -2569,7 +2639,7 @@ function actCardHtml() {
   if (card.hidden) actCardArea = state.area;
   setTimeout(render, Math.max(ACT_CARD_SECONDS - age, 0) * 1000 + 50);
   card.hidden = false;
-  setHtml("actcard", `<div class="acin" data-action="act-ok">${actCardBody(last)}<em>tap to close</em></div>`);
+  setHtml("actcard", `<div class="acin" data-action="act-ok">${actCardBody(last, { coachLimit: 2 })}<em>tap to close</em></div>`);
 }
 
 // The pace bar: how far into the baseline's act time this act is, in racing colours (purple when

@@ -17,7 +17,7 @@ from typing import Any, Callable
 from .. import settings
 from ..filter_watchdog import last as last_filter_refresh
 from . import plan as build_plan_view
-from .content import Content, option_for, pick_words, quest_points, upgrade_kind
+from .content import DEFAULT_ZONE_SECONDS, Content, option_for, pick_words, quest_points, upgrade_kind
 from .logwatch import is_campaign, is_town
 from .tracker import UNDER_LEVEL_MARGIN, Tracker, act_of, boss_status, is_map
 
@@ -1390,7 +1390,9 @@ def act_summary(tracker: Tracker, content: Content, run_id: int, finished: dict[
             (collected if done else missed).append(boss["upgrade"])
             if not done:
                 zone_id = content.canonical(boss.get("zone") or "")
-                missed_where.append({"upgrade": boss["upgrade"], "kind": upgrade_kind(boss), "zone": zone_id, "zoneName": content.zone_name(zone_id)})
+                missed_where.append(
+                    {"name": boss["name"], "upgrade": boss["upgrade"], "kind": upgrade_kind(boss), "zone": zone_id, "zoneName": content.zone_name(zone_id), "status": "missed"}
+                )
     deaths = sum(1 for row in tracker.db.execute("select area from deaths where run_id = ?", (run_id,)) if row["area"] and act_of(row["area"]) == act)
     mine = run_splits(tracker, content, run_id, closed_only=True)
     best = baseline_splits(tracker, content, baseline["run"])
@@ -1402,9 +1404,16 @@ def act_summary(tracker: Tracker, content: Content, run_id: int, finished: dict[
     done_acts = list(dict.fromkeys(act_of(v["area"]) for v in visits if v["entered"] < finished["at"] and is_campaign(v["area"])))
     run_baselines = [choose_baseline(tracker, run_id, key)["seconds"] for key in done_acts]
     run_baseline = sum(s for s in run_baselines if s) if done_acts and all(s is not None for s in run_baselines) else None
+    # Where the act lost time and why (coaching), from the same evidence as the run report.
+    evidence = run_evidence(tracker, content, run_id, tracker.cutoff(), visits)
+    rows, towns = zone_rows(content, evidence, {act: best})
+    run = tracker.run(run_id)
     return {
         **finished,
         "title": doc.get("title") or act,
+        "coaching": coaching(content, rows, act, towns, baseline_towns(tracker, baseline["run"])),
+        # The missed upgrades still worth a trip back, cheapest first (go_back).
+        "goBack": go_back(content, missed_where, go_back_times(tracker, content, run, visits)) if run is not None else [],
         "seconds": seconds,
         "baseline": baseline["seconds"],
         "delta": seconds - baseline["seconds"] if seconds is not None and baseline["seconds"] is not None else None,
@@ -1418,6 +1427,167 @@ def act_summary(tracker: Tracker, content: Content, run_id: int, finished: dict[
         "runBaseline": round(run_baseline) if run_baseline is not None else None,
         "runDelta": round(run_seconds - run_baseline) if run_baseline is not None else None,
     }
+
+
+# Going back for a missed upgrade: what it costs from town, by waypoint, in the player's own times.
+
+GO_BACK_TRAVEL_SECONDS = 30  # the waypoint's loading screen in, and the portal back to town
+GO_BACK_SHARE = 0.5  # of the upgrade zone's time: the way to the upgrade and a portal out, not the whole zone
+GO_BACK_LIMIT = 3  # suggestions shown at once, cheapest first
+
+
+def _zone_before(content: Content, zone_id: str) -> str | None:
+    """The zone a zone is entered from: the one before it on its act's route, or, for a zone off the
+    route (a side cave), the zone whose steps lead into it. None for the act's first zone."""
+    act_doc = content.act(zone_id) or {}
+    route = [content.canonical(z) for z in act_doc.get("route") or []]
+    if zone_id in route:
+        index = route.index(zone_id)
+        return route[index - 1] if index > 0 else None
+    for other, zone in (act_doc.get("zones") or {}).items():
+        if other != zone_id and any(isinstance(step, dict) and step.get("zone") and content.canonical(step["zone"]) == zone_id for step in zone.get("steps") or []):
+            return content.canonical(other)
+    return None
+
+
+def waypoint_path(content: Content, zone_id: str) -> tuple[str | None, list[str]]:
+    """The nearest waypoint on the way to a zone and the zones walked through from it before the zone
+    itself: (the zone, []) when the zone has a waypoint, (None, the zones from the act's start) when
+    no zone before it has one (the walk starts in town)."""
+    walk: list[str] = []
+    current = zone_id
+    for _ in range(12):  # an act's route is never this deep without a waypoint
+        if (content.zone(current) or {}).get("waypoint"):
+            return current, walk
+        before = _zone_before(content, current)
+        if before is None or before in walk or before == zone_id:
+            break
+        walk.insert(0, before)
+        current = before
+    return None, walk
+
+
+def go_back_times(tracker: Tracker, content: Content, run: Any, visits: list[Any]) -> dict[str, float]:
+    """Per zone, the player's own time to go by: the fastest of this run's time there and the other
+    runs' best (zone_records, the sum of best), from visits that are over."""
+    times = dict(zone_records(tracker, content, run))
+    for zone_id, entry in run_splits(tracker, content, run["id"], closed_only=True, visits=visits).items():
+        if entry["seconds"] > 0:
+            times[zone_id] = min(times.get(zone_id, entry["seconds"]), entry["seconds"])
+    return times
+
+
+def go_back(content: Content, items: list[dict[str, Any]], times: dict[str, float], limit: int = GO_BACK_LIMIT) -> list[dict[str, Any]]:
+    """Missed permanent upgrades (permanent_upgrades items with status missed) that can still be
+    collected, with what a trip back costs: from town by the nearest waypoint (waypoint_path), through
+    the zones between it and the upgrade's zone, then GO_BACK_SHARE of that zone and a portal back.
+    Each zone counts at the player's own time (go_back_times), else content.DEFAULT_ZONE_SECONDS
+    (source says which). Ascendancy trials (their own card) and upgrades the notes say cannot be
+    collected later (collectLater: false) are left out. Cheapest first, at most limit."""
+    out = []
+    for item in items:
+        boss = content.side_boss(item.get("name") or "") or {}
+        zone_id = content.canonical(item.get("zone") or "")
+        if item.get("status") != "missed" or not boss or boss.get("collectLater") is False or boss.get("trial") or boss.get("ascendancy"):
+            continue
+        if not content.zone(zone_id):
+            continue
+        waypoint, walk = waypoint_path(content, zone_id)
+        known = [zone for zone in [*walk, zone_id] if zone in times]
+        seconds = GO_BACK_TRAVEL_SECONDS + sum(times.get(zone, DEFAULT_ZONE_SECONDS) for zone in walk) + GO_BACK_SHARE * times.get(zone_id, DEFAULT_ZONE_SECONDS)
+        minutes = max(1, round(seconds / 60))
+        act_doc = content.act(zone_id) or {}
+        if waypoint:
+            name = content.zone_name(waypoint)
+            via = f"the {name[4:]} waypoint" if name.startswith("The ") else f"the {name} waypoint"
+        else:
+            via = act_doc.get("townName") or "town"
+        out.append(
+            {
+                "name": item["name"],
+                "upgrade": item.get("upgrade") or boss.get("upgrade"),
+                "kind": item.get("kind") or upgrade_kind(boss),
+                "zone": zone_id,
+                "zoneName": content.zone_name(zone_id),
+                "act": act_doc.get("title"),
+                "waypoint": waypoint,
+                "waypointName": content.zone_name(waypoint) if waypoint else None,
+                "through": [content.zone_name(zone) for zone in walk if zone != waypoint],
+                "seconds": round(seconds),
+                "minutes": minutes,
+                "source": "your times" if len(known) == len(walk) + 1 else "default" if not known else "partly default",
+                "words": f"Worth it? ≈{minutes} min via {via}",
+            }
+        )
+    out.sort(key=lambda entry: entry["seconds"])
+    return out[:limit]
+
+
+# Before an act boss: the defence its notes say matters, against the build check.
+
+
+def _resist_shortfall(check: dict[str, Any] | None, resist: str) -> float | None:
+    """How far below the cap the build check has one resistance: its per-element figures when the
+    plan has them, else its weakest element (when that is this one, or when it is capped, every
+    element is). None when the check cannot say."""
+    if not check:
+        return None
+    per = check.get("resists")
+    if isinstance(per, dict) and resist in per:
+        return per[resist] or 0
+    if check.get("resist") == resist:
+        return check.get("shortfall") or 0
+    return 0 if not check.get("shortfall") else None
+
+
+def boss_prep(content: Content, area: str | None, level: int | None, plan: dict[str, Any] | None, seen: dict[str, Any]) -> dict[str, Any] | None:
+    """One line before an act boss, in the zone before its zone on the route and in its zone, until the
+    log shows it beaten. Only what the act's notes source is said (actBoss prep: resist, level, note):
+    a boss with no prep notes is neutral ("no prep notes"). Against the build check at the
+    character's level (plan: the build plan's due_now; its check's resist shortfalls and danger, which
+    covers EHP and mana) and the character's level: state gap when something falls short ("Geonor:
+    cold −12% · get cold res"), ready when nothing does, unknown when a sourced resist cannot be
+    checked without a build plan."""
+    act_doc = content.act(area) if area else None
+    boss = (act_doc or {}).get("actBoss")
+    if not area or not isinstance(boss, dict) or is_town(area):
+        return None
+    here, boss_zone = content.canonical(area), content.canonical(boss["zone"])
+    route = [content.canonical(z) for z in (act_doc or {}).get("route") or []]
+    before = route[route.index(boss_zone) - 1] if boss_zone in route and route.index(boss_zone) > 0 else None
+    if here not in (boss_zone, before):
+        return None
+    if (seen.get(boss["name"]) or {}).get("confirmed"):
+        return None  # beaten
+    name = re.split(r",| \(", boss["name"])[0].strip()
+    base = {"boss": boss["name"], "short": name, "zone": boss_zone, "zoneName": content.zone_name(boss_zone), "where": "boss" if here == boss_zone else "before"}
+    prep = boss.get("prep")
+    if not isinstance(prep, dict):
+        return {**base, "state": "neutral", "words": f"{name}: no prep notes", "gaps": [], "note": None, "resists": []}
+    check = (plan or {}).get("check") or None
+    shown, actions, fine, unknown = [], [], [], []
+    for resist in prep.get("resist") or []:
+        shortfall = _resist_shortfall(check, resist)
+        if shortfall is None:
+            unknown.append(f"{resist} res matters")
+        elif shortfall > 0:
+            shown.append(f"{resist} −{round(shortfall)}%")
+            actions.append(f"get {resist} res")
+        else:
+            fine.append(f"{resist} capped")
+    target = prep.get("level")
+    if target and level and level < target:
+        shown.append(f"level {level} of {target}")
+        actions.append(f"level to {target}")
+    if check and check.get("verdict") == "danger" and check.get("danger"):
+        shown.append(f"build check: {check['danger']}")
+    if shown:
+        state, words = "gap", f"{name}: {' · '.join(shown + actions[:1])}"
+    elif unknown:
+        state, words = "unknown", f"{name}: {' · '.join(unknown)} · no build check"
+    else:
+        state, words = "ready", f"{name}: ready" + (f" · {', '.join(fine)}" if fine else "")
+    return {**base, "state": state, "words": words, "gaps": shown, "note": prep.get("note"), "resists": list(prep.get("resist") or [])}
 
 
 def pace_bar(act_elapsed: float | None, baseline: float | None, delta: float | None, eta: float | None, best_possible: float | None) -> dict[str, Any] | None:
@@ -1563,6 +1733,10 @@ def live_state(
         # islands in when it matters (order_hint).
         "visitingAhead": None,
         "orderHint": None,
+        # Missed upgrades worth a trip back, with its cost (go_back): in town only, never in the field.
+        "goBack": [],
+        # The act boss ahead and the defence its notes say matters, against the build check (boss_prep).
+        "bossPrep": None,
     }
     if run is None:
         # No active run (stopped by hand, finished, or not started yet): the upgrades and the campaign
@@ -1645,6 +1819,8 @@ def live_state(
     state["upgrades"] = permanent_upgrades(content, area, seen, visits, ascendancy)
     plan_state = state["buildPlan"] if state["buildPlan"] and not state["buildPlan"].get("mismatch") else None
     state["nextTrial"] = next_trial(content, area, seen, visits, ascendancy, run["level"], plan_state) if area else None
+    known_level = run["level"] if identity["status"] != "uncertain" else None
+    state["bossPrep"] = boss_prep(content, area, known_level, plan_state, seen) if area else None
     # What the zone just left still had to do (left_behind), and the act finished last (act_summary).
     state["leftBehind"] = left_behind(tracker, content, run["id"], visits, seen, ascendancy, clock)
     finished = finished_act(visits)
@@ -1700,6 +1876,9 @@ def live_state(
     )
     if is_town(area):
         state["rewardsToCollect"] = rewards_to_collect(tracker, content, run, seen, visits) + state["rewardsToCollect"]
+        ups = state["upgrades"] or {}
+        missed = [item for item in [*(ups.get("items") or []), *(item for group in ups.get("earlier") or [] for item in group["items"])] if item["status"] == "missed"]
+        state["goBack"] = go_back(content, missed, go_back_times(tracker, content, run, visits)) if missed else []
     here = zone.get("id")
     for boss in act_doc.get("sideBosses") or []:
         progress = boss_progress(boss, seen.get(boss.get("name")))
@@ -2043,7 +2222,7 @@ def _compact_state(state: dict[str, Any]) -> dict[str, Any]:
     run = state.get("run")
     out = {
         key: state.get(key)
-        for key in ("area", "zoneName", "act", "areaLevel", "mode", "zoneSeconds", "objective", "nextZones", "rewardsToCollect", "observation", "afk", "filterRefresh", "filterWarning", "buildPlan", "exits", "levelling", "levelAdvice", "nextTrial", "hero", "verdict")
+        for key in ("area", "zoneName", "act", "areaLevel", "mode", "zoneSeconds", "objective", "nextZones", "rewardsToCollect", "observation", "afk", "filterRefresh", "filterWarning", "buildPlan", "exits", "levelling", "levelAdvice", "nextTrial", "hero", "verdict", "goBack", "bossPrep")
     }
     out["steps"] = [{"id": step["id"], "text": step.get("text"), "status": step["status"]} for step in state.get("steps") or []]
     out["sideBosses"] = [{key: boss.get(key) for key in ("name", "zone", "progress", "verdict", "confidence", "gems")} for boss in state.get("sideBosses") or []]
@@ -2179,17 +2358,10 @@ def _act_pace(split: dict[str, Any], baseline_seconds: float | None, finished: b
     }
 
 
-def run_report(tracker: Tracker, content: Content, run_id: int, baseline: int | None = None) -> dict[str, Any]:
-    """Where the time went in one run, act by act and zone by zone, against one baseline run per
-    act (choose_baseline; baseline picks the run by hand for every act)."""
-    run = tracker.run(run_id)
-    if run is None:
-        raise KeyError(f"No run {run_id}")
-    end = run["ended"] or tracker.cutoff()
-    visits = tracker.visits(run_id)
-    zones = tracker.zone_times(run_id, until=end)
+def run_evidence(tracker: Tracker, content: Content, run_id: int, end: float, visits: list[Any]) -> dict[str, Any]:
+    """What the log shows about where a run's time went, per area: its zone times (entries,
+    resumes, levels), AFK pieces and deaths. The run report and the end-of-act card both read it."""
     pieces = tracker.afk_pieces(run_id, until=end, visits=visits)
-    totals = act_totals(visits, end, pieces)
     afk_by_area: dict[str, float] = {}
     for piece in pieces:
         afk_by_area[piece["area"]] = afk_by_area.get(piece["area"], 0.0) + piece["seconds"]
@@ -2198,16 +2370,29 @@ def run_report(tracker: Tracker, content: Content, run_id: int, baseline: int | 
     for death in death_rows:
         death["zone"] = content.zone_name(death["area"] or "")
         deaths_by_area[death["area"]] = deaths_by_area.get(death["area"], 0) + 1
-    act_names = list(dict.fromkeys(act_of(area) for area in sorted(zones, key=lambda area: zones[area]["first"]) if not is_town(area)))
-    baselines = {act: choose_baseline(tracker, run_id, act, baseline) for act in act_names}
-    best_by_act = {act: baseline_splits(tracker, content, choice["run"]) for act, choice in baselines.items()}
-    rows, town_seconds, town_trips = [], 0.0, 0
-    for area, entry in sorted(zones.items(), key=lambda item: item[1]["first"]):
-        if is_town(area):
-            town_seconds += entry["seconds"]
-            town_trips += entry["entries"]
-            continue
+    return {
+        "zones": tracker.zone_times(run_id, until=end),
+        "pieces": pieces,
+        "afkByArea": afk_by_area,
+        "deaths": death_rows,
+        "deathsByArea": deaths_by_area,
+    }
+
+
+def zone_rows(
+    content: Content, evidence: dict[str, Any], best_by_act: dict[str, dict[str, dict[str, float]]]
+) -> tuple[list[dict[str, Any]], dict[str, dict[str, float]]]:
+    """One row per zone of a run (run_evidence) against its act's baseline splits, with the evidence
+    of why time went there, and per act the time in its towns and the trips to them."""
+    rows: list[dict[str, Any]] = []
+    towns: dict[str, dict[str, float]] = {}
+    for area, entry in sorted(evidence["zones"].items(), key=lambda item: item[1]["first"]):
         act = act_of(area)
+        if is_town(area):
+            town = towns.setdefault(act, {"seconds": 0.0, "trips": 0})
+            town["seconds"] += entry["seconds"]
+            town["trips"] += entry["entries"]
+            continue
         other = (best_by_act.get(act) or {}).get(content.canonical(area))
         best = other["seconds"] if other and other["seconds"] > 0 else None
         rows.append(
@@ -2216,18 +2401,186 @@ def run_report(tracker: Tracker, content: Content, run_id: int, baseline: int | 
                 "zone": content.zone_name(area),
                 "act": act,
                 "seconds": round(entry["seconds"]),
-                "afkSeconds": round(afk_by_area.get(area, 0)),
+                "afkSeconds": round(evidence["afkByArea"].get(area, 0)),
                 "best": round(best) if best is not None else None,
                 "lost": round(entry["seconds"] - best) if best is not None else 0,
                 "entries": entry["entries"],
                 "reentries": max(entry["entries"] - 1, 0),
                 "resumes": entry["resumes"],
-                "deaths": deaths_by_area.get(area, 0),
+                "deaths": evidence["deathsByArea"].get(area, 0),
                 "areaLevel": entry["areaLevel"],
                 "charLevel": entry["charLevel"],
                 "underLevelled": _level_state(entry["charLevel"], entry["areaLevel"]) == "under",
             }
         )
+    return rows, towns
+
+
+def baseline_towns(tracker: Tracker, run_id: int | None) -> dict[str, dict[str, float]]:
+    """Per act, the time a run (the baseline) spent in the act's towns and its trips to them."""
+    if run_id is None:
+        return {}
+
+    def compute() -> dict[str, dict[str, float]]:
+        towns: dict[str, dict[str, float]] = {}
+        for area, entry in tracker.zone_times(run_id).items():
+            if is_town(area):
+                town = towns.setdefault(act_of(area), {"seconds": 0.0, "trips": 0})
+                town["seconds"] += entry["seconds"]
+                town["trips"] += entry["entries"]
+        return towns
+
+    active = tracker.active_run()
+    if active is not None and active["id"] == run_id:
+        return compute()
+    return _history(tracker, ("towns", run_id), compute)
+
+
+def zone_differences(content: Content, rows: list[dict[str, Any]], act: str | None = None, limit: int = 8, minimum: float = 0) -> list[dict[str, Any]]:
+    """The zones (zone_rows) that lost more than minimum seconds against the baseline, most first,
+    with the log's evidence of why and the zone's route advice: the agent report's differences and
+    the coaching on the end-of-act card come from this one place."""
+    differences = []
+    for row in sorted(rows, key=lambda row: -(row["lost"] or 0)):
+        if (act is not None and row["act"] != act) or row["best"] is None or row["lost"] <= minimum:
+            continue
+        zone = content.zone(row["area"]) or {}
+        evidence = {
+            "reentries": row["reentries"],
+            "deaths": row["deaths"],
+            "underLevelled": row["underLevelled"],
+            "afkSeconds": row["afkSeconds"],
+            "resumesAfterUnknownGap": row["resumes"],
+        }
+        differences.append(
+            {
+                "area": row["area"],
+                "zone": row["zone"],
+                "act": row["act"],
+                "seconds": row["seconds"],
+                "baselineSeconds": row["best"],
+                "lost": row["lost"],
+                "evidence": {key: value for key, value in evidence.items() if value},
+                "route": zone.get("route"),
+                "objective": zone.get("objective"),
+                "tip": (zone.get("tips") or [None])[0],
+            }
+        )
+        if len(differences) == limit:
+            break
+    return differences
+
+
+COACH_LIMIT = 3  # zones named per act on the end-of-act card and in the run report
+COACH_MIN_LOSS = 15  # seconds lost against the baseline below which a zone is not worth a line
+COACH_AFK_SECONDS = 30  # AFK in a zone below this is not named as a reason
+
+
+def _mmss(seconds: float) -> str:
+    seconds = round(seconds)
+    return f"{seconds // 60}:{seconds % 60:02d}"
+
+
+def coach_reasons(row: dict[str, Any]) -> list[str]:
+    """The reasons the log can show for time lost in a zone (a zone_rows row), in a few words each."""
+    reasons = []
+    if row["reentries"]:
+        reasons.append(f"{row['reentries']} re-entr{'y' if row['reentries'] == 1 else 'ies'}")
+    if row["deaths"]:
+        reasons.append(f"{row['deaths']} death{'s' if row['deaths'] != 1 else ''}")
+    if row["underLevelled"]:
+        reasons.append(f"under-levelled ({row['charLevel']} in a level {row['areaLevel']} zone)")
+    if row["afkSeconds"] >= COACH_AFK_SECONDS:
+        reasons.append(f"AFK {_mmss(row['afkSeconds'])}")
+    return reasons
+
+
+def coach_tip(zone: dict[str, Any], evidence: dict[str, Any]) -> str | None:
+    """One concrete tip from the zone's notes that fits what the log shows: the way out for a zone
+    entered again and again, a levelling tip for an under-levelled one, a fight tip after deaths;
+    else the zone's first tip, its exit rule or its objective."""
+    tips = [str(tip) for tip in zone.get("tips") or []]
+    rule = ((zone.get("layout") or {}).get("exit") or {}).get("rule")
+    rule = rule[:1].upper() + rule[1:] if rule else None
+
+    def about(*words: str) -> str | None:
+        return next((tip for tip in tips if any(word in tip.lower() for word in words)), None)
+
+    if evidence.get("reentries") and rule:
+        return rule
+    found = None
+    if evidence.get("underLevelled"):
+        found = about("level", "xp")
+    if found is None and evidence.get("deaths"):
+        found = about("resist", "dodge", "flask", "tag", "avoid", "careful", "boss")
+    return found or (tips[0] if tips else None) or rule or zone.get("objective")
+
+
+def coaching(
+    content: Content,
+    rows: list[dict[str, Any]],
+    act: str,
+    towns: dict[str, dict[str, float]] | None = None,
+    base_towns: dict[str, dict[str, float]] | None = None,
+    limit: int = COACH_LIMIT,
+) -> list[dict[str, Any]]:
+    """Where an act lost time against its baseline run: the top zones (zone_differences, the same
+    evidence as the agent report), each with the reasons the log shows (coach_reasons; empty when
+    the log shows none) and one tip from the zone's notes, and the act's towns when the run spent
+    COACH_MIN_LOSS seconds more there than the baseline did (long town trips)."""
+    by_area = {row["area"]: row for row in rows}
+    items = []
+    for diff in zone_differences(content, rows, act, limit=limit, minimum=COACH_MIN_LOSS):
+        items.append(
+            {
+                "area": diff["area"],
+                "zoneName": diff["zone"],
+                "seconds": diff["seconds"],
+                "baseline": diff["baselineSeconds"],
+                "lost": diff["lost"],
+                "reasons": coach_reasons(by_area[diff["area"]]),
+                "tip": coach_tip(content.zone(diff["area"]) or {}, diff["evidence"]),
+                "town": False,
+            }
+        )
+    mine, theirs = (towns or {}).get(act), (base_towns or {}).get(act)
+    if mine and theirs and mine["seconds"] - theirs["seconds"] > COACH_MIN_LOSS:
+        doc = next((doc for doc in content.acts if f"Act {doc.get('act')}" == act), None) or {}
+        trips = int(mine["trips"])
+        more = trips > theirs["trips"]
+        items.append(
+            {
+                "area": doc.get("town"),
+                "zoneName": doc.get("townName") or "Town",
+                "seconds": round(mine["seconds"]),
+                "baseline": round(theirs["seconds"]),
+                "lost": round(mine["seconds"] - theirs["seconds"]),
+                "reasons": [f"long town trips ({trips} vs {int(theirs['trips'])})" if more else "long town trips"],
+                "tip": None,
+                "town": True,
+            }
+        )
+    items.sort(key=lambda item: -item["lost"])
+    return items[:limit]
+
+
+def run_report(tracker: Tracker, content: Content, run_id: int, baseline: int | None = None) -> dict[str, Any]:
+    """Where the time went in one run, act by act and zone by zone, against one baseline run per
+    act (choose_baseline; baseline picks the run by hand for every act)."""
+    run = tracker.run(run_id)
+    if run is None:
+        raise KeyError(f"No run {run_id}")
+    end = run["ended"] or tracker.cutoff()
+    visits = tracker.visits(run_id)
+    evidence = run_evidence(tracker, content, run_id, end, visits)
+    zones, pieces, death_rows = evidence["zones"], evidence["pieces"], evidence["deaths"]
+    totals = act_totals(visits, end, pieces)
+    act_names = list(dict.fromkeys(act_of(area) for area in sorted(zones, key=lambda area: zones[area]["first"]) if not is_town(area)))
+    baselines = {act: choose_baseline(tracker, run_id, act, baseline) for act in act_names}
+    best_by_act = {act: baseline_splits(tracker, content, choice["run"]) for act, choice in baselines.items()}
+    rows, towns = zone_rows(content, evidence, best_by_act)
+    town_seconds = sum(town["seconds"] for town in towns.values())
+    town_trips = sum(town["trips"] for town in towns.values())
     breakdown = {
         act: {key: round(value) for key, value in totals.get(act, {"field": 0, "town": 0, "total": 0, "afk": 0}).items()}
         for act in [*act_names, *(act for act in totals if act not in act_names)]
@@ -2263,6 +2616,8 @@ def run_report(tracker: Tracker, content: Content, run_id: int, baseline: int | 
             status: [mark["upgrade"] for mark in marks if mark["status"] == status] for status in ("done", "missed", "todo")
         }
         split["deaths"] = deaths_by_act.get(act, 0)
+        # The zones that lost the most time against the act's baseline, why, and one tip each.
+        split["coaching"] = coaching(content, rows, act, towns, baseline_towns(tracker, baselines[act]["run"]))
         if split["delta"] is not None:
             pace_delta = (pace_delta or 0) + split["delta"]
         splits.append(split)
@@ -2343,34 +2698,7 @@ def compact_report(report: dict[str, Any], content: Content, act: str | int | No
     wanted = _act_key(act)
     run = report["run"]
     rows = [row for row in report["zones"] if wanted is None or row["act"] == wanted]
-    differences = []
-    for row in sorted(rows, key=lambda row: -(row["lost"] or 0)):
-        if row["best"] is None or row["lost"] <= 0:
-            continue
-        zone = content.zone(row["area"]) or {}
-        evidence = {
-            "reentries": row["reentries"],
-            "deaths": row["deaths"],
-            "underLevelled": row["underLevelled"],
-            "afkSeconds": row["afkSeconds"],
-            "resumesAfterUnknownGap": row["resumes"],
-        }
-        differences.append(
-            {
-                "area": row["area"],
-                "zone": row["zone"],
-                "act": row["act"],
-                "seconds": row["seconds"],
-                "baselineSeconds": row["best"],
-                "lost": row["lost"],
-                "evidence": {key: value for key, value in evidence.items() if value},
-                "route": zone.get("route"),
-                "objective": zone.get("objective"),
-                "tip": (zone.get("tips") or [None])[0],
-            }
-        )
-        if len(differences) == limit:
-            break
+    differences = zone_differences(content, rows, limit=limit)
     acts = [
         {"act": name, **figures, "baselineRun": report["baselineRuns"].get(name)}
         for name, figures in report["actBreakdown"].items()

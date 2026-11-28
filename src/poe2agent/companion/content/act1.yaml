@@ -46,6 +46,11 @@ chains:
 actBoss:
   name: Count Geonor
   zone: G1_15
+  # From Ogham Manor's own tips (the sources listed there): level and cold resistance.
+  prep:
+    resist: [cold]
+    level: 14
+    note: Aim for about level 14 and decent cold resistance before Geonor.
   defeat:
   - {speaker: 'Geonor, the Putrid Wolf', line: 'The madness... It consumed my being.'}
   - {speaker: The Hooded One, line: 'Allow me to clear your mind'}

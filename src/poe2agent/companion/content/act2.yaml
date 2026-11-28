@@ -35,6 +35,10 @@ chains:
 actBoss:
   name: Jamanra, the Abomination
   zone: G2_12
+  # From the Dreadnought's own tips (the sources listed there): a level, no damage type.
+  prep:
+    level: 29
+    note: Aim for level 29 before Jamanra.
   defeat:
   - {speaker: 'Jamanra, the Abomination', line: 'You have accomplished... nothing.'}
   - {speaker: Sekhema Asala, line: 'Jamanra! I return you to the embrace of death!'}

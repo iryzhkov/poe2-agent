@@ -1,0 +1,1056 @@
+{
+ "example": true,
+ "note": "Synthetic example data: made-up characters and times.",
+ "state": {
+  "now": 1795514785.0,
+  "mode": "field",
+  "area": "G1_15",
+  "zoneName": "Ogham Manor",
+  "act": "Act I",
+  "areaLevel": 15,
+  "zoneSeconds": 5.0,
+  "objective": "Kill Candlemass on the first floor, then descend and kill Count Geonor.",
+  "steps": [
+   {
+    "text": "Floor 1: cross the bridge and kill Candlemass",
+    "kind": "sideboss",
+    "at": "N",
+    "atConfidence": "medium",
+    "index": 0,
+    "id": "0",
+    "status": "current",
+    "auto": false,
+    "marked": null,
+    "reward": "+20 max life",
+    "rewardVerdict": "must"
+   },
+   {
+    "text": "Take the stairs down; each floor runs the opposite way",
+    "at": "SE",
+    "atConfidence": "medium",
+    "index": 1,
+    "id": "1",
+    "status": "todo",
+    "auto": false,
+    "marked": null
+   },
+   {
+    "text": "Floor 3: cross the bridge and take the lift down",
+    "at": "N",
+    "atConfidence": "low",
+    "index": 2,
+    "id": "2",
+    "status": "todo",
+    "auto": false,
+    "marked": null
+   },
+   {
+    "text": "Kill Count Geonor (act boss)",
+    "kind": "boss",
+    "at": "N",
+    "atConfidence": "low",
+    "index": 3,
+    "id": "3",
+    "status": "todo",
+    "auto": false,
+    "marked": null
+   },
+   {
+    "text": "Portal to town and talk to The Hooded One",
+    "index": 4,
+    "id": "4",
+    "status": "todo",
+    "auto": false,
+    "marked": null
+   }
+  ],
+  "noNotes": false,
+  "routePosition": {
+   "index": 14,
+   "count": 14
+  },
+  "exits": null,
+  "levelling": null,
+  "tips": [
+   "Aim for about level 14 and decent cold resistance before Geonor.",
+   "His fog phase spawns monsters that refill flasks."
+  ],
+  "layout": {
+   "shape": "multilevel",
+   "entrance": "SW",
+   "exit": {
+    "rule": "on each floor head opposite to where you entered and cross the bridge",
+    "confidence": "high"
+   },
+   "pois": [
+    {
+     "kind": "sideboss",
+     "label": "Candlemass",
+     "note": "first floor, on the NE or NW wall after the first walkway",
+     "at": "N",
+     "short": "first floor, on the NE or NW wall\u2026"
+    },
+    {
+     "kind": "exit",
+     "label": "Stairs down",
+     "note": "first floor; each later floor runs the opposite way",
+     "at": "SE",
+     "short": "first floor"
+    },
+    {
+     "kind": "boss",
+     "label": "Count Geonor arena",
+     "note": "third floor, below the bridge; compass is per floor",
+     "at": "N",
+     "short": "third floor, below the bridge"
+    }
+   ],
+   "confidence": "high",
+   "note": "Three floors that alternate direction. Sketch frame: entrance drawn at SW; the real zone rotates or mirrors by seed, so read compass points relative to where you enter."
+  },
+  "yourNote": null,
+  "yourNoteScope": null,
+  "sources": [
+   "https://mobalytics.gg/poe-2/guides/campaign-layout-act-1",
+   "https://domistae.github.io/poe2-leveling/poe2_act1_guide.html",
+   "https://maxroll.gg/poe2/getting-started/path-of-exile-2-campaign-guide",
+   "https://poe2db.tw/us/Act_1",
+   "https://web.archive.org/web/20260109134343/https://mobalytics.gg/poe-2/guides/campaign-layout-act-1"
+  ],
+  "contentRevision": "0.5.5 r5",
+  "contentVersion": {
+   "notesPatch": "0.5.5",
+   "dataVersion": null,
+   "dataPatch": null,
+   "newer": false,
+   "message": "zone notes are for 0.5.5; no game data installed to compare with"
+  },
+  "game": {
+   "lastLine": 1795514780.0,
+   "running": true,
+   "quietSeconds": 0
+  },
+  "filterStage": null,
+  "filterWarning": null,
+  "rewardsToCollect": [],
+  "nextZones": [],
+  "filter": null,
+  "afk": false,
+  "afkSince": null,
+  "afkReason": null,
+  "controller": false,
+  "zoneAfkSeconds": 0,
+  "run": {
+   "id": 1,
+   "character": "Hero",
+   "class": "Sorceress",
+   "label": null,
+   "level": 12,
+   "partial": false,
+   "startArea": "G1_1",
+   "startAreaName": "The Riverbank",
+   "identity": {
+    "status": "confirmed"
+   },
+   "seconds": 265.0,
+   "actSeconds": 265.0,
+   "actFieldSeconds": 265.0,
+   "actTownSeconds": 0.0,
+   "afkSeconds": 0,
+   "actAfkSeconds": 0.0,
+   "unknownGaps": 0,
+   "deaths": 0,
+   "deathsThisAct": 0,
+   "levelState": "on",
+   "levelGap": 3,
+   "best": null,
+   "baselineRun": null,
+   "passivePoints": {
+    "earned": 11,
+    "spent": 0,
+    "unspent": 11,
+    "estimate": true,
+    "source": "estimate",
+    "inferredWeaponSet": 0,
+    "unconfirmed": 0,
+    "assumed": 0,
+    "overspent": 0,
+    "weaponSet": {
+     "earned": 0,
+     "spent": 0,
+     "perSet": [
+      0,
+      0
+     ],
+     "unspent": 0,
+     "unconfirmed": 0,
+     "assumed": 0
+    }
+   },
+   "versusBest": {
+    "zoneBest": null,
+    "atEntry": 260.0,
+    "bestAtEntry": null,
+    "entryDelta": null
+   },
+   "splits": {
+    "act": "Act I",
+    "current": "G1_15",
+    "baselineRun": null,
+    "hasBest": false,
+    "zones": [
+     {
+      "area": "G1_1",
+      "name": "The Riverbank",
+      "shortName": "Riverbank",
+      "status": "done",
+      "seconds": 140.0,
+      "afkSeconds": 0.0,
+      "atEntry": 0.0,
+      "anyOrder": false,
+      "best": null,
+      "bestAtEntry": null,
+      "record": null
+     },
+     {
+      "area": "G1_2",
+      "name": "Clearfell",
+      "shortName": "Clearfell",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0.0,
+      "atEntry": null,
+      "anyOrder": false,
+      "best": null,
+      "bestAtEntry": null,
+      "record": null
+     },
+     {
+      "area": "G1_4",
+      "name": "The Grelwood",
+      "shortName": "Grelwood",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0.0,
+      "atEntry": null,
+      "anyOrder": false,
+      "best": null,
+      "bestAtEntry": null,
+      "record": null
+     },
+     {
+      "area": "G1_5",
+      "name": "The Red Vale",
+      "shortName": "Red Vale",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0.0,
+      "atEntry": null,
+      "anyOrder": false,
+      "best": null,
+      "bestAtEntry": null,
+      "record": null
+     },
+     {
+      "area": "G1_6",
+      "name": "The Grim Tangle",
+      "shortName": "Grim Tangle",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0.0,
+      "atEntry": null,
+      "anyOrder": false,
+      "best": null,
+      "bestAtEntry": null,
+      "record": null
+     },
+     {
+      "area": "G1_7",
+      "name": "Cemetery of the Eternals",
+      "shortName": "Cemetery",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0.0,
+      "atEntry": null,
+      "anyOrder": false,
+      "best": null,
+      "bestAtEntry": null,
+      "record": null
+     },
+     {
+      "area": "G1_8",
+      "name": "Mausoleum of the Praetor",
+      "shortName": "Mausoleum",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0.0,
+      "atEntry": null,
+      "anyOrder": false,
+      "best": null,
+      "bestAtEntry": null,
+      "record": null
+     },
+     {
+      "area": "G1_9",
+      "name": "Tomb of the Consort",
+      "shortName": "Tomb",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0.0,
+      "atEntry": null,
+      "anyOrder": false,
+      "best": null,
+      "bestAtEntry": null,
+      "record": null
+     },
+     {
+      "area": "G1_11",
+      "name": "Hunting Grounds",
+      "shortName": "Hunting Grounds",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0.0,
+      "atEntry": null,
+      "anyOrder": false,
+      "best": null,
+      "bestAtEntry": null,
+      "record": null
+     },
+     {
+      "area": "G1_12",
+      "name": "Freythorn",
+      "shortName": "Freythorn",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0.0,
+      "atEntry": null,
+      "anyOrder": false,
+      "best": null,
+      "bestAtEntry": null,
+      "record": null
+     },
+     {
+      "area": "G1_13_1",
+      "name": "Ogham Farmlands",
+      "shortName": "Ogham Farmlands",
+      "status": "done",
+      "seconds": 120.0,
+      "afkSeconds": 0.0,
+      "atEntry": 140.0,
+      "anyOrder": false,
+      "best": null,
+      "bestAtEntry": null,
+      "record": null
+     },
+     {
+      "area": "G1_13_2",
+      "name": "Ogham Village",
+      "shortName": "Ogham Village",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0.0,
+      "atEntry": null,
+      "anyOrder": false,
+      "best": null,
+      "bestAtEntry": null,
+      "record": null
+     },
+     {
+      "area": "G1_14",
+      "name": "The Manor Ramparts",
+      "shortName": "Manor Ramparts",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0.0,
+      "atEntry": null,
+      "anyOrder": false,
+      "best": null,
+      "bestAtEntry": null,
+      "record": null
+     },
+     {
+      "area": "G1_15",
+      "name": "Ogham Manor",
+      "shortName": "Ogham Manor",
+      "status": "current",
+      "seconds": 5.0,
+      "afkSeconds": 0.0,
+      "atEntry": 260.0,
+      "anyOrder": false,
+      "best": null,
+      "bestAtEntry": null,
+      "record": null
+     }
+    ]
+   },
+   "baselineMatch": null,
+   "baselineClass": null,
+   "uncutGems": {
+    "collected": 0,
+    "available": 10
+   },
+   "projection": {
+    "factor": 1.2,
+    "act": {
+     "eta": 265.0,
+     "pace": null,
+     "remaining": 0.0,
+     "ratio": null,
+     "fallback": [],
+     "unknown": [
+      "G1_2",
+      "G1_4",
+      "G1_5",
+      "G1_6",
+      "G1_7",
+      "G1_8",
+      "G1_9",
+      "G1_11",
+      "G1_12",
+      "G1_13_2",
+      "G1_14",
+      "G1_15"
+     ],
+     "baseline": null
+    },
+    "run": {
+     "eta": 265.0,
+     "pace": null,
+     "baseline": null,
+     "partial": true,
+     "missing": 3,
+     "fallbackActs": []
+    }
+   },
+   "paceBar": null
+  },
+  "buildPlan": null,
+  "sideBosses": [
+   {
+    "name": "Beira of the Rotten Pack",
+    "zone": "Clearfell",
+    "here": false,
+    "reward": "+10% Cold Resistance",
+    "upgrade": "+10% cold res",
+    "kind": "cold",
+    "verdict": "must",
+    "status": "pending",
+    "progress": "open",
+    "confidence": "high",
+    "manual": false,
+    "gems": []
+   },
+   {
+    "name": "The Devourer",
+    "zone": "Mud Burrow",
+    "here": false,
+    "reward": "Level 1 uncut support gem (Treacherous Ground quest); older sources also list a level 2 uncut skill gem drop",
+    "upgrade": null,
+    "kind": null,
+    "verdict": "skip",
+    "status": "pending",
+    "progress": "open",
+    "confidence": "high",
+    "manual": false,
+    "gems": [
+     {
+      "type": "support",
+      "level": 1
+     }
+    ]
+   },
+   {
+    "name": "Gerung, the Brambleghast",
+    "zone": "The Grelwood",
+    "here": false,
+    "reward": "Uncut skill gem only",
+    "upgrade": null,
+    "kind": null,
+    "verdict": "skip",
+    "status": "pending",
+    "progress": "open",
+    "confidence": "medium",
+    "manual": false,
+    "gems": [
+     {
+      "type": "skill"
+     }
+    ]
+   },
+   {
+    "name": "Areagne",
+    "zone": "The Grelwood",
+    "here": false,
+    "reward": "Level 1 uncut support gem on the first kill; medium flasks from her hut cauldron",
+    "upgrade": null,
+    "kind": null,
+    "verdict": "skip",
+    "status": "pending",
+    "progress": "open",
+    "confidence": "medium",
+    "manual": false,
+    "gems": [
+     {
+      "type": "support",
+      "level": 1
+     }
+    ]
+   },
+   {
+    "name": "Ervig, the Rotted Druid",
+    "zone": "The Grim Tangle",
+    "here": false,
+    "reward": "Uncut support gem only (maxroll says guaranteed; poe2db lists no gem)",
+    "upgrade": null,
+    "kind": null,
+    "verdict": "skip",
+    "status": "pending",
+    "progress": "open",
+    "confidence": "low",
+    "manual": false,
+    "gems": [
+     {
+      "type": "support"
+     }
+    ]
+   },
+   {
+    "name": "The Crowbell",
+    "zone": "Hunting Grounds",
+    "here": false,
+    "reward": "+2 Passive Skill Points and 2 Weapon Set Passive Skill Points (Book of Specialisation)",
+    "upgrade": "+2 passives",
+    "kind": "passives",
+    "verdict": "must",
+    "status": "pending",
+    "progress": "open",
+    "confidence": "high",
+    "manual": false,
+    "gems": []
+   },
+   {
+    "name": "The King in the Mists",
+    "zone": "Freythorn",
+    "here": false,
+    "reward": "+30 Spirit and a level 4 Uncut Spirit Gem (from the Gembloom Skull)",
+    "upgrade": "+30 spirit",
+    "kind": "spirit",
+    "verdict": "must",
+    "status": "pending",
+    "progress": "open",
+    "confidence": "high",
+    "manual": false,
+    "gems": [
+     {
+      "type": "spirit",
+      "level": 4
+     }
+    ]
+   },
+   {
+    "name": "Una's Lute",
+    "zone": "Ogham Farmlands",
+    "here": false,
+    "reward": "+2 Passive Skill Points and 2 Weapon Set Passive Skill Points (Book of Specialisation)",
+    "upgrade": "+2 passives",
+    "kind": "passives",
+    "verdict": "must",
+    "status": "pending",
+    "progress": "open",
+    "confidence": "high",
+    "manual": true,
+    "gems": []
+   },
+   {
+    "name": "Candlemass, the Living Rite",
+    "zone": "Ogham Manor",
+    "here": true,
+    "reward": "+20 maximum Life",
+    "upgrade": "+20 max life",
+    "kind": "life",
+    "verdict": "must",
+    "status": "here",
+    "progress": "open",
+    "confidence": "medium",
+    "manual": false,
+    "gems": []
+   },
+   {
+    "name": "Abandoned Stash (Clearfell)",
+    "zone": "Clearfell",
+    "here": false,
+    "reward": "Level 1 uncut skill gem",
+    "upgrade": null,
+    "kind": null,
+    "verdict": "skip",
+    "status": "pending",
+    "progress": "open",
+    "confidence": "medium",
+    "manual": true,
+    "gems": [
+     {
+      "type": "skill",
+      "level": 1
+     }
+    ]
+   },
+   {
+    "name": "Embattled Trove (Tomb of the Consort)",
+    "zone": "Tomb of the Consort",
+    "here": false,
+    "reward": "Level 1 uncut support gem from the rare enemy at the Haunted Treasure",
+    "upgrade": null,
+    "kind": null,
+    "verdict": "skip",
+    "status": "pending",
+    "progress": "open",
+    "confidence": "medium",
+    "manual": true,
+    "gems": [
+     {
+      "type": "support",
+      "level": 1
+     }
+    ]
+   },
+   {
+    "name": "Dryadic Ritual (Hunting Grounds)",
+    "zone": "Hunting Grounds",
+    "here": false,
+    "reward": "Level 1 uncut support gem from the rare Treant, first kill only",
+    "upgrade": null,
+    "kind": null,
+    "verdict": "skip",
+    "status": "pending",
+    "progress": "open",
+    "confidence": "medium",
+    "manual": true,
+    "gems": [
+     {
+      "type": "support",
+      "level": 1
+     }
+    ]
+   },
+   {
+    "name": "Crop Circle (Ogham Farmlands)",
+    "zone": "Ogham Farmlands",
+    "here": false,
+    "reward": "Uncut skill gem from the rare Feral Mutt, first kill only",
+    "upgrade": null,
+    "kind": null,
+    "verdict": "skip",
+    "status": "pending",
+    "progress": "open",
+    "confidence": "medium",
+    "manual": true,
+    "gems": [
+     {
+      "type": "skill"
+     }
+    ]
+   },
+   {
+    "name": "The Gallows (Manor Ramparts)",
+    "zone": "The Manor Ramparts",
+    "here": false,
+    "reward": "Level 1 uncut support gem",
+    "upgrade": null,
+    "kind": null,
+    "verdict": "skip",
+    "status": "pending",
+    "progress": "open",
+    "confidence": "medium",
+    "manual": true,
+    "gems": [
+     {
+      "type": "support",
+      "level": 1
+     }
+    ]
+   }
+  ],
+  "upgrades": {
+   "act": "Act I",
+   "items": [
+    {
+     "name": "Beira of the Rotten Pack",
+     "upgrade": "+10% cold res",
+     "kind": "cold",
+     "reward": "+10% Cold Resistance",
+     "zone": "G1_2",
+     "zoneName": "Clearfell",
+     "here": false,
+     "status": "missed",
+     "progress": "open",
+     "manual": false,
+     "auto": false,
+     "verdict": "must",
+     "confidence": "high",
+     "options": null,
+     "pick": null,
+     "choice": null
+    },
+    {
+     "name": "The Crowbell",
+     "upgrade": "+2 passives",
+     "kind": "passives",
+     "reward": "+2 Passive Skill Points and 2 Weapon Set Passive Skill Points (Book of Specialisation)",
+     "zone": "G1_11",
+     "zoneName": "Hunting Grounds",
+     "here": false,
+     "status": "missed",
+     "progress": "open",
+     "manual": false,
+     "auto": false,
+     "verdict": "must",
+     "confidence": "high",
+     "options": null,
+     "pick": null,
+     "choice": null
+    },
+    {
+     "name": "The King in the Mists",
+     "upgrade": "+30 spirit",
+     "kind": "spirit",
+     "reward": "+30 Spirit and a level 4 Uncut Spirit Gem (from the Gembloom Skull)",
+     "zone": "G1_12",
+     "zoneName": "Freythorn",
+     "here": false,
+     "status": "missed",
+     "progress": "open",
+     "manual": false,
+     "auto": false,
+     "verdict": "must",
+     "confidence": "high",
+     "options": null,
+     "pick": null,
+     "choice": null
+    },
+    {
+     "name": "Una's Lute",
+     "upgrade": "+2 passives",
+     "kind": "passives",
+     "reward": "+2 Passive Skill Points and 2 Weapon Set Passive Skill Points (Book of Specialisation)",
+     "zone": "G1_13_1",
+     "zoneName": "Ogham Farmlands",
+     "here": false,
+     "status": "missed",
+     "progress": "open",
+     "manual": true,
+     "auto": false,
+     "verdict": "must",
+     "confidence": "high",
+     "options": null,
+     "pick": null,
+     "choice": null
+    },
+    {
+     "name": "Candlemass, the Living Rite",
+     "upgrade": "+20 max life",
+     "kind": "life",
+     "reward": "+20 maximum Life",
+     "zone": "G1_15",
+     "zoneName": "Ogham Manor",
+     "here": true,
+     "status": "here",
+     "progress": "open",
+     "manual": false,
+     "auto": false,
+     "verdict": "must",
+     "confidence": "medium",
+     "options": null,
+     "pick": null,
+     "choice": null
+    }
+   ],
+   "done": 0,
+   "total": 5,
+   "earlier": [],
+   "ascendancy": 0
+  },
+  "nextTrial": {
+   "name": "Trial of the Sekhemas",
+   "zone": "G2_13",
+   "zoneName": "Trial of the Sekhemas",
+   "areaLevel": 22,
+   "key": "Djinn Barya",
+   "keyFrom": "Balbala in the Traitor's Passage, or the two vultures in Deshar",
+   "number": 1,
+   "level": 12,
+   "planLevel": null,
+   "check": null,
+   "ready": false,
+   "now": false
+  },
+  "zoneComplete": false,
+  "leftBehind": {
+   "zone": "G1_13_1",
+   "zoneName": "Ogham Farmlands",
+   "at": 1795514780.0,
+   "upgrades": [
+    {
+     "name": "Una's Lute",
+     "upgrade": "+2 passives"
+    }
+   ],
+   "exits": [
+    "Ogham Village"
+   ],
+   "drops": [],
+   "links": [
+    {
+     "quest": "Una's Lute",
+     "do": "Take the lute from Una's hut",
+     "index": 1,
+     "total": 2
+    }
+   ]
+  },
+  "lastAct": null,
+  "levelAdvice": null,
+  "visitingAhead": null,
+  "orderHint": null,
+  "goBack": [],
+  "bossPrep": {
+   "boss": "Count Geonor",
+   "short": "Count Geonor",
+   "zone": "G1_15",
+   "zoneName": "Ogham Manor",
+   "where": "boss",
+   "state": "gap",
+   "words": "Count Geonor: cold \u221212% \u00b7 level 12 of 14 \u00b7 get cold res",
+   "gaps": [
+    "cold \u221212%",
+    "level 12 of 14"
+   ],
+   "note": "Aim for about level 14 and decent cold resistance before Geonor.",
+   "resists": [
+    "cold"
+   ]
+  },
+  "campaign": null,
+  "drop": null,
+  "chains": [
+   {
+    "id": "runed-spikes",
+    "quest": "Freeing the Hooded One",
+    "optional": false,
+    "total": 4,
+    "due": 0,
+    "started": false,
+    "links": [
+     {
+      "at": "G1_5",
+      "atName": "The Red Vale",
+      "do": "Activate the 3 obelisks and take the Runed Girdles",
+      "done": false
+     },
+     {
+      "at": "G1_town",
+      "atName": "Clearfell Encampment",
+      "do": "Talk to Renly for the Runed Spikes",
+      "done": false
+     },
+     {
+      "at": "G1_7",
+      "atName": "Cemetery of the Eternals",
+      "do": "Kill Lachlann and take his ring",
+      "done": false
+     },
+     {
+      "at": "G1_town",
+      "atName": "Clearfell Encampment",
+      "do": "Give Una the ring and free the Hooded One",
+      "done": false
+     }
+    ]
+   },
+   {
+    "id": "unas-lute",
+    "quest": "Una's Lute",
+    "optional": false,
+    "total": 2,
+    "due": 0,
+    "started": false,
+    "links": [
+     {
+      "at": "G1_13_1",
+      "atName": "Ogham Farmlands",
+      "do": "Take the lute from Una's hut",
+      "done": false
+     },
+     {
+      "at": "G1_town",
+      "atName": "Clearfell Encampment",
+      "do": "Give the lute to Una",
+      "done": false
+     }
+    ]
+   }
+  ],
+  "chainLink": null,
+  "unrecognisedRewards": [],
+  "actDots": [
+   {
+    "zone": "G1_1",
+    "name": "The Riverbank",
+    "state": "done",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G1_2",
+    "name": "Clearfell",
+    "state": "ahead",
+    "mark": "missed",
+    "ups": [
+     {
+      "kind": "cold",
+      "upgrade": "+10% cold res",
+      "status": "missed"
+     }
+    ]
+   },
+   {
+    "zone": "G1_4",
+    "name": "The Grelwood",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G1_5",
+    "name": "The Red Vale",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G1_6",
+    "name": "The Grim Tangle",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G1_7",
+    "name": "Cemetery of the Eternals",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G1_8",
+    "name": "Mausoleum of the Praetor",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G1_9",
+    "name": "Tomb of the Consort",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G1_11",
+    "name": "Hunting Grounds",
+    "state": "ahead",
+    "mark": "missed",
+    "ups": [
+     {
+      "kind": "passives",
+      "upgrade": "+2 passives",
+      "status": "missed"
+     }
+    ]
+   },
+   {
+    "zone": "G1_12",
+    "name": "Freythorn",
+    "state": "ahead",
+    "mark": "missed",
+    "ups": [
+     {
+      "kind": "spirit",
+      "upgrade": "+30 spirit",
+      "status": "missed"
+     }
+    ]
+   },
+   {
+    "zone": "G1_13_1",
+    "name": "Ogham Farmlands",
+    "state": "done",
+    "mark": "missed",
+    "ups": [
+     {
+      "kind": "passives",
+      "upgrade": "+2 passives",
+      "status": "missed"
+     }
+    ]
+   },
+   {
+    "zone": "G1_13_2",
+    "name": "Ogham Village",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G1_14",
+    "name": "The Manor Ramparts",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G1_15",
+    "name": "Ogham Manor",
+    "state": "current",
+    "mark": "open",
+    "ups": [
+     {
+      "kind": "life",
+      "upgrade": "+20 max life",
+      "status": "todo"
+     }
+    ]
+   }
+  ],
+  "hero": {
+   "kind": "upgrade",
+   "big": "+20 max life",
+   "label": "here \u00b7 Candlemass",
+   "icon": "life",
+   "tone": "todo"
+  },
+  "verdict": {
+   "kind": "collect",
+   "headline": "+20 max life",
+   "tone": "todo",
+   "upgrade": {
+    "upgrade": "+20 max life",
+    "kind": "life",
+    "name": "Candlemass, the Living Rite",
+    "more": 0
+   },
+   "level": {
+    "kind": "push",
+    "words": "Push on",
+    "detail": "clear packs on the way",
+    "target": 15,
+    "gap": 3,
+    "severity": "warn",
+    "level": 12
+   },
+   "band": true,
+   "severity": "warn",
+   "nextUpgrade": null,
+   "visiting": null
+  }
+ }
+}

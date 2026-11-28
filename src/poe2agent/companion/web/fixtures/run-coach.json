@@ -1,0 +1,1009 @@
+{
+ "example": true,
+ "note": "Synthetic example data: made-up characters and times.",
+ "view": "run",
+ "runs": [
+  {
+   "id": 2,
+   "character": "Hero",
+   "class": "Sorceress",
+   "label": null,
+   "started": 1795516300.0,
+   "ended": null,
+   "status": "active",
+   "level": 40,
+   "partial": false,
+   "start_area": "G1_1",
+   "content_rev": "0.5.5 r5",
+   "seconds": 2130,
+   "deaths": 1
+  },
+  {
+   "id": 1,
+   "character": "Swift",
+   "class": "Sorceress",
+   "label": null,
+   "started": 1795514520.0,
+   "ended": 1795516300.0,
+   "status": "abandoned",
+   "level": 40,
+   "partial": false,
+   "start_area": "G1_1",
+   "content_rev": "0.5.5 r5",
+   "seconds": 1780,
+   "deaths": 0
+  }
+ ],
+ "report": {
+  "run": {
+   "id": 2,
+   "character": "Hero",
+   "class": "Sorceress",
+   "label": null,
+   "started": 1795516300.0,
+   "ended": null,
+   "status": "active",
+   "level": 40,
+   "partial": false,
+   "start_area": "G1_1",
+   "content_rev": "0.5.5 r5",
+   "seconds": 2130,
+   "afkSeconds": 0,
+   "identity": {
+    "status": "confirmed"
+   }
+  },
+  "baselineRun": null,
+  "baselineRuns": {
+   "Act 1": 1,
+   "Act 2": 1,
+   "Act 3": null
+  },
+  "acts": {
+   "Act 1": 100,
+   "Act 2": 2030,
+   "Act 3": 0
+  },
+  "actBreakdown": {
+   "Act 1": {
+    "field": 100,
+    "town": 0,
+    "total": 100,
+    "afk": 0
+   },
+   "Act 2": {
+    "field": 1640,
+    "town": 390,
+    "total": 2030,
+    "afk": 0
+   },
+   "Act 3": {
+    "field": 0,
+    "town": 0,
+    "total": 0,
+    "afk": 0
+   }
+  },
+  "actAfk": {
+   "Act 1": 0,
+   "Act 2": 0,
+   "Act 3": 0
+  },
+  "afk": {
+   "seconds": 0,
+   "townSeconds": 0,
+   "intervals": []
+  },
+  "splits": [
+   {
+    "act": "Act 1",
+    "title": "Act I",
+    "baselineRun": 1,
+    "hasBest": true,
+    "zones": [
+     {
+      "area": "G1_1",
+      "name": "The Riverbank",
+      "shortName": "Riverbank",
+      "status": "done",
+      "seconds": 100,
+      "afkSeconds": 0,
+      "best": 100,
+      "record": 100,
+      "ups": []
+     },
+     {
+      "area": "G1_2",
+      "name": "Clearfell",
+      "shortName": "Clearfell",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0,
+      "best": null,
+      "record": null,
+      "ups": [
+       {
+        "kind": "cold",
+        "upgrade": "+10% cold res",
+        "status": "missed"
+       }
+      ]
+     },
+     {
+      "area": "G1_4",
+      "name": "The Grelwood",
+      "shortName": "Grelwood",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0,
+      "best": null,
+      "record": null,
+      "ups": []
+     },
+     {
+      "area": "G1_5",
+      "name": "The Red Vale",
+      "shortName": "Red Vale",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0,
+      "best": null,
+      "record": null,
+      "ups": []
+     },
+     {
+      "area": "G1_6",
+      "name": "The Grim Tangle",
+      "shortName": "Grim Tangle",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0,
+      "best": null,
+      "record": null,
+      "ups": []
+     },
+     {
+      "area": "G1_7",
+      "name": "Cemetery of the Eternals",
+      "shortName": "Cemetery",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0,
+      "best": null,
+      "record": null,
+      "ups": []
+     },
+     {
+      "area": "G1_8",
+      "name": "Mausoleum of the Praetor",
+      "shortName": "Mausoleum",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0,
+      "best": null,
+      "record": null,
+      "ups": []
+     },
+     {
+      "area": "G1_9",
+      "name": "Tomb of the Consort",
+      "shortName": "Tomb",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0,
+      "best": null,
+      "record": null,
+      "ups": []
+     },
+     {
+      "area": "G1_11",
+      "name": "Hunting Grounds",
+      "shortName": "Hunting Grounds",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0,
+      "best": null,
+      "record": null,
+      "ups": [
+       {
+        "kind": "passives",
+        "upgrade": "+2 passives",
+        "status": "missed"
+       }
+      ]
+     },
+     {
+      "area": "G1_12",
+      "name": "Freythorn",
+      "shortName": "Freythorn",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0,
+      "best": null,
+      "record": null,
+      "ups": [
+       {
+        "kind": "spirit",
+        "upgrade": "+30 spirit",
+        "status": "missed"
+       }
+      ]
+     },
+     {
+      "area": "G1_13_1",
+      "name": "Ogham Farmlands",
+      "shortName": "Ogham Farmlands",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0,
+      "best": null,
+      "record": null,
+      "ups": [
+       {
+        "kind": "passives",
+        "upgrade": "+2 passives",
+        "status": "missed"
+       }
+      ]
+     },
+     {
+      "area": "G1_13_2",
+      "name": "Ogham Village",
+      "shortName": "Ogham Village",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0,
+      "best": null,
+      "record": null,
+      "ups": []
+     },
+     {
+      "area": "G1_14",
+      "name": "The Manor Ramparts",
+      "shortName": "Manor Ramparts",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0,
+      "best": null,
+      "record": null,
+      "ups": []
+     },
+     {
+      "area": "G1_15",
+      "name": "Ogham Manor",
+      "shortName": "Ogham Manor",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0,
+      "best": null,
+      "record": null,
+      "ups": [
+       {
+        "kind": "life",
+        "upgrade": "+20 max life",
+        "status": "missed"
+       }
+      ]
+     }
+    ],
+    "seconds": 100,
+    "fieldSeconds": 100,
+    "townSeconds": 0,
+    "afkSeconds": 0,
+    "finished": true,
+    "baseline": 100,
+    "delta": 0,
+    "bestPossible": null,
+    "upgrades": {
+     "done": [],
+     "missed": [
+      "+10% cold res",
+      "+2 passives",
+      "+30 spirit",
+      "+2 passives",
+      "+20 max life"
+     ],
+     "todo": []
+    },
+    "deaths": 0,
+    "coaching": []
+   },
+   {
+    "act": "Act 2",
+    "title": "Act II",
+    "baselineRun": 1,
+    "hasBest": true,
+    "zones": [
+     {
+      "area": "G2_1",
+      "name": "Vastiri Outskirts",
+      "shortName": "Vastiri Outskirts",
+      "status": "done",
+      "seconds": 150,
+      "afkSeconds": 0,
+      "best": 150,
+      "record": 150,
+      "ups": []
+     },
+     {
+      "area": "G2_3",
+      "name": "The Halani Gates",
+      "shortName": "Halani Gates",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0,
+      "best": null,
+      "record": null,
+      "ups": []
+     },
+     {
+      "area": "G2_10_1",
+      "name": "Mawdun Quarry",
+      "shortName": "Mawdun Quarry",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0,
+      "best": null,
+      "record": null,
+      "ups": []
+     },
+     {
+      "area": "G2_10_2",
+      "name": "Mawdun Mine",
+      "shortName": "Mawdun Mine",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0,
+      "best": null,
+      "record": null,
+      "ups": []
+     },
+     {
+      "area": "G2_2",
+      "name": "Traitor's Passage",
+      "shortName": "Traitor's Passage",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0,
+      "best": null,
+      "record": null,
+      "ups": []
+     },
+     {
+      "area": "G2_5_1",
+      "name": "Mastodon Badlands",
+      "shortName": "Mastodon Badlands",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0,
+      "best": null,
+      "record": null,
+      "ups": []
+     },
+     {
+      "area": "G2_5_2",
+      "name": "The Bone Pits",
+      "shortName": "Bone Pits",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0,
+      "best": null,
+      "record": null,
+      "ups": []
+     },
+     {
+      "area": "G2_4_1",
+      "name": "Keth",
+      "shortName": "Keth",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0,
+      "best": null,
+      "record": null,
+      "ups": [
+       {
+        "kind": "passives",
+        "upgrade": "+2 passives",
+        "status": "missed"
+       }
+      ]
+     },
+     {
+      "area": "G2_4_2",
+      "name": "The Lost City",
+      "shortName": "Lost City",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0,
+      "best": null,
+      "record": null,
+      "ups": []
+     },
+     {
+      "area": "G2_4_3",
+      "name": "Buried Shrines",
+      "shortName": "Buried Shrines",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0,
+      "best": null,
+      "record": null,
+      "ups": []
+     },
+     {
+      "area": "G2_6",
+      "name": "Valley of the Titans",
+      "shortName": "Valley",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0,
+      "best": null,
+      "record": null,
+      "ups": [
+       {
+        "kind": "charm",
+        "upgrade": "+1 charm slot",
+        "status": "missed"
+       }
+      ]
+     },
+     {
+      "area": "G2_7",
+      "name": "The Titan Grotto",
+      "shortName": "Titan Grotto",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0,
+      "best": null,
+      "record": null,
+      "ups": []
+     },
+     {
+      "area": "G2_8",
+      "name": "Deshar",
+      "shortName": "Deshar",
+      "status": "done",
+      "seconds": 200,
+      "afkSeconds": 0,
+      "best": 170,
+      "record": 170,
+      "ups": [
+       {
+        "kind": "passives",
+        "upgrade": "+2 passives",
+        "status": "missed"
+       }
+      ]
+     },
+     {
+      "area": "G2_9_1",
+      "name": "Path of Mourning",
+      "shortName": "Path of Mourning",
+      "status": "done",
+      "seconds": 430,
+      "afkSeconds": 0,
+      "best": 160,
+      "record": 160,
+      "ups": []
+     },
+     {
+      "area": "G2_9_2",
+      "name": "The Spires of Deshar",
+      "shortName": "Spires of Deshar",
+      "status": "done",
+      "seconds": 140,
+      "afkSeconds": 0,
+      "best": 200,
+      "record": 200,
+      "ups": [
+       {
+        "kind": "lightning",
+        "upgrade": "+10% lightning res",
+        "status": "missed"
+       }
+      ]
+     },
+     {
+      "area": "G2_13",
+      "name": "Trial of the Sekhemas",
+      "shortName": "Trial",
+      "status": "done",
+      "seconds": 420,
+      "afkSeconds": 0,
+      "best": 420,
+      "record": 420,
+      "ups": [
+       {
+        "kind": "ascendancy",
+        "upgrade": "+2 ascendancy",
+        "status": "missed"
+       }
+      ]
+     },
+     {
+      "area": "G2_12",
+      "name": "Dreadnought",
+      "shortName": "Dreadnought",
+      "status": "done",
+      "seconds": 300,
+      "afkSeconds": 0,
+      "best": 300,
+      "record": 300,
+      "ups": []
+     }
+    ],
+    "seconds": 2030,
+    "fieldSeconds": 1640,
+    "townSeconds": 390,
+    "afkSeconds": 0,
+    "finished": true,
+    "baseline": 1620,
+    "delta": 410,
+    "bestPossible": null,
+    "upgrades": {
+     "done": [],
+     "missed": [
+      "+2 passives",
+      "+1 charm slot",
+      "+2 passives",
+      "+10% lightning res",
+      "+2 ascendancy"
+     ],
+     "todo": []
+    },
+    "deaths": 1,
+    "coaching": [
+     {
+      "area": "G2_9_1",
+      "zoneName": "Path of Mourning",
+      "seconds": 430,
+      "baseline": 160,
+      "lost": 270,
+      "reasons": [
+       "1 re-entry",
+       "1 death"
+      ],
+      "tip": "Opposite side of the zone; trust the world map direction",
+      "town": false
+     },
+     {
+      "area": "G2_town",
+      "zoneName": "The Ardura Caravan",
+      "seconds": 390,
+      "baseline": 220,
+      "lost": 170,
+      "reasons": [
+       "long town trips (4 vs 3)"
+      ],
+      "tip": null,
+      "town": true
+     },
+     {
+      "area": "G2_8",
+      "zoneName": "Deshar",
+      "seconds": 200,
+      "baseline": 170,
+      "lost": 30,
+      "reasons": [],
+      "tip": "The vulture Barya is the easy route to the first Ascendancy.",
+      "town": false
+     }
+    ]
+   },
+   {
+    "act": "Act 3",
+    "title": "Act III",
+    "baselineRun": null,
+    "hasBest": false,
+    "zones": [
+     {
+      "area": "G3_1",
+      "name": "Sandswept Marsh",
+      "shortName": "Sandswept Marsh",
+      "status": "done",
+      "seconds": 0,
+      "afkSeconds": 0,
+      "best": null,
+      "record": 60,
+      "ups": []
+     },
+     {
+      "area": "G3_3",
+      "name": "Jungle Ruins",
+      "shortName": "Jungle Ruins",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0,
+      "best": null,
+      "record": null,
+      "ups": [
+       {
+        "kind": "passives",
+        "upgrade": "+2 passives",
+        "status": "todo"
+       }
+      ]
+     },
+     {
+      "area": "G3_2_1",
+      "name": "Infested Barrens",
+      "shortName": "Infested Barrens",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0,
+      "best": null,
+      "record": null,
+      "ups": []
+     },
+     {
+      "area": "G3_5",
+      "name": "Chimeral Wetlands",
+      "shortName": "Chimeral Wetlands",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0,
+      "best": null,
+      "record": null,
+      "ups": []
+     },
+     {
+      "area": "G3_6_1",
+      "name": "Jiquani's Machinarium",
+      "shortName": "Jiquani's Machinarium",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0,
+      "best": null,
+      "record": null,
+      "ups": [
+       {
+        "kind": "fire",
+        "upgrade": "+10% fire res",
+        "status": "todo"
+       }
+      ]
+     },
+     {
+      "area": "G3_6_2",
+      "name": "Jiquani's Sanctum",
+      "shortName": "Jiquani's Sanctum",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0,
+      "best": null,
+      "record": null,
+      "ups": []
+     },
+     {
+      "area": "G3_2_2",
+      "name": "The Matlan Waterways",
+      "shortName": "Matlan Waterways",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0,
+      "best": null,
+      "record": null,
+      "ups": []
+     },
+     {
+      "area": "G3_7",
+      "name": "The Azak Bog",
+      "shortName": "Azak Bog",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0,
+      "best": null,
+      "record": null,
+      "ups": [
+       {
+        "kind": "spirit",
+        "upgrade": "+30 spirit",
+        "status": "todo"
+       }
+      ]
+     },
+     {
+      "area": "G3_8",
+      "name": "The Drowned City",
+      "shortName": "Drowned City",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0,
+      "best": null,
+      "record": null,
+      "ups": []
+     },
+     {
+      "area": "G3_11",
+      "name": "Apex of Filth",
+      "shortName": "Apex of Filth",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0,
+      "best": null,
+      "record": null,
+      "ups": []
+     },
+     {
+      "area": "G3_12",
+      "name": "Temple of Kopec",
+      "shortName": "Temple of Kopec",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0,
+      "best": null,
+      "record": null,
+      "ups": []
+     },
+     {
+      "area": "G3_14",
+      "name": "Utzaal",
+      "shortName": "Utzaal",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0,
+      "best": null,
+      "record": null,
+      "ups": []
+     },
+     {
+      "area": "G3_16",
+      "name": "Aggorat",
+      "shortName": "Aggorat",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0,
+      "best": null,
+      "record": null,
+      "ups": [
+       {
+        "kind": "passives",
+        "upgrade": "+2 passives",
+        "status": "todo"
+       }
+      ]
+     },
+     {
+      "area": "G3_17",
+      "name": "The Black Chambers",
+      "shortName": "Black Chambers",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0,
+      "best": null,
+      "record": null,
+      "ups": []
+     }
+    ],
+    "seconds": 0,
+    "fieldSeconds": 0,
+    "townSeconds": 0,
+    "afkSeconds": 0,
+    "finished": false,
+    "baseline": null,
+    "delta": null,
+    "bestPossible": null,
+    "upgrades": {
+     "done": [],
+     "missed": [],
+     "todo": [
+      "+2 passives",
+      "stun, ailment or mana",
+      "+10% fire res",
+      "+30 spirit",
+      "+2 passives",
+      "+2 ascendancy"
+     ]
+    },
+    "deaths": 0,
+    "coaching": []
+   }
+  ],
+  "campaign": null,
+  "pace": {
+   "delta": 410
+  },
+  "zones": [
+   {
+    "area": "G1_1",
+    "zone": "The Riverbank",
+    "act": "Act 1",
+    "seconds": 100,
+    "afkSeconds": 0,
+    "best": 100,
+    "lost": 0,
+    "entries": 1,
+    "reentries": 0,
+    "resumes": 0,
+    "deaths": 0,
+    "areaLevel": 1,
+    "charLevel": 40,
+    "underLevelled": false
+   },
+   {
+    "area": "G2_1",
+    "zone": "Vastiri Outskirts",
+    "act": "Act 2",
+    "seconds": 150,
+    "afkSeconds": 0,
+    "best": 150,
+    "lost": 0,
+    "entries": 1,
+    "reentries": 0,
+    "resumes": 0,
+    "deaths": 0,
+    "areaLevel": 16,
+    "charLevel": 40,
+    "underLevelled": false
+   },
+   {
+    "area": "G2_8",
+    "zone": "Deshar",
+    "act": "Act 2",
+    "seconds": 200,
+    "afkSeconds": 0,
+    "best": 170,
+    "lost": 30,
+    "entries": 1,
+    "reentries": 0,
+    "resumes": 0,
+    "deaths": 0,
+    "areaLevel": 28,
+    "charLevel": 40,
+    "underLevelled": false
+   },
+   {
+    "area": "G2_9_1",
+    "zone": "Path of Mourning",
+    "act": "Act 2",
+    "seconds": 430,
+    "afkSeconds": 0,
+    "best": 160,
+    "lost": 270,
+    "entries": 2,
+    "reentries": 1,
+    "resumes": 0,
+    "deaths": 1,
+    "areaLevel": 28,
+    "charLevel": 40,
+    "underLevelled": false
+   },
+   {
+    "area": "G2_9_2",
+    "zone": "The Spires of Deshar",
+    "act": "Act 2",
+    "seconds": 140,
+    "afkSeconds": 0,
+    "best": 200,
+    "lost": -60,
+    "entries": 1,
+    "reentries": 0,
+    "resumes": 0,
+    "deaths": 0,
+    "areaLevel": 29,
+    "charLevel": 40,
+    "underLevelled": false
+   },
+   {
+    "area": "G2_13",
+    "zone": "Trial of the Sekhemas",
+    "act": "Act 2",
+    "seconds": 420,
+    "afkSeconds": 0,
+    "best": 420,
+    "lost": 0,
+    "entries": 1,
+    "reentries": 0,
+    "resumes": 0,
+    "deaths": 0,
+    "areaLevel": 22,
+    "charLevel": 40,
+    "underLevelled": false
+   },
+   {
+    "area": "G2_12",
+    "zone": "Dreadnought",
+    "act": "Act 2",
+    "seconds": 300,
+    "afkSeconds": 0,
+    "best": 300,
+    "lost": 0,
+    "entries": 1,
+    "reentries": 0,
+    "resumes": 0,
+    "deaths": 0,
+    "areaLevel": 30,
+    "charLevel": 40,
+    "underLevelled": false
+   },
+   {
+    "area": "G3_1",
+    "zone": "Sandswept Marsh",
+    "act": "Act 3",
+    "seconds": 0,
+    "afkSeconds": 0,
+    "best": null,
+    "lost": 0,
+    "entries": 1,
+    "reentries": 0,
+    "resumes": 0,
+    "deaths": 0,
+    "areaLevel": 33,
+    "charLevel": 40,
+    "underLevelled": false
+   }
+  ],
+  "biggestLosses": [
+   {
+    "area": "G2_9_1",
+    "zone": "Path of Mourning",
+    "act": "Act 2",
+    "seconds": 430,
+    "afkSeconds": 0,
+    "best": 160,
+    "lost": 270,
+    "entries": 2,
+    "reentries": 1,
+    "resumes": 0,
+    "deaths": 1,
+    "areaLevel": 28,
+    "charLevel": 40,
+    "underLevelled": false
+   },
+   {
+    "area": "G2_8",
+    "zone": "Deshar",
+    "act": "Act 2",
+    "seconds": 200,
+    "afkSeconds": 0,
+    "best": 170,
+    "lost": 30,
+    "entries": 1,
+    "reentries": 0,
+    "resumes": 0,
+    "deaths": 0,
+    "areaLevel": 28,
+    "charLevel": 40,
+    "underLevelled": false
+   }
+  ],
+  "reentries": [
+   {
+    "area": "G2_9_1",
+    "zone": "Path of Mourning",
+    "entries": 2,
+    "reentries": 1,
+    "resumes": 0,
+    "seconds": 430
+   }
+  ],
+  "unknownGaps": {
+   "seconds": 0,
+   "count": 0,
+   "counted": false
+  },
+  "town": {
+   "seconds": 390,
+   "trips": 4
+  },
+  "deaths": [
+   {
+    "time": 1795516940.0,
+    "area": "G2_9_1",
+    "char_level": 40,
+    "zone": "Path of Mourning"
+   }
+  ],
+  "loading": {
+   "seconds": 0,
+   "screens": 0,
+   "overlapsZoneTime": true,
+   "note": "Loading screens happen inside zone visits: this time is already part of the zone times."
+  },
+  "underLevelled": [],
+  "sumOfBest": 1890,
+  "sumOfBestNote": "Fastest time per zone over all runs (this one included) plus this run's town time; no single run played it. Compare with baselineRuns for a real run.",
+  "zoneSeconds": 1740,
+  "contentRevision": "0.5.5 r5"
+ }
+}

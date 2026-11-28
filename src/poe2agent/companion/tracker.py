@@ -693,6 +693,41 @@ class Tracker:
                 added += 1
         return added
 
+    def backfill_defeats(self, lines: Any, speakers: set[str], defeats: dict[tuple[str, str], dict[str, Any]], run_id: int) -> int:
+        """Store the boss defeats (Content.defeat_lines) in log lines read before those lines were
+        parsed, for one run only: a defeat counts when it falls inside one of the run's visits to the
+        boss's zone, as _on_defeat would have counted it live. A boss already confirmed, or that the
+        player said is not beaten (confirmed = 0), is left alone, so running it again changes nothing.
+        Returns how many defeats were added."""
+        from .logwatch import parse_line
+
+        who = {speaker for speaker, _start in defeats}
+        added = 0
+        for line in lines:
+            if not any(f"{speaker}:" in line for speaker in who):
+                continue
+            event = parse_line(line, speakers, defeats)
+            if event is None or event.kind != "defeat":
+                continue
+            visit = self.db.execute(
+                "select area from visits where run_id = ? and entered <= ? and (left is null or left >= ?) order by entered desc limit 1",
+                (run_id, event.time, event.time),
+            ).fetchone()
+            zones = event.data.get("zones") or []
+            if visit is None or (zones and visit["area"] not in zones):
+                continue
+            row = self.db.execute("select confirmed from bosses where run_id = ? and name = ?", (run_id, event.data["boss"])).fetchone()
+            if row is not None and row["confirmed"] is not None:
+                continue
+            self.db.execute(
+                "insert into bosses (run_id, name, area, first_seen, confirmed) values (?, ?, ?, ?, ?) "
+                "on conflict (run_id, name) do update set first_seen = coalesce(bosses.first_seen, excluded.first_seen), "
+                "area = coalesce(bosses.area, excluded.area), confirmed = excluded.confirmed",
+                (run_id, event.data["boss"], visit["area"], event.time, event.time),
+            )
+            added += 1
+        return added
+
     def passives_spent(self, run_id: int) -> int:
         row = self.db.execute(
             "select coalesce(sum(case when allocated then 1 else -1 end), 0) from passives where run_id = ?", (run_id,)

@@ -335,6 +335,8 @@ def export(session: Session, name: str | None = None, *, write: bool = True, gea
             compact.append({
                 "level": stage["level"], "verdict": stage["verdict"],
                 "resist": weakest.lower(), "shortfall": stage["resistances"][weakest]["shortfall"],
+                # Every element's shortfall, for checks that care about one (the companion's boss prep).
+                "resists": {kind.lower(): stage["resistances"][kind]["shortfall"] or 0 for kind in ELEMENTS},
                 "dpsChangePct": stage.get("dps_change_pct"), "reasons": stage["reasons"],
                 "gearMode": stage["gear"]["mode"], "gearNeeds": _gear_note(stage),
                 "danger": next(iter(stage["danger_reasons"]), None),

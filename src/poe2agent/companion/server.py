@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hashlib
 import json
 import sys
 import time
@@ -39,6 +40,9 @@ WEB_DIR = Path(__file__).parent / "web"
 POLL_SECONDS = 0.5
 HEARTBEAT_SECONDS = 20
 VENDOR_COPY_INTERVAL = 3
+# How much of the log before the saved offset the boss-defeat backfill reads: a whole campaign run's
+# lines fit with room to spare, and an old log of many leagues is never read in full.
+DEFEAT_BACKFILL_BYTES = 256 * 1024 * 1024
 
 
 def log_path() -> Path:
@@ -193,9 +197,43 @@ class Companion:
         self.tracker.set_meta("rewards_backfill", "1")
         self.tracker.commit()
 
+    def backfill_defeats(self) -> None:
+        """Once per run and set of known defeat lines: the boss defeats in the part of the log read
+        before those lines were parsed (up to the saved offset), for the current run or else the last
+        one, so a campaign finished or a boss beaten in older lines counts too. Only the last
+        DEFEAT_BACKFILL_BYTES before the offset are read, a line at a time."""
+        run = self.tracker.active_run() or self.tracker.last_run()
+        end = self.tailer.offset or 0
+        if run is None or not end or not self.defeats:
+            return
+        digest = hashlib.sha1(repr(sorted(self.defeats)).encode("utf-8")).hexdigest()[:12]
+        key = f"{run['id']}:{digest}"
+        if self.tracker._meta("defeats_backfill") == key:
+            return
+        start = max(0, end - DEFEAT_BACKFILL_BYTES)
+        try:
+            with self.tailer.path.open("rb") as handle:
+                handle.seek(start)
+                if start:
+                    handle.readline()  # the part of a line before the window
+
+                def lines() -> Any:
+                    while handle.tell() < end:
+                        raw = handle.readline()
+                        if not raw:
+                            return
+                        yield raw.decode("utf-8", errors="replace").rstrip("\r\n")
+
+                self.tracker.backfill_defeats(lines(), self.speakers, self.defeats, run["id"])
+        except OSError:
+            return  # no log to read: try again on the next start
+        self.tracker.set_meta("defeats_backfill", key)
+        self.tracker.commit()
+
     def catch_up(self) -> None:
         """Read everything already in the log, so earlier runs are known on the first start."""
         self.backfill_rewards()
+        self.backfill_defeats()
         while True:
             before = self.tailer.offset
             self.poll(inputs=False, live=False)  # old log lines say nothing about the controller now

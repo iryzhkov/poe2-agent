@@ -944,8 +944,24 @@ For a tablet the player mostly does not look at, the page also:
   (the same colours as the strip's edges);
 - shows a large end-of-act card over a 90% scrim after entering a new act (act time against the
   baseline, the run so far against the baselines of the acts it finished, the predicted finish,
-  upgrades collected, missed upgrades as red chips naming their zone, deaths, slowest zone); it
-  closes after twelve seconds, on the next zone change, or on a tap;
+  upgrades collected, missed upgrades as red chips naming their zone, deaths, and "Where time
+  went": the zones that lost the most time against the baseline, each with the reasons the log
+  shows (re-entries, deaths, under-levelled, AFK, long town trips) and one tip from the zone's
+  notes, the same evidence as the agent's run report); a missed upgrade that can still be
+  collected says what a trip back costs inside its chip ("Worth it? ≈2 min via the Spires of
+  Deshar waypoint"); it closes after twelve seconds, on the next zone change, or on a tap. The
+  known-campaign-done card has no predicted finish;
+- in town, lists missed permanent upgrades still worth going back for under "Worth going back?",
+  cheapest first: from town by the nearest waypoint to the upgrade's zone, through the zones
+  between, then half that zone and a portal back, each zone at the player's own fastest time
+  (else a default of 2:30). A × hides one for the rest of the run. Ascendancy trials and
+  upgrades the notes mark `collectLater: false` are left out. Never on the field glance;
+- before an act boss (in the zone before its zone on the route, and in its zone) the glance's slot
+  says the defence its notes source (`actBoss.prep` in the act files: resistances and a level,
+  taken from the zone's own tips) against the build plan's check at the character's level:
+  "Count Geonor: cold −12% · get cold res" in amber when short, "ready" in green, "no prep
+  notes" in grey for a boss whose notes name nothing (Doryani and Tavakai today). Without a
+  build plan a sourced resistance reads "matters · no build check";
 - keeps the screen on with the Screen Wake Lock API, or a muted looping video where that API is
   missing, and has a web app manifest so it can run full screen from the home screen.
 

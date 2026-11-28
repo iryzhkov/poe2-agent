@@ -424,7 +424,8 @@ button {
   color: var(--faint);
   font-variant-numeric: tabular-nums;
 }
-.seg .sl.off { visibility: hidden; }
+/* A hidden label is held inside its segment, so the last segment's never widens the page. */
+.seg .sl.off { visibility: hidden; max-width: 100%; overflow: hidden; }
 /* The live zone is marked by shape, not by colour: a white caret above it on the black page and a
    white frame with a black gap inside it. Both stay the same whatever the fill does, so a zone that
    has run red next to a red finished loss still reads as the current one, at any segment width. */
@@ -1523,6 +1524,41 @@ button {
 .mchip b { color: #fff; font-weight: 800; }
 .mchip small { font-size: .8em; }
 
+/* Going back for a missed upgrade: a calm suggestion, outlined in grey, never red. */
+.goback { display: flex; flex-direction: column; gap: .6em; }
+.gb { display: flex; align-items: center; gap: .8em; min-width: 0; padding: .6em .9em; border-radius: .5em; box-shadow: inset 0 0 0 2px #3a3a3a; }
+.gb > .ico { flex: none; width: 2em; height: 2em; color: var(--soft); }
+.gbx { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: .25em; }
+.gbx b { font: 800 1.7em/1.15 "Inter Tight", Inter, sans-serif; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gbx span { font: 600 1.35em/1.25 Inter, system-ui, sans-serif; color: var(--soft); }
+.gb .tiny { flex: none; min-width: 44px; min-height: 44px; font-size: 1.6em; }
+.cols.town .goback { margin: .6em 0 1em; }
+.cols.town .rews + .labs { margin-top: 1.2em; }
+/* On the act card a missed upgrade worth going back for says so inside its chip. */
+.mchip.back { flex-wrap: wrap; }
+.mchip .gbw { flex-basis: 100%; font: 600 .8em/1.25 Inter, system-ui, sans-serif; font-style: normal; color: #e8e8e8; }
+
+/* Where an act lost time: zone and time lost, the log's reasons, one tip from the zone notes. */
+.coach { display: flex; flex-direction: column; gap: .5em; }
+.crow { padding: .45em 0; border-top: 2px solid var(--rule); min-width: 0; }
+.cr1 { display: flex; align-items: baseline; gap: .7em; min-width: 0; }
+.cr1 b { font: 800 1.7em/1.15 "Inter Tight", Inter, sans-serif; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.cr1 .clost { flex: none; font: 800 1.6em/1 "Inter Tight", Inter, sans-serif; font-variant-numeric: tabular-nums; }
+.cr2 { font: 600 1.35em/1.3 Inter, system-ui, sans-serif; color: var(--soft); }
+.acin .ctip, .actrun .ctip, .ctip { margin: .15em 0 0; font: 500 1.3em/1.3 Inter, system-ui, sans-serif; color: var(--dim); }
+
+/* The act boss ahead: calm grey, green when ready, amber only when something falls short. */
+.gslot.prep .prow { flex: 1; display: flex; align-items: center; gap: 1em; min-height: 0; }
+.gslot.prep .prow > .ico { flex: none; width: 3em; height: 3em; color: var(--dim); }
+.prx { min-width: 0; display: flex; flex-direction: column; gap: .35em; }
+.prx b { font: 800 2.2em/1.15 "Inter Tight", Inter, sans-serif; color: var(--soft); }
+.prx span { font: 500 1.3em/1.3 Inter, system-ui, sans-serif; color: var(--dim); }
+.gslot.prep.ready .prx b, .gslot.prep.ready .prow > .ico { color: var(--good); }
+.gslot.prep.gap { background: #1c1a10; box-shadow: inset .5em 0 0 var(--here), inset 0 0 0 2px #4a3f1a; }
+.gslot.prep.gap .prx b, .gslot.prep.gap .prow > .ico { color: var(--here); }
+.gslot.prep.neutral .prx b { color: var(--dim); }
+.gslot.prep.camp .prx b { color: var(--ink); }
+
 /* Run view: the lead lines, white times and coloured verdicts; Stop apart from Start, held to act. */
 .runhead .leads { flex: none; display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-end; gap: .3em; }
 .lead { display: flex; align-items: baseline; gap: .7em; white-space: nowrap; }
@@ -1622,6 +1658,9 @@ button {
 .actb { font-size: max(1.6em, 9px); }
 .acin p, .actrun p { font-size: max(1.7em, 9px); }
 .acin em { font-size: max(1.2em, 9px); }
+.gbx b, .cr1 b, .cr1 .clost { font-size: max(1.6em, 10px); }
+.gbx span, .cr2, .ctip, .acin .ctip, .actrun .ctip, .mchip .gbw { font-size: max(1.3em, 9px); }
+.gb .tiny { font-size: max(1.6em, 14px); }
 .then { font-size: max(1.5em, 9px); }
 .then b { font-size: max(.8em, 9px); }
 .pend .row b { font-size: max(1.7em, 9px); }

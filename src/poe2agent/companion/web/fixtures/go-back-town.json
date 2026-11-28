@@ -1,0 +1,1182 @@
+{
+ "example": true,
+ "note": "Synthetic example data: made-up characters and times.",
+ "state": {
+  "now": 1795518315.0,
+  "mode": "items",
+  "area": "G2_town",
+  "zoneName": "The Ardura Caravan",
+  "act": "Act II",
+  "areaLevel": 31,
+  "zoneSeconds": 5.0,
+  "objective": null,
+  "steps": [],
+  "noNotes": false,
+  "routePosition": null,
+  "exits": null,
+  "levelling": null,
+  "tips": [],
+  "layout": null,
+  "yourNote": null,
+  "yourNoteScope": null,
+  "sources": [],
+  "contentRevision": "0.5.5 r5",
+  "contentVersion": {
+   "notesPatch": "0.5.5",
+   "dataVersion": null,
+   "dataPatch": null,
+   "newer": false,
+   "message": "zone notes are for 0.5.5; no game data installed to compare with"
+  },
+  "game": {
+   "lastLine": 1795518310.0,
+   "running": true,
+   "quietSeconds": 0
+  },
+  "filterStage": null,
+  "filterWarning": null,
+  "rewardsToCollect": [
+   {
+    "name": "Tradition's Toll",
+    "reward": "Give the letter to Shambrin",
+    "zone": "The Ardura Caravan",
+    "status": "chain",
+    "chain": "traditions-toll",
+    "link": 1,
+    "index": 2,
+    "total": 2
+   }
+  ],
+  "nextZones": [],
+  "filter": null,
+  "afk": false,
+  "afkSince": null,
+  "afkReason": null,
+  "controller": false,
+  "zoneAfkSeconds": 0,
+  "run": {
+   "id": 2,
+   "character": "Hero",
+   "class": "Sorceress",
+   "label": null,
+   "level": 40,
+   "partial": false,
+   "startArea": "G1_1",
+   "startAreaName": "The Riverbank",
+   "identity": {
+    "status": "confirmed"
+   },
+   "seconds": 2015.0,
+   "actSeconds": 1915.0,
+   "actFieldSeconds": 1640.0,
+   "actTownSeconds": 275.0,
+   "afkSeconds": 0,
+   "actAfkSeconds": 0.0,
+   "unknownGaps": 0,
+   "deaths": 1,
+   "deathsThisAct": 1,
+   "levelState": "over",
+   "levelGap": -9,
+   "best": 1620.0,
+   "baselineRun": 1,
+   "passivePoints": {
+    "earned": 39,
+    "spent": 0,
+    "unspent": 39,
+    "estimate": true,
+    "source": "estimate",
+    "inferredWeaponSet": 0,
+    "unconfirmed": 4,
+    "assumed": 0,
+    "overspent": 0,
+    "weaponSet": {
+     "earned": 0,
+     "spent": 0,
+     "perSet": [
+      0,
+      0
+     ],
+     "unspent": 0,
+     "unconfirmed": 4,
+     "assumed": 0
+    }
+   },
+   "versusBest": {
+    "zoneBest": 220.0,
+    "atEntry": 100.0,
+    "bestAtEntry": 100.0,
+    "entryDelta": 0.0
+   },
+   "splits": {
+    "act": "Act II",
+    "current": null,
+    "baselineRun": 1,
+    "hasBest": true,
+    "zones": [
+     {
+      "area": "G2_1",
+      "name": "Vastiri Outskirts",
+      "shortName": "Vastiri Outskirts",
+      "status": "done",
+      "seconds": 150.0,
+      "afkSeconds": 0.0,
+      "atEntry": 140.0,
+      "anyOrder": false,
+      "best": 150.0,
+      "bestAtEntry": 140.0,
+      "record": 150.0
+     },
+     {
+      "area": "G2_3",
+      "name": "The Halani Gates",
+      "shortName": "Halani Gates",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0.0,
+      "atEntry": null,
+      "anyOrder": false,
+      "best": null,
+      "bestAtEntry": null,
+      "record": null
+     },
+     {
+      "area": "G2_10_1",
+      "name": "Mawdun Quarry",
+      "shortName": "Mawdun Quarry",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0.0,
+      "atEntry": null,
+      "anyOrder": false,
+      "best": null,
+      "bestAtEntry": null,
+      "record": null
+     },
+     {
+      "area": "G2_10_2",
+      "name": "Mawdun Mine",
+      "shortName": "Mawdun Mine",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0.0,
+      "atEntry": null,
+      "anyOrder": false,
+      "best": null,
+      "bestAtEntry": null,
+      "record": null
+     },
+     {
+      "area": "G2_2",
+      "name": "Traitor's Passage",
+      "shortName": "Traitor's Passage",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0.0,
+      "atEntry": null,
+      "anyOrder": false,
+      "best": null,
+      "bestAtEntry": null,
+      "record": null
+     },
+     {
+      "area": "G2_5_1",
+      "name": "Mastodon Badlands",
+      "shortName": "Mastodon Badlands",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0.0,
+      "atEntry": null,
+      "anyOrder": false,
+      "best": null,
+      "bestAtEntry": null,
+      "record": null
+     },
+     {
+      "area": "G2_5_2",
+      "name": "The Bone Pits",
+      "shortName": "Bone Pits",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0.0,
+      "atEntry": null,
+      "anyOrder": false,
+      "best": null,
+      "bestAtEntry": null,
+      "record": null
+     },
+     {
+      "area": "G2_4_1",
+      "name": "Keth",
+      "shortName": "Keth",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0.0,
+      "atEntry": null,
+      "anyOrder": false,
+      "best": null,
+      "bestAtEntry": null,
+      "record": null
+     },
+     {
+      "area": "G2_4_2",
+      "name": "The Lost City",
+      "shortName": "Lost City",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0.0,
+      "atEntry": null,
+      "anyOrder": false,
+      "best": null,
+      "bestAtEntry": null,
+      "record": null
+     },
+     {
+      "area": "G2_4_3",
+      "name": "Buried Shrines",
+      "shortName": "Buried Shrines",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0.0,
+      "atEntry": null,
+      "anyOrder": false,
+      "best": null,
+      "bestAtEntry": null,
+      "record": null
+     },
+     {
+      "area": "G2_6",
+      "name": "Valley of the Titans",
+      "shortName": "Valley",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0.0,
+      "atEntry": null,
+      "anyOrder": false,
+      "best": null,
+      "bestAtEntry": null,
+      "record": null
+     },
+     {
+      "area": "G2_7",
+      "name": "The Titan Grotto",
+      "shortName": "Titan Grotto",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0.0,
+      "atEntry": null,
+      "anyOrder": false,
+      "best": null,
+      "bestAtEntry": null,
+      "record": null
+     },
+     {
+      "area": "G2_8",
+      "name": "Deshar",
+      "shortName": "Deshar",
+      "status": "done",
+      "seconds": 200.0,
+      "afkSeconds": 0.0,
+      "atEntry": 290.0,
+      "anyOrder": false,
+      "best": 170.0,
+      "bestAtEntry": 290.0,
+      "record": 170.0
+     },
+     {
+      "area": "G2_9_1",
+      "name": "Path of Mourning",
+      "shortName": "Path of Mourning",
+      "status": "done",
+      "seconds": 430.0,
+      "afkSeconds": 0.0,
+      "atEntry": 490.0,
+      "anyOrder": false,
+      "best": 160.0,
+      "bestAtEntry": 460.0,
+      "record": 160.0
+     },
+     {
+      "area": "G2_9_2",
+      "name": "The Spires of Deshar",
+      "shortName": "Spires of Deshar",
+      "status": "done",
+      "seconds": 140.0,
+      "afkSeconds": 0.0,
+      "atEntry": 990.0,
+      "anyOrder": false,
+      "best": 200.0,
+      "bestAtEntry": 620.0,
+      "record": 200.0
+     },
+     {
+      "area": "G2_13",
+      "name": "Trial of the Sekhemas",
+      "shortName": "Trial",
+      "status": "done",
+      "seconds": 420.0,
+      "afkSeconds": 0.0,
+      "atEntry": 1290.0,
+      "anyOrder": false,
+      "best": 420.0,
+      "bestAtEntry": 910.0,
+      "record": 420.0
+     },
+     {
+      "area": "G2_12",
+      "name": "Dreadnought",
+      "shortName": "Dreadnought",
+      "status": "done",
+      "seconds": 300.0,
+      "afkSeconds": 0.0,
+      "atEntry": 1710.0,
+      "anyOrder": false,
+      "best": 300.0,
+      "bestAtEntry": 1330.0,
+      "record": 300.0
+     }
+    ]
+   },
+   "baselineMatch": "same-class",
+   "baselineClass": "Sorceress",
+   "uncutGems": {
+    "collected": 0,
+    "available": 15
+   },
+   "projection": {
+    "factor": 1.2,
+    "act": {
+     "eta": 1915.0,
+     "pace": 1915.0,
+     "remaining": 0.0,
+     "ratio": 1.1714285714285715,
+     "fallback": [],
+     "unknown": [
+      "G2_3",
+      "G2_10_1",
+      "G2_10_2",
+      "G2_2",
+      "G2_5_1",
+      "G2_5_2",
+      "G2_4_1",
+      "G2_4_2",
+      "G2_4_3",
+      "G2_6",
+      "G2_7"
+     ],
+     "baseline": 1620.0
+    },
+    "run": {
+     "eta": 2087.0,
+     "pace": 2085.285714285714,
+     "baseline": null,
+     "partial": true,
+     "missing": 1,
+     "fallbackActs": [
+      "Act III"
+     ]
+    }
+   },
+   "paceBar": {
+    "fill": 1.0,
+    "colour": "even",
+    "baseline": 1620.0,
+    "bestPossible": null
+   }
+  },
+  "buildPlan": null,
+  "sideBosses": [
+   {
+    "name": "Balbala, the Traitor",
+    "zone": "Traitor's Passage",
+    "here": false,
+    "reward": "Djinn Barya (opens Trial of the Sekhemas, first Ascendancy)",
+    "upgrade": null,
+    "kind": null,
+    "verdict": "skip",
+    "status": "pending",
+    "progress": "open",
+    "confidence": "medium",
+    "manual": false,
+    "gems": []
+   },
+   {
+    "name": "L'im the Impaler",
+    "zone": "The Halani Gates",
+    "here": false,
+    "reward": "Level 6 uncut skill gem (poe2db); nothing permanent",
+    "upgrade": null,
+    "kind": null,
+    "verdict": "skip",
+    "status": "pending",
+    "progress": "open",
+    "confidence": "medium",
+    "manual": false,
+    "gems": [
+     {
+      "type": "skill",
+      "level": 6
+     }
+    ]
+   },
+   {
+    "name": "Kabala, Constrictor Queen",
+    "zone": "Keth",
+    "here": false,
+    "reward": "+2 Passive Skill Points and 2 Weapon Set Passive Skill Points (Book of Specialisation)",
+    "upgrade": "+2 passives",
+    "kind": "passives",
+    "verdict": "must",
+    "status": "pending",
+    "progress": "open",
+    "confidence": "high",
+    "manual": false,
+    "gems": []
+   },
+   {
+    "name": "Relic Altar (Ancient Vows)",
+    "zone": "Valley of the Titans",
+    "here": false,
+    "reward": "+1 Charm Slot and a charm buff choice",
+    "upgrade": "+1 charm slot",
+    "kind": "charm",
+    "verdict": "must",
+    "status": "pending",
+    "progress": "open",
+    "confidence": "high",
+    "manual": true,
+    "gems": []
+   },
+   {
+    "name": "Fallen Dekhara (Tradition's Toll)",
+    "zone": "Deshar",
+    "here": false,
+    "reward": "+2 Passive Skill Points and 2 Weapon Set Passive Skill Points (Book of Specialisation)",
+    "upgrade": "+2 passives",
+    "kind": "passives",
+    "verdict": "must",
+    "status": "pending",
+    "progress": "open",
+    "confidence": "high",
+    "manual": true,
+    "gems": []
+   },
+   {
+    "name": "Sisters of Garukhan",
+    "zone": "The Spires of Deshar",
+    "here": false,
+    "reward": "+10% Lightning Resistance",
+    "upgrade": "+10% lightning res",
+    "kind": "lightning",
+    "verdict": "must",
+    "status": "pending",
+    "progress": "open",
+    "confidence": "high",
+    "manual": true,
+    "gems": []
+   },
+   {
+    "name": "Trial of the Sekhemas",
+    "zone": "Trial of the Sekhemas",
+    "here": false,
+    "reward": "2 Ascendancy Passive Skill Points (needs a Djinn Barya)",
+    "upgrade": "+2 ascendancy",
+    "kind": "ascendancy",
+    "verdict": "must",
+    "status": "pending",
+    "progress": "open",
+    "confidence": "high",
+    "manual": true,
+    "gems": []
+   },
+   {
+    "name": "Golden Chest (Lost City)",
+    "zone": "The Lost City",
+    "here": false,
+    "reward": "Level 6 uncut spirit gem on the first opening",
+    "upgrade": null,
+    "kind": null,
+    "verdict": "skip",
+    "status": "pending",
+    "progress": "open",
+    "confidence": "medium",
+    "manual": true,
+    "gems": [
+     {
+      "type": "spirit",
+      "level": 6
+     }
+    ]
+   },
+   {
+    "name": "Shrine of Bones (Mastodon Badlands)",
+    "zone": "Mastodon Badlands",
+    "here": false,
+    "reward": "Uncut support gem (level 1 or 2; maxroll's pages disagree)",
+    "upgrade": null,
+    "kind": null,
+    "verdict": "skip",
+    "status": "pending",
+    "progress": "open",
+    "confidence": "medium",
+    "manual": true,
+    "gems": [
+     {
+      "type": "support"
+     }
+    ]
+   },
+   {
+    "name": "Hushed Urn (Path of Mourning)",
+    "zone": "Path of Mourning",
+    "here": false,
+    "reward": "Level 2 uncut support gem from the Shifting Vases",
+    "upgrade": null,
+    "kind": null,
+    "verdict": "skip",
+    "status": "pending",
+    "progress": "open",
+    "confidence": "medium",
+    "manual": true,
+    "gems": [
+     {
+      "type": "support",
+      "level": 2
+     }
+    ]
+   },
+   {
+    "name": "Guarded Sarcophagus (Buried Shrines)",
+    "zone": "Buried Shrines",
+    "here": false,
+    "reward": "An uncut gem, type not stated in sources",
+    "upgrade": null,
+    "kind": null,
+    "verdict": "skip",
+    "status": "pending",
+    "progress": "open",
+    "confidence": "low",
+    "manual": true,
+    "gems": [
+     {
+      "type": "skill"
+     }
+    ]
+   }
+  ],
+  "upgrades": {
+   "act": "Act II",
+   "items": [
+    {
+     "name": "Kabala, Constrictor Queen",
+     "upgrade": "+2 passives",
+     "kind": "passives",
+     "reward": "+2 Passive Skill Points and 2 Weapon Set Passive Skill Points (Book of Specialisation)",
+     "zone": "G2_4_1",
+     "zoneName": "Keth",
+     "here": false,
+     "status": "missed",
+     "progress": "open",
+     "manual": false,
+     "auto": false,
+     "verdict": "must",
+     "confidence": "high",
+     "options": null,
+     "pick": null,
+     "choice": null
+    },
+    {
+     "name": "Relic Altar (Ancient Vows)",
+     "upgrade": "+1 charm slot",
+     "kind": "charm",
+     "reward": "+1 Charm Slot and a charm buff choice",
+     "zone": "G2_6",
+     "zoneName": "Valley of the Titans",
+     "here": false,
+     "status": "missed",
+     "progress": "open",
+     "manual": true,
+     "auto": false,
+     "verdict": "must",
+     "confidence": "high",
+     "options": [
+      {
+       "id": "duration",
+       "label": "+30% charm duration",
+       "kind": "charm"
+      },
+      {
+       "id": "other",
+       "label": "other charm buff",
+       "kind": "charm"
+      }
+     ],
+     "pick": "Pick 1 of 2: +30% charm duration \u00b7 other charm buff",
+     "choice": null
+    },
+    {
+     "name": "Fallen Dekhara (Tradition's Toll)",
+     "upgrade": "+2 passives",
+     "kind": "passives",
+     "reward": "+2 Passive Skill Points and 2 Weapon Set Passive Skill Points (Book of Specialisation)",
+     "zone": "G2_8",
+     "zoneName": "Deshar",
+     "here": false,
+     "status": "missed",
+     "progress": "open",
+     "manual": true,
+     "auto": false,
+     "verdict": "must",
+     "confidence": "high",
+     "options": null,
+     "pick": null,
+     "choice": null
+    },
+    {
+     "name": "Sisters of Garukhan",
+     "upgrade": "+10% lightning res",
+     "kind": "lightning",
+     "reward": "+10% Lightning Resistance",
+     "zone": "G2_9_2",
+     "zoneName": "The Spires of Deshar",
+     "here": false,
+     "status": "missed",
+     "progress": "open",
+     "manual": true,
+     "auto": false,
+     "verdict": "must",
+     "confidence": "high",
+     "options": null,
+     "pick": null,
+     "choice": null
+    },
+    {
+     "name": "Trial of the Sekhemas",
+     "upgrade": "+2 ascendancy",
+     "kind": "ascendancy",
+     "reward": "2 Ascendancy Passive Skill Points (needs a Djinn Barya)",
+     "zone": "G2_13",
+     "zoneName": "Trial of the Sekhemas",
+     "here": false,
+     "status": "missed",
+     "progress": "open",
+     "manual": true,
+     "auto": false,
+     "verdict": "must",
+     "confidence": "high",
+     "options": null,
+     "pick": null,
+     "choice": null
+    }
+   ],
+   "done": 0,
+   "total": 5,
+   "earlier": [
+    {
+     "act": "Act I",
+     "items": [
+      {
+       "name": "Beira of the Rotten Pack",
+       "upgrade": "+10% cold res",
+       "kind": "cold",
+       "reward": "+10% Cold Resistance",
+       "zone": "G1_2",
+       "zoneName": "Clearfell",
+       "here": false,
+       "status": "missed",
+       "progress": "open",
+       "manual": false,
+       "auto": false,
+       "verdict": "must",
+       "confidence": "high",
+       "options": null,
+       "pick": null,
+       "choice": null
+      },
+      {
+       "name": "The Crowbell",
+       "upgrade": "+2 passives",
+       "kind": "passives",
+       "reward": "+2 Passive Skill Points and 2 Weapon Set Passive Skill Points (Book of Specialisation)",
+       "zone": "G1_11",
+       "zoneName": "Hunting Grounds",
+       "here": false,
+       "status": "missed",
+       "progress": "open",
+       "manual": false,
+       "auto": false,
+       "verdict": "must",
+       "confidence": "high",
+       "options": null,
+       "pick": null,
+       "choice": null
+      },
+      {
+       "name": "The King in the Mists",
+       "upgrade": "+30 spirit",
+       "kind": "spirit",
+       "reward": "+30 Spirit and a level 4 Uncut Spirit Gem (from the Gembloom Skull)",
+       "zone": "G1_12",
+       "zoneName": "Freythorn",
+       "here": false,
+       "status": "missed",
+       "progress": "open",
+       "manual": false,
+       "auto": false,
+       "verdict": "must",
+       "confidence": "high",
+       "options": null,
+       "pick": null,
+       "choice": null
+      },
+      {
+       "name": "Una's Lute",
+       "upgrade": "+2 passives",
+       "kind": "passives",
+       "reward": "+2 Passive Skill Points and 2 Weapon Set Passive Skill Points (Book of Specialisation)",
+       "zone": "G1_13_1",
+       "zoneName": "Ogham Farmlands",
+       "here": false,
+       "status": "missed",
+       "progress": "open",
+       "manual": true,
+       "auto": false,
+       "verdict": "must",
+       "confidence": "high",
+       "options": null,
+       "pick": null,
+       "choice": null
+      },
+      {
+       "name": "Candlemass, the Living Rite",
+       "upgrade": "+20 max life",
+       "kind": "life",
+       "reward": "+20 maximum Life",
+       "zone": "G1_15",
+       "zoneName": "Ogham Manor",
+       "here": false,
+       "status": "missed",
+       "progress": "open",
+       "manual": false,
+       "auto": false,
+       "verdict": "must",
+       "confidence": "medium",
+       "options": null,
+       "pick": null,
+       "choice": null
+      }
+     ]
+    }
+   ],
+   "ascendancy": 0
+  },
+  "nextTrial": {
+   "name": "Trial of the Sekhemas",
+   "zone": "G2_13",
+   "zoneName": "Trial of the Sekhemas",
+   "areaLevel": 22,
+   "key": "Djinn Barya",
+   "keyFrom": "Balbala in the Traitor's Passage, or the two vultures in Deshar",
+   "number": 1,
+   "level": 40,
+   "planLevel": null,
+   "check": null,
+   "ready": true,
+   "now": true
+  },
+  "zoneComplete": false,
+  "leftBehind": {
+   "zone": "G2_12",
+   "zoneName": "Dreadnought",
+   "at": 1795518310.0,
+   "upgrades": [],
+   "exits": [
+    "Sandswept Marsh"
+   ],
+   "drops": [],
+   "links": []
+  },
+  "lastAct": {
+   "act": "Act 1",
+   "next": "Act 2",
+   "at": 1795516440.0,
+   "title": "Act I",
+   "coaching": [],
+   "goBack": [
+    {
+     "name": "Beira of the Rotten Pack",
+     "upgrade": "+10% cold res",
+     "kind": "cold",
+     "zone": "G1_2",
+     "zoneName": "Clearfell",
+     "act": "Act I",
+     "waypoint": "G1_2",
+     "waypointName": "Clearfell",
+     "through": [],
+     "seconds": 105,
+     "minutes": 2,
+     "source": "default",
+     "words": "Worth it? \u22482 min via the Clearfell waypoint"
+    },
+    {
+     "name": "The Crowbell",
+     "upgrade": "+2 passives",
+     "kind": "passives",
+     "zone": "G1_11",
+     "zoneName": "Hunting Grounds",
+     "act": "Act I",
+     "waypoint": "G1_11",
+     "waypointName": "Hunting Grounds",
+     "through": [],
+     "seconds": 105,
+     "minutes": 2,
+     "source": "default",
+     "words": "Worth it? \u22482 min via the Hunting Grounds waypoint"
+    },
+    {
+     "name": "The King in the Mists",
+     "upgrade": "+30 spirit",
+     "kind": "spirit",
+     "zone": "G1_12",
+     "zoneName": "Freythorn",
+     "act": "Act I",
+     "waypoint": "G1_12",
+     "waypointName": "Freythorn",
+     "through": [],
+     "seconds": 105,
+     "minutes": 2,
+     "source": "default",
+     "words": "Worth it? \u22482 min via the Freythorn waypoint"
+    }
+   ],
+   "seconds": 100.0,
+   "baseline": 100.0,
+   "delta": 0.0,
+   "collected": [],
+   "missed": [
+    "+10% cold res",
+    "+2 passives",
+    "+30 spirit",
+    "+2 passives",
+    "+20 max life"
+   ],
+   "missedWhere": [
+    {
+     "name": "Beira of the Rotten Pack",
+     "upgrade": "+10% cold res",
+     "kind": "cold",
+     "zone": "G1_2",
+     "zoneName": "Clearfell",
+     "status": "missed"
+    },
+    {
+     "name": "The Crowbell",
+     "upgrade": "+2 passives",
+     "kind": "passives",
+     "zone": "G1_11",
+     "zoneName": "Hunting Grounds",
+     "status": "missed"
+    },
+    {
+     "name": "The King in the Mists",
+     "upgrade": "+30 spirit",
+     "kind": "spirit",
+     "zone": "G1_12",
+     "zoneName": "Freythorn",
+     "status": "missed"
+    },
+    {
+     "name": "Una's Lute",
+     "upgrade": "+2 passives",
+     "kind": "passives",
+     "zone": "G1_13_1",
+     "zoneName": "Ogham Farmlands",
+     "status": "missed"
+    },
+    {
+     "name": "Candlemass, the Living Rite",
+     "upgrade": "+20 max life",
+     "kind": "life",
+     "zone": "G1_15",
+     "zoneName": "Ogham Manor",
+     "status": "missed"
+    }
+   ],
+   "deaths": 0,
+   "slowest": null,
+   "runSeconds": 140,
+   "runBaseline": 100,
+   "runDelta": 40
+  },
+  "levelAdvice": null,
+  "visitingAhead": null,
+  "orderHint": null,
+  "goBack": [
+   {
+    "name": "Sisters of Garukhan",
+    "upgrade": "+10% lightning res",
+    "kind": "lightning",
+    "zone": "G2_9_2",
+    "zoneName": "The Spires of Deshar",
+    "act": "Act II",
+    "waypoint": "G2_9_2",
+    "waypointName": "The Spires of Deshar",
+    "through": [],
+    "seconds": 100,
+    "minutes": 2,
+    "source": "your times",
+    "words": "Worth it? \u22482 min via the Spires of Deshar waypoint"
+   },
+   {
+    "name": "Kabala, Constrictor Queen",
+    "upgrade": "+2 passives",
+    "kind": "passives",
+    "zone": "G2_4_1",
+    "zoneName": "Keth",
+    "act": "Act II",
+    "waypoint": "G2_4_1",
+    "waypointName": "Keth",
+    "through": [],
+    "seconds": 105,
+    "minutes": 2,
+    "source": "default",
+    "words": "Worth it? \u22482 min via the Keth waypoint"
+   },
+   {
+    "name": "Relic Altar (Ancient Vows)",
+    "upgrade": "+1 charm slot",
+    "kind": "charm",
+    "zone": "G2_6",
+    "zoneName": "Valley of the Titans",
+    "act": "Act II",
+    "waypoint": "G2_6",
+    "waypointName": "Valley of the Titans",
+    "through": [],
+    "seconds": 105,
+    "minutes": 2,
+    "source": "default",
+    "words": "Worth it? \u22482 min via the Valley of the Titans waypoint"
+   }
+  ],
+  "bossPrep": null,
+  "campaign": null,
+  "drop": null,
+  "chains": [
+   {
+    "id": "traditions-toll",
+    "quest": "Tradition's Toll",
+    "optional": false,
+    "total": 2,
+    "due": 1,
+    "started": true,
+    "links": [
+     {
+      "at": "G2_8",
+      "atName": "Deshar",
+      "do": "Loot the letter from the Fallen Dekhara",
+      "done": true
+     },
+     {
+      "at": "G2_town",
+      "atName": "The Ardura Caravan",
+      "do": "Give the letter to Shambrin",
+      "done": false
+     }
+    ]
+   }
+  ],
+  "chainLink": {
+   "chain": "traditions-toll",
+   "quest": "Tradition's Toll",
+   "link": 1,
+   "index": 2,
+   "total": 2,
+   "do": "Give the letter to Shambrin",
+   "at": "G2_town",
+   "atName": "The Ardura Caravan",
+   "when": "now",
+   "words": "Before you leave: Give the letter to Shambrin"
+  },
+  "unrecognisedRewards": [],
+  "actDots": [
+   {
+    "zone": "G2_1",
+    "name": "Vastiri Outskirts",
+    "state": "done",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G2_3",
+    "name": "The Halani Gates",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G2_10_1",
+    "name": "Mawdun Quarry",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G2_10_2",
+    "name": "Mawdun Mine",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G2_2",
+    "name": "Traitor's Passage",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G2_5_1",
+    "name": "Mastodon Badlands",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G2_5_2",
+    "name": "The Bone Pits",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G2_4_1",
+    "name": "Keth",
+    "state": "ahead",
+    "mark": "missed",
+    "ups": [
+     {
+      "kind": "passives",
+      "upgrade": "+2 passives",
+      "status": "missed"
+     }
+    ]
+   },
+   {
+    "zone": "G2_4_2",
+    "name": "The Lost City",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G2_4_3",
+    "name": "Buried Shrines",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G2_6",
+    "name": "Valley of the Titans",
+    "state": "ahead",
+    "mark": "missed",
+    "ups": [
+     {
+      "kind": "charm",
+      "upgrade": "+1 charm slot",
+      "status": "missed"
+     }
+    ]
+   },
+   {
+    "zone": "G2_7",
+    "name": "The Titan Grotto",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G2_8",
+    "name": "Deshar",
+    "state": "done",
+    "mark": "missed",
+    "ups": [
+     {
+      "kind": "passives",
+      "upgrade": "+2 passives",
+      "status": "missed"
+     }
+    ]
+   },
+   {
+    "zone": "G2_9_1",
+    "name": "Path of Mourning",
+    "state": "done",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G2_9_2",
+    "name": "The Spires of Deshar",
+    "state": "done",
+    "mark": "missed",
+    "ups": [
+     {
+      "kind": "lightning",
+      "upgrade": "+10% lightning res",
+      "status": "missed"
+     }
+    ]
+   },
+   {
+    "zone": "G2_13",
+    "name": "Trial of the Sekhemas",
+    "state": "done",
+    "mark": "missed",
+    "ups": [
+     {
+      "kind": "ascendancy",
+      "upgrade": "+2 ascendancy",
+      "status": "missed"
+     }
+    ]
+   },
+   {
+    "zone": "G2_12",
+    "name": "Dreadnought",
+    "state": "done",
+    "mark": null,
+    "ups": []
+   }
+  ],
+  "hero": {
+   "kind": "chain",
+   "big": "Before you leave: Give the letter to Shambrin",
+   "label": "Tradition's Toll 2/2",
+   "icon": "trip",
+   "tone": "todo"
+  },
+  "verdict": {
+   "kind": "chain",
+   "headline": "Before you leave: Give the letter to Shambrin",
+   "tone": "todo",
+   "upgrade": null,
+   "level": null,
+   "band": false,
+   "severity": "none",
+   "nextUpgrade": null,
+   "visiting": null,
+   "chain": {
+    "chain": "traditions-toll",
+    "quest": "Tradition's Toll",
+    "link": 1,
+    "index": 2,
+    "total": 2,
+    "do": "Give the letter to Shambrin",
+    "at": "G2_town",
+    "atName": "The Ardura Caravan",
+    "when": "now",
+    "words": "Before you leave: Give the letter to Shambrin"
+   }
+  }
+ }
+}
