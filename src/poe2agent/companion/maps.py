@@ -9,6 +9,8 @@ shows while mapping:
 - the map card: the map's name and tier, its live time against the player's own average for that
   map, how many times it was run before ("3rd time · avg 4:10 · best 3:02"), deaths, the notes
   content/maps.yaml sources, and for pinnacle and unique maps their bosses (from the game data);
+  where content/map-layouts.yaml has one, the map's layout as our own traced outline, credited to
+  the screenshot it was redrawn from;
 - the session: maps since the last long pause, maps per hour, average and slowest map, deaths per
   map and hideout time between maps;
 - experience per hour from the level-ups: each level's experience (the game's table) over the
@@ -208,6 +210,88 @@ def sketch_layout(area: str, entry: dict[str, Any] | None) -> dict[str, Any] | N
     return {key: sketch.get(key) for key in ("shape", "entrance", "boss", "note")} | {"confidence": (entry or {}).get("confidence")}
 
 
+# Traced layouts: content/map-layouts.yaml, our own simplified vector redraws of community minimap
+# screenshots (scripts/trace_layouts.py). Each entry credits the page it was redrawn from and says
+# which patch the screenshot showed; the screenshots themselves are not shipped.
+
+LAYOUT_KEYS = {"name", "viewBox", "path", "reference", "image", "source", "captured", "patch"}
+LAYOUT_NEEDS = ("viewBox", "path", "reference", "source", "captured", "patch")
+LAYOUT_PATH_MAX = 4000  # bytes of path data: a silhouette, not a pixel copy
+_VIEWBOX = re.compile(r"0 0 [1-9]\d{0,3} [1-9]\d{0,3}")
+_PATH = re.compile(r"(M\d+(?:\.\d+)?(?: \d+(?:\.\d+)?)+Z)+")
+
+
+def layouts_problems(data: dict[str, Any]) -> list[str]:
+    out = []
+    layouts = data.get("layouts")
+    if not isinstance(layouts, dict):
+        return ["layouts: must be a mapping of area ids"]
+    for area, entry in layouts.items():
+        if not isinstance(entry, dict):
+            out.append(f"{area}: must be a mapping")
+            continue
+        if not str(area).startswith("Map"):
+            out.append(f"{area}: not a map area id")
+        if set(entry) - LAYOUT_KEYS:
+            out.append(f"{area}: unknown keys {sorted(set(entry) - LAYOUT_KEYS)}")
+        missing = [key for key in LAYOUT_NEEDS if not isinstance(entry.get(key), str) or not entry.get(key)]
+        if missing:
+            out.append(f"{area}: needs {', '.join(missing)}")
+            continue
+        if not entry["reference"].startswith("https://"):
+            out.append(f"{area}: needs the reference page it was redrawn from (an https URL)")
+        if not _VIEWBOX.fullmatch(entry["viewBox"]):
+            out.append(f"{area}: viewBox must be '0 0 width height'")
+        if len(entry["path"]) > LAYOUT_PATH_MAX or not _PATH.fullmatch(entry["path"]):
+            out.append(f"{area}: path must be closed M...Z outlines of at most {LAYOUT_PATH_MAX} bytes")
+        if entry.get("image") is not None and not str(entry["image"]).startswith("https://"):
+            out.append(f"{area}: image must be the https URL of the reference screenshot")
+    return out
+
+
+def load_layouts(path: Path) -> dict[str, dict[str, Any]]:
+    """The traced layouts file: {area id: entry}. Every entry must credit its reference. Empty
+    without the file."""
+    if not path.exists():
+        return {}
+    data = load_yaml(path.read_text(encoding="utf-8")) or {}
+    problems = layouts_problems(data)
+    if problems:
+        raise ContentError(f"{path.name}: " + "; ".join(problems))
+    return data["layouts"]
+
+
+_LAYOUTS_CACHE: dict[str, tuple[float, dict[str, dict[str, Any]]]] = {}
+
+
+def layouts_at(path: Path) -> dict[str, dict[str, Any]]:
+    """load_layouts, read again only when the file changes; a bad file never breaks the page."""
+    stamp = path.stat().st_mtime if path.exists() else 0.0
+    cached = _LAYOUTS_CACHE.get(str(path))
+    if cached is None or cached[0] != stamp:
+        try:
+            cached = (stamp, load_layouts(path))
+        except ContentError:
+            cached = (stamp, {})
+        _LAYOUTS_CACHE[str(path)] = cached
+    return cached[1]
+
+
+def traced_layout(content: Content, area: str) -> dict[str, Any] | None:
+    """The map's traced layout for the card: the outline, a caption saying which patch and source it
+    shows, and the reference page. None for a map nobody has traced."""
+    entry = layouts_at(content.dir / "map-layouts.yaml").get(area)
+    if not entry:
+        return None
+    return {
+        "viewBox": entry["viewBox"],
+        "path": entry["path"],
+        "caption": f"Layout as of {entry['patch']} · {entry['source']}",
+        "reference": entry["reference"],
+        "patch": entry["patch"],
+    }
+
+
 # Instances and sessions
 
 
@@ -334,6 +418,7 @@ def map_card(content: Content, instance: dict[str, Any], past: dict[str, Any] | 
             "sources": (entry or {}).get("sources") or [],
         } if entry else None,
         "layout": sketch_layout(area, entry),
+        "trace": traced_layout(content, area),
         "fight": (entry or {}).get("fight") if kind else None,
     }
 

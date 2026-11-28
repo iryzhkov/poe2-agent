@@ -157,6 +157,51 @@ def test_shipped_map_notes_are_valid():
         assert area.startswith("Map") and entry["sources"]
 
 
+def test_the_map_card_carries_a_traced_layout_only_where_one_exists(tmp_path):
+    companion = companion_for(tmp_path, after_campaign().enter("MapAugury", 79, seed=31))
+    card = live_state(companion.tracker, SHIPPED, now=companion.tracker.entered + 5)["maps"]["map"]
+    trace = card["trace"]
+    assert trace["caption"] == "Layout as of 0.1 · PoE forum" and trace["patch"] == "0.1"
+    assert trace["reference"].startswith("https://") and trace["path"].startswith("M") and trace["viewBox"].startswith("0 0 200 ")
+    assert card["layout"] is None, "a traced layout is not a documented sketch"
+    companion = companion_for(tmp_path / "willow", after_campaign().enter("MapWillow", 78, seed=32))
+    card = live_state(companion.tracker, SHIPPED, now=companion.tracker.entered + 5)["maps"]["map"]
+    assert card["trace"] is None, "nobody has traced Willow yet"
+
+
+def test_traced_layouts_need_their_reference_and_closed_outlines(tmp_path):
+    entry = {"viewBox": "0 0 200 94", "path": "M3 46 5 50 3 66Z", "reference": "https://www.poe2wiki.net/wiki/Rustbowl",
+             "source": "poe2wiki", "captured": "2024-12-17", "patch": "0.1"}
+    assert maps.layouts_problems({"layouts": {"MapRustbowl": entry}}) == []
+    assert maps.layouts_problems({"layouts": {"MapRustbowl": {**entry, "path": "M3 46 5 50Z M1 2 3 4Z"}}}) == [
+        "MapRustbowl: path must be closed M...Z outlines of at most 4000 bytes"], "no spaces between subpaths"
+    no_reference = {key: value for key, value in entry.items() if key != "reference"}
+    assert maps.layouts_problems({"layouts": {"MapRustbowl": no_reference}}) == ["MapRustbowl: needs reference"]
+    assert maps.layouts_problems({"layouts": {"MapRustbowl": {**entry, "reference": "poe2wiki"}}}) == [
+        "MapRustbowl: needs the reference page it was redrawn from (an https URL)"]
+    problems = maps.layouts_problems({"layouts": {"Rustbowl": {**entry, "viewBox": "0 0 200", "path": "M1 2 3 4 L5 6Z", "art": "x"}}})
+    assert problems == [
+        "Rustbowl: not a map area id", "Rustbowl: unknown keys ['art']", "Rustbowl: viewBox must be '0 0 width height'",
+        "Rustbowl: path must be closed M...Z outlines of at most 4000 bytes"]
+    assert maps.layouts_problems({"layouts": {"MapRustbowl": {**entry, "path": "M" + " 1" * 2500 + "Z"}}}), "a silhouette, not a pixel copy"
+    path = tmp_path / "map-layouts.yaml"
+    path.write_text("layouts:\n  MapRustbowl:\n    viewBox: 0 0 200 94\n    path: M3 46 5 50 3 66Z\n")
+    with pytest.raises(Exception, match="needs reference"):
+        maps.load_layouts(path)
+    assert maps.layouts_at(path) == {}, "a bad file never breaks the page"
+    assert maps.load_layouts(tmp_path / "missing.yaml") == {}
+
+
+def test_shipped_traced_layouts_are_valid_small_and_name_known_maps():
+    layouts = maps.load_layouts(SHIPPED.dir / "map-layouts.yaml")
+    notes = maps.load_notes(SHIPPED)["maps"]
+    assert len(layouts) >= 6
+    for area, entry in layouts.items():
+        assert area in notes, f"{area} is a map the notes know"
+        assert entry["reference"].startswith("https://") and entry["patch"] and entry["captured"]
+        assert len(entry["path"]) <= 2500, f"{area}: a glanceable silhouette stays small"
+
+
 def test_ready_to_sell_reads_the_stash_bands_fresh_first():
     def bands(item_class):
         if item_class != "Waystones":

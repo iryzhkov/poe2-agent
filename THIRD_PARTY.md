@@ -50,6 +50,18 @@ Gear Games.
   and follow the rate limits the site returns. Use is subject to Grinding Gear Games' terms of
   use and API policy (see upstream).
 
+## Map layout references (poe2wiki.net and the pathofexile.com forum)
+
+- References: minimap screenshots on poe2wiki.net map pages (site content CC BY-NC-SA 3.0) and
+  the community layout images linked from the pathofexile.com forum thread
+  <https://www.pathofexile.com/forum/view-thread/3669497> (hosted on imgur). The screenshots are
+  game imagery © Grinding Gear Games.
+- Bundled: no image and no raster made from one. `src/poe2agent/companion/content/map-layouts.yaml`
+  holds this project's own coarse vector redraws of each map's walkable area, made by
+  `scripts/trace_layouts.py` from a screenshot kept outside the repository; every entry names the
+  page it was redrawn from and the patch the screenshot showed.
+- Fetched: nothing at run time.
+
 ## NeverSink's item filters
 
 - Upstream: <https://github.com/NeverSinkDev/NeverSink-PoE2litefilter>

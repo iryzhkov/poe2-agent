@@ -31,6 +31,18 @@
 .mschem .st { fill: var(--soft); stroke: none; }
 .mschem .bo { fill: var(--pb, #b48cff); stroke: none; }
 .mschem figcaption { font: 600 1.2em/1.2 Inter, system-ui, sans-serif; color: var(--dim); text-align: center; max-width: 12em; }
+/* A traced layout beside the map notes: the walkable area as a dark shape with a muted outline,
+   in the tile's own greys, and a caption saying which patch and source it shows. */
+.mtile.nts.traced { flex-direction: row; align-items: stretch; gap: 1.6em; }
+.nts.traced .mtx { justify-content: center; }
+.nts.traced:not(.special) .mtx > b { font: 800 1em/1.1 "Inter Tight", Inter, sans-serif; letter-spacing: -.02em; color: var(--ink); }
+.nts.traced:not(.special) .mtx > b.say { font-size: 3em; }
+.mtile.quiet .mtx > b { color: #6a6a6a; }
+.mtile.quiet .mtx > span { color: var(--dim); }
+.mtrace { flex: 0 0 55%; min-width: 0; min-height: 0; margin: 0; display: flex; flex-direction: column; align-items: center; gap: .5em; }
+.mtrace svg { display: block; flex: 1 1 0; min-height: 0; width: 100%; }
+.mtrace path { fill: #1e1e1e; fill-rule: evenodd; stroke: #5a5a5a; stroke-width: 1.5px; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.mtrace figcaption { font: 600 1.2em/1.2 Inter, system-ui, sans-serif; color: var(--dim); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .mstrip { flex: none; display: flex; align-items: baseline; gap: 1.2em; margin-top: 1.2em; padding-top: 1em; border-top: 2px solid var(--rule); font: 600 1.7em/1.2 Inter, system-ui, sans-serif; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mstrip .lab { font-size: .7em; }
 
@@ -107,6 +119,11 @@
   .mgrid .nts, .mgrid .xpt { grid-column: 1 / -1; }
   .mgrid { grid-template-rows: 14em 16em 14em; }
   .mtile > b { font-size: 4.6em; }
+  /* The phone has room below the tiles: a traced layout gets a taller tile, under the notes. */
+  .mgrid:has(.nts.traced) { grid-template-rows: 14em 46em 14em; }
+  .mtile.nts.traced { flex-direction: column; }
+  .nts.traced .mtx { flex: none; }
+  .mtrace { flex: 1 1 0; width: 100%; }
   .hpanel, .hide2 .hpanel { grid-area: auto; opacity: 1; pointer-events: auto; box-shadow: inset 0 0 0 2px #262626; }
   .hide2 { flex: none; grid-template-rows: auto auto; align-content: start; }
   .hpanel { overflow: visible; }
@@ -120,7 +137,7 @@
 
 /* A floor for small type, as in style.css: never under 9 px on a phone. */
 .mtile > span, .mtx > span, .hsub, .msub, .mstrip, .elab, .srow > span, .study, .mrun, .emov { font-size: max(1.5em, 10px); }
-.mtag, .hstat span, .srow > small, .mschem figcaption, .mstrip .lab, .mrun .lab, .hhead .mstat .lab { font-size: max(1.2em, 9px); }
+.mtag, .hstat span, .srow > small, .mschem figcaption, .mtrace figcaption, .mstrip .lab, .mrun .lab, .hhead .mstat .lab { font-size: max(1.2em, 9px); }
 .hlast .hrow small { font-size: max(1.6em, 9px); }
 .chg, .hxp, .srow > b { font-size: max(1.6em, 11px); }
 .erow > b { font-size: max(2em, 12px); }

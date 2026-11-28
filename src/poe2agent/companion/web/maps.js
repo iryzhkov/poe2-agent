@@ -67,20 +67,32 @@ function ordinalWord(number) {
 
 function notesTileHtml(card) {
   const notes = card.notes;
-  if (!notes) return `<section class="mtile nts quiet"><div class="lab">Map notes</div><b class="say">No notes</b><span>no sourced notes for this map yet</span></section>`;
+  const trace = card.trace ? layoutTrace(card.trace) : "";
+  // With a traced layout the words sit beside the drawing; without one the tile is as it was.
+  const tile = (cls, inner) => trace
+    ? `<section class="mtile nts traced${cls}"><div class="mtx">${inner}</div>${trace}</section>`
+    : `<section class="mtile nts${cls}">${inner}</section>`;
+  if (!notes) return tile(" quiet", `<div class="lab">Map notes</div><b class="say">No notes</b><span>no sourced notes for this map yet</span>`);
   const unsure = notes.confidence === "low" ? " · notes unsure" : "";
   const head = notes.line || notes.note || "";
   const more = [notes.line ? notes.note : "", notes.juice].filter(Boolean);
-  return `<section class="mtile nts"><div class="lab">Map notes${esc(unsure)}</div>${head ? `<b class="say">${esc(head)}</b>` : ""}${more.map((text) => `<span>${esc(text)}</span>`).join("")}</section>`;
+  return tile("", `<div class="lab">Map notes${esc(unsure)}</div>${head ? `<b class="say">${esc(head)}</b>` : ""}${more.map((text) => `<span>${esc(text)}</span>`).join("")}`);
 }
 
-// A pinnacle or unique map: its bosses (game data), the fight note, and a schematic only when the notes
-// document the layout (never for a random-layout map).
+// The map's layout as our own traced outline (content/map-layouts.yaml), in the game's isometric
+// view, with the patch and the source it was redrawn from. Quiet colours: it is a reminder of the
+// shape, not a minimap.
+function layoutTrace(trace) {
+  return `<figure class="mtrace" title="${esc(trace.reference || "")}"><svg viewBox="${esc(trace.viewBox)}" aria-hidden="true"><path d="${esc(trace.path)}" /></svg><figcaption>${esc(trace.caption || "")}</figcaption></figure>`;
+}
+
+// A pinnacle or unique map: its bosses (game data), the fight note, and its traced layout, else a
+// schematic only when the notes document the layout (never for a random-layout map).
 function specialTileHtml(card) {
   const bosses = (card.bosses || []).slice(0, 3).join(" · ");
   const words = [card.fight, card.notes && card.notes.note].filter(Boolean)[0] || "";
-  const sketch = card.layout ? layoutSchematic(card.layout) : "";
-  return `<section class="mtile nts special${sketch ? " withmap" : ""}"><div class="mtx"><div class="lab">${esc(card.special === "pinnacle" ? "Pinnacle boss" : "Unique map")}</div><b class="say">${esc(bosses || card.name)}</b>${words ? `<span>${esc(words)}</span>` : ""}</div>${sketch}</section>`;
+  const sketch = card.trace ? layoutTrace(card.trace) : card.layout ? layoutSchematic(card.layout) : "";
+  return `<section class="mtile nts special${sketch ? " withmap" : ""}${card.trace ? " traced" : ""}"><div class="mtx"><div class="lab">${esc(card.special === "pinnacle" ? "Pinnacle boss" : "Unique map")}</div><b class="say">${esc(bosses || card.name)}</b>${words ? `<span>${esc(words)}</span>` : ""}</div>${sketch}</section>`;
 }
 
 // The documented layout as a schematic: the shape, where one starts and where the boss is, in the
