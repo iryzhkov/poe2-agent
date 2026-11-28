@@ -6,100 +6,32 @@ import re
 from dataclasses import dataclass
 from decimal import Decimal
 
-from . import search_goals as goals, vendor
+from . import search_goals as goals, stash_rules, vendor
 
-WAYSTONE_TIERS = (1, 7, 11, 15, 16)
-TABLETS = {
-    "Irradiated": ("TowerMapDroppedMapsIncrease", "TowerMonsterEffectiveness1", "TowerMapAdditionalModifier"),
-    "Breach": ("TowerBreachHivebloodQuantity", "TowerBreachWombgiftQuantity", "TowerBreachWombgiftLevelChance",
-               "TowerBreachAdditionalRares", "TowerBreachBossChance"),
-    "Delirium": ("TowerDeliriumMonsterSplinterIncrease", "TowerDeliriumBossChance", "TowerDeliriumAdditionalShardsChance"),
-    "Ritual": ("TowerRitualAdditionalReroll", "TowerRitualOmenChance", "TowerRitualTributeIncrease",
-               "TowerRitualChanceForNoCost"),
-    "Expedition": ("TowerExpeditionLogbookIncrease", "TowerExpeditionRunicMonsters",
-                   "TowerExpeditionChanceForTwinnedElites", "TowerExpeditionChanceForVerisiumRemnant"),
-    "Abyss": ("TowerAbyssRareMonsterIncrease", "TowerAbyss4AdditionalChance", "TowerAbyssExtraTickets"),
-    "Overseer": ("TowerMapBossQuantity", "TowerMapBossWaystoneChance", "TowerMapBossRarity"),
-    "Temple": ("TowerIncursionBossChance", "TowerIncursionTokenChance", "TowerIncursionRareChestChance"),
-}
+# The bulk constants live in data/stash_rules.yaml (section bulk), the shared rule source.
+_BULK = stash_rules.bulk_constants()
+WAYSTONE_TIERS = _BULK["WAYSTONE_TIERS"]
+TABLETS = _BULK["TABLETS"]
 # Each tablet jackpot requires all three mechanic lines. Fragments come from the
 # RePoE tablet mod templates and use separate AND blocks in the stash search.
-TABLET_JACKPOTS = {
-    "breach": ("Breach rewards", (
-        r"Quantity of Hiveblood found in Map$", r"Quantity of Wombgifts found in Map$",
-        r"Wombgifts have .*chance to drop one Level higher in Map$",
-    )),
-    "delirium": ("Delirium rewards", (
-        r"Simulacrum Splinters found in Map$", r"more likely to spawn Unique Bosses$",
-        r"increased Mirror Shards$",
-    )),
-    "ritual": ("Ritual rewards", (
-        r"rerolling Favours ([1-3] additional times|an additional time)$",
-        r"increased chance to be Omens$", r"grant .*increased Tribute$",
-    )),
-    "expedition": ("Runic monsters and logbooks", (
-        r"Expedition Logbooks dropped by Runic Monsters in Map$",
-        r"increased number of Runic Monster Markers$", r"chance to Duplicate Runic Monsters in Map$",
-    )),
-    "abyss": ("Abyss encounters and currency", (
-        r"chance to contain four additional Abysses$", r"Rare Monsters are spawned from Abysses in Map$",
-        r"chance for Desecrated Currency from Abysses in Map$",
-    )),
-    "overseer": ("Map boss rewards", (
-        r"Quantity of Items dropped by Map Bosses$", r"Quantity of Waystones dropped by Map Bosses$",
-        r"Rarity of Items dropped by Map Bosses$",
-    )),
-    "temple": ("Vaal Beacon rewards", (
-        r"chance to add a Vaal Beacon Unique Monster to the Map$",
-        r"chance to gain an additional Crystal from Vaal Beacons in Map$",
-        r"chance Vaal Beacon Chests are Rare in Map$",
-    )),
-}
-SHARED_TABLET = ("TowerMonsterEffectiveness1", "TowerMapDroppedMapsIncrease", "TowerPackSizeIncrease1",
-                 "TowerMonsterRarityIncrease1", "TowerRarePackIncrease1", "TowerDroppedItemRarityIncrease1",
-                 "TowerMapAdditionalModifier")
-JEWEL_MODS = (
-    "CastSpeed", "ManaRegeneration", "EnergyShield", "CriticalDamage", "SpellDamage",
-    "CriticalChance", "SpellCriticalChance", "SpellCriticalDamage",
-    "ElementalDamage", "FireDamage", "LightningDamage", "ProjectileDamage", "DamageVsRareOrUnique",
-)
-JEWEL_BASES = ("Ruby", "Emerald", "Sapphire", "Diamond", "Time-Lost Ruby", "Time-Lost Emerald",
-               "Time-Lost Sapphire", "Time-Lost Diamond")
-JEWELLERY_MODS = (
-    "spell-levels", "cast-speed", "spirit", "global-es-percent", "base_maximum_life",
-    "base_maximum_energy_shield", "flat-mana", "intelligence", "chaos-resistance",
-    "base_item_found_rarity_+%", "fire-resistance", "cold-resistance", "lightning-resistance",
-    "mana-regeneration", "additional_strength", "additional_dexterity", "additional_all_attributes",
-    "base_resist_all_elements_%", "lightning-levels", "fire-levels",
-    "cold_spell_skill_gem_level_+", "chaos_spell_skill_gem_level_+", "physical_spell_skill_gem_level_+",
-)
+TABLET_JACKPOTS = _BULK["TABLET_JACKPOTS"]
+SHARED_TABLET = _BULK["SHARED_TABLET"]
+JEWEL_MODS = _BULK["JEWEL_MODS"]
+JEWEL_BASES = _BULK["JEWEL_BASES"]
+JEWELLERY_MODS = _BULK["JEWELLERY_MODS"]
 # Label, compact stash fragment, official map filter, two initial floors and an upper floor.
-TOTALS = (
-    ("Item Rarity", "m Rarity", "map_iir", (30, 40, 55)),
-    ("Waystone Drop Chance", "p Chance", "map_bonus", (75, 90, 110)),
-    ("Pack Size", "k Size", "map_packsize", (15, 20, 30)),
-    ("Monster Rarity", "r Rarity", "map_rare_monsters", (35, 50, 70)),
-    ("Monster Effectiveness", "iveness", "map_magic_monsters", (20, 30, 45)),
-)
-DEFAULT_PENALTIES = ("less Recovery Rate of Life", "deal no damage", "Marked for Death",
-                     "Grasping Vine", "each time they've used", "Mana Siphoning Ground")
-OPTIONAL_PENALTIES = {
-    "exposure": ("Exposure · −max res", "maximum Player Resistances"),
-    "fatigue": ("Fatigue · cooldown", "less Cooldown Recovery"),
-    "hexwarding": ("Hexwarding · curses", "less effect of Curses"),
-    "drought": ("Drought · flask charges", "reduced Flask Charges"),
-    "ignited-ground": ("Ignited ground", "Ignited Ground"),
-    "prism": ("Prism · monster elemental res", "Monster Elemental"),
-}
+TOTALS = _BULK["TOTALS"]
+DEFAULT_PENALTIES = _BULK["DEFAULT_PENALTIES"]
+OPTIONAL_PENALTIES = _BULK["OPTIONAL_PENALTIES"]
 # Compact stash-search form of DEFAULT_PENALTIES.
-DEFAULT_PENALTY_SEARCH = "less Rec|no damage|Marked for|Grasping|time they've|Mana Siph"
+DEFAULT_PENALTY_SEARCH = _BULK["DEFAULT_PENALTY_SEARCH"]
 # The run search always skips monster elemental resistance, lower maximum
 # resistances and elemental penetration, which hurt an elemental caster most.
-RUN_ALWAYS = ("prism", "exposure")
+RUN_ALWAYS = _BULK["RUN_ALWAYS"]
 # Shortest fragments that still name one waystone line each, so the search
 # fits with every toggle: Unidentified, Smothering, the pure Abyss penalties,
 # Mana Siphoning Ground, Penetrating, Prism and Exposure.
-RUN_EXCLUDE = "Unid|less Rec|no dam|Marked|Grasp|they've|Siph|Penet|r Elemental|imum P"
+RUN_EXCLUDE = _BULK["RUN_EXCLUDE"]
 KINDS = ("waystones", "tablets", "jewels", "rings", "amulets")
 
 

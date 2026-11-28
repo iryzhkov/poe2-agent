@@ -60,6 +60,7 @@ class Key:
     minimum: float | None = None
     maximum: float | None = None
     auto: bool = False  # "auto" is also accepted and means auto-detect (or decide at use)
+    choices: tuple[str, ...] = ()  # a str key that takes only these values
 
 
 KEYS: tuple[Key, ...] = (
@@ -101,6 +102,11 @@ KEYS: tuple[Key, ...] = (
         env="POE2AGENT_TRADE_STUDIES", auto=True),
     Key("trade.contact", "", "str", "How the trade site can reach you (an email or URL), sent in the "
         "User-Agent of trade requests; needed when studies = true."),
+    Key("stash.league_stage", "early", "str", "League stage for the stash searches: early keeps the top two "
+        "tiers of a good mod, late only the top tier (and only top spell levels on wands and staves). "
+        "Nothing switches it for you.", choices=("early", "late")),
+    Key("stash.archetype", "", "str", "Build template for 'keep for my build' stash searches, from "
+        "stash_rules.yaml (such as caster-lightning-ci); empty hides those searches."),
 )
 BY_NAME = {key.name: key for key in KEYS}
 # Sections that hold keys, such as companion and companion.sound.
@@ -140,6 +146,8 @@ def _show(value: Any) -> str:
 
 
 def _expected(key: Key) -> str:
+    if key.choices:
+        return "one of " + ", ".join(f'"{choice}"' for choice in key.choices)
     kind = {"str": "a string", "path": "a path", "bool": "true or false"}.get(key.kind)
     if kind is None:
         noun = "an integer" if key.kind == "int" else "a number"
@@ -167,6 +175,8 @@ def _convert(key: Key, value: Any, base: Path | None) -> Any:
         ok = isinstance(value, str) and (key.kind == "str" or value.strip() != "")
     if ok and key.kind in ("int", "float"):
         ok = (key.minimum is None or value >= key.minimum) and (key.maximum is None or value <= key.maximum)
+    if ok and key.choices:
+        ok = value in key.choices
     if not ok:
         raise ValueError(f"expected {_expected(key)}, got {_show(value)}")
     if key.kind == "path":
@@ -306,6 +316,13 @@ def parse(text: str, path: Path | None = None) -> tuple[dict[str, Any], dict[str
         if values["vendor.profile"] not in known:
             errors.append(f"vendor.profile: expected one of {', '.join(sorted(known))}, "
                           f"got {_show(values['vendor.profile'])}")
+    if values.get("stash.archetype"):
+        from . import stash_rules
+
+        templates = stash_rules.rules_data()["archetypes"]
+        if values["stash.archetype"] not in templates:
+            errors.append(f"stash.archetype: expected one of {', '.join(sorted(templates))} or \"\", "
+                          f"got {_show(values['stash.archetype'])}")
     if values.get("trade.studies") is True and not values.get("trade.contact", "").strip():
         errors.append("trade.contact: needed when trade.studies is true, so the trade site can reach you "
                       "(an email address or a URL)")
@@ -468,6 +485,50 @@ def init(path: Path | None = None, force: bool = False) -> Path:
     with path.open("w", encoding="utf-8", newline="\n") as handle:
         handle.write(template())
     return path
+
+
+def set_value(name: str, value: Any, path: Path | None = None) -> Settings:
+    """Write one key into the config file and return the settings now in effect. The rest of the
+    file (comments, order, other keys) stays as it is; a missing file is created. The new file is
+    checked before it replaces the old one, so an invalid value raises SettingsError and changes
+    nothing."""
+    key = BY_NAME.get(name)
+    if key is None:
+        raise SettingsError(None, [f"{name}: unknown key{_suggest(name)}"])
+    path = path or config_path()
+    try:
+        text = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        text = f"schema = {SCHEMA_VERSION}\n"
+    table, _, field = name.rpartition(".")
+    entry = f"{field} = {_toml(value)}"
+    lines = text.splitlines()
+    start = next((index for index, line in enumerate(lines) if line.strip() == f"[{table}]"), None)
+    if start is None:
+        lines += ["", f"[{table}]", entry]
+    else:
+        end = next((index for index in range(start + 1, len(lines)) if lines[index].lstrip().startswith("[")),
+                   len(lines))
+        existing = next((index for index in range(start + 1, end)
+                         if lines[index].split("=", 1)[0].strip() == field and "=" in lines[index]), None)
+        if existing is not None:
+            lines[existing] = entry
+        else:
+            # After the section's last line that is not blank, so a commented default stays above it.
+            while end > start + 1 and not lines[end - 1].strip():
+                end -= 1
+            lines.insert(end, entry)
+    updated = "\n".join(lines) + "\n"
+    _, _, errors = parse(updated, path)
+    if errors:
+        raise SettingsError(path, errors)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(path.name + ".tmp")
+    with temporary.open("w", encoding="utf-8", newline="\n") as handle:
+        handle.write(updated)
+    os.replace(temporary, path)
+    _cache.clear()
+    return load(path)
 
 
 def validate(path: Path | None = None) -> list[str]:

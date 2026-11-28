@@ -136,6 +136,8 @@ a suggestion for a likely typo.
 | `filters.watchdog` | `true` | `POE2AGENT_FILTER_WATCHDOG` | Recompile price-based filters when the game starts |
 | `trade.studies` | `"auto"` | `POE2AGENT_TRADE_STUDIES` | Bulk trade studies (see below) |
 | `trade.contact` | `""` | | An email or URL sent in the trade User-Agent; needed with `studies = true` |
+| `stash.league_stage` | `"early"` | | `early` or `late`: how strict the stash searches are (top two tiers or the top tier; see Stash rules) |
+| `stash.archetype` | `""` | | Build template for "keep for my build" searches, from `stash_rules.yaml`; empty hides them |
 
 The `auto` paths are detected (see [Finding the game](#finding-the-game) below), and `settings show`
 says where each one was found. A device's own sound choice (the speaker button on the page) is kept
@@ -520,6 +522,39 @@ highlight a lower tier on one class because the same roll is a higher tier on
 another. Choose a class-specific goal when crafting for a particular item.
 The patterns use ordinary English item lines. Identical displayed lines,
 including implicits that use the same wording and number, are indistinguishable.
+
+### Stash rules
+
+`src/poe2agent/data/stash_rules.yaml` is the one place that says which mods are
+desirable per item class, which items are valuable as they are (amulets with +3
+to all spell skills, wands and staves with top spell levels, Breach and special
+bases, tablet jackpots), which build templates exist for "keep for my build",
+and the bulk keep, run and jackpot presets below. It names mod families, not
+tiers: tiers, rolls and affix names come from the RePoE export
+(`stash_rules.top_tiers`), so a game patch updates every rule, and affix names
+are always scoped by item class ("of the Sorcerer" is the top amulet tier but
+the second wand tier).
+
+The `stash.league_stage` setting (`early` or `late`) sets how strict the rules
+are. Nothing switches it for you:
+
+| | Early | Late |
+| --- | --- | --- |
+| A good mod | top two tiers | top tier |
+| Crafting pair (prefix + suffix) | top three tiers each | top two tiers each |
+| Wands | +3 all spells, +4 one element | +4 all spells, +5 one element |
+| Staves | +4 all spells, +5 one element | +6 all spells, +7 one element |
+| Crafting base item level | the top tier of the class's first desirable mod | the highest top-tier level of its desirable mods |
+| One-tier mods (tablets, many jewel mods) | any roll | the upper half of the range |
+
+Breach items (Wombgift hatches) can also roll the Genesis Tree pools, such as
+Runic spell damage on rings and +2 minion skill levels on belts; rules for a
+Breach or special base include them. What could not be confirmed from game data
+is listed under `unverified` in the file and shown next to the rules that
+depend on it: whether the other special ring, amulet and belt bases come from
+Breach, whether Breach drops arrive identified, whether every Wombgift item can
+roll the Genesis pools, what corrupted tablets can roll, and what a "T15
+tablet" is (taken as item level 80 or higher).
 
 ### Bulk keep and sell searches
 

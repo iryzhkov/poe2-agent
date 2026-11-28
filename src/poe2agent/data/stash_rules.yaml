@@ -1,0 +1,321 @@
+# Stash search rules: the one place that says what is desirable, what is top-tier and what is
+# valuable as it is. The stash search compiler (search_plan.py) and the bulk keep searches read it;
+# the Mapping filter compiler is meant to read the same rules, so the filter and the stash searches
+# cannot disagree about "good".
+#
+# Families are named by their exact stat set (one tooltip line each), or by a RePoE modifier ID
+# for jewel and tablet affixes. Tiers, values and affix names are never written here: they come
+# from the RePoE export, so a game patch updates them (stash_rules.top_tiers).
+#
+# Facts that could not be checked from game data or the client log are listed under unverified,
+# and every rule that depends on one names it, so the companion can say so next to the search.
+
+schema: 1
+
+# The league stage is a setting the player flips (stash.league_stage); nothing switches it
+# automatically.
+stages:
+  early:
+    label: Early league
+    # How many top tiers count as "good" for one desirable mod (crafting anchor, keep, trash).
+    depth: 2
+    # Tiers for each half of a good prefix + good suffix pair.
+    pair_depth: 3
+    # Wands and staves: spell-level tiers kept (2 keeps T1 and T2; 1 keeps only T1).
+    spell_level_depth: 2
+    # The lowest roll that counts within the kept spell-level tiers: low keeps any roll.
+    spell_level_roll: low
+    # Crafting bases (normal items): the item level that unlocks the top tier of the first
+    # desirable family the class can roll (first), or of every desirable family (highest).
+    base_item_level: first
+    # A family with one tier only (tablet mods, many jewel mods): low accepts any roll, mid the
+    # upper half of the range.
+    single_tier_roll: low
+  late:
+    label: Late league
+    depth: 1
+    pair_depth: 2
+    spell_level_depth: 1
+    spell_level_roll: high
+    base_item_level: highest
+    single_tier_roll: mid
+
+# Exact stat sets of the families the rules below name.
+families:
+  flat-life: base_maximum_life
+  percent-life: maximum_life_+%
+  flat-mana: base_maximum_mana
+  percent-mana: maximum_mana_+%
+  flat-es: base_maximum_energy_shield
+  global-es-percent: maximum_energy_shield_+%
+  spirit: base_spirit_from_equipment
+  spell-damage: spell_damage_+%
+  lightning-damage: lightning_damage_+%
+  fire-resistance: base_fire_damage_resistance_%
+  cold-resistance: base_cold_damage_resistance_%
+  lightning-resistance: base_lightning_damage_resistance_%
+  chaos-resistance: base_chaos_damage_resistance_%
+  all-resistances: base_resist_all_elements_%
+  intelligence: additional_intelligence
+  strength: additional_strength
+  dexterity: additional_dexterity
+  all-attributes: additional_all_attributes
+  cast-speed: base_cast_speed_+%
+  spell-levels: spell_skill_gem_level_+
+  lightning-levels: lightning_spell_skill_gem_level_+
+  fire-levels: fire_spell_skill_gem_level_+
+  cold-levels: cold_spell_skill_gem_level_+
+  chaos-levels: chaos_spell_skill_gem_level_+
+  physical-levels: physical_spell_skill_gem_level_+
+  minion-levels: minion_skill_gem_level_+
+  melee-levels: melee_skill_gem_level_+
+  projectile-levels: projectile_skill_gem_level_+
+  crit-chance: critical_strike_chance_+%
+  crit-bonus: base_critical_strike_multiplier_+
+  spell-crit-chance: spell_critical_strike_chance_+%
+  spell-crit-bonus: base_spell_critical_strike_multiplier_+
+  mana-regeneration: mana_regeneration_rate_+%
+  rarity: base_item_found_rarity_+%
+  accuracy: accuracy_rating
+  arcane-surge: arcane_surge_effect_on_self_+%
+  stun-threshold: stun_threshold_+
+  charm-charges: charm_charges_gained_+%
+  flask-charges: flask_charges_gained_+%
+
+# Families worth a crafting base, a rare to sell or a keep, per item class, before any build.
+# A family that cannot roll on the class is skipped. Order is priority: when a search must be
+# split, the first families go into the first search.
+desirable:
+  Rings: [all-resistances, fire-resistance, cold-resistance, lightning-resistance, cast-speed, flat-mana,
+          flat-life, intelligence, dexterity, strength, chaos-resistance, rarity, mana-regeneration,
+          spell-damage, spell-crit-chance, spell-crit-bonus, spell-levels, arcane-surge]
+  Amulets: [spell-levels, minion-levels, projectile-levels, melee-levels, spirit, global-es-percent,
+            flat-es, cast-speed, spell-damage, percent-life, flat-life, flat-mana, percent-mana,
+            all-resistances, fire-resistance, cold-resistance, lightning-resistance, all-attributes,
+            intelligence, dexterity, strength, crit-chance, crit-bonus, chaos-resistance, rarity]
+  Belts: [minion-levels, flat-life, flat-mana, fire-resistance, cold-resistance, lightning-resistance,
+          chaos-resistance, strength, charm-charges, flask-charges, stun-threshold]
+  Wands: [spell-levels, lightning-levels, fire-levels, cold-levels, chaos-levels, physical-levels,
+          spell-damage, cast-speed, spell-crit-chance, spell-crit-bonus]
+  Staves: [spell-levels, lightning-levels, fire-levels, cold-levels, chaos-levels, physical-levels,
+           spell-damage, cast-speed, spell-crit-chance, spell-crit-bonus]
+  Foci: [spell-levels, global-es-percent, flat-es, spell-damage, cast-speed, intelligence]
+  Jewels: [JewelCastSpeed, JewelSpellDamage, JewelEnergyShield, JewelManaRegeneration, JewelCriticalDamage,
+           JewelCriticalChance, JewelSpellCriticalChance, JewelSpellCriticalDamage, JewelElementalDamage,
+           JewelFireDamage, JewelLightningDamage, JewelProjectileDamage, JewelDamageVsRareOrUnique]
+
+# Build templates for "keep for my build". keep lists the families the build wants; never lists the
+# ones it never wants (also kept off its sell searches); avoid_map_mods are waystone and tablet
+# penalties (keys of bulk.optional_penalties plus smothering, siphoning and abyss, which the run
+# search always skips).
+archetypes:
+  caster-lightning-ci:
+    label: Lightning caster, Chaos Inoculation
+    spell_element: lightning
+    keep: [spell-levels, lightning-levels, cast-speed, spell-damage, lightning-damage, global-es-percent,
+           flat-es, intelligence, spirit, flat-mana, percent-mana, mana-regeneration, all-resistances,
+           fire-resistance, cold-resistance, lightning-resistance, spell-crit-chance, spell-crit-bonus]
+    never: [flat-life, percent-life, chaos-resistance]
+    avoid_map_mods: [prism, exposure, penetration, smothering, siphoning, abyss]
+    allow_map_mods: [chaos-damage]
+  caster-fire:
+    label: Fire caster
+    spell_element: fire
+    keep: [spell-levels, fire-levels, cast-speed, spell-damage, global-es-percent, flat-es, intelligence,
+           spirit, flat-mana, mana-regeneration, all-resistances, fire-resistance, cold-resistance,
+           lightning-resistance]
+    never: []
+    avoid_map_mods: [prism, exposure, penetration]
+    allow_map_mods: []
+  minion:
+    label: Minions
+    keep: [minion-levels, spirit, flat-life, flat-es, all-resistances, fire-resistance, cold-resistance,
+           lightning-resistance, intelligence]
+    never: []
+    avoid_map_mods: [exposure]
+    allow_map_mods: []
+
+# Wands and staves are worth keeping or selling only with top spell levels (all spells, or one
+# element). The thresholds come from RePoE tiers at the stage's spell_level_depth and roll.
+spell_levels:
+  Wands: {all: spell-levels, element: [lightning-levels, fire-levels, cold-levels, chaos-levels, physical-levels]}
+  Staves: {all: spell-levels, element: [lightning-levels, fire-levels, cold-levels, chaos-levels, physical-levels]}
+
+# Valuable as it is: checked before every other search (the "Check first" strip), never trash.
+valuable:
+  - id: amulet-spell-levels
+    title: Amulets with top spell levels
+    item_class: Amulets
+    family: spell-levels
+    depth: 1
+    explanation: +3 to Level of all Spell Skills is the top amulet roll. Magic ones are crafting bases, rare ones sell individually.
+  - id: wand-spell-levels
+    title: Wands with top spell levels
+    item_class: Wands
+    spell_levels: true
+    explanation: The top all-spell or single-element spell level roll. Everything else on a wand is cheap late in the league.
+  - id: staff-spell-levels
+    title: Staves with top spell levels
+    item_class: Staves
+    spell_levels: true
+    explanation: The top all-spell or single-element spell level roll (all-spell at its highest value late in the league).
+  - id: breach-bases
+    title: Breach and special bases
+    bases: breach
+    explanation: Bases that come from Breach (Wombgifts). They are worth checking before any other ring, amulet or belt search.
+  - id: tablet-jackpots
+    title: Tablets with every reward line
+    jackpots: tablets
+    explanation: A tablet with all three reward lines of its mechanic. Price these one by one.
+
+# Breach: the special bases, the Wombgifts that hatch them and the Genesis Tree mod pools.
+breach:
+  # Genesis Tree mods spawn only with these tags, which Wombgift items carry.
+  genesis_tags: [genesis_tree_caster, genesis_tree_minion]
+  genesis_unverified: breach-genesis-pool
+  wombgifts:
+    Signet Wombgift: Rings
+    Ornate Wombgift: Amulets
+    Banded Wombgift: Belts
+  # verified: the base is known to come from Breach. A base with unverified names the open question.
+  bases:
+    - {name: Refined Breach Ring, item_class: Rings, tier: super, verified: true}
+    - {name: Breach Ring, item_class: Rings, verified: true}
+    - {name: Mnemonic Ring, item_class: Rings, verified: true, note: Confirmed special by the owner}
+    - {name: Biostatic Ring, item_class: Rings, unverified: breach-provenance}
+    - {name: Vitalic Ring, item_class: Rings, unverified: breach-provenance}
+    - {name: Kinetic Ring, item_class: Rings, unverified: breach-provenance}
+    - {name: Oneiric Ring, item_class: Rings, unverified: breach-provenance}
+    - {name: Grasping Ring, item_class: Rings, unverified: breach-provenance}
+    - {name: Lament Amulet, item_class: Amulets, unverified: breach-provenance}
+    - {name: Portent Amulet, item_class: Amulets, unverified: breach-provenance}
+    - {name: Absent Amulet, item_class: Amulets, unverified: breach-provenance}
+    - {name: Corona Amulet, item_class: Amulets, unverified: breach-provenance}
+    - {name: Stalking Belt, item_class: Belts, unverified: breach-provenance}
+    - {name: Invoking Belt, item_class: Belts, unverified: breach-provenance}
+    - {name: Sinew Belt, item_class: Belts, unverified: breach-provenance}
+    - {name: Forking Belt, item_class: Belts, unverified: breach-provenance}
+  # Genesis-only families that make a Breach item valuable even outside the owner's build.
+  valuable_families:
+    Belts: [minion-levels]
+    Rings: [spell-levels, spell-damage]
+  # Late league: the Mapping filter hides identified Breach rings, amulets and belts that have no
+  # desirable mod (owner decision 2026-11-28). It relies on Breach drops arriving identified.
+  hide_without_desirable:
+    stage: late
+    item_classes: [Rings, Amulets, Belts]
+    unverified: breach-identified-drops
+
+# Questions the RePoE export and the client log cannot answer. Each needs one check in game; until
+# then the rules that depend on them are configurable here and labelled in the companion.
+unverified:
+  breach-provenance: >-
+    Only Breach Ring and Refined Breach Ring are certainly Breach bases (their IDs say so), and the
+    owner confirmed Mnemonic Ring. The other ring, amulet and belt bases of the same FourRingB,
+    FourAmuletB and FourBeltB series are inferred to come from Wombgifts too.
+  breach-identified-drops: >-
+    Breach drops (Wombgift hatches) are reported to arrive identified, which the filter's affix-name
+    rules need. Drops are not logged, so this is not confirmed.
+  breach-genesis-pool: >-
+    Wombgift items are assumed to roll from the Genesis Tree pools (genesis_tree_caster and
+    genesis_tree_minion tags) in addition to their class's ordinary mods.
+  corrupted-tablet-mods: >-
+    RePoE lists no corruption outcomes for tablets. Corrupted tablets are reported to make maps
+    harder; until real corrupted tablets are recorded, tablet searches skip the same penalty lines
+    as waystones (bulk.default_penalties).
+  t15-tablets: >-
+    Tablets have no tier line. A "T15 tablet" is taken to be a tablet of item level 80 or higher
+    (dropped in a tier 15 map); the item level is configurable as tablets.t15_item_level.
+
+tablets:
+  t15_item_level: 80
+  t15_unverified: t15-tablets
+  corrupted_unverified: corrupted-tablet-mods
+
+# The bulk keep, run and jackpot searches (bulk_items.py). Moved here unchanged, so the existing
+# searches compile exactly as before.
+bulk:
+  waystone_tiers: [1, 7, 11, 15, 16]
+  tablets:
+    Irradiated: [TowerMapDroppedMapsIncrease, TowerMonsterEffectiveness1, TowerMapAdditionalModifier]
+    Breach: [TowerBreachHivebloodQuantity, TowerBreachWombgiftQuantity, TowerBreachWombgiftLevelChance,
+             TowerBreachAdditionalRares, TowerBreachBossChance]
+    Delirium: [TowerDeliriumMonsterSplinterIncrease, TowerDeliriumBossChance, TowerDeliriumAdditionalShardsChance]
+    Ritual: [TowerRitualAdditionalReroll, TowerRitualOmenChance, TowerRitualTributeIncrease,
+             TowerRitualChanceForNoCost]
+    Expedition: [TowerExpeditionLogbookIncrease, TowerExpeditionRunicMonsters,
+                 TowerExpeditionChanceForTwinnedElites, TowerExpeditionChanceForVerisiumRemnant]
+    Abyss: [TowerAbyssRareMonsterIncrease, TowerAbyss4AdditionalChance, TowerAbyssExtraTickets]
+    Overseer: [TowerMapBossQuantity, TowerMapBossWaystoneChance, TowerMapBossRarity]
+    Temple: [TowerIncursionBossChance, TowerIncursionTokenChance, TowerIncursionRareChestChance]
+  # Each tablet jackpot requires all three mechanic lines. Fragments come from the RePoE tablet mod
+  # templates and use separate AND blocks in the stash search.
+  tablet_jackpots:
+    breach:
+      name: Breach rewards
+      patterns: ['Quantity of Hiveblood found in Map$', 'Quantity of Wombgifts found in Map$',
+                 'Wombgifts have .*chance to drop one Level higher in Map$']
+    delirium:
+      name: Delirium rewards
+      patterns: ['Simulacrum Splinters found in Map$', 'more likely to spawn Unique Bosses$',
+                 'increased Mirror Shards$']
+    ritual:
+      name: Ritual rewards
+      patterns: ['rerolling Favours ([1-3] additional times|an additional time)$',
+                 'increased chance to be Omens$', 'grant .*increased Tribute$']
+    expedition:
+      name: Runic monsters and logbooks
+      patterns: ['Expedition Logbooks dropped by Runic Monsters in Map$',
+                 'increased number of Runic Monster Markers$', 'chance to Duplicate Runic Monsters in Map$']
+    abyss:
+      name: Abyss encounters and currency
+      patterns: ['chance to contain four additional Abysses$', 'Rare Monsters are spawned from Abysses in Map$',
+                 'chance for Desecrated Currency from Abysses in Map$']
+    overseer:
+      name: Map boss rewards
+      patterns: ['Quantity of Items dropped by Map Bosses$', 'Quantity of Waystones dropped by Map Bosses$',
+                 'Rarity of Items dropped by Map Bosses$']
+    temple:
+      name: Vaal Beacon rewards
+      patterns: ['chance to add a Vaal Beacon Unique Monster to the Map$',
+                 'chance to gain an additional Crystal from Vaal Beacons in Map$',
+                 'chance Vaal Beacon Chests are Rare in Map$']
+  shared_tablet: [TowerMonsterEffectiveness1, TowerMapDroppedMapsIncrease, TowerPackSizeIncrease1,
+                  TowerMonsterRarityIncrease1, TowerRarePackIncrease1, TowerDroppedItemRarityIncrease1,
+                  TowerMapAdditionalModifier]
+  jewel_mods: [CastSpeed, ManaRegeneration, EnergyShield, CriticalDamage, SpellDamage, CriticalChance,
+               SpellCriticalChance, SpellCriticalDamage, ElementalDamage, FireDamage, LightningDamage,
+               ProjectileDamage, DamageVsRareOrUnique]
+  jewel_bases: [Ruby, Emerald, Sapphire, Diamond, Time-Lost Ruby, Time-Lost Emerald, Time-Lost Sapphire,
+                Time-Lost Diamond]
+  jewellery_mods: [spell-levels, cast-speed, spirit, global-es-percent, base_maximum_life,
+                   base_maximum_energy_shield, flat-mana, intelligence, chaos-resistance,
+                   'base_item_found_rarity_+%', fire-resistance, cold-resistance, lightning-resistance,
+                   mana-regeneration, additional_strength, additional_dexterity, additional_all_attributes,
+                   base_resist_all_elements_%, lightning-levels, fire-levels, cold_spell_skill_gem_level_+,
+                   chaos_spell_skill_gem_level_+, physical_spell_skill_gem_level_+]
+  # Label, compact stash fragment, official map filter, two initial floors and an upper floor.
+  totals:
+    - [Item Rarity, m Rarity, map_iir, [30, 40, 55]]
+    - [Waystone Drop Chance, p Chance, map_bonus, [75, 90, 110]]
+    - [Pack Size, k Size, map_packsize, [15, 20, 30]]
+    - [Monster Rarity, r Rarity, map_rare_monsters, [35, 50, 70]]
+    - [Monster Effectiveness, iveness, map_magic_monsters, [20, 30, 45]]
+  default_penalties: [less Recovery Rate of Life, deal no damage, Marked for Death, Grasping Vine,
+                      each time they've used, Mana Siphoning Ground]
+  optional_penalties:
+    exposure: [Exposure · −max res, maximum Player Resistances]
+    fatigue: [Fatigue · cooldown, less Cooldown Recovery]
+    hexwarding: [Hexwarding · curses, less effect of Curses]
+    drought: [Drought · flask charges, reduced Flask Charges]
+    ignited-ground: [Ignited ground, Ignited Ground]
+    prism: [Prism · monster elemental res, Monster Elemental]
+  # Compact stash-search form of default_penalties.
+  default_penalty_search: less Rec|no damage|Marked for|Grasping|time they've|Mana Siph
+  # The run search always skips monster elemental resistance, lower maximum resistances and
+  # elemental penetration, which hurt an elemental caster most.
+  run_always: [prism, exposure]
+  # Shortest fragments that still name one waystone line each, so the search fits with every
+  # toggle: Unidentified, Smothering, the pure Abyss penalties, Mana Siphoning Ground, Penetrating,
+  # Prism and Exposure.
+  run_exclude: Unid|less Rec|no dam|Marked|Grasp|they've|Siph|Penet|r Elemental|imum P

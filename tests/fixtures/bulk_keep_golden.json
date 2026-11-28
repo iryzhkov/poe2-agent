@@ -1,0 +1,2220 @@
+{
+ "keep": {
+  "waystones-1/any/1": [
+   "\"Tier 1\\)$\" \"m Rarity: *\\+?(5[5-9]|[6-9]\\d|\\d{3,})%|p Chance: *\\+?(1[1-9]\\d|[2-9]\\d\\d|\\d{4,})%|k Size: *\\+?([3-9]\\d|\\d{3,})%\" \"!^Rarity: Unique$|^Unidentified$|less Rec|no damage|Marked for|Grasping|time they've|Mana Siph\"",
+   [
+    "Unverified clipboard labels: Pack Size:, Monster Rarity:, Monster Effectiveness:. Use poe2 search learn-item after copying a waystone.",
+    "Matches any listed total. Top 1 is stricter. Smothering and pure Abyss penalties are always excluded.",
+    "Saved 0 characters by shortening modifier predicates.",
+    "Included 3 of 5 thresholds within the 250-character limit."
+   ]
+  ],
+  "waystones-1/any/2": [
+   "\"Tier 1\\)$\" \"m Rarity: *\\+?([4-9]\\d|\\d{3,})%|p Chance: *\\+?(9\\d|\\d{3,})%|k Size: *\\+?([2-9]\\d|\\d{3,})%|r Rarity: *\\+?([5-9]\\d|\\d{3,})%\" \"!^Rarity: Unique$|^Unidentified$|less Rec|no damage|Marked for|Grasping|time they've|Mana Siph\"",
+   [
+    "Unverified clipboard labels: Pack Size:, Monster Rarity:, Monster Effectiveness:. Use poe2 search learn-item after copying a waystone.",
+    "Matches any listed total. Top 1 is stricter. Smothering and pure Abyss penalties are always excluded.",
+    "Saved 0 characters by shortening modifier predicates.",
+    "Included 4 of 5 thresholds within the 250-character limit."
+   ]
+  ],
+  "waystones-1/penalties": [
+   "\"Tier 1\\)$\" \"m Rarity: *\\+?(5[5-9]|[6-9]\\d|\\d{3,})%|p Chance: *\\+?(1[1-9]\\d|[2-9]\\d\\d|\\d{4,})%\" \"!^Rarity: Unique$|^Unidentified$|less Rec|no damage|Marked for|Grasping|time they've|Mana Siph|imum Player|Monster Elemental\"",
+   [
+    "Unverified clipboard labels: Pack Size:, Monster Rarity:, Monster Effectiveness:. Use poe2 search learn-item after copying a waystone.",
+    "Matches any listed total. Top 1 is stricter. Smothering and pure Abyss penalties are always excluded.",
+    "Saved 0 characters by shortening modifier predicates.",
+    "Included 2 of 5 thresholds within the 250-character limit."
+   ]
+  ],
+  "waystones-7/any/1": [
+   "\"Tier 7\\)$\" \"m Rarity: *\\+?(5[5-9]|[6-9]\\d|\\d{3,})%|p Chance: *\\+?(1[1-9]\\d|[2-9]\\d\\d|\\d{4,})%|k Size: *\\+?([3-9]\\d|\\d{3,})%\" \"!^Rarity: Unique$|^Unidentified$|less Rec|no damage|Marked for|Grasping|time they've|Mana Siph\"",
+   [
+    "Unverified clipboard labels: Pack Size:, Monster Rarity:, Monster Effectiveness:. Use poe2 search learn-item after copying a waystone.",
+    "Matches any listed total. Top 1 is stricter. Smothering and pure Abyss penalties are always excluded.",
+    "Saved 0 characters by shortening modifier predicates.",
+    "Included 3 of 5 thresholds within the 250-character limit."
+   ]
+  ],
+  "waystones-7/any/2": [
+   "\"Tier 7\\)$\" \"m Rarity: *\\+?([4-9]\\d|\\d{3,})%|p Chance: *\\+?(9\\d|\\d{3,})%|k Size: *\\+?([2-9]\\d|\\d{3,})%|r Rarity: *\\+?([5-9]\\d|\\d{3,})%\" \"!^Rarity: Unique$|^Unidentified$|less Rec|no damage|Marked for|Grasping|time they've|Mana Siph\"",
+   [
+    "Unverified clipboard labels: Pack Size:, Monster Rarity:, Monster Effectiveness:. Use poe2 search learn-item after copying a waystone.",
+    "Matches any listed total. Top 1 is stricter. Smothering and pure Abyss penalties are always excluded.",
+    "Saved 0 characters by shortening modifier predicates.",
+    "Included 4 of 5 thresholds within the 250-character limit."
+   ]
+  ],
+  "waystones-7/penalties": [
+   "\"Tier 7\\)$\" \"m Rarity: *\\+?(5[5-9]|[6-9]\\d|\\d{3,})%|p Chance: *\\+?(1[1-9]\\d|[2-9]\\d\\d|\\d{4,})%\" \"!^Rarity: Unique$|^Unidentified$|less Rec|no damage|Marked for|Grasping|time they've|Mana Siph|imum Player|Monster Elemental\"",
+   [
+    "Unverified clipboard labels: Pack Size:, Monster Rarity:, Monster Effectiveness:. Use poe2 search learn-item after copying a waystone.",
+    "Matches any listed total. Top 1 is stricter. Smothering and pure Abyss penalties are always excluded.",
+    "Saved 0 characters by shortening modifier predicates.",
+    "Included 2 of 5 thresholds within the 250-character limit."
+   ]
+  ],
+  "waystones-11/any/1": [
+   "\"Tier 11\\)$\" \"m Rarity: *\\+?(5[5-9]|[6-9]\\d|\\d{3,})%|p Chance: *\\+?(1[1-9]\\d|[2-9]\\d\\d|\\d{4,})%|k Size: *\\+?([3-9]\\d|\\d{3,})%\" \"!^Rarity: Unique$|^Unidentified$|less Rec|no damage|Marked for|Grasping|time they've|Mana Siph\"",
+   [
+    "Unverified clipboard labels: Pack Size:, Monster Rarity:, Monster Effectiveness:. Use poe2 search learn-item after copying a waystone.",
+    "Matches any listed total. Top 1 is stricter. Smothering and pure Abyss penalties are always excluded.",
+    "Saved 0 characters by shortening modifier predicates.",
+    "Included 3 of 5 thresholds within the 250-character limit."
+   ]
+  ],
+  "waystones-11/any/2": [
+   "\"Tier 11\\)$\" \"m Rarity: *\\+?([4-9]\\d|\\d{3,})%|p Chance: *\\+?(9\\d|\\d{3,})%|k Size: *\\+?([2-9]\\d|\\d{3,})%|r Rarity: *\\+?([5-9]\\d|\\d{3,})%\" \"!^Rarity: Unique$|^Unidentified$|less Rec|no damage|Marked for|Grasping|time they've|Mana Siph\"",
+   [
+    "Unverified clipboard labels: Pack Size:, Monster Rarity:, Monster Effectiveness:. Use poe2 search learn-item after copying a waystone.",
+    "Matches any listed total. Top 1 is stricter. Smothering and pure Abyss penalties are always excluded.",
+    "Saved 0 characters by shortening modifier predicates.",
+    "Included 4 of 5 thresholds within the 250-character limit."
+   ]
+  ],
+  "waystones-11/penalties": [
+   "\"Tier 11\\)$\" \"m Rarity: *\\+?(5[5-9]|[6-9]\\d|\\d{3,})%|p Chance: *\\+?(1[1-9]\\d|[2-9]\\d\\d|\\d{4,})%\" \"!^Rarity: Unique$|^Unidentified$|less Rec|no damage|Marked for|Grasping|time they've|Mana Siph|imum Player|Monster Elemental\"",
+   [
+    "Unverified clipboard labels: Pack Size:, Monster Rarity:, Monster Effectiveness:. Use poe2 search learn-item after copying a waystone.",
+    "Matches any listed total. Top 1 is stricter. Smothering and pure Abyss penalties are always excluded.",
+    "Saved 0 characters by shortening modifier predicates.",
+    "Included 2 of 5 thresholds within the 250-character limit."
+   ]
+  ],
+  "waystones-15/any/1": [
+   "\"Tier 15\\)$\" \"^Corrupted$\" \"m Rarity: *\\+?(5[5-9]|[6-9]\\d|\\d{3,})%|p Chance: *\\+?(1[1-9]\\d|[2-9]\\d\\d|\\d{4,})%|k Size: *\\+?([3-9]\\d|\\d{3,})%\" \"!^Rarity: Unique$|^Unidentified$|less Rec|no damage|Marked for|Grasping|time they've|Mana Siph\"",
+   [
+    "Unverified clipboard labels: Pack Size:, Monster Rarity:, Monster Effectiveness:. Use poe2 search learn-item after copying a waystone.",
+    "Matches any listed total. Top 1 is stricter. Smothering and pure Abyss penalties are always excluded.",
+    "Saved 0 characters by shortening modifier predicates.",
+    "Included 3 of 5 thresholds within the 250-character limit."
+   ]
+  ],
+  "waystones-15/any/2": [
+   "\"Tier 15\\)$\" \"^Corrupted$\" \"m Rarity: *\\+?([4-9]\\d|\\d{3,})%|p Chance: *\\+?(9\\d|\\d{3,})%|k Size: *\\+?([2-9]\\d|\\d{3,})%|r Rarity: *\\+?([5-9]\\d|\\d{3,})%\" \"!^Rarity: Unique$|^Unidentified$|less Rec|no damage|Marked for|Grasping|time they've|Mana Siph\"",
+   [
+    "Unverified clipboard labels: Pack Size:, Monster Rarity:, Monster Effectiveness:. Use poe2 search learn-item after copying a waystone.",
+    "Matches any listed total. Top 1 is stricter. Smothering and pure Abyss penalties are always excluded.",
+    "Saved 0 characters by shortening modifier predicates.",
+    "Included 4 of 5 thresholds within the 250-character limit."
+   ]
+  ],
+  "waystones-15/penalties": [
+   "\"Tier 15\\)$\" \"^Corrupted$\" \"m Rarity: *\\+?(5[5-9]|[6-9]\\d|\\d{3,})%|p Chance: *\\+?(1[1-9]\\d|[2-9]\\d\\d|\\d{4,})%\" \"!^Rarity: Unique$|^Unidentified$|less Rec|no damage|Marked for|Grasping|time they've|Mana Siph|imum Player|Monster Elemental\"",
+   [
+    "Unverified clipboard labels: Pack Size:, Monster Rarity:, Monster Effectiveness:. Use poe2 search learn-item after copying a waystone.",
+    "Matches any listed total. Top 1 is stricter. Smothering and pure Abyss penalties are always excluded.",
+    "Saved 0 characters by shortening modifier predicates.",
+    "Included 2 of 5 thresholds within the 250-character limit."
+   ]
+  ],
+  "waystones-16/any/1": [
+   "\"Tier 16\\)$\" \"m Rarity: *\\+?(5[5-9]|[6-9]\\d|\\d{3,})%|p Chance: *\\+?(1[1-9]\\d|[2-9]\\d\\d|\\d{4,})%|k Size: *\\+?([3-9]\\d|\\d{3,})%\" \"!^Rarity: Unique$|^Unidentified$|less Rec|no damage|Marked for|Grasping|time they've|Mana Siph\"",
+   [
+    "Unverified clipboard labels: Pack Size:, Monster Rarity:, Monster Effectiveness:. Use poe2 search learn-item after copying a waystone.",
+    "Matches any listed total. Top 1 is stricter. Smothering and pure Abyss penalties are always excluded.",
+    "Saved 0 characters by shortening modifier predicates.",
+    "Included 3 of 5 thresholds within the 250-character limit."
+   ]
+  ],
+  "waystones-16/any/2": [
+   "\"Tier 16\\)$\" \"m Rarity: *\\+?([4-9]\\d|\\d{3,})%|p Chance: *\\+?(9\\d|\\d{3,})%|k Size: *\\+?([2-9]\\d|\\d{3,})%|r Rarity: *\\+?([5-9]\\d|\\d{3,})%\" \"!^Rarity: Unique$|^Unidentified$|less Rec|no damage|Marked for|Grasping|time they've|Mana Siph\"",
+   [
+    "Unverified clipboard labels: Pack Size:, Monster Rarity:, Monster Effectiveness:. Use poe2 search learn-item after copying a waystone.",
+    "Matches any listed total. Top 1 is stricter. Smothering and pure Abyss penalties are always excluded.",
+    "Saved 0 characters by shortening modifier predicates.",
+    "Included 4 of 5 thresholds within the 250-character limit."
+   ]
+  ],
+  "waystones-16/penalties": [
+   "\"Tier 16\\)$\" \"m Rarity: *\\+?(5[5-9]|[6-9]\\d|\\d{3,})%|p Chance: *\\+?(1[1-9]\\d|[2-9]\\d\\d|\\d{4,})%\" \"!^Rarity: Unique$|^Unidentified$|less Rec|no damage|Marked for|Grasping|time they've|Mana Siph|imum Player|Monster Elemental\"",
+   [
+    "Unverified clipboard labels: Pack Size:, Monster Rarity:, Monster Effectiveness:. Use poe2 search learn-item after copying a waystone.",
+    "Matches any listed total. Top 1 is stricter. Smothering and pure Abyss penalties are always excluded.",
+    "Saved 0 characters by shortening modifier predicates.",
+    "Included 2 of 5 thresholds within the 250-character limit."
+   ]
+  ],
+  "tablets-irradiated/any/1": [
+   "",
+   [
+    "Matches any included mechanic or shared modifier. Top 1 favors the highest roll when the mod has a range.",
+    "Saved 0 characters by shortening modifier predicates."
+   ]
+  ],
+  "tablets-irradiated/any/2": [
+   "",
+   [
+    "Matches any included mechanic or shared modifier. Top 1 favors the highest roll when the mod has a range.",
+    "Saved 0 characters by shortening modifier predicates."
+   ]
+  ],
+  "tablets-irradiated/shared/1": [
+   "",
+   [
+    "Matches any included mechanic or shared modifier. Top 1 favors the highest roll when the mod has a range.",
+    "Saved 0 characters by shortening modifier predicates."
+   ]
+  ],
+  "tablets-irradiated/shared/2": [
+   "",
+   [
+    "Matches any included mechanic or shared modifier. Top 1 favors the highest roll when the mod has a range.",
+    "Saved 0 characters by shortening modifier predicates."
+   ]
+  ],
+  "tablets-breach/any/1": [
+   "\"\\bBreach Tablet($| of )\" \"^([6-9]\\d|\\d{3,})\\S*% (.*hi.*.*$|.*wo.*.*$)|ts have ([3-9]\\d|\\d{3,})\\S*%|wn ([2-9]|\\d{2,})\\S* | breaches in map have ([5-9]\\d|\\d{3,})\\S*%\" \"!^Rarity: Unique$|^Unidentified$\"",
+   [
+    "Matches any included mechanic or shared modifier. Top 1 favors the highest roll when the mod has a range.",
+    "Saved 242 characters by shortening modifier predicates."
+   ]
+  ],
+  "tablets-breach/any/2": [
+   "\"\\bBreach Tablet($| of )\" \"^(4[5-9]|[5-9]\\d|\\d{3,})\\S*% (.*hi.*.*$|.*wo.*.*$)|ts have ([2-9]\\d|\\d{3,})\\S*%|(wn [1-9]\\d*\\S* |^Unstable Breaches in Map spawn an additional Rare Monster when Stabilised$)\" \"!^Rarity: Unique$|^Unidentified$\"",
+   [
+    "Matches any included mechanic or shared modifier. Top 1 favors the highest roll when the mod has a range.",
+    "Saved 242 characters by shortening modifier predicates.",
+    "Included 4 of 5 thresholds within the 250-character limit."
+   ]
+  ],
+  "tablets-breach/shared/1": [
+   "",
+   [
+    "Matches any included mechanic or shared modifier. Top 1 favors the highest roll when the mod has a range.",
+    "Saved 0 characters by shortening modifier predicates."
+   ]
+  ],
+  "tablets-breach/shared/2": [
+   "",
+   [
+    "Matches any included mechanic or shared modifier. Top 1 favors the highest roll when the mod has a range.",
+    "Saved 0 characters by shortening modifier predicates."
+   ]
+  ],
+  "tablets-delirium/any/1": [
+   "\"\\bDelirium Tablet($| of )\" \"^([3-9]\\d|\\d{3,})\\S*% inc.* sta| ([3-9]\\d|\\d{3,})\\S*% m| (2[6-9]|[3-9]\\d|\\d{3,})\\S*% increased mi\" \"!^Rarity: Unique$|^Unidentified$\"",
+   [
+    "Matches any included mechanic or shared modifier. Top 1 favors the highest roll when the mod has a range.",
+    "Saved 153 characters by shortening modifier predicates."
+   ]
+  ],
+  "tablets-delirium/any/2": [
+   "\"\\bDelirium Tablet($| of )\" \"^(2[3-9]|[3-9]\\d|\\d{3,})\\S*% inc.* sta| (2[3-9]|[3-9]\\d|\\d{3,})\\S*% m| (19|[2-9]\\d|\\d{3,})\\S*% increased mi\" \"!^Rarity: Unique$|^Unidentified$\"",
+   [
+    "Matches any included mechanic or shared modifier. Top 1 favors the highest roll when the mod has a range.",
+    "Saved 153 characters by shortening modifier predicates."
+   ]
+  ],
+  "tablets-delirium/shared/1": [
+   "",
+   [
+    "Matches any included mechanic or shared modifier. Top 1 favors the highest roll when the mod has a range.",
+    "Saved 0 characters by shortening modifier predicates."
+   ]
+  ],
+  "tablets-delirium/shared/2": [
+   "",
+   [
+    "Matches any included mechanic or shared modifier. Top 1 favors the highest roll when the mod has a range.",
+    "Saved 0 characters by shortening modifier predicates."
+   ]
+  ],
+  "tablets-ritual/any/1": [
+   "\"\\bRitual Tablet($| of )\" \"rs ([3-9]|\\d{2,})\\S* |urs in map have ([7-9]\\d|\\d{3,})\\S*%|p grant ([3-9]\\d|\\d{3,})\\S*%|p have ([6-9]|\\d{2,})\\S*% c\" \"!^Rarity: Unique$|^Unidentified$\"",
+   [
+    "Matches any included mechanic or shared modifier. Top 1 favors the highest roll when the mod has a range.",
+    "Saved 229 characters by shortening modifier predicates."
+   ]
+  ],
+  "tablets-ritual/any/2": [
+   "\"\\bRitual Tablet($| of )\" \"rs ([2-9]|\\d{2,})\\S* |urs in map have (5[3-9]|[6-9]\\d|\\d{3,})\\S*%|p grant (2[4-9]|[3-9]\\d|\\d{3,})\\S*%|p have ([5-9]|\\d{2,})\\S*% c\" \"!^Rarity: Unique$|^Unidentified$\"",
+   [
+    "Matches any included mechanic or shared modifier. Top 1 favors the highest roll when the mod has a range.",
+    "Saved 229 characters by shortening modifier predicates."
+   ]
+  ],
+  "tablets-ritual/shared/1": [
+   "",
+   [
+    "Matches any included mechanic or shared modifier. Top 1 favors the highest roll when the mod has a range.",
+    "Saved 0 characters by shortening modifier predicates."
+   ]
+  ],
+  "tablets-ritual/shared/2": [
+   "",
+   [
+    "Matches any included mechanic or shared modifier. Top 1 favors the highest roll when the mod has a range.",
+    "Saved 0 characters by shortening modifier predicates."
+   ]
+  ],
+  "tablets-expedition/any/1": [
+   "\"\\bExpedition Tablet($| of )\" \"^(2[5-9]|[3-9]\\d|\\d{3,})\\S*% .*.*ic.*map$|ins (2[5-9]|[3-9]\\d|\\d{3,})\\S*%|\\+([4-9]\\d|\\d{3,})\\S*% (surpassing chance to d|surpassing chance to c)\" \"!^Rarity: Unique$|^Unidentified$\"",
+   [
+    "Matches any included mechanic or shared modifier. Top 1 favors the highest roll when the mod has a range.",
+    "Saved 203 characters by shortening modifier predicates."
+   ]
+  ],
+  "tablets-expedition/any/2": [
+   "\"\\bExpedition Tablet($| of )\" \"^([2-9]\\d|\\d{3,})\\S*% .*.*ic.*map$|ins ([2-9]\\d|\\d{3,})\\S*%|\\+(3[5-9]|[4-9]\\d|\\d{3,})\\S*% (surpassing chance to d|surpassing chance to c)\" \"!^Rarity: Unique$|^Unidentified$\"",
+   [
+    "Matches any included mechanic or shared modifier. Top 1 favors the highest roll when the mod has a range.",
+    "Saved 203 characters by shortening modifier predicates."
+   ]
+  ],
+  "tablets-expedition/shared/1": [
+   "",
+   [
+    "Matches any included mechanic or shared modifier. Top 1 favors the highest roll when the mod has a range.",
+    "Saved 0 characters by shortening modifier predicates."
+   ]
+  ],
+  "tablets-expedition/shared/2": [
+   "",
+   [
+    "Matches any included mechanic or shared modifier. Top 1 favors the highest roll when the mod has a range.",
+    "Saved 0 characters by shortening modifier predicates."
+   ]
+  ],
+  "tablets-abyss/any/1": [
+   "\"\\bAbyss Tablet($| of )\" \"^([3-9]|\\d{2,})\\S* a|as ([4-9]\\d|\\d{3,})\\S*%|^([3-9]\\d|\\d{3,})\\S*% .*abysses.*$\" \"!^Rarity: Unique$|^Unidentified$\"",
+   [
+    "Matches any included mechanic or shared modifier. Top 1 favors the highest roll when the mod has a range.",
+    "Saved 154 characters by shortening modifier predicates."
+   ]
+  ],
+  "tablets-abyss/any/2": [
+   "\"\\bAbyss Tablet($| of )\" \"^([2-9]|\\d{2,})\\S* a|as ([3-9]\\d|\\d{3,})\\S*%|^(2[5-9]|[3-9]\\d|\\d{3,})\\S*% .*abysses.*$\" \"!^Rarity: Unique$|^Unidentified$\"",
+   [
+    "Matches any included mechanic or shared modifier. Top 1 favors the highest roll when the mod has a range.",
+    "Saved 154 characters by shortening modifier predicates."
+   ]
+  ],
+  "tablets-abyss/shared/1": [
+   "",
+   [
+    "Matches any included mechanic or shared modifier. Top 1 favors the highest roll when the mod has a range.",
+    "Saved 0 characters by shortening modifier predicates."
+   ]
+  ],
+  "tablets-abyss/shared/2": [
+   "",
+   [
+    "Matches any included mechanic or shared modifier. Top 1 favors the highest roll when the mod has a range.",
+    "Saved 0 characters by shortening modifier predicates."
+   ]
+  ],
+  "tablets-overseer/any/1": [
+   "\"\\bOverseer Tablet($| of )\" \"^([2-9]\\d|\\d{3,})\\S*% .*q.*.*.*ms.*$|^([3-9]\\d|\\d{3,})\\S*% .*way.*.*$|^([6-9]\\d|\\d{3,})\\S*% .*rarity.*b.*$\" \"!^Rarity: Unique$|^Unidentified$\"",
+   [
+    "Matches any included mechanic or shared modifier. Top 1 favors the highest roll when the mod has a range.",
+    "Saved 114 characters by shortening modifier predicates."
+   ]
+  ],
+  "tablets-overseer/any/2": [
+   "\"\\bOverseer Tablet($| of )\" \"^(1[7-9]|[2-9]\\d|\\d{3,})\\S*% .*q.*.*.*ms.*$|^(2[4-9]|[3-9]\\d|\\d{3,})\\S*% .*way.*.*$|^(4[89]|[5-9]\\d|\\d{3,})\\S*% .*rarity.*b.*$\" \"!^Rarity: Unique$|^Unidentified$\"",
+   [
+    "Matches any included mechanic or shared modifier. Top 1 favors the highest roll when the mod has a range.",
+    "Saved 114 characters by shortening modifier predicates."
+   ]
+  ],
+  "tablets-overseer/shared/1": [
+   "",
+   [
+    "Matches any included mechanic or shared modifier. Top 1 favors the highest roll when the mod has a range.",
+    "Saved 0 characters by shortening modifier predicates."
+   ]
+  ],
+  "tablets-overseer/shared/2": [
+   "",
+   [
+    "Matches any included mechanic or shared modifier. Top 1 favors the highest roll when the mod has a range.",
+    "Saved 0 characters by shortening modifier predicates."
+   ]
+  ],
+  "tablets-temple/any/1": [
+   "\"\\bTemple Tablet($| of )\" \"^(2[5-9]|[3-9]\\d|\\d{3,})\\S*% chance to a|^[1-9]\\d{1,}\\S*% chance to g|^([6-9]\\d|\\d{3,})\\S*% .*.*e in.*$\" \"!^Rarity: Unique$|^Unidentified$\"",
+   [
+    "Matches any included mechanic or shared modifier. Top 1 favors the highest roll when the mod has a range.",
+    "Saved 135 characters by shortening modifier predicates."
+   ]
+  ],
+  "tablets-temple/any/2": [
+   "\"\\bTemple Tablet($| of )\" \"^(1[89]|[2-9]\\d|\\d{3,})\\S*% chance to a|^([89]|\\d{2,})\\S*% chance to g|^(4[5-9]|[5-9]\\d|\\d{3,})\\S*% .*.*e in.*$\" \"!^Rarity: Unique$|^Unidentified$\"",
+   [
+    "Matches any included mechanic or shared modifier. Top 1 favors the highest roll when the mod has a range.",
+    "Saved 135 characters by shortening modifier predicates."
+   ]
+  ],
+  "tablets-temple/shared/1": [
+   "",
+   [
+    "Matches any included mechanic or shared modifier. Top 1 favors the highest roll when the mod has a range.",
+    "Saved 0 characters by shortening modifier predicates."
+   ]
+  ],
+  "tablets-temple/shared/2": [
+   "",
+   [
+    "Matches any included mechanic or shared modifier. Top 1 favors the highest roll when the mod has a range.",
+    "Saved 0 characters by shortening modifier predicates."
+   ]
+  ],
+  "jewels-ruby/any/1": [
+   "\"\\bRuby($| of )\" \"^(1[5-9]|[2-9]\\d|\\d{3,})\\S*% (.*.*tal d.*$|inc.* fi)\" \"!^Rarity: Unique$|Time-Lost Ruby\"",
+   [
+    "Matches any included strong line. Stash searches cannot reliably count unrelated good rolls or distinguish every hybrid or implicit.",
+    "Saved 19 characters by shortening modifier predicates."
+   ]
+  ],
+  "jewels-ruby/any/2": [
+   "\"\\bRuby($| of )\" \"^[1-9]\\d{1,}\\S*% (.*.*tal d.*$|inc.* fi)\" \"!^Rarity: Unique$|Time-Lost Ruby\"",
+   [
+    "Matches any included strong line. Stash searches cannot reliably count unrelated good rolls or distinguish every hybrid or implicit.",
+    "Saved 19 characters by shortening modifier predicates."
+   ]
+  ],
+  "jewels-emerald/any/1": [
+   "\"\\bEmerald($| of )\" \"^(1[5-9]|[2-9]\\d|\\d{3,})\\S*% ((.*.*tal d.*$|.*pr.* .*e$)|inc.* lig)|^([2-9]\\d|\\d{3,})\\S*% .*.*ue.*$\" \"!^Rarity: Unique$|Time-Lost Emerald\"",
+   [
+    "Matches any included strong line. Stash searches cannot reliably count unrelated good rolls or distinguish every hybrid or implicit.",
+    "Saved 78 characters by shortening modifier predicates."
+   ]
+  ],
+  "jewels-emerald/any/2": [
+   "\"\\bEmerald($| of )\" \"^[1-9]\\d{1,}\\S*% ((.*.*tal d.*$|.*pr.* .*e$)|inc.* lig)|^(1[5-9]|[2-9]\\d|\\d{3,})\\S*% .*.*ue.*$\" \"!^Rarity: Unique$|Time-Lost Emerald\"",
+   [
+    "Matches any included strong line. Stash searches cannot reliably count unrelated good rolls or distinguish every hybrid or implicit.",
+    "Saved 78 characters by shortening modifier predicates."
+   ]
+  ],
+  "jewels-sapphire/any/1": [
+   "\"\\bSapphire($| of )\" \"^([4-9]|\\d{2,})\\S*% inc.* ca|^(1[5-9]|[2-9]\\d|\\d{3,})\\S*% (.*m.*.*rate$|.*sp.* .*e$|.*hit .*e$|.*spells$|.*.*tal d.*$)|^([2-9]\\d|\\d{3,})\\S*% (.*max.*.*s.*$|.*.*al d.* .*us$|.*spell.*b.*$)\" \"!^Rarity: Unique$|Time-Lost Sapphire\"",
+   [
+    "Matches any included strong line. Stash searches cannot reliably count unrelated good rolls or distinguish every hybrid or implicit.",
+    "Saved 113 characters by shortening modifier predicates."
+   ]
+  ],
+  "jewels-sapphire/any/2": [
+   "\"\\bSapphire($| of )\" \"^([3-9]|\\d{2,})\\S*% inc.* ca|^[1-9]\\d{1,}\\S*% (.*m.*.*rate$|.*sp.* .*e$|.*hit .*e$|.*spells$|.*.*tal d.*$)|^(1[5-9]|[2-9]\\d|\\d{3,})\\S*% (.*max.*.*s.*$|.*.*al d.* .*us$|.*spell.*b.*$)\" \"!^Rarity: Unique$|Time-Lost Sapphire\"",
+   [
+    "Matches any included strong line. Stash searches cannot reliably count unrelated good rolls or distinguish every hybrid or implicit.",
+    "Saved 113 characters by shortening modifier predicates."
+   ]
+  ],
+  "jewels-diamond/any/1": [
+   "\"\\bDiamond($| of )\" \"^([4-9]|\\d{2,})\\S*% inc.* ca|^(1[5-9]|[2-9]\\d|\\d{3,})\\S*% (.*m.*.*rate$|.*sp.* .*e$|.*hit .*e$|.*spells$|.*.*tal d.*$)|^([2-9]\\d|\\d{3,})\\S*% (.*max.*.*s.*$|.*.*al d.* .*us$|.*spell.*b.*$)\" \"!^Rarity: Unique$|Time-Lost Diamond\"",
+   [
+    "Matches any included strong line. Stash searches cannot reliably count unrelated good rolls or distinguish every hybrid or implicit.",
+    "Saved 174 characters by shortening modifier predicates.",
+    "Included 9 of 13 thresholds within the 250-character limit."
+   ]
+  ],
+  "jewels-diamond/any/2": [
+   "\"\\bDiamond($| of )\" \"^([3-9]|\\d{2,})\\S*% inc.* ca|^[1-9]\\d{1,}\\S*% (.*m.*.*rate$|.*sp.* .*e$|.*hit .*e$|.*spells$|.*.*tal d.*$)|^(1[5-9]|[2-9]\\d|\\d{3,})\\S*% (.*max.*.*s.*$|.*.*al d.* .*us$|.*spell.*b.*$)\" \"!^Rarity: Unique$|Time-Lost Diamond\"",
+   [
+    "Matches any included strong line. Stash searches cannot reliably count unrelated good rolls or distinguish every hybrid or implicit.",
+    "Saved 174 characters by shortening modifier predicates.",
+    "Included 9 of 13 thresholds within the 250-character limit."
+   ]
+  ],
+  "jewels-time-lost-ruby/any/1": [
+   "\"\\bTime-Lost Ruby($| of )\" \"^([2-9]|\\d{2,})\\S*% (.*.*tal d.*$|inc.* fi)\" \"!^Rarity: Unique$\"",
+   [
+    "Matches any included strong line. Stash searches cannot reliably count unrelated good rolls or distinguish every hybrid or implicit.",
+    "Saved 19 characters by shortening modifier predicates."
+   ]
+  ],
+  "jewels-time-lost-ruby/any/2": [
+   "\"\\bTime-Lost Ruby($| of )\" \"^[1-9]\\d*\\S*% (.*.*tal d.*$|inc.* fi)\" \"!^Rarity: Unique$\"",
+   [
+    "Matches any included strong line. Stash searches cannot reliably count unrelated good rolls or distinguish every hybrid or implicit.",
+    "Saved 19 characters by shortening modifier predicates."
+   ]
+  ],
+  "jewels-time-lost-emerald/any/1": [
+   "\"\\bTime-Lost Emerald($| of )\" \"^([2-9]|\\d{2,})\\S*% ((.*.*tal d.*$|.*pr.* .*e$)|inc.* lig)|^([3-9]|\\d{2,})\\S*% .*.*ue.*$\" \"!^Rarity: Unique$\"",
+   [
+    "Matches any included strong line. Stash searches cannot reliably count unrelated good rolls or distinguish every hybrid or implicit.",
+    "Saved 78 characters by shortening modifier predicates."
+   ]
+  ],
+  "jewels-time-lost-emerald/any/2": [
+   "\"\\bTime-Lost Emerald($| of )\" \"^[1-9]\\d*\\S*% ((.*.*tal d.*$|.*pr.* .*e$)|inc.* lig)|^([2-9]|\\d{2,})\\S*% .*.*ue.*$\" \"!^Rarity: Unique$\"",
+   [
+    "Matches any included strong line. Stash searches cannot reliably count unrelated good rolls or distinguish every hybrid or implicit.",
+    "Saved 78 characters by shortening modifier predicates."
+   ]
+  ],
+  "jewels-time-lost-sapphire/any/1": [
+   "\"\\bTime-Lost Sapphire($| of )\" \"^([2-9]|\\d{2,})\\S*% (inc.* ca|(.*m.*.*rate$|.*sp.* .*e$|.*.*tal d.*$))|^([3-9]|\\d{2,})\\S*% .*max.*.*s.*$|^[1-9]\\d{1,}\\S*% (.*.*al d.* .*us$|.*spell.*b.*$)|^([7-9]|\\d{2,})\\S*% (.*hit .*e$|.*spells$)\" \"!^Rarity: Unique$\"",
+   [
+    "Matches any included strong line. Stash searches cannot reliably count unrelated good rolls or distinguish every hybrid or implicit.",
+    "Saved 121 characters by shortening modifier predicates."
+   ]
+  ],
+  "jewels-time-lost-sapphire/any/2": [
+   "\"\\bTime-Lost Sapphire($| of )\" \"^[1-9]\\d*\\S*% (inc.* ca|(.*m.*.*rate$|.*sp.* .*e$|.*.*tal d.*$))|^([2-9]|\\d{2,})\\S*% .*max.*.*s.*$|^([89]|\\d{2,})\\S*% (.*.*al d.* .*us$|.*spell.*b.*$)|^([5-9]|\\d{2,})\\S*% (.*hit .*e$|.*spells$)\" \"!^Rarity: Unique$\"",
+   [
+    "Matches any included strong line. Stash searches cannot reliably count unrelated good rolls or distinguish every hybrid or implicit.",
+    "Saved 121 characters by shortening modifier predicates."
+   ]
+  ],
+  "jewels-time-lost-diamond/any/1": [
+   "\"\\bTime-Lost Diamond($| of )\" \"^([2-9]|\\d{2,})\\S*% (inc.* ca|(.*m.*.*rate$|.*sp.* .*e$|.*.*tal d.*$))|^([3-9]|\\d{2,})\\S*% .*max.*.*s.*$|^[1-9]\\d{1,}\\S*% (.*.*al d.* .*us$|.*spell.*b.*$)|^([7-9]|\\d{2,})\\S*% (.*hit .*e$|.*spells$)\" \"!^Rarity: Unique$\"",
+   [
+    "Matches any included strong line. Stash searches cannot reliably count unrelated good rolls or distinguish every hybrid or implicit.",
+    "Saved 190 characters by shortening modifier predicates.",
+    "Included 9 of 13 thresholds within the 250-character limit."
+   ]
+  ],
+  "jewels-time-lost-diamond/any/2": [
+   "\"\\bTime-Lost Diamond($| of )\" \"^[1-9]\\d*\\S*% (inc.* (ca|fi)|(.*m.*.*rate$|.*sp.* .*e$|.*.*tal d.*$))|^([2-9]|\\d{2,})\\S*% .*max.*.*s.*$|^([89]|\\d{2,})\\S*% (.*.*al d.* .*us$|.*spell.*b.*$)|^([5-9]|\\d{2,})\\S*% (.*hit .*e$|.*spells$)\" \"!^Rarity: Unique$\"",
+   [
+    "Matches any included strong line. Stash searches cannot reliably count unrelated good rolls or distinguish every hybrid or implicit.",
+    "Saved 190 characters by shortening modifier predicates.",
+    "Included 10 of 13 thresholds within the 250-character limit."
+   ]
+  ],
+  "rings-all/any/1": [
+   "\"^Item Class: Rings$\" \"^Rarity: Rare$\" \"^(2[2-9]|[3-9]\\d|\\d{3,})\\S*% inc.* ca|\\+[1-9]\\d{2,}\\S* to maximum l|\\+(16[5-9]|1[7-9]\\d|[2-9]\\d\\d|\\d{4,})\\S* to maximum m|\\+(3[1-9]|[4-9]\\d|\\d{3,})\\S* to i|\\+(2[4-9]|[3-9]\\d|\\d{3,})\\S*% to ch\" \"!^Unidentified$\"",
+   [
+    "Matches any included strong line. Stash searches cannot reliably count unrelated good rolls or distinguish every hybrid or implicit.",
+    "Saved 142 characters by shortening modifier predicates.",
+    "Included 5 of 13 thresholds within the 250-character limit."
+   ]
+  ],
+  "rings-all/any/2": [
+   "\"^Item Class: Rings$\" \"^Rarity: Rare$\" \"^(19|[2-9]\\d|\\d{3,})\\S*% inc.* ca|\\+(8[5-9]|9\\d|\\d{3,})\\S* to maximum l|\\+(1[5-9]\\d|[2-9]\\d\\d|\\d{4,})\\S* to maximum m|\\+(2[89]|[3-9]\\d|\\d{3,})\\S* to i|\\+([2-9]\\d|\\d{3,})\\S*% to ch\" \"!^Unidentified$\"",
+   [
+    "Matches any included strong line. Stash searches cannot reliably count unrelated good rolls or distinguish every hybrid or implicit.",
+    "Saved 142 characters by shortening modifier predicates.",
+    "Included 5 of 13 thresholds within the 250-character limit."
+   ]
+  ],
+  "rings-all/caster/1": [
+   "\"^Item Class: Rings$\" \"^Rarity: Rare$\" \"^(2[2-9]|[3-9]\\d|\\d{3,})\\S*% inc.* ca|\\+(3[1-9]|[4-9]\\d|\\d{3,})\\S* to i\" \"!^Unidentified$\"",
+   [
+    "Matches any included strong line. Stash searches cannot reliably count unrelated good rolls or distinguish every hybrid or implicit.",
+    "Saved 26 characters by shortening modifier predicates."
+   ]
+  ],
+  "rings-all/caster/2": [
+   "\"^Item Class: Rings$\" \"^Rarity: Rare$\" \"^(19|[2-9]\\d|\\d{3,})\\S*% inc.* ca|\\+(2[89]|[3-9]\\d|\\d{3,})\\S* to i\" \"!^Unidentified$\"",
+   [
+    "Matches any included strong line. Stash searches cannot reliably count unrelated good rolls or distinguish every hybrid or implicit.",
+    "Saved 26 characters by shortening modifier predicates."
+   ]
+  ],
+  "rings-all/defence/1": [
+   "\"^Item Class: Rings$\" \"^Rarity: Rare$\" \"\\+[1-9]\\d{2,}\\S* to maximum l|\\+(16[5-9]|1[7-9]\\d|[2-9]\\d\\d|\\d{4,})\\S* to maximum m|^([6-9]\\d|\\d{3,})\\S*% .*mana.*.*e$\" \"!^Unidentified$\"",
+   [
+    "Matches any included strong line. Stash searches cannot reliably count unrelated good rolls or distinguish every hybrid or implicit.",
+    "Saved 31 characters by shortening modifier predicates."
+   ]
+  ],
+  "rings-all/defence/2": [
+   "\"^Item Class: Rings$\" \"^Rarity: Rare$\" \"\\+(8[5-9]|9\\d|\\d{3,})\\S* to maximum l|\\+(1[5-9]\\d|[2-9]\\d\\d|\\d{4,})\\S* to maximum m|^([5-9]\\d|\\d{3,})\\S*% .*mana.*.*e$\" \"!^Unidentified$\"",
+   [
+    "Matches any included strong line. Stash searches cannot reliably count unrelated good rolls or distinguish every hybrid or implicit.",
+    "Saved 31 characters by shortening modifier predicates."
+   ]
+  ],
+  "rings-all/resistance/1": [
+   "\"^Item Class: Rings$\" \"^Rarity: Rare$\" \"\\+(2[4-9]|[3-9]\\d|\\d{3,})\\S*% to ch|\\+(4[1-9]|[5-9]\\d|\\d{3,})\\S*% (to fire r|to cold r|to lightning r)|\\+(1[5-9]|[2-9]\\d|\\d{3,})\\S*% to all e\" \"!^Unidentified$\"",
+   [
+    "Matches any included strong line. Stash searches cannot reliably count unrelated good rolls or distinguish every hybrid or implicit.",
+    "Saved 69 characters by shortening modifier predicates."
+   ]
+  ],
+  "rings-all/resistance/2": [
+   "\"^Item Class: Rings$\" \"^Rarity: Rare$\" \"\\+([2-9]\\d|\\d{3,})\\S*% to ch|\\+(3[6-9]|[4-9]\\d|\\d{3,})\\S*% (to fire r|to cold r|to lightning r)|\\+(1[2-9]|[2-9]\\d|\\d{3,})\\S*% to all e\" \"!^Unidentified$\"",
+   [
+    "Matches any included strong line. Stash searches cannot reliably count unrelated good rolls or distinguish every hybrid or implicit.",
+    "Saved 69 characters by shortening modifier predicates."
+   ]
+  ],
+  "rings-breach-ring/any/1": [
+   "\"^Item Class: Rings$\" \"\\bBreach Ring($| of )\" \"^Rarity: Rare$\" \"^(2[2-9]|[3-9]\\d|\\d{3,})\\S*% inc.* ca|\\+[1-9]\\d{2,}\\S* to maximum l|\\+(16[5-9]|1[7-9]\\d|[2-9]\\d\\d|\\d{4,})\\S* to maximum m\" \"!^Unidentified$|Refined Breach Ring\"",
+   [
+    "Matches any included strong line. Stash searches cannot reliably count unrelated good rolls or distinguish every hybrid or implicit.",
+    "Saved 142 characters by shortening modifier predicates.",
+    "Included 3 of 13 thresholds within the 250-character limit."
+   ]
+  ],
+  "rings-breach-ring/any/2": [
+   "\"^Item Class: Rings$\" \"\\bBreach Ring($| of )\" \"^Rarity: Rare$\" \"^(19|[2-9]\\d|\\d{3,})\\S*% inc.* ca|\\+(8[5-9]|9\\d|\\d{3,})\\S* to maximum l|\\+(1[5-9]\\d|[2-9]\\d\\d|\\d{4,})\\S* to maximum m\" \"!^Unidentified$|Refined Breach Ring\"",
+   [
+    "Matches any included strong line. Stash searches cannot reliably count unrelated good rolls or distinguish every hybrid or implicit.",
+    "Saved 142 characters by shortening modifier predicates.",
+    "Included 3 of 13 thresholds within the 250-character limit."
+   ]
+  ],
+  "rings-breach-ring/caster/1": [
+   "\"^Item Class: Rings$\" \"\\bBreach Ring($| of )\" \"^Rarity: Rare$\" \"^(2[2-9]|[3-9]\\d|\\d{3,})\\S*% inc.* ca|\\+(3[1-9]|[4-9]\\d|\\d{3,})\\S* to i\" \"!^Unidentified$|Refined Breach Ring\"",
+   [
+    "Matches any included strong line. Stash searches cannot reliably count unrelated good rolls or distinguish every hybrid or implicit.",
+    "Saved 26 characters by shortening modifier predicates."
+   ]
+  ],
+  "rings-breach-ring/caster/2": [
+   "\"^Item Class: Rings$\" \"\\bBreach Ring($| of )\" \"^Rarity: Rare$\" \"^(19|[2-9]\\d|\\d{3,})\\S*% inc.* ca|\\+(2[89]|[3-9]\\d|\\d{3,})\\S* to i\" \"!^Unidentified$|Refined Breach Ring\"",
+   [
+    "Matches any included strong line. Stash searches cannot reliably count unrelated good rolls or distinguish every hybrid or implicit.",
+    "Saved 26 characters by shortening modifier predicates."
+   ]
+  ],
+  "rings-breach-ring/defence/1": [
+   "\"^Item Class: Rings$\" \"\\bBreach Ring($| of )\" \"^Rarity: Rare$\" \"\\+[1-9]\\d{2,}\\S* to maximum l|\\+(16[5-9]|1[7-9]\\d|[2-9]\\d\\d|\\d{4,})\\S* to maximum m|^([6-9]\\d|\\d{3,})\\S*% .*mana.*.*e$\" \"!^Unidentified$|Refined Breach Ring\"",
+   [
+    "Matches any included strong line. Stash searches cannot reliably count unrelated good rolls or distinguish every hybrid or implicit.",
+    "Saved 31 characters by shortening modifier predicates."
+   ]
+  ],
+  "rings-breach-ring/defence/2": [
+   "\"^Item Class: Rings$\" \"\\bBreach Ring($| of )\" \"^Rarity: Rare$\" \"\\+(8[5-9]|9\\d|\\d{3,})\\S* to maximum l|\\+(1[5-9]\\d|[2-9]\\d\\d|\\d{4,})\\S* to maximum m|^([5-9]\\d|\\d{3,})\\S*% .*mana.*.*e$\" \"!^Unidentified$|Refined Breach Ring\"",
+   [
+    "Matches any included strong line. Stash searches cannot reliably count unrelated good rolls or distinguish every hybrid or implicit.",
+    "Saved 31 characters by shortening modifier predicates."
+   ]
+  ],
+  "rings-breach-ring/resistance/1": [
+   "\"^Item Class: Rings$\" \"\\bBreach Ring($| of )\" \"^Rarity: Rare$\" \"\\+(2[4-9]|[3-9]\\d|\\d{3,})\\S*% to ch|\\+(4[1-9]|[5-9]\\d|\\d{3,})\\S*% (to fire r|to cold r|to lightning r)|\\+(1[5-9]|[2-9]\\d|\\d{3,})\\S*% to all e\" \"!^Unidentified$|Refined Breach Ring\"",
+   [
+    "Matches any included strong line. Stash searches cannot reliably count unrelated good rolls or distinguish every hybrid or implicit.",
+    "Saved 69 characters by shortening modifier predicates."
+   ]
+  ],
+  "rings-breach-ring/resistance/2": [
+   "\"^Item Class: Rings$\" \"\\bBreach Ring($| of )\" \"^Rarity: Rare$\" \"\\+([2-9]\\d|\\d{3,})\\S*% to ch|\\+(3[6-9]|[4-9]\\d|\\d{3,})\\S*% (to fire r|to cold r|to lightning r)|\\+(1[2-9]|[2-9]\\d|\\d{3,})\\S*% to all e\" \"!^Unidentified$|Refined Breach Ring\"",
+   [
+    "Matches any included strong line. Stash searches cannot reliably count unrelated good rolls or distinguish every hybrid or implicit.",
+    "Saved 69 characters by shortening modifier predicates."
+   ]
+  ],
+  "rings-refined-breach-ring/any/1": [
+   "\"^Item Class: Rings$\" \"\\bRefined Breach Ring($| of )\" \"^Rarity: Rare$\" \"^(2[2-9]|[3-9]\\d|\\d{3,})\\S*% inc.* ca|\\+[1-9]\\d{2,}\\S* to maximum l|\\+(16[5-9]|1[7-9]\\d|[2-9]\\d\\d|\\d{4,})\\S* to maximum m|\\+(3[1-9]|[4-9]\\d|\\d{3,})\\S* to i\" \"!^Unidentified$\"",
+   [
+    "Matches any included strong line. Stash searches cannot reliably count unrelated good rolls or distinguish every hybrid or implicit.",
+    "Saved 142 characters by shortening modifier predicates.",
+    "Included 4 of 13 thresholds within the 250-character limit."
+   ]
+  ],
+  "rings-refined-breach-ring/any/2": [
+   "\"^Item Class: Rings$\" \"\\bRefined Breach Ring($| of )\" \"^Rarity: Rare$\" \"^(19|[2-9]\\d|\\d{3,})\\S*% inc.* ca|\\+(8[5-9]|9\\d|\\d{3,})\\S* to maximum l|\\+(1[5-9]\\d|[2-9]\\d\\d|\\d{4,})\\S* to maximum m|\\+(2[89]|[3-9]\\d|\\d{3,})\\S* to i\" \"!^Unidentified$\"",
+   [
+    "Matches any included strong line. Stash searches cannot reliably count unrelated good rolls or distinguish every hybrid or implicit.",
+    "Saved 142 characters by shortening modifier predicates.",
+    "Included 4 of 13 thresholds within the 250-character limit."
+   ]
+  ],
+  "rings-refined-breach-ring/caster/1": [
+   "\"^Item Class: Rings$\" \"\\bRefined Breach Ring($| of )\" \"^Rarity: Rare$\" \"^(2[2-9]|[3-9]\\d|\\d{3,})\\S*% inc.* ca|\\+(3[1-9]|[4-9]\\d|\\d{3,})\\S* to i\" \"!^Unidentified$\"",
+   [
+    "Matches any included strong line. Stash searches cannot reliably count unrelated good rolls or distinguish every hybrid or implicit.",
+    "Saved 26 characters by shortening modifier predicates."
+   ]
+  ],
+  "rings-refined-breach-ring/caster/2": [
+   "\"^Item Class: Rings$\" \"\\bRefined Breach Ring($| of )\" \"^Rarity: Rare$\" \"^(19|[2-9]\\d|\\d{3,})\\S*% inc.* ca|\\+(2[89]|[3-9]\\d|\\d{3,})\\S* to i\" \"!^Unidentified$\"",
+   [
+    "Matches any included strong line. Stash searches cannot reliably count unrelated good rolls or distinguish every hybrid or implicit.",
+    "Saved 26 characters by shortening modifier predicates."
+   ]
+  ],
+  "rings-refined-breach-ring/defence/1": [
+   "\"^Item Class: Rings$\" \"\\bRefined Breach Ring($| of )\" \"^Rarity: Rare$\" \"\\+[1-9]\\d{2,}\\S* to maximum l|\\+(16[5-9]|1[7-9]\\d|[2-9]\\d\\d|\\d{4,})\\S* to maximum m|^([6-9]\\d|\\d{3,})\\S*% .*mana.*.*e$\" \"!^Unidentified$\"",
+   [
+    "Matches any included strong line. Stash searches cannot reliably count unrelated good rolls or distinguish every hybrid or implicit.",
+    "Saved 31 characters by shortening modifier predicates."
+   ]
+  ],
+  "rings-refined-breach-ring/defence/2": [
+   "\"^Item Class: Rings$\" \"\\bRefined Breach Ring($| of )\" \"^Rarity: Rare$\" \"\\+(8[5-9]|9\\d|\\d{3,})\\S* to maximum l|\\+(1[5-9]\\d|[2-9]\\d\\d|\\d{4,})\\S* to maximum m|^([5-9]\\d|\\d{3,})\\S*% .*mana.*.*e$\" \"!^Unidentified$\"",
+   [
+    "Matches any included strong line. Stash searches cannot reliably count unrelated good rolls or distinguish every hybrid or implicit.",
+    "Saved 31 characters by shortening modifier predicates."
+   ]
+  ],
+  "rings-refined-breach-ring/resistance/1": [
+   "\"^Item Class: Rings$\" \"\\bRefined Breach Ring($| of )\" \"^Rarity: Rare$\" \"\\+(2[4-9]|[3-9]\\d|\\d{3,})\\S*% to ch|\\+(4[1-9]|[5-9]\\d|\\d{3,})\\S*% (to fire r|to cold r|to lightning r)|\\+(1[5-9]|[2-9]\\d|\\d{3,})\\S*% to all e\" \"!^Unidentified$\"",
+   [
+    "Matches any included strong line. Stash searches cannot reliably count unrelated good rolls or distinguish every hybrid or implicit.",
+    "Saved 69 characters by shortening modifier predicates."
+   ]
+  ],
+  "rings-refined-breach-ring/resistance/2": [
+   "\"^Item Class: Rings$\" \"\\bRefined Breach Ring($| of )\" \"^Rarity: Rare$\" \"\\+([2-9]\\d|\\d{3,})\\S*% to ch|\\+(3[6-9]|[4-9]\\d|\\d{3,})\\S*% (to fire r|to cold r|to lightning r)|\\+(1[2-9]|[2-9]\\d|\\d{3,})\\S*% to all e\" \"!^Unidentified$\"",
+   [
+    "Matches any included strong line. Stash searches cannot reliably count unrelated good rolls or distinguish every hybrid or implicit.",
+    "Saved 69 characters by shortening modifier predicates."
+   ]
+  ],
+  "amulets-all/any/1": [
+   "\"^Item Class: Amulets$\" \"^Rarity: Rare$\" \"\\+([3-9]|\\d{2,})\\S* to level of all sp|\\+(4[7-9]|[5-9]\\d|\\d{3,})\\S* to sp|^(2[5-9]|[3-9]\\d|\\d{3,})\\S*% inc.* ca|^(4[5-9]|[5-9]\\d|\\d{3,})\\S*% .*.*um.*s.*$\" \"!^Unidentified$\"",
+   [
+    "Matches any included strong line. Stash searches cannot reliably count unrelated good rolls or distinguish every hybrid or implicit.",
+    "Saved 194 characters by shortening modifier predicates.",
+    "Included 4 of 17 thresholds within the 250-character limit."
+   ]
+  ],
+  "amulets-all/any/2": [
+   "\"^Item Class: Amulets$\" \"^Rarity: Rare$\" \"\\+([2-9]|\\d{2,})\\S* to level of all sp|\\+(4[3-9]|[5-9]\\d|\\d{3,})\\S* to sp|\\+[1-9]\\d{2,}\\S* to maximum l|^(2[2-9]|[3-9]\\d|\\d{3,})\\S*% inc.* ca|^(39|[4-9]\\d|\\d{3,})\\S*% .*.*um.*s.*$\" \"!^Unidentified$\"",
+   [
+    "Matches any included strong line. Stash searches cannot reliably count unrelated good rolls or distinguish every hybrid or implicit.",
+    "Saved 194 characters by shortening modifier predicates.",
+    "Included 5 of 17 thresholds within the 250-character limit."
+   ]
+  ],
+  "amulets-all/caster/1": [
+   "\"^Item Class: Amulets$\" \"^Rarity: Rare$\" \"\\+([3-9]|\\d{2,})\\S* to level of all sp|\\+(3[1-9]|[4-9]\\d|\\d{3,})\\S* to i|^(2[5-9]|[3-9]\\d|\\d{3,})\\S*% inc.* ca\" \"!^Unidentified$\"",
+   [
+    "Matches any included strong line. Stash searches cannot reliably count unrelated good rolls or distinguish every hybrid or implicit.",
+    "Saved 38 characters by shortening modifier predicates."
+   ]
+  ],
+  "amulets-all/caster/2": [
+   "\"^Item Class: Amulets$\" \"^Rarity: Rare$\" \"\\+([2-9]|\\d{2,})\\S* to level of all sp|\\+(2[89]|[3-9]\\d|\\d{3,})\\S* to i|^(2[2-9]|[3-9]\\d|\\d{3,})\\S*% inc.* ca\" \"!^Unidentified$\"",
+   [
+    "Matches any included strong line. Stash searches cannot reliably count unrelated good rolls or distinguish every hybrid or implicit.",
+    "Saved 38 characters by shortening modifier predicates."
+   ]
+  ],
+  "amulets-all/defence/1": [
+   "\"^Item Class: Amulets$\" \"^Rarity: Rare$\" \"\\+(4[7-9]|[5-9]\\d|\\d{3,})\\S* to sp|\\+(1[2-9]\\d|[2-9]\\d\\d|\\d{4,})\\S* to maximum l|\\+([89]\\d|\\d{3,})\\S* to maximum e|^(4[5-9]|[5-9]\\d|\\d{3,})\\S*% .*.*um.*s.*$\" \"!^Unidentified$\"",
+   [
+    "Matches any included strong line. Stash searches cannot reliably count unrelated good rolls or distinguish every hybrid or implicit.",
+    "Saved 71 characters by shortening modifier predicates.",
+    "Included 4 of 6 thresholds within the 250-character limit."
+   ]
+  ],
+  "amulets-all/defence/2": [
+   "\"^Item Class: Amulets$\" \"^Rarity: Rare$\" \"\\+(4[3-9]|[5-9]\\d|\\d{3,})\\S* to sp|\\+[1-9]\\d{2,}\\S* to maximum l|\\+(7[1-9]|[89]\\d|\\d{3,})\\S* to maximum e|^(39|[4-9]\\d|\\d{3,})\\S*% .*.*um.*s.*$\" \"!^Unidentified$\"",
+   [
+    "Matches any included strong line. Stash searches cannot reliably count unrelated good rolls or distinguish every hybrid or implicit.",
+    "Saved 71 characters by shortening modifier predicates.",
+    "Included 4 of 6 thresholds within the 250-character limit."
+   ]
+  ],
+  "amulets-all/resistance/1": [
+   "\"^Item Class: Amulets$\" \"^Rarity: Rare$\" \"\\+(2[4-9]|[3-9]\\d|\\d{3,})\\S*% to ch|\\+(4[1-9]|[5-9]\\d|\\d{3,})\\S*% (to fire r|to cold r|to lightning r)|\\+(1[7-9]|[2-9]\\d|\\d{3,})\\S*% to all e\" \"!^Unidentified$\"",
+   [
+    "Matches any included strong line. Stash searches cannot reliably count unrelated good rolls or distinguish every hybrid or implicit.",
+    "Saved 69 characters by shortening modifier predicates."
+   ]
+  ],
+  "amulets-all/resistance/2": [
+   "\"^Item Class: Amulets$\" \"^Rarity: Rare$\" \"\\+([2-9]\\d|\\d{3,})\\S*% to ch|\\+(3[6-9]|[4-9]\\d|\\d{3,})\\S*% (to fire r|to cold r|to lightning r)|\\+(1[5-9]|[2-9]\\d|\\d{3,})\\S*% to all e\" \"!^Unidentified$\"",
+   [
+    "Matches any included strong line. Stash searches cannot reliably count unrelated good rolls or distinguish every hybrid or implicit.",
+    "Saved 69 characters by shortening modifier predicates."
+   ]
+  ]
+ },
+ "run": {
+  "": "\"m Rarity: *\\+?([3-9]\\d|\\d{3})%|p Chance: *\\+?(7[5-9]|[89]\\d|\\d{3})%|k Size: *\\+?(1[5-9]|[2-9]\\d|\\d{3})%|r Rarity: *\\+?(3[5-9]|[4-9]\\d|\\d{3})%|iveness: *\\+?([2-9]\\d|\\d{3})%\" \"!Unid|less Rec|no dam|Marked|Grasp|they've|Siph|Penet|r Elemental|imum P\"",
+  "fatigue": "\"m Rarity: *\\+?([3-9]\\d|\\d{3})%|p Chance: *\\+?(7[5-9]|[89]\\d|\\d{3})%|k Size: *\\+?(1[5-9]|[2-9]\\d|\\d{3})%|r Rarity: *\\+?(3[5-9]|[4-9]\\d|\\d{3})%\" \"!Unid|less Rec|no dam|Marked|Grasp|they've|Siph|Penet|r Elemental|imum P|less Cooldown\"",
+  "fatigue,hexwarding,drought,ignited-ground": "\"m Rarity: *\\+?([3-9]\\d|\\d{3})%|p Chance: *\\+?(7[5-9]|[89]\\d|\\d{3})%|k Size: *\\+?(1[5-9]|[2-9]\\d|\\d{3})%\" \"!Unid|less Rec|no dam|Marked|Grasp|they've|Siph|Penet|r Elemental|imum P|less Cooldown|of Curses|reduced Flask|Ignited Ground\""
+ },
+ "jackpots": {
+  "waystones-1/top-property": "\"Tier 1\\)$\" \"m Rarity: *\\+?(5[5-9]|[6-9]\\d|\\d{3,})%$|p Chance: *\\+?(1[1-9]\\d|[2-9]\\d\\d|\\d{4,})%$|k Size: *\\+?([3-9]\\d|\\d{3,})%$|r Rarity: *\\+?([7-9]\\d|\\d{3,})%$|iveness: *\\+?(4[5-9]|[5-9]\\d|\\d{3,})%$\" \"!^Rarity: Unique$|^Unidentified$\"",
+  "waystones-7/top-property": "\"Tier 7\\)$\" \"m Rarity: *\\+?(5[5-9]|[6-9]\\d|\\d{3,})%$|p Chance: *\\+?(1[1-9]\\d|[2-9]\\d\\d|\\d{4,})%$|k Size: *\\+?([3-9]\\d|\\d{3,})%$|r Rarity: *\\+?([7-9]\\d|\\d{3,})%$|iveness: *\\+?(4[5-9]|[5-9]\\d|\\d{3,})%$\" \"!^Rarity: Unique$|^Unidentified$\"",
+  "waystones-11/top-property": "\"Tier 11\\)$\" \"m Rarity: *\\+?(5[5-9]|[6-9]\\d|\\d{3,})%$|p Chance: *\\+?(1[1-9]\\d|[2-9]\\d\\d|\\d{4,})%$|k Size: *\\+?([3-9]\\d|\\d{3,})%$|r Rarity: *\\+?([7-9]\\d|\\d{3,})%$|iveness: *\\+?(4[5-9]|[5-9]\\d|\\d{3,})%$\" \"!^Rarity: Unique$|^Unidentified$\"",
+  "waystones-15/top-property": "\"Tier 15\\)$\" \"^Corrupted$\" \"m Rarity: *\\+?(5[5-9]|[6-9]\\d|\\d{3,})%$|p Chance: *\\+?(1[1-9]\\d|[2-9]\\d\\d|\\d{4,})%$|k Size: *\\+?([3-9]\\d|\\d{3,})%$|r Rarity: *\\+?([7-9]\\d|\\d{3,})%$|iveness: *\\+?(4[5-9]|[5-9]\\d|\\d{3,})%$\" \"!^Rarity: Unique$|^Unidentified$\"",
+  "waystones-16/top-property": "\"Tier 16\\)$\" \"m Rarity: *\\+?(5[5-9]|[6-9]\\d|\\d{3,})%$|p Chance: *\\+?(1[1-9]\\d|[2-9]\\d\\d|\\d{4,})%$|k Size: *\\+?([3-9]\\d|\\d{3,})%$|r Rarity: *\\+?([7-9]\\d|\\d{3,})%$|iveness: *\\+?(4[5-9]|[5-9]\\d|\\d{3,})%$\" \"!^Rarity: Unique$|^Unidentified$\"",
+  "tablets-breach/mechanic-rewards": "\"\\bBreach Tablet($| of )\" \"Quantity of Hiveblood found in Map$\" \"Quantity of Wombgifts found in Map$\" \"Wombgifts have .*chance to drop one Level higher in Map$\" \"!^Rarity: Unique$|^Unidentified$\"",
+  "tablets-delirium/mechanic-rewards": "\"\\bDelirium Tablet($| of )\" \"Simulacrum Splinters found in Map$\" \"more likely to spawn Unique Bosses$\" \"increased Mirror Shards$\" \"!^Rarity: Unique$|^Unidentified$\"",
+  "tablets-ritual/mechanic-rewards": "\"\\bRitual Tablet($| of )\" \"rerolling Favours ([1-3] additional times|an additional time)$\" \"increased chance to be Omens$\" \"grant .*increased Tribute$\" \"!^Rarity: Unique$|^Unidentified$\"",
+  "tablets-expedition/mechanic-rewards": "\"\\bExpedition Tablet($| of )\" \"Expedition Logbooks dropped by Runic Monsters in Map$\" \"increased number of Runic Monster Markers$\" \"chance to Duplicate Runic Monsters in Map$\" \"!^Rarity: Unique$|^Unidentified$\"",
+  "tablets-abyss/mechanic-rewards": "\"\\bAbyss Tablet($| of )\" \"chance to contain four additional Abysses$\" \"Rare Monsters are spawned from Abysses in Map$\" \"chance for Desecrated Currency from Abysses in Map$\" \"!^Rarity: Unique$|^Unidentified$\"",
+  "tablets-overseer/mechanic-rewards": "\"\\bOverseer Tablet($| of )\" \"Quantity of Items dropped by Map Bosses$\" \"Quantity of Waystones dropped by Map Bosses$\" \"Rarity of Items dropped by Map Bosses$\" \"!^Rarity: Unique$|^Unidentified$\"",
+  "tablets-temple/mechanic-rewards": "\"\\bTemple Tablet($| of )\" \"chance to add a Vaal Beacon Unique Monster to the Map$\" \"chance to gain an additional Crystal from Vaal Beacons in Map$\" \"chance Vaal Beacon Chests are Rare in Map$\" \"!^Rarity: Unique$|^Unidentified$\""
+ },
+ "features": {
+  "waystones-1": [
+   [
+    "Item Rarity",
+    "Item Rarity",
+    [
+     30,
+     40,
+     55
+    ]
+   ],
+   [
+    "Waystone Drop Chance",
+    "Waystone Drop Chance",
+    [
+     75,
+     90,
+     110
+    ]
+   ],
+   [
+    "Pack Size",
+    "Pack Size",
+    [
+     15,
+     20,
+     30
+    ]
+   ],
+   [
+    "Monster Rarity",
+    "Monster Rarity",
+    [
+     35,
+     50,
+     70
+    ]
+   ],
+   [
+    "Monster Effectiveness",
+    "Monster Effectiveness",
+    [
+     20,
+     30,
+     45
+    ]
+   ]
+  ],
+  "waystones-7": [
+   [
+    "Item Rarity",
+    "Item Rarity",
+    [
+     30,
+     40,
+     55
+    ]
+   ],
+   [
+    "Waystone Drop Chance",
+    "Waystone Drop Chance",
+    [
+     75,
+     90,
+     110
+    ]
+   ],
+   [
+    "Pack Size",
+    "Pack Size",
+    [
+     15,
+     20,
+     30
+    ]
+   ],
+   [
+    "Monster Rarity",
+    "Monster Rarity",
+    [
+     35,
+     50,
+     70
+    ]
+   ],
+   [
+    "Monster Effectiveness",
+    "Monster Effectiveness",
+    [
+     20,
+     30,
+     45
+    ]
+   ]
+  ],
+  "waystones-11": [
+   [
+    "Item Rarity",
+    "Item Rarity",
+    [
+     30,
+     40,
+     55
+    ]
+   ],
+   [
+    "Waystone Drop Chance",
+    "Waystone Drop Chance",
+    [
+     75,
+     90,
+     110
+    ]
+   ],
+   [
+    "Pack Size",
+    "Pack Size",
+    [
+     15,
+     20,
+     30
+    ]
+   ],
+   [
+    "Monster Rarity",
+    "Monster Rarity",
+    [
+     35,
+     50,
+     70
+    ]
+   ],
+   [
+    "Monster Effectiveness",
+    "Monster Effectiveness",
+    [
+     20,
+     30,
+     45
+    ]
+   ]
+  ],
+  "waystones-15": [
+   [
+    "Item Rarity",
+    "Item Rarity",
+    [
+     30,
+     40,
+     55
+    ]
+   ],
+   [
+    "Waystone Drop Chance",
+    "Waystone Drop Chance",
+    [
+     75,
+     90,
+     110
+    ]
+   ],
+   [
+    "Pack Size",
+    "Pack Size",
+    [
+     15,
+     20,
+     30
+    ]
+   ],
+   [
+    "Monster Rarity",
+    "Monster Rarity",
+    [
+     35,
+     50,
+     70
+    ]
+   ],
+   [
+    "Monster Effectiveness",
+    "Monster Effectiveness",
+    [
+     20,
+     30,
+     45
+    ]
+   ]
+  ],
+  "waystones-16": [
+   [
+    "Item Rarity",
+    "Item Rarity",
+    [
+     30,
+     40,
+     55
+    ]
+   ],
+   [
+    "Waystone Drop Chance",
+    "Waystone Drop Chance",
+    [
+     75,
+     90,
+     110
+    ]
+   ],
+   [
+    "Pack Size",
+    "Pack Size",
+    [
+     15,
+     20,
+     30
+    ]
+   ],
+   [
+    "Monster Rarity",
+    "Monster Rarity",
+    [
+     35,
+     50,
+     70
+    ]
+   ],
+   [
+    "Monster Effectiveness",
+    "Monster Effectiveness",
+    [
+     20,
+     30,
+     45
+    ]
+   ]
+  ],
+  "tablets-irradiated": [],
+  "tablets-breach": [
+   [
+    "increased Quantity of Hiveblood found in Map",
+    "#% increased Quantity of Hiveblood found in Map",
+    [
+     30,
+     45,
+     60
+    ]
+   ],
+   [
+    "increased Quantity of Wombgifts found in Map",
+    "#% increased Quantity of Wombgifts found in Map",
+    [
+     30,
+     45,
+     60
+    ]
+   ],
+   [
+    "Wombgifts have % chance to drop one Level higher in Map",
+    "Wombgifts have #% chance to drop one Level higher in Map",
+    [
+     10,
+     20,
+     30
+    ]
+   ],
+   [
+    "Unstable Breaches in Map spawn  additional Rare Monsters when Stabilised",
+    "Unstable Breaches in Map spawn # additional Rare Monsters when Stabilised",
+    [
+     1,
+     2
+    ]
+   ],
+   [
+    "Unstable Breaches in Map have % increased chance to contain Vruun, Marshal of Xesht",
+    "Unstable Breaches in Map have #% increased chance to contain Vruun, Marshal of Xesht",
+    [
+     20,
+     35,
+     50
+    ]
+   ]
+  ],
+  "tablets-delirium": [
+   [
+    "increased Stack size of Simulacrum Splinters found in Map",
+    "#% increased Stack size of Simulacrum Splinters found in Map",
+    [
+     15,
+     23,
+     30
+    ]
+   ],
+   [
+    "Delirium Encounters in Map are % more likely to spawn Unique Bosses",
+    "Delirium Encounters in Map are #% more likely to spawn Unique Bosses",
+    [
+     15,
+     23,
+     30
+    ]
+   ],
+   [
+    "Delirium Fog in Map spawns % increased Mirror Shards",
+    "Delirium Fog in Map spawns #% increased Mirror Shards",
+    [
+     12,
+     19,
+     26
+    ]
+   ]
+  ],
+  "tablets-ritual": [
+   [
+    "Ritual Altars in Map allow rerolling Favours  additional times",
+    "Ritual Altars in Map allow rerolling Favours # additional times",
+    [
+     1,
+     2,
+     3
+    ]
+   ],
+   [
+    "Ritual Favours in Map have % increased chance to be Omens",
+    "Ritual Favours in Map have #% increased chance to be Omens",
+    [
+     35,
+     53,
+     70
+    ]
+   ],
+   [
+    "Monsters Sacrificed at Ritual Altars in Map grant % increased Tribute",
+    "Monsters Sacrificed at Ritual Altars in Map grant #% increased Tribute",
+    [
+     18,
+     24,
+     30
+    ]
+   ],
+   [
+    "Favours Rerolled at Ritual Altars in Map have % chance to cost no Tribute",
+    "Favours Rerolled at Ritual Altars in Map have #% chance to cost no Tribute",
+    [
+     3,
+     5,
+     6
+    ]
+   ]
+  ],
+  "tablets-expedition": [
+   [
+    "increased Quantity of Expedition Logbooks dropped by Runic Monsters in Map",
+    "#% increased Quantity of Expedition Logbooks dropped by Runic Monsters in Map",
+    [
+     15,
+     20,
+     25
+    ]
+   ],
+   [
+    "Map contains % increased number of Runic Monster Markers",
+    "Map contains #% increased number of Runic Monster Markers",
+    [
+     15,
+     20,
+     25
+    ]
+   ],
+   [
+    "Expeditions have +% Surpassing chance to Duplicate Runic Monsters in Map",
+    "Expeditions have +#% Surpassing chance to Duplicate Runic Monsters in Map",
+    [
+     30,
+     35,
+     40
+    ]
+   ],
+   [
+    "Expeditions have +% Surpassing chance to contain an additional Verisium Remnant",
+    "Expeditions have +#% Surpassing chance to contain an additional Verisium Remnant",
+    [
+     30,
+     35,
+     40
+    ]
+   ]
+  ],
+  "tablets-abyss": [
+   [
+    "additional Rare Monsters are spawned from Abysses in Map",
+    "# additional Rare Monsters are spawned from Abysses in Map",
+    [
+     2,
+     3
+    ]
+   ],
+   [
+    "Map has % chance to contain four additional Abysses",
+    "Map has #% chance to contain four additional Abysses",
+    [
+     20,
+     30,
+     40
+    ]
+   ],
+   [
+    "increased chance for Desecrated Currency from Abysses in Map",
+    "#% increased chance for Desecrated Currency from Abysses in Map",
+    [
+     20,
+     25,
+     30
+    ]
+   ]
+  ],
+  "tablets-overseer": [
+   [
+    "increased Quantity of Items dropped by Map Bosses",
+    "#% increased Quantity of Items dropped by Map Bosses",
+    [
+     13,
+     17,
+     20
+    ]
+   ],
+   [
+    "increased Quantity of Waystones dropped by Map Bosses",
+    "#% increased Quantity of Waystones dropped by Map Bosses",
+    [
+     18,
+     24,
+     30
+    ]
+   ],
+   [
+    "increased Rarity of Items dropped by Map Bosses",
+    "#% increased Rarity of Items dropped by Map Bosses",
+    [
+     35,
+     48,
+     60
+    ]
+   ]
+  ],
+  "tablets-temple": [
+   [
+    "chance to add a Vaal Beacon Unique Monster to the Map",
+    "#% chance to add a Vaal Beacon Unique Monster to the Map",
+    [
+     10,
+     18,
+     25
+    ]
+   ],
+   [
+    "chance to gain an additional Crystal from Vaal Beacons in Map",
+    "#% chance to gain an additional Crystal from Vaal Beacons in Map",
+    [
+     5,
+     8,
+     10
+    ]
+   ],
+   [
+    "increased chance Vaal Beacon Chests are Rare in Map",
+    "#% increased chance Vaal Beacon Chests are Rare in Map",
+    [
+     30,
+     45,
+     60
+    ]
+   ]
+  ],
+  "jewels-ruby": [
+   [
+    "increased Elemental Damage",
+    "#% increased Elemental Damage",
+    [
+     5,
+     10,
+     15
+    ]
+   ],
+   [
+    "increased Fire Damage",
+    "#% increased Fire Damage",
+    [
+     5,
+     10,
+     15
+    ]
+   ]
+  ],
+  "jewels-emerald": [
+   [
+    "increased Elemental Damage",
+    "#% increased Elemental Damage",
+    [
+     5,
+     10,
+     15
+    ]
+   ],
+   [
+    "increased Lightning Damage",
+    "#% increased Lightning Damage",
+    [
+     5,
+     10,
+     15
+    ]
+   ],
+   [
+    "increased Projectile Damage",
+    "#% increased Projectile Damage",
+    [
+     5,
+     10,
+     15
+    ]
+   ],
+   [
+    "increased Damage with Hits against Rare and Unique Enemies",
+    "#% increased Damage with Hits against Rare and Unique Enemies",
+    [
+     10,
+     15,
+     20
+    ]
+   ]
+  ],
+  "jewels-sapphire": [
+   [
+    "increased Cast Speed",
+    "#% increased Cast Speed",
+    [
+     2,
+     3,
+     4
+    ]
+   ],
+   [
+    "increased Mana Regeneration Rate",
+    "#% increased Mana Regeneration Rate",
+    [
+     5,
+     10,
+     15
+    ]
+   ],
+   [
+    "increased maximum Energy Shield",
+    "#% increased maximum Energy Shield",
+    [
+     10,
+     15,
+     20
+    ]
+   ],
+   [
+    "increased Critical Damage Bonus",
+    "#% increased Critical Damage Bonus",
+    [
+     10,
+     15,
+     20
+    ]
+   ],
+   [
+    "increased Spell Damage",
+    "#% increased Spell Damage",
+    [
+     5,
+     10,
+     15
+    ]
+   ],
+   [
+    "increased Critical Hit Chance",
+    "#% increased Critical Hit Chance",
+    [
+     5,
+     10,
+     15
+    ]
+   ],
+   [
+    "increased Critical Hit Chance for Spells",
+    "#% increased Critical Hit Chance for Spells",
+    [
+     5,
+     10,
+     15
+    ]
+   ],
+   [
+    "increased Critical Spell Damage Bonus",
+    "#% increased Critical Spell Damage Bonus",
+    [
+     10,
+     15,
+     20
+    ]
+   ],
+   [
+    "increased Elemental Damage",
+    "#% increased Elemental Damage",
+    [
+     5,
+     10,
+     15
+    ]
+   ]
+  ],
+  "jewels-diamond": [
+   [
+    "increased Cast Speed",
+    "#% increased Cast Speed",
+    [
+     2,
+     3,
+     4
+    ]
+   ],
+   [
+    "increased Mana Regeneration Rate",
+    "#% increased Mana Regeneration Rate",
+    [
+     5,
+     10,
+     15
+    ]
+   ],
+   [
+    "increased maximum Energy Shield",
+    "#% increased maximum Energy Shield",
+    [
+     10,
+     15,
+     20
+    ]
+   ],
+   [
+    "increased Critical Damage Bonus",
+    "#% increased Critical Damage Bonus",
+    [
+     10,
+     15,
+     20
+    ]
+   ],
+   [
+    "increased Spell Damage",
+    "#% increased Spell Damage",
+    [
+     5,
+     10,
+     15
+    ]
+   ],
+   [
+    "increased Critical Hit Chance",
+    "#% increased Critical Hit Chance",
+    [
+     5,
+     10,
+     15
+    ]
+   ],
+   [
+    "increased Critical Hit Chance for Spells",
+    "#% increased Critical Hit Chance for Spells",
+    [
+     5,
+     10,
+     15
+    ]
+   ],
+   [
+    "increased Critical Spell Damage Bonus",
+    "#% increased Critical Spell Damage Bonus",
+    [
+     10,
+     15,
+     20
+    ]
+   ],
+   [
+    "increased Elemental Damage",
+    "#% increased Elemental Damage",
+    [
+     5,
+     10,
+     15
+    ]
+   ],
+   [
+    "increased Fire Damage",
+    "#% increased Fire Damage",
+    [
+     5,
+     10,
+     15
+    ]
+   ],
+   [
+    "increased Lightning Damage",
+    "#% increased Lightning Damage",
+    [
+     5,
+     10,
+     15
+    ]
+   ],
+   [
+    "increased Projectile Damage",
+    "#% increased Projectile Damage",
+    [
+     5,
+     10,
+     15
+    ]
+   ],
+   [
+    "increased Damage with Hits against Rare and Unique Enemies",
+    "#% increased Damage with Hits against Rare and Unique Enemies",
+    [
+     10,
+     15,
+     20
+    ]
+   ]
+  ],
+  "jewels-time-lost-ruby": [
+   [
+    "increased Elemental Damage",
+    "#% increased Elemental Damage",
+    [
+     1,
+     2
+    ]
+   ],
+   [
+    "increased Fire Damage",
+    "#% increased Fire Damage",
+    [
+     1,
+     2
+    ]
+   ]
+  ],
+  "jewels-time-lost-emerald": [
+   [
+    "increased Elemental Damage",
+    "#% increased Elemental Damage",
+    [
+     1,
+     2
+    ]
+   ],
+   [
+    "increased Lightning Damage",
+    "#% increased Lightning Damage",
+    [
+     1,
+     2
+    ]
+   ],
+   [
+    "increased Projectile Damage",
+    "#% increased Projectile Damage",
+    [
+     1,
+     2
+    ]
+   ],
+   [
+    "increased Damage with Hits against Rare and Unique Enemies",
+    "#% increased Damage with Hits against Rare and Unique Enemies",
+    [
+     2,
+     3
+    ]
+   ]
+  ],
+  "jewels-time-lost-sapphire": [
+   [
+    "increased Cast Speed",
+    "#% increased Cast Speed",
+    [
+     1,
+     2
+    ]
+   ],
+   [
+    "increased Mana Regeneration Rate",
+    "#% increased Mana Regeneration Rate",
+    [
+     1,
+     2
+    ]
+   ],
+   [
+    "increased maximum Energy Shield",
+    "#% increased maximum Energy Shield",
+    [
+     2,
+     3
+    ]
+   ],
+   [
+    "increased Critical Damage Bonus",
+    "#% increased Critical Damage Bonus",
+    [
+     5,
+     8,
+     10
+    ]
+   ],
+   [
+    "increased Spell Damage",
+    "#% increased Spell Damage",
+    [
+     1,
+     2
+    ]
+   ],
+   [
+    "increased Critical Hit Chance",
+    "#% increased Critical Hit Chance",
+    [
+     3,
+     5,
+     7
+    ]
+   ],
+   [
+    "increased Critical Hit Chance for Spells",
+    "#% increased Critical Hit Chance for Spells",
+    [
+     3,
+     5,
+     7
+    ]
+   ],
+   [
+    "increased Critical Spell Damage Bonus",
+    "#% increased Critical Spell Damage Bonus",
+    [
+     5,
+     8,
+     10
+    ]
+   ],
+   [
+    "increased Elemental Damage",
+    "#% increased Elemental Damage",
+    [
+     1,
+     2
+    ]
+   ]
+  ],
+  "jewels-time-lost-diamond": [
+   [
+    "increased Cast Speed",
+    "#% increased Cast Speed",
+    [
+     1,
+     2
+    ]
+   ],
+   [
+    "increased Mana Regeneration Rate",
+    "#% increased Mana Regeneration Rate",
+    [
+     1,
+     2
+    ]
+   ],
+   [
+    "increased maximum Energy Shield",
+    "#% increased maximum Energy Shield",
+    [
+     2,
+     3
+    ]
+   ],
+   [
+    "increased Critical Damage Bonus",
+    "#% increased Critical Damage Bonus",
+    [
+     5,
+     8,
+     10
+    ]
+   ],
+   [
+    "increased Spell Damage",
+    "#% increased Spell Damage",
+    [
+     1,
+     2
+    ]
+   ],
+   [
+    "increased Critical Hit Chance",
+    "#% increased Critical Hit Chance",
+    [
+     3,
+     5,
+     7
+    ]
+   ],
+   [
+    "increased Critical Hit Chance for Spells",
+    "#% increased Critical Hit Chance for Spells",
+    [
+     3,
+     5,
+     7
+    ]
+   ],
+   [
+    "increased Critical Spell Damage Bonus",
+    "#% increased Critical Spell Damage Bonus",
+    [
+     5,
+     8,
+     10
+    ]
+   ],
+   [
+    "increased Elemental Damage",
+    "#% increased Elemental Damage",
+    [
+     1,
+     2
+    ]
+   ],
+   [
+    "increased Fire Damage",
+    "#% increased Fire Damage",
+    [
+     1,
+     2
+    ]
+   ],
+   [
+    "increased Lightning Damage",
+    "#% increased Lightning Damage",
+    [
+     1,
+     2
+    ]
+   ],
+   [
+    "increased Projectile Damage",
+    "#% increased Projectile Damage",
+    [
+     1,
+     2
+    ]
+   ],
+   [
+    "increased Damage with Hits against Rare and Unique Enemies",
+    "#% increased Damage with Hits against Rare and Unique Enemies",
+    [
+     2,
+     3
+    ]
+   ]
+  ],
+  "rings-all": [
+   [
+    "increased Cast Speed",
+    "#% increased Cast Speed",
+    [
+     16,
+     19,
+     22
+    ]
+   ],
+   [
+    "to maximum Life",
+    "+# to maximum Life",
+    [
+     70,
+     85,
+     100
+    ]
+   ],
+   [
+    "to maximum Mana",
+    "+# to maximum Mana",
+    [
+     125,
+     150,
+     165
+    ]
+   ],
+   [
+    "to Intelligence",
+    "+# to Intelligence",
+    [
+     25,
+     28,
+     31
+    ]
+   ],
+   [
+    "to Chaos Resistance",
+    "+#% to Chaos Resistance",
+    [
+     16,
+     20,
+     24
+    ]
+   ],
+   [
+    "to Fire Resistance",
+    "+#% to Fire Resistance",
+    [
+     31,
+     36,
+     41
+    ]
+   ],
+   [
+    "to Cold Resistance",
+    "+#% to Cold Resistance",
+    [
+     31,
+     36,
+     41
+    ]
+   ],
+   [
+    "to Lightning Resistance",
+    "+#% to Lightning Resistance",
+    [
+     31,
+     36,
+     41
+    ]
+   ],
+   [
+    "increased Mana Regeneration Rate",
+    "#% increased Mana Regeneration Rate",
+    [
+     40,
+     50,
+     60
+    ]
+   ],
+   [
+    "to Strength",
+    "+# to Strength",
+    [
+     25,
+     28,
+     31
+    ]
+   ],
+   [
+    "to Dexterity",
+    "+# to Dexterity",
+    [
+     25,
+     28,
+     31
+    ]
+   ],
+   [
+    "to all Attributes",
+    "+# to all Attributes",
+    [
+     5,
+     8,
+     11
+    ]
+   ],
+   [
+    "to all Elemental Resistances",
+    "+#% to all Elemental Resistances",
+    [
+     9,
+     12,
+     15
+    ]
+   ]
+  ],
+  "rings-breach-ring": [
+   [
+    "increased Cast Speed",
+    "#% increased Cast Speed",
+    [
+     16,
+     19,
+     22
+    ]
+   ],
+   [
+    "to maximum Life",
+    "+# to maximum Life",
+    [
+     70,
+     85,
+     100
+    ]
+   ],
+   [
+    "to maximum Mana",
+    "+# to maximum Mana",
+    [
+     125,
+     150,
+     165
+    ]
+   ],
+   [
+    "to Intelligence",
+    "+# to Intelligence",
+    [
+     25,
+     28,
+     31
+    ]
+   ],
+   [
+    "to Chaos Resistance",
+    "+#% to Chaos Resistance",
+    [
+     16,
+     20,
+     24
+    ]
+   ],
+   [
+    "to Fire Resistance",
+    "+#% to Fire Resistance",
+    [
+     31,
+     36,
+     41
+    ]
+   ],
+   [
+    "to Cold Resistance",
+    "+#% to Cold Resistance",
+    [
+     31,
+     36,
+     41
+    ]
+   ],
+   [
+    "to Lightning Resistance",
+    "+#% to Lightning Resistance",
+    [
+     31,
+     36,
+     41
+    ]
+   ],
+   [
+    "increased Mana Regeneration Rate",
+    "#% increased Mana Regeneration Rate",
+    [
+     40,
+     50,
+     60
+    ]
+   ],
+   [
+    "to Strength",
+    "+# to Strength",
+    [
+     25,
+     28,
+     31
+    ]
+   ],
+   [
+    "to Dexterity",
+    "+# to Dexterity",
+    [
+     25,
+     28,
+     31
+    ]
+   ],
+   [
+    "to all Attributes",
+    "+# to all Attributes",
+    [
+     5,
+     8,
+     11
+    ]
+   ],
+   [
+    "to all Elemental Resistances",
+    "+#% to all Elemental Resistances",
+    [
+     9,
+     12,
+     15
+    ]
+   ]
+  ],
+  "rings-refined-breach-ring": [
+   [
+    "increased Cast Speed",
+    "#% increased Cast Speed",
+    [
+     16,
+     19,
+     22
+    ]
+   ],
+   [
+    "to maximum Life",
+    "+# to maximum Life",
+    [
+     70,
+     85,
+     100
+    ]
+   ],
+   [
+    "to maximum Mana",
+    "+# to maximum Mana",
+    [
+     125,
+     150,
+     165
+    ]
+   ],
+   [
+    "to Intelligence",
+    "+# to Intelligence",
+    [
+     25,
+     28,
+     31
+    ]
+   ],
+   [
+    "to Chaos Resistance",
+    "+#% to Chaos Resistance",
+    [
+     16,
+     20,
+     24
+    ]
+   ],
+   [
+    "to Fire Resistance",
+    "+#% to Fire Resistance",
+    [
+     31,
+     36,
+     41
+    ]
+   ],
+   [
+    "to Cold Resistance",
+    "+#% to Cold Resistance",
+    [
+     31,
+     36,
+     41
+    ]
+   ],
+   [
+    "to Lightning Resistance",
+    "+#% to Lightning Resistance",
+    [
+     31,
+     36,
+     41
+    ]
+   ],
+   [
+    "increased Mana Regeneration Rate",
+    "#% increased Mana Regeneration Rate",
+    [
+     40,
+     50,
+     60
+    ]
+   ],
+   [
+    "to Strength",
+    "+# to Strength",
+    [
+     25,
+     28,
+     31
+    ]
+   ],
+   [
+    "to Dexterity",
+    "+# to Dexterity",
+    [
+     25,
+     28,
+     31
+    ]
+   ],
+   [
+    "to all Attributes",
+    "+# to all Attributes",
+    [
+     5,
+     8,
+     11
+    ]
+   ],
+   [
+    "to all Elemental Resistances",
+    "+#% to all Elemental Resistances",
+    [
+     9,
+     12,
+     15
+    ]
+   ]
+  ],
+  "amulets-all": [
+   [
+    "to Level of all Spell Skills",
+    "+# to Level of all Spell Skills",
+    [
+     1,
+     2,
+     3
+    ]
+   ],
+   [
+    "increased Cast Speed",
+    "#% increased Cast Speed",
+    [
+     19,
+     22,
+     25
+    ]
+   ],
+   [
+    "to Spirit",
+    "+# to Spirit",
+    [
+     38,
+     43,
+     47
+    ]
+   ],
+   [
+    "increased maximum Energy Shield",
+    "#% increased maximum Energy Shield",
+    [
+     33,
+     39,
+     45
+    ]
+   ],
+   [
+    "to maximum Life",
+    "+# to maximum Life",
+    [
+     85,
+     100,
+     120
+    ]
+   ],
+   [
+    "to maximum Energy Shield",
+    "+# to maximum Energy Shield",
+    [
+     62,
+     71,
+     80
+    ]
+   ],
+   [
+    "to maximum Mana",
+    "+# to maximum Mana",
+    [
+     150,
+     165,
+     180
+    ]
+   ],
+   [
+    "to Intelligence",
+    "+# to Intelligence",
+    [
+     25,
+     28,
+     31
+    ]
+   ],
+   [
+    "to Chaos Resistance",
+    "+#% to Chaos Resistance",
+    [
+     16,
+     20,
+     24
+    ]
+   ],
+   [
+    "to Fire Resistance",
+    "+#% to Fire Resistance",
+    [
+     31,
+     36,
+     41
+    ]
+   ],
+   [
+    "to Cold Resistance",
+    "+#% to Cold Resistance",
+    [
+     31,
+     36,
+     41
+    ]
+   ],
+   [
+    "to Lightning Resistance",
+    "+#% to Lightning Resistance",
+    [
+     31,
+     36,
+     41
+    ]
+   ],
+   [
+    "increased Mana Regeneration Rate",
+    "#% increased Mana Regeneration Rate",
+    [
+     40,
+     50,
+     60
+    ]
+   ],
+   [
+    "to Strength",
+    "+# to Strength",
+    [
+     25,
+     28,
+     31
+    ]
+   ],
+   [
+    "to Dexterity",
+    "+# to Dexterity",
+    [
+     25,
+     28,
+     31
+    ]
+   ],
+   [
+    "to all Attributes",
+    "+# to all Attributes",
+    [
+     19,
+     21,
+     23
+    ]
+   ],
+   [
+    "to all Elemental Resistances",
+    "+#% to all Elemental Resistances",
+    [
+     12,
+     15,
+     17
+    ]
+   ]
+  ]
+ }
+}

@@ -980,7 +980,9 @@ def _bases(data: GameData, item_class: str | None = None) -> tuple:
 
 @lru_cache(maxsize=32)
 def _pool(data: GameData, classes: tuple[str, ...], base_name: str | None,
-          defence: str | None = None) -> dict:
+          defence: str | None = None, extra_tags: frozenset = frozenset()) -> dict:
+    """Modifier families that can roll on the classes' bases. extra_tags are added to every base's
+    tags, as the Breach Genesis Tree tags are on Wombgift items."""
     bases = [base for name in classes for base in _bases(data, name)
              if (defence is None or defence in base["tags"]) and (base["name"].casefold() == base_name.casefold() if base_name else
                  not any(tag.endswith("_radius_jewel") for tag in base["tags"]))]
@@ -988,7 +990,7 @@ def _pool(data: GameData, classes: tuple[str, ...], base_name: str | None,
         raise ValueError(f"No matching base: {base_name or ', '.join(classes)}")
     tags_by_domain = defaultdict(set)
     for base in bases:
-        tags_by_domain[base["domain"]].add(frozenset(base["tags"]))
+        tags_by_domain[base["domain"]].add(frozenset(base["tags"]) | extra_tags)
     families = defaultdict(list)
     for mod_id, mod in data.mods.items():
         if mod.get("generation_type") not in ("prefix", "suffix") or mod.get("is_essence_only"):

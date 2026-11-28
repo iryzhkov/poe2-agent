@@ -28,7 +28,10 @@ Gear Games.
 - Fetched: `poe2 setup` and `poe2 data update` download the exported JSON (base items, modifiers
   and so on) into the user's data folder.
 - Bundled: small excerpts only. `tests/fixtures/bulk_keep_repoe.json` holds a few modifier
-  templates and values from the export for the trade-study tests, and the shipped
+  templates and values from the export for the trade-study tests;
+  `tests/fixtures/stash_repoe.json.gz` holds the ring, amulet, belt, wand, staff, focus, jewel and
+  tablet bases and the modifiers that can roll on them (written by `scripts/stash_fixture.py`) for
+  the stash rule tests, so they run without a full export; and the shipped
   `src/poe2agent/data/vendor_profiles.yaml` and `search_goals.yaml` quote item and modifier text
   as it appears in game.
 - Licence: the RePoE code is MIT (Copyright (c) 2016 brather1ng). Its licence states that the

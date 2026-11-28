@@ -32,6 +32,23 @@ def pytest_collection_modifyitems(config, items):
             item.add_marker(skip)
 
 
+@pytest.fixture(scope="session")
+def stash_repoe(scratch_home, tmp_path_factory):
+    """The trimmed RePoE excerpt (tests/fixtures/stash_repoe.json.gz) unpacked into a folder."""
+    from stash_data import write_excerpt
+
+    return write_excerpt(tmp_path_factory.mktemp("stash-repoe"))
+
+
+@pytest.fixture(scope="session")
+def stash_data(stash_repoe):
+    """GameData over the trimmed RePoE excerpt: rings, amulets, belts, wands, staves, foci, jewels and
+    tablets with every mod that can roll on them, enough for the stash rules on any machine."""
+    from poe2agent.gamedata import GameData
+
+    return GameData(stash_repoe)
+
+
 @pytest.fixture(scope="session", autouse=True)
 def scratch_home(tmp_path_factory):
     real_pob = paths.pob_dir()
