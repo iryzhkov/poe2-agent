@@ -147,3 +147,35 @@
 .chg, .hxp, .srow > b { font-size: max(1.6em, 11px); }
 .erow > b { font-size: max(2em, 12px); }
 .spk { width: max(5.6em, 36px); height: max(1.7em, 11px); }
+
+/* A tablet (not a phone, not a short landscape window): the panels are tall, so the numbers read
+   between maps from a metre away take the room. The last map's time is the largest; the six
+   session figures and the four pulse rows come next. */
+@container app (min-width: 601px) and (min-height: 501px) {
+  .hide2 .hpanel { gap: 1.4em; padding: 1.8em 2.4em; }
+  .hide2 .hlab { font-size: 1.4em; }
+  .hide2 .hlast .hrow { gap: 1em; }
+  .hide2 .hlast .hrow b { font-size: 5.4em; }
+  .hide2 .hlast .hrow small { font-size: 2.2em; }
+  .hide2 .hclock { font-size: 8em; line-height: .9; }
+  .hide2 .hsub { font-size: 2.2em; }
+  .hide2 .hstats { gap: 2.4em 2em; padding: 2.2em 0; }
+  .hide2 .hstat { gap: .4em; }
+  .hide2 .hstat span { font-size: 1.25em; letter-spacing: .05em; }
+  .hide2 .hstat b { font-size: 5.6em; }
+  .hide2 .hxp { font-size: 2.6em; }
+  .hide2 .hxp > span:last-child { font-size: .8em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  /* Where the panel is taller than its figures (a landscape tablet), the sections spread over it. */
+  .hide2 .hsum { justify-content: space-between; }
+  .hide2 .htrade .tbody { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+  .hide2 .erow { grid-template-columns: minmax(0, 1fr) auto 7.6em 7.6em; column-gap: 1.4em; min-height: 7.4em; }
+  .hide2 .elab { font-size: 2.1em; }
+  .hide2 .erow > b { font-size: 3em; }
+  .hide2 .erow > .chg { font-size: 2.2em; }
+  .hide2 .erow > .spk { width: 7.6em; height: 2.8em; stroke-width: 1.6; }
+  .hide2 .srow { padding: 1.2em 0; }
+  .hide2 .srow > span { font-size: 2.1em; }
+  .hide2 .srow > b { font-size: 2.4em; }
+  .hide2 .srow > small { font-size: 1.5em; }
+  .hide2 .study { font-size: 1.7em; }
+}

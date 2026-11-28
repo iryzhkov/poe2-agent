@@ -770,13 +770,18 @@ button {
 .gslot.here .gt > .ico { width: 6.2em; height: 6.2em; stroke-width: 1.5; }
 .gslot.here .gt b { font-size: 4.2em; }
 .gslot.here.done .gq b { color: var(--good); }
-/* Next trial: yellow when the player is next to it, its crown green when ready. */
-.gslot.trial { margin: 0; align-items: stretch; }
+/* Next trial: one large line ("Trial ready", "Trial at 22 · you're 18") beside the crown, the
+   detail small after it. Yellow when the player is at it, green when ready, grey while it waits. */
+.gslot.trial { margin: 0; align-items: stretch; justify-content: center; padding-top: .5em; padding-bottom: .5em; }
 .gslot.trial.now { background: #1c1a10; box-shadow: inset .5em 0 0 var(--here), inset 0 0 0 2px #4a3f1a; padding-left: 1.6em; }
-.trrow { display: flex; align-items: flex-start; gap: 1em; min-height: 0; }
-.trrow > .ico { flex: none; width: 4.4em; height: 4.4em; color: #6a6a6a; stroke-width: 1.6; }
-.gslot.trial.ready .trrow > .ico { color: var(--good); }
-.gslot.trial.now .trrow > .ico { color: var(--here); }
+.trrow { display: flex; align-items: center; gap: 1.2em; min-height: 0; min-width: 0; }
+.trrow > .ico { flex: none; width: 5.4em; height: 5.4em; color: #6a6a6a; stroke-width: 1.6; }
+.trw { flex: none; max-width: 70%; font: 800 5.4em/1 "Inter Tight", Inter, sans-serif; letter-spacing: -.02em; color: #9a9a9a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.trd { flex: 1 1 0; min-width: 0; align-self: center; font: 600 max(1.5em, 9px)/1.25 Inter, system-ui, sans-serif; color: var(--dim); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.gslot.trial.ready .trrow > .ico, .gslot.trial.ready .trw { color: var(--good); }
+.gslot.trial.now .trrow > .ico, .gslot.trial.now .trw { color: var(--here); }
+.gslot.trial.danger .trw { color: var(--bad); }
+.gslot.trial.quiet .trw { color: #6a6a6a; }
 /* The XP tag keeps its place in zones without one, so the level badge never moves. */
 .xp.off { visibility: hidden; }
 /* A whole-screen cue for peripheral vision: a soft yellow edge while something here is still to do,
@@ -799,8 +804,10 @@ button {
 .prefpanel input[type=range] { flex: 1; min-height: 44px; accent-color: var(--here); }
 .prefpanel p { margin: 0; color: var(--dim); font-size: .9em; }
 .prefpanel .btn { align-self: flex-start; font-size: 1em; }
-/* Left a zone with something still to do: a banner across the top and a yellow flash at the edge. */
-.leftbar { position: absolute; left: 50%; top: 5em; z-index: 15; transform: translateX(-50%); width: min(90%, 70em); display: flex; align-items: center; gap: 1.2em; padding: 1em 1.4em; border-radius: .6em; background: #1c1a10; box-shadow: inset .6em 0 0 var(--here), 0 0 0 2px var(--here), 0 1em 3em #000; }
+/* Left a zone with something still to do: a full-width banner in the page's flow under the zone
+   header (app.js placeLeftBar), so the zone's name stays whole, and a yellow flash at the edge. */
+.leftbar { position: relative; z-index: 3; flex: none; display: flex; align-items: center; gap: 1.2em; margin: 1em 0 0; padding: .9em 1.4em .9em 2em; border-radius: .6em; background: #1c1a10; box-shadow: inset .6em 0 0 var(--here), 0 0 0 2px var(--here); }
+.leftbar .btn { flex: none; }
 .leftbar[hidden] { display: none; }
 .leftbar > .ico { width: 3.4em; height: 3.4em; color: var(--here); }
 .leftbar > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .3em; }
@@ -811,9 +818,12 @@ button {
 @media (prefers-reduced-motion: reduce) { .scr.flash::after { animation: none; } }
 /* Town, hideouts and time away: the page dims to its timers; a tap wakes it for a minute. */
 .scr .view, .scr .top, .scr .pace { transition: opacity 1.2s ease, filter 1.2s ease; }
-/* What stays readable: the timers, and in town the rewards still to collect. */
-.scr.dim .view > *:not(.hero):not(.cols), .scr.dim .top, .scr.dim .hero .zb, .scr.dim .bar, .scr.dim .eta,
-.scr.dim .cols > .col:not(:has(.rews)), .scr.dim .col:has(.rews) > *:not(.labs):not(.rews) { opacity: .08; }
+/* What stays readable: the timers, in town the rewards still to collect, the end-of-act card and the
+   known campaign's end card (both are read once, on arrival in town), and the warning about a zone
+   left with something still to do. */
+.scr.dim .view > *:not(.hero):not(.cols):not(.actrun):not(.leftbar), .scr.dim .top, .scr.dim .hero .zb, .scr.dim .bar, .scr.dim .eta,
+.scr.dim .cols > .col:not(:has(.rews)):not(:has(.actrun)), .scr.dim .col:has(.rews) > *:not(.labs):not(.rews),
+.scr.dim .col:has(.actrun) > *:not(.actrun) { opacity: .08; }
 .scr .view > *, .scr .cols > .col, .scr .col > * { transition: opacity 1.2s ease; }
 .scr.dim .hero .stat { opacity: .55; }
 /* The pace bar: thick, along the bottom edge, filling toward the baseline's act time. */

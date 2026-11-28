@@ -1220,18 +1220,24 @@ function actLineHtml(st) {
   return `<div class="actline"><button class="actup${actOpen ? " on" : ""}" data-action="act-ups"><span class="lab">${esc(ups.act || "Act")} upgrades</span>${words}<i>${actOpen ? "▾" : "▸"}</i></button>${toggle}</div>`;
 }
 
-// The next ascendancy trial in one line: where, its level, the key item, and whether to go now.
+// The next ascendancy trial as one large line read from a metre away ("Trial ready", "Trial at 22 ·
+// you're 18"), the crown coloured by the same verdict; which trial, its key item and the plan follow
+// in small type for when the player actually looks.
 function trialHtml(st) {
   const trial = st.nextTrial;
-  if (!trial) return `<section class="gslot trial quiet"><div class="lab">Next trial</div><div class="gq"><b>No trial ahead</b></div></section>`;
+  if (!trial) return `<section class="gslot trial quiet"><div class="trrow">${icon("ascendancy")}<b class="trw">No trial ahead</b></div></section>`;
   const check = trial.check || {};
-  let advice;
-  if (trial.ready) advice = `ready · you're ${trial.level}, trial is area ${trial.areaLevel}`;
-  else if (check.verdict === "danger") advice = `wait${trial.planLevel ? ` until ~${trial.planLevel}` : ""} · build check: ${check.danger || "danger"}`;
-  else advice = `wait until ~${Math.max(trial.areaLevel, trial.planLevel || 0)} · you're ${trial.level ?? "?"}`;
+  let words;
+  if (trial.now) words = trial.ready ? "Trial here · ready" : "Trial here";
+  else if (trial.ready) words = "Trial ready";
+  else if (check.verdict === "danger") words = `Trial: wait${trial.planLevel ? ` to ~${trial.planLevel}` : ""}`;
+  else words = `Trial at ${Math.max(trial.areaLevel, trial.planLevel || 0)} · you're ${trial.level ?? "?"}`;
   const key = trial.key ? `needs a ${trial.key}${trial.keyFrom ? ` — ${trial.keyFrom}` : ""}` : "";
   const plan = trial.planLevel ? `plan: points at ${trial.planLevel}` : "";
-  return `<section class="gslot trial${trial.now ? " now" : ""}${trial.ready ? " ready" : ""}"><div class="lab">Next trial</div><div class="trrow">${icon("ascendancy")}<div class="trx"><div><b>${esc(trial.name)}</b>${trial.now ? `<em>now</em>` : ""}<span>area ${esc(trial.areaLevel)}${plan ? " · " + esc(plan) : ""}</span></div><div class="tra">${esc(advice)}</div>${key ? `<div class="trk">${esc(key)}</div>` : ""}</div></div></section>`;
+  const danger = check.verdict === "danger" ? `build check: ${check.danger || "danger"}` : "";
+  const detail = [`${trial.name} · area ${trial.areaLevel}`, danger, plan, key].filter(Boolean).join(" · ");
+  const cls = `${trial.now ? " now" : ""}${trial.ready ? " ready" : ""}${check.verdict === "danger" ? " danger" : ""}`;
+  return `<section class="gslot trial${cls}" aria-label="Next trial"><div class="trrow">${icon("ascendancy")}<b class="trw">${esc(words)}</b><span class="trd">${esc(detail)}</span></div></section>`;
 }
 
 function upgradesHtml(st) {
@@ -2513,9 +2519,28 @@ function dimmed() {
   return (state.mode === "items" && !mapsActive(state)) || !!state.afk || gameQuiet();
 }
 
+// The warning about a zone left with something still to do sits in the page's flow right under the
+// zone header (hero and strip), full width, so it never covers the zone's name. The views are redrawn
+// from markup, which drops it from the view, so it is kept here and put back after each redraw.
+const leftBar = $("leftbar");
+function placeLeftBar(bar) {
+  const shown = [...document.querySelectorAll(".scr > .view")].find((el) => getComputedStyle(el).display !== "none");
+  const hero = shown && shown.querySelector(":scope > .hero, :scope > .mhero");
+  if (hero) {
+    // After the zone strip and the pace line under the header, when the view has them.
+    let anchor = hero;
+    const next = (el) => (el.nextElementSibling === bar ? bar.nextElementSibling : el.nextElementSibling);
+    while (next(anchor) && next(anchor).matches(".bar, .eta")) anchor = next(anchor);
+    if (anchor.nextElementSibling !== bar) anchor.after(bar);
+  } else if (bar.parentElement !== $("scr")) {
+    // A view without a zone header: the bar goes above the view, under the top bar.
+    $("scr").insertBefore(bar, $("actcard"));
+  }
+}
+
 function leftHtml() {
   const left = state && state.leftBehind;
-  const bar = $("leftbar");
+  const bar = leftBar;
   if (!left || dismissed.left === left.at) {
     bar.hidden = true;
     return;
@@ -2528,7 +2553,12 @@ function leftHtml() {
   ];
   const done = left.upgrades.length ? `<button class="btn sm" data-action="left-done">It's done</button>` : "";
   bar.hidden = false;
-  setHtml("leftbar", `${icon("exit")}<div><b>Left ${esc(left.zoneName)}</b><span>${esc(parts.join(" · "))} not done</span></div>${done}<button class="btn sm quiet" data-action="left-ok">OK</button>`);
+  const html = `${icon("exit")}<div><b>Left ${esc(left.zoneName)}</b><span>${esc(parts.join(" · "))} not done</span></div>${done}<button class="btn sm quiet" data-action="left-ok">OK</button>`;
+  if (drawnHtml.leftbar !== html) {
+    bar.innerHTML = html;
+    drawnHtml.leftbar = html;
+  }
+  placeLeftBar(bar);
 }
 
 const ACT_CARD_SECONDS = 12; // the end-of-act card closes by itself, or on the next zone change
