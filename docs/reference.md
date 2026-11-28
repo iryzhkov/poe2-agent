@@ -556,6 +556,18 @@ Breach, whether Breach drops arrive identified, whether every Wombgift item can
 roll the Genesis pools, what corrupted tablets can roll, and what a "T15
 tablet" is (taken as item level 80 or higher).
 
+### Stash search cards
+
+`search_plan.py` compiles the stash rules into cards: one search of at most 250
+characters each, with a title, what it accepts and skips in plain words, and the
+open questions it depends on. When a rule does not fit one search it is split,
+never cut: the alternatives are packed into "Search 1 of N" cards that share the
+same scope and exclusions, the most wanted mods first. Exclusions are never
+split or loosened, so a trash search whose good mods do not fit one search is
+reported as unavailable (use the keep searches; what they leave unhighlighted
+is the trash). Waystone and tablet keep searches still come from the bulk keep
+search below.
+
 ### Bulk keep and sell searches
 
 Keep goals cover T1, T7, T11, corrupted T15 and T16 waystones, eight tablet
