@@ -1175,16 +1175,18 @@ button {
 .slow { color: var(--slow); }
 .pb { color: var(--pb); }
 .sps { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
-.sp { display: grid; grid-template-columns: minmax(0, 1fr) auto 5.2em 2.6em; align-items: center; column-gap: 1em; padding: .45em 0; border-bottom: 1px solid var(--rule); }
+.sp { display: grid; grid-template-columns: minmax(0, 1fr) auto 5.2em 2.6em; align-items: center; column-gap: 1em; padding: .45em 0 .45em .6em; border-bottom: 1px solid var(--rule); }
 .spn { display: flex; align-items: center; gap: .6em; min-width: 0; font: 600 1.5em/1.2 Inter, system-ui, sans-serif; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .spn > .mk, .spn > i { flex: none; display: grid; place-items: center; width: 1.1em; height: 1.1em; color: var(--here); }
 .sp.m-done .spn .mk { color: var(--good); }
 .sp.m-missed .spn .mk { color: var(--bad); }
-.sp b { font: 700 1.6em/1 "Inter Tight", Inter, sans-serif; font-variant-numeric: tabular-nums; }
+/* Only the time cell: the bonus marker inside .spn is a <b> too, and inheriting this size widened its
+   slot so rows with a marker started their zone name further right than rows without one. */
+.sp > b { font: 700 1.6em/1 "Inter Tight", Inter, sans-serif; font-variant-numeric: tabular-nums; }
 .sp em { font-size: 1.6em; min-width: 0; }
 .sp i.pb { font: 800 1.1em/1 Inter, system-ui, sans-serif; font-style: normal; letter-spacing: .08em; text-align: right; }
 .sp.todo .spn, .sp.todo > b { color: var(--faint); }
-.sp.now { background: #161616; box-shadow: inset .3em 0 0 #fff; padding-left: .6em; }
+.sp.now { background: #161616; box-shadow: inset .3em 0 0 #fff; } /* every row has the same left padding, so names line up */
 .sp.now em { color: #fff; font-size: 1.2em; letter-spacing: .1em; text-transform: uppercase; }
 .uds { display: flex; flex-direction: column; }
 .ud { display: flex; align-items: center; gap: 1.2em; padding: .6em 0; border-bottom: 1px solid var(--rule); white-space: nowrap; }
