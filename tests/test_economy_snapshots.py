@@ -149,6 +149,25 @@ def test_every_request_failing_raises(home, monkeypatch):
         snaps.snapshot_once(LEAGUE, T, categories=["Currency", "Runes"], sleep=lambda s: None)
 
 
+def test_scheduled_snapshot_keeps_the_current_league_only(home, monkeypatch):
+    data = {"Currency": overview(400.0, {"Mirror of Kalandra": 4_000_000.0})}
+    fetch = lambda league, kind, etag: (data[kind], {})  # noqa: E731
+    snaps.snapshot_once("Old League", T, categories=["Currency"], fetch=fetch, sleep=lambda s: None)
+    explicit = snaps.snapshot_once(LEAGUE, T + 3600, categories=["Currency"], fetch=fetch, sleep=lambda s: None)
+    assert "pruned" not in explicit, "a league named explicitly prunes nothing"
+    assert {row["league"] for row in snaps.status()["leagues"]} == {"Old League", LEAGUE}
+
+    monkeypatch.setattr(economy, "default_league", lambda *args, **kwargs: LEAGUE)
+    data["Currency"] = overview(410.0, {"Mirror of Kalandra": 4_100_000.0})
+    scheduled = snaps.snapshot_once(None, T + 7200, categories=["Currency"], fetch=fetch, sleep=lambda s: None)
+    assert scheduled["pruned"] == {"leagues": ["Old League"], "rows": 2}
+    assert [row["league"] for row in snaps.status()["leagues"]] == [LEAGUE]
+    with sqlite3.connect(snaps.db_path()) as connection:
+        assert connection.execute("SELECT COUNT(*) FROM checks WHERE league = 'Old League'").fetchone()[0] == 0
+    again = snaps.snapshot_once(None, T + 10800, categories=["Currency"], fetch=fetch, sleep=lambda s: None)
+    assert "pruned" not in again
+
+
 def _raw_history():
     days = ["2026-01-01", "2026-01-02", "2026-01-03"]
     return {

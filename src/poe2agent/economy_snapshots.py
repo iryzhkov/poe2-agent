@@ -3,7 +3,10 @@
 poe.ninja recomputes its PoE2 exchange overviews about once an hour, but its details endpoint
 only keeps one point per day, and economy_history.py archives daily points. This module keeps
 every hourly overview in a SQLite file, <poe2-agent home>/economy/hourly.db, so short-term moves
-(the last 24 hours) can be shown and studied later. Nothing is ever pruned.
+(the last 24 hours) can be shown and studied later. The store keeps the current league only: when
+a scheduled snapshot of the default league succeeds, rows of every other league are deleted
+(prune_other_leagues), so the file stays the size of one league. A snapshot of a league named
+explicitly (`poe2 economy snapshots run --league X`) prunes nothing.
 
 Tables:
 
@@ -266,6 +269,7 @@ def snapshot_once(
     """
     now = time.time() if now is None else now
     at = int(now)
+    automatic = league is None
     league = league or economy.default_league()
     get = fetch or economy.overview_fresh
     kinds = list(categories or economy.ARCHIVE_TYPES)
@@ -319,7 +323,7 @@ def snapshot_once(
         raise stop
     if not answered and last_error is not None:
         raise last_error
-    return {
+    result = {
         "action": "run",
         "league": league,
         "fetchedAt": _utc(at),
@@ -328,6 +332,32 @@ def snapshot_once(
         "unchanged": unchanged,
         "errors": errors,
     }
+    if automatic and answered:
+        pruned = prune_other_leagues(league)
+        if pruned["leagues"]:
+            result["pruned"] = pruned
+    return result
+
+
+def prune_other_leagues(keep: str) -> dict[str, Any]:
+    """Delete every price and check row of a league other than keep, then compact the file.
+
+    Called after a successful snapshot of the default league, so the store holds the current
+    league only. Returns the leagues removed and how many price rows went.
+    """
+    with _connect(create=False) as connection:
+        if connection is None:
+            return {"leagues": [], "rows": 0}
+        leagues = sorted({row["league"] for row in connection.execute("SELECT DISTINCT league FROM prices UNION SELECT DISTINCT league FROM checks")} - {keep})
+        if not leagues:
+            return {"leagues": [], "rows": 0}
+        marks = ", ".join("?" for _ in leagues)
+        with connection:
+            removed = connection.execute(f"DELETE FROM prices WHERE league IN ({marks})", leagues).rowcount
+            connection.execute(f"DELETE FROM checks WHERE league IN ({marks})", leagues)
+        connection.execute("VACUUM")
+    logger.info("economy store: removed %d rows of %s, keeping %s", removed, ", ".join(leagues), keep)
+    return {"leagues": leagues, "rows": removed}
 
 
 # Backfill -------------------------------------------------------------------------

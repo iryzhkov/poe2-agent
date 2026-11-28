@@ -809,7 +809,9 @@ faster than this archive shows.
 poe.ninja recomputes its exchange overviews about once an hour but keeps only daily history, so
 the daily archive above cannot show what moved today. While the companion runs, it also stores
 every hourly overview in `<home>/economy/hourly.db` (SQLite), which the Trade panel's economy
-pulse reads. Nothing is pruned.
+pulse reads. Only a category whose prices changed is stored again, and the store keeps the current
+league only: after a scheduled snapshot of the default league, rows of every other league are
+deleted. `snapshots run --league NAME` stores that league and deletes nothing.
 
 ```sh
 poe2 economy snapshots                    # rows, first and last fetch, file size and bytes per day
