@@ -1,0 +1,629 @@
+{
+  "example": true,
+  "note": "The Field view in Cemetery of the Eternals, captured from a live state on 2026-11-25 (content 0.5.5 r4): several consecutive steps share the south wall with the entrance. Character and filter names are replaced; times are from one real run.",
+  "state": {
+    "now": 1795626782,
+    "mode": "field",
+    "area": "G1_7",
+    "zoneName": "Cemetery of the Eternals",
+    "act": "Act I",
+    "areaLevel": 7,
+    "zoneSeconds": 539,
+    "objective": "Collect both memorial key pieces and kill Lachlann.",
+    "steps": [
+      {
+        "text": "Talk to Lachlann the Lost",
+        "kind": "quest",
+        "at": "S",
+        "atConfidence": "low",
+        "index": 0,
+        "id": "0",
+        "status": "current",
+        "auto": false,
+        "marked": null
+      },
+      {
+        "text": "Enter the Mausoleum of the Praetor and kill Draven",
+        "kind": "zone-exit",
+        "at": "NE",
+        "atConfidence": "low",
+        "zone": "G1_8",
+        "index": 1,
+        "id": "1",
+        "status": "todo",
+        "auto": false,
+        "marked": null,
+        "zoneName": "Mausoleum of the Praetor"
+      },
+      {
+        "text": "Enter the Tomb of the Consort and kill Asinia",
+        "kind": "zone-exit",
+        "at": "W",
+        "atConfidence": "low",
+        "zone": "G1_9",
+        "index": 2,
+        "id": "2",
+        "status": "todo",
+        "auto": false,
+        "marked": null,
+        "zoneName": "Tomb of the Consort"
+      },
+      {
+        "text": "Back at the entrance, open the Memorial Gate next to the waypoint",
+        "kind": "quest",
+        "at": "S",
+        "atConfidence": "high",
+        "index": 3,
+        "id": "3",
+        "status": "todo",
+        "auto": false,
+        "marked": null
+      },
+      {
+        "text": "Kill Lachlann of Endless Lament",
+        "kind": "boss",
+        "at": "S",
+        "atConfidence": "medium",
+        "index": 4,
+        "id": "4",
+        "status": "todo",
+        "auto": false,
+        "marked": null
+      },
+      {
+        "text": "Loot Lachlann's ring",
+        "kind": "quest",
+        "at": "S",
+        "atConfidence": "medium",
+        "index": 5,
+        "id": "5",
+        "status": "todo",
+        "auto": false,
+        "marked": null
+      },
+      {
+        "text": "Waypoint to town, give Una the ring, revive the Hooded One",
+        "kind": "quest",
+        "zone": "G1_town",
+        "index": 6,
+        "id": "6",
+        "status": "todo",
+        "auto": false,
+        "marked": null,
+        "zoneName": "town"
+      },
+      {
+        "text": "Exit to the Hunting Grounds through Lachlann's arena and take its waypoint",
+        "kind": "zone-exit",
+        "at": "S",
+        "atConfidence": "medium",
+        "zone": "G1_11",
+        "index": 7,
+        "id": "7",
+        "status": "todo",
+        "auto": false,
+        "marked": null,
+        "zoneName": "Hunting Grounds"
+      }
+    ],
+    "tips": [
+      "Do Draven first, then reset the zone before Asinia for better loot (optional).",
+      "Respawn at checkpoint after opening the gate to skip dialogue (older trick)."
+    ],
+    "layout": {
+      "shape": "open",
+      "entrance": "S",
+      "pois": [
+        {
+          "kind": "boss",
+          "label": "Memorial Gate to Lachlann's arena",
+          "note": "next to the waypoint, close to where you enter (player report 2026-11-25)",
+          "short": "by the waypoint at the entrance",
+          "at": "S"
+        },
+        {
+          "kind": "exit",
+          "label": "Mausoleum of the Praetor",
+          "note": "drawn on the boss-arena wall, where one tomb sits about 57% of runs; the two tombs can swap",
+          "at": "NE",
+          "short": "drawn on the boss-arena wall, where…"
+        },
+        {
+          "kind": "exit",
+          "label": "Tomb of the Consort",
+          "note": "drawn on the opposite side wall; tombs favour side walls",
+          "at": "W",
+          "short": "drawn on the opposite side wall"
+        },
+        {
+          "kind": "loot",
+          "label": "Ancient Ruins sarcophagus",
+          "note": "tends toward the far wall",
+          "at": "N",
+          "short": "tends toward the far wall"
+        },
+        {
+          "kind": "exit",
+          "label": "Hunting Grounds (through Lachlann's arena)",
+          "at": "S",
+          "note": "past the Memorial Gate by the entrance",
+          "short": "past the Memorial Gate by the entrance"
+        }
+      ],
+      "confidence": "low",
+      "note": "The two tombs have no firm pattern; check one side wall, then the other. The Memorial Gate and the way on are by the waypoint near the entrance. Sketch frame: entrance drawn at S; the real zone rotates or mirrors by seed.",
+      "exit": {
+        "direction": "S",
+        "confidence": "medium"
+      }
+    },
+    "yourNote": null,
+    "sources": [],
+    "game": {
+      "lastLine": 1795626713,
+      "running": true
+    },
+    "filterStage": {
+      "filter": "example-campaign",
+      "plan": "example plan",
+      "active": [
+        "All rares",
+        "caster bases"
+      ],
+      "next": {
+        "areaLevel": 10,
+        "where": "Hunting Grounds",
+        "starts": [
+          "newest flask bases"
+        ],
+        "ends": []
+      }
+    },
+    "rewardsToCollect": [],
+    "nextZones": [
+      {
+        "id": "G1_8",
+        "name": "Mausoleum of the Praetor",
+        "objective": "Kill Draven for his memorial key piece."
+      },
+      {
+        "id": "G1_9",
+        "name": "Tomb of the Consort",
+        "objective": "Kill Asinia for her memorial key piece."
+      }
+    ],
+    "filter": {
+      "filter": "example-campaign",
+      "ok": true,
+      "time": 1795590048
+    },
+    "afk": false,
+    "afkSince": null,
+    "afkReason": null,
+    "controller": true,
+    "zoneAfkSeconds": 123,
+    "upgrades": {"act": "Act I", "items": [{"name": "Beira of the Rotten Pack", "upgrade": "+10% cold res", "reward": "+10% Cold Resistance", "zone": "G1_2", "zoneName": "Clearfell", "here": false, "status": "done", "progress": "confirmed", "manual": false, "auto": false, "verdict": "must", "confidence": "high"}, {"name": "The Crowbell", "upgrade": "+2 passives", "reward": "+2 Passive Skill Points and 2 Weapon Set Passive Skill Points (Book of Specialisation)", "zone": "G1_11", "zoneName": "Hunting Grounds", "here": false, "status": "open", "progress": "open", "manual": false, "auto": false, "verdict": "must", "confidence": "high"}, {"name": "The King in the Mists", "upgrade": "+30 spirit", "reward": "+30 Spirit and a level 4 Uncut Spirit Gem (from the Gembloom Skull)", "zone": "G1_12", "zoneName": "Freythorn", "here": false, "status": "open", "progress": "open", "manual": false, "auto": false, "verdict": "must", "confidence": "high"}, {"name": "Una's Lute", "upgrade": "+2 passives", "reward": "+2 Passive Skill Points and 2 Weapon Set Passive Skill Points (Book of Specialisation)", "zone": "G1_13_1", "zoneName": "Ogham Farmlands", "here": false, "status": "open", "progress": "open", "manual": true, "auto": false, "verdict": "must", "confidence": "high"}, {"name": "Candlemass, the Living Rite", "upgrade": "+20 max life", "reward": "+20 maximum Life", "zone": "G1_15", "zoneName": "Ogham Manor", "here": false, "status": "open", "progress": "open", "manual": false, "auto": false, "verdict": "must", "confidence": "medium"}], "done": 1, "total": 5, "earlier": [], "ascendancy": 0},
+    "run": {
+      "id": 6,
+      "character": "ExampleSorceress",
+      "class": "Sorceress",
+      "label": "example run",
+      "level": 5,
+      "partial": false,
+      "startArea": "G1_1",
+      "startAreaName": "The Riverbank",
+      "identity": {
+        "status": "confirmed"
+      },
+      "seconds": 3442,
+      "actSeconds": 3442,
+      "actFieldSeconds": 3068,
+      "actTownSeconds": 374,
+      "afkSeconds": 123,
+      "actAfkSeconds": 123,
+      "unknownGaps": 0,
+      "deaths": 13,
+      "deathsThisAct": 13,
+      "levelState": "on",
+      "best": 4501,
+      "baselineRun": 1,
+      "passivePoints": {
+        "earned": 4,
+        "spent": 5,
+        "unspent": -1,
+        "estimate": true,
+        "unconfirmed": 0
+      },
+      "versusBest": {
+        "zoneBest": null,
+        "atEntry": 2903,
+        "bestAtEntry": null,
+        "entryDelta": null
+      },
+      "splits": {
+        "act": "Act I",
+        "current": "G1_7",
+        "baselineRun": 1,
+        "hasBest": true,
+        "zones": [
+          {
+            "area": "G1_1",
+            "name": "The Riverbank",
+            "shortName": "Riverbank",
+            "status": "done",
+            "seconds": 200,
+            "afkSeconds": 0,
+            "atEntry": 0,
+            "best": 287,
+            "bestAtEntry": 0
+          },
+          {
+            "area": "G1_2",
+            "name": "Clearfell",
+            "shortName": "Clearfell",
+            "status": "done",
+            "seconds": 445,
+            "afkSeconds": 0,
+            "atEntry": 279,
+            "best": 712,
+            "bestAtEntry": 466
+          },
+          {
+            "area": "G1_4",
+            "name": "The Grelwood",
+            "shortName": "Grelwood",
+            "status": "done",
+            "seconds": 589,
+            "afkSeconds": 0,
+            "atEntry": 702,
+            "best": 1102,
+            "bestAtEntry": 1116
+          },
+          {
+            "area": "G1_5",
+            "name": "The Red Vale",
+            "shortName": "Red Vale",
+            "status": "done",
+            "seconds": 777,
+            "afkSeconds": 0,
+            "atEntry": 1353,
+            "best": 417,
+            "bestAtEntry": 4247
+          },
+          {
+            "area": "G1_6",
+            "name": "The Grim Tangle",
+            "shortName": "Grim Tangle",
+            "status": "done",
+            "seconds": 200,
+            "afkSeconds": 0,
+            "atEntry": 2703,
+            "best": 16,
+            "bestAtEntry": 1865
+          },
+          {
+            "area": "G1_7",
+            "name": "Cemetery of the Eternals",
+            "shortName": "Cemetery",
+            "status": "current",
+            "seconds": 539,
+            "afkSeconds": 123,
+            "atEntry": 2903,
+            "best": null,
+            "bestAtEntry": null
+          },
+          {
+            "area": "G1_8",
+            "name": "Mausoleum of the Praetor",
+            "shortName": "Mausoleum",
+            "status": "todo",
+            "seconds": null,
+            "afkSeconds": 0,
+            "atEntry": null,
+            "best": null,
+            "bestAtEntry": null
+          },
+          {
+            "area": "G1_9",
+            "name": "Tomb of the Consort",
+            "shortName": "Tomb",
+            "status": "todo",
+            "seconds": null,
+            "afkSeconds": 0,
+            "atEntry": null,
+            "best": null,
+            "bestAtEntry": null
+          },
+          {
+            "area": "G1_11",
+            "name": "Hunting Grounds",
+            "shortName": "Hunting Grounds",
+            "status": "todo",
+            "seconds": null,
+            "afkSeconds": 0,
+            "atEntry": null,
+            "best": null,
+            "bestAtEntry": null
+          },
+          {
+            "area": "G1_12",
+            "name": "Freythorn",
+            "shortName": "Freythorn",
+            "status": "todo",
+            "seconds": null,
+            "afkSeconds": 0,
+            "atEntry": null,
+            "best": null,
+            "bestAtEntry": null
+          },
+          {
+            "area": "G1_13_1",
+            "name": "Ogham Farmlands",
+            "shortName": "Ogham Farmlands",
+            "status": "todo",
+            "seconds": null,
+            "afkSeconds": 0,
+            "atEntry": null,
+            "best": null,
+            "bestAtEntry": null
+          },
+          {
+            "area": "G1_13_2",
+            "name": "Ogham Village",
+            "shortName": "Ogham Village",
+            "status": "todo",
+            "seconds": null,
+            "afkSeconds": 0,
+            "atEntry": null,
+            "best": null,
+            "bestAtEntry": null
+          },
+          {
+            "area": "G1_14",
+            "name": "The Manor Ramparts",
+            "shortName": "Manor Ramparts",
+            "status": "todo",
+            "seconds": null,
+            "afkSeconds": 0,
+            "atEntry": null,
+            "best": null,
+            "bestAtEntry": null
+          },
+          {
+            "area": "G1_15",
+            "name": "Ogham Manor",
+            "shortName": "Ogham Manor",
+            "status": "todo",
+            "seconds": null,
+            "afkSeconds": 0,
+            "atEntry": null,
+            "best": null,
+            "bestAtEntry": null
+          }
+        ]
+      },
+      "uncutGems": {
+        "collected": 0,
+        "available": 10
+      }
+    },
+    "sideBosses": [
+      {
+        "name": "Beira of the Rotten Pack",
+        "zone": "Clearfell",
+        "here": false,
+        "reward": "+10% Cold Resistance",
+        "verdict": "must",
+        "status": "encountered",
+        "progress": "encountered",
+        "confidence": "high",
+        "manual": false,
+        "gems": []
+      },
+      {
+        "name": "The Devourer",
+        "zone": "Mud Burrow",
+        "here": false,
+        "reward": "Level 1 uncut support gem (Treacherous Ground quest); older sources also list a level 2 uncut skill gem drop",
+        "verdict": "skip",
+        "status": "pending",
+        "progress": "open",
+        "confidence": "high",
+        "manual": false,
+        "gems": [
+          {
+            "type": "support",
+            "level": 1
+          }
+        ]
+      },
+      {
+        "name": "Gerung, the Brambleghast",
+        "zone": "The Grelwood",
+        "here": false,
+        "reward": "Uncut skill gem only",
+        "verdict": "skip",
+        "status": "pending",
+        "progress": "open",
+        "confidence": "medium",
+        "manual": false,
+        "gems": [
+          {
+            "type": "skill"
+          }
+        ]
+      },
+      {
+        "name": "Areagne",
+        "zone": "The Grelwood",
+        "here": false,
+        "reward": "Level 1 uncut support gem on the first kill; medium flasks from her hut cauldron",
+        "verdict": "skip",
+        "status": "pending",
+        "progress": "open",
+        "confidence": "medium",
+        "manual": false,
+        "gems": [
+          {
+            "type": "support",
+            "level": 1
+          }
+        ]
+      },
+      {
+        "name": "Ervig, the Rotted Druid",
+        "zone": "The Grim Tangle",
+        "here": false,
+        "reward": "Uncut support gem only (maxroll says guaranteed; poe2db lists no gem)",
+        "verdict": "skip",
+        "status": "pending",
+        "progress": "open",
+        "confidence": "low",
+        "manual": false,
+        "gems": [
+          {
+            "type": "support"
+          }
+        ]
+      },
+      {
+        "name": "The Crowbell",
+        "zone": "Hunting Grounds",
+        "here": false,
+        "reward": "+2 Weapon Set Passive Skill Points (Book of Specialisation)",
+        "verdict": "must",
+        "status": "pending",
+        "progress": "open",
+        "confidence": "high",
+        "manual": false,
+        "gems": []
+      },
+      {
+        "name": "The King in the Mists",
+        "zone": "Freythorn",
+        "here": false,
+        "reward": "+30 Spirit and a level 4 Uncut Spirit Gem (from the Gembloom Skull)",
+        "verdict": "must",
+        "status": "pending",
+        "progress": "open",
+        "confidence": "high",
+        "manual": false,
+        "gems": [
+          {
+            "type": "spirit",
+            "level": 4
+          }
+        ]
+      },
+      {
+        "name": "Una's Lute",
+        "zone": "Ogham Farmlands",
+        "here": false,
+        "reward": "+2 Weapon Set Passive Skill Points (Book of Specialisation)",
+        "verdict": "must",
+        "status": "pending",
+        "progress": "open",
+        "confidence": "high",
+        "manual": false,
+        "gems": []
+      },
+      {
+        "name": "Candlemass, the Living Rite",
+        "zone": "Ogham Manor",
+        "here": false,
+        "reward": "+20 maximum Life",
+        "verdict": "must",
+        "status": "pending",
+        "progress": "open",
+        "confidence": "medium",
+        "manual": false,
+        "gems": []
+      },
+      {
+        "name": "Abandoned Stash (Clearfell)",
+        "zone": "Clearfell",
+        "here": false,
+        "reward": "Level 1 uncut skill gem",
+        "verdict": "skip",
+        "status": "pending",
+        "progress": "open",
+        "confidence": "medium",
+        "manual": true,
+        "gems": [
+          {
+            "type": "skill",
+            "level": 1
+          }
+        ]
+      },
+      {
+        "name": "Embattled Trove (Tomb of the Consort)",
+        "zone": "Tomb of the Consort",
+        "here": false,
+        "reward": "Level 1 uncut support gem from the rare enemy at the Haunted Treasure",
+        "verdict": "skip",
+        "status": "pending",
+        "progress": "open",
+        "confidence": "medium",
+        "manual": true,
+        "gems": [
+          {
+            "type": "support",
+            "level": 1
+          }
+        ]
+      },
+      {
+        "name": "Dryadic Ritual (Hunting Grounds)",
+        "zone": "Hunting Grounds",
+        "here": false,
+        "reward": "Level 1 uncut support gem from the rare Treant, first kill only",
+        "verdict": "skip",
+        "status": "pending",
+        "progress": "open",
+        "confidence": "medium",
+        "manual": true,
+        "gems": [
+          {
+            "type": "support",
+            "level": 1
+          }
+        ]
+      },
+      {
+        "name": "Crop Circle (Ogham Farmlands)",
+        "zone": "Ogham Farmlands",
+        "here": false,
+        "reward": "Uncut skill gem from the rare Feral Mutt, first kill only",
+        "verdict": "skip",
+        "status": "pending",
+        "progress": "open",
+        "confidence": "medium",
+        "manual": true,
+        "gems": [
+          {
+            "type": "skill"
+          }
+        ]
+      },
+      {
+        "name": "The Gallows (Manor Ramparts)",
+        "zone": "The Manor Ramparts",
+        "here": false,
+        "reward": "Level 1 uncut support gem",
+        "verdict": "skip",
+        "status": "pending",
+        "progress": "open",
+        "confidence": "medium",
+        "manual": true,
+        "gems": [
+          {
+            "type": "support",
+            "level": 1
+          }
+        ]
+      }
+    ],
+    "zoneComplete": false
+  }
+}

@@ -1,0 +1,103 @@
+# The area level of every campaign zone in the act files, keyed by the same zone ids.
+# Copied from Path of Building's world area data (src/Data/WorldAreas.lua, PoB 0.23.1 for
+# game 0.5.5.10); the game fixes a campaign zone's level, so these do not vary between runs.
+# The companion uses them to look ahead along the route (views.level_ahead); content.problems()
+# reports a zone in an act file without a level here.
+patch: 0.5.5
+levels:
+  # act1.yaml
+  G1_1: 1  # The Riverbank
+  G1_2: 2  # Clearfell
+  G1_3: 3  # Mud Burrow
+  G1_4: 4  # The Grelwood
+  G1_5: 5  # The Red Vale
+  G1_6: 6  # The Grim Tangle
+  G1_7: 7  # Cemetery of the Eternals
+  G1_8: 8  # Mausoleum of the Praetor
+  G1_9: 8  # Tomb of the Consort
+  G1_10: 15  # Root Hollow
+  G1_11: 10  # Hunting Grounds
+  G1_12: 11  # Freythorn
+  G1_13_1: 12  # Ogham Farmlands
+  G1_13_2: 13  # Ogham Village
+  G1_14: 14  # The Manor Ramparts
+  G1_15: 15  # Ogham Manor
+  # act2.yaml
+  G2_1: 16  # Vastiri Outskirts
+  G2_3: 20  # The Halani Gates
+  G2_10_1: 17  # Mawdun Quarry
+  G2_10_2: 18  # Mawdun Mine
+  G2_2: 19  # Traitor's Passage
+  G2_13: 22  # Trial of the Sekhemas
+  G2_5_1: 21  # Mastodon Badlands
+  G2_5_2: 22  # The Bone Pits
+  G2_4_1: 21  # Keth
+  G2_4_2: 22  # The Lost City
+  G2_4_3: 23  # Buried Shrines
+  G2_6: 21  # Valley of the Titans
+  G2_7: 22  # The Titan Grotto
+  G2_8: 28  # Deshar
+  G2_9_1: 29  # Path of Mourning
+  G2_9_2: 30  # The Spires of Deshar
+  G2_11: 30  # The Dreadnought's Wake
+  G2_12: 31  # Dreadnought
+  # act3.yaml
+  G3_1: 33  # Sandswept Marsh
+  G3_3: 34  # Jungle Ruins
+  G3_4: 35  # The Venom Crypts
+  G3_2_1: 35  # Infested Barrens
+  G3_5: 36  # Chimeral Wetlands
+  G3_10_Airlock: 38  # The Temple of Chaos
+  G3_10: 38  # The Trial of Chaos
+  G3_6_1: 37  # Jiquani's Machinarium
+  G3_6_2: 38  # Jiquani's Sanctum
+  G3_2_2: 39  # The Matlan Waterways
+  G3_7: 40  # The Azak Bog
+  G3_8: 40  # The Drowned City
+  G3_9: 41  # The Molten Vault
+  G3_11: 41  # Apex of Filth
+  G3_12: 42  # Temple of Kopec
+  G3_14: 43  # Utzaal
+  G3_15: 43  # Library of Kamasa
+  G3_16: 44  # Aggorat
+  G3_17: 45  # The Black Chambers
+  # act4.yaml
+  G4_3_1: 46  # Whakapanu Island
+  G4_3_2: 47  # Singing Caverns
+  G4_7: 46  # Shrike Island
+  G4_5_1: 46  # Abandoned Prison
+  G4_5_2: 47  # Solitary Confinement
+  G4_1_1: 46  # Isle of Kin
+  G4_1_2: 47  # Volcanic Warrens
+  G4_4_1: 46  # Eye of Hinekora
+  G4_4_2: 47  # Halls of the Dead
+  G4_4_3: 51  # Trial of the Ancestors
+  G4_2_1: 46  # Kedge Bay
+  G4_2_2: 47  # Journey's End
+  G4_13: 53  # Plunder's Point
+  G4_8a: 52  # Arastas
+  G4_10: 52  # The Excavation
+  G4_11_1a: 53  # Ngakanu
+  G4_11_2: 53  # Heart of the Tribe
+  G4_9_: 53  # Isle of Decay
+  G4_14: 53  # Brinerot Cove
+  # act5-interludes.yaml
+  P1_1: 54  # Scorched Farmlands
+  P1_2: 54  # Stones of Serle
+  P1_3: 55  # The Blackwood
+  P1_4: 55  # Holten
+  P1_5: 56  # Wolvenhold
+  P1_6: 56  # Holten Estate
+  P2_1: 54  # The Khari Crossing
+  P2_2: 55  # Pools of Khatal
+  P2_3: 55  # Sel Khari Sanctuary
+  P2_5: 56  # The Galai Gates
+  P2_6: 56  # Qimah
+  P2_7: 56  # Qimah Reservoir
+  P3_1: 54  # Ashen Forest
+  P3_2: 54  # Kriar Village
+  P3_3: 55  # Glacial Tarn
+  P3_4: 55  # Howling Caves
+  P3_5: 56  # Kriar Peaks
+  P3_6: 56  # Etched Ravine
+  P3_7: 56  # The Cuachic Vault

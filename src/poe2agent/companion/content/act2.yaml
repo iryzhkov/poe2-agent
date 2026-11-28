@@ -1,0 +1,1020 @@
+act: 2
+title: Act II
+patch: 0.5.5
+contentRevision: 5
+summary: 'Vastiri: Rathbreaker, Mawdun Mine and the Halani Gates, then the three horn quests (Bone Pits, Keth, Titan Grotto),
+  Deshar and Jamanra on the Dreadnought.'
+town: G2_town
+townName: The Ardura Caravan
+route:
+- G2_1
+- G2_3
+- G2_10_1
+- G2_10_2
+- G2_2
+- G2_3
+- G2_5_1
+- G2_5_2
+- G2_4_1
+- G2_4_2
+- G2_4_3
+- G2_6
+- G2_7
+- G2_8
+- G2_9_1
+- G2_9_2
+- G2_13
+- G2_12
+sideBosses:
+- id: balbala
+  name: Balbala, the Traitor
+  zone: G2_2
+  reward: Djinn Barya (opens Trial of the Sekhemas, first Ascendancy)
+  verdict: skip
+  reason: Mobile fight off the main path; speed meta takes a backup level 28 Barya from the Deshar vultures instead.
+  confidence: medium
+- id: lim-the-impaler
+  name: L'im the Impaler
+  zone: G2_3
+  reward: Level 6 uncut skill gem (poe2db); nothing permanent
+  gems: [{type: skill, level: 6}]
+  verdict: skip
+  reason: Optional fight in the Halani Gates; a gem but no permanent reward.
+  confidence: medium
+- id: kabala
+  name: Kabala, Constrictor Queen
+  zone: G2_4_1
+  reward: +2 Passive Skill Points and 2 Weapon Set Passive Skill Points (Book of Specialisation)
+  upgrade: +2 passives
+  passives: 2
+  verdict: must
+  reason: Permanent points in the Venom Pit on the way through Keth; drops a level 7 gem if Mastodon Badlands came first.
+  confidence: high
+- id: relic-altar
+  name: Relic Altar (Ancient Vows)
+  zone: G2_6
+  reward: +1 Charm Slot and a charm buff choice
+  upgrade: +1 charm slot
+  detect: manual
+  verdict: must
+  reason: 'Not a boss: place the Sun Clan and Kabala Clan relics on the altar in the Valley of the Titans.'
+  confidence: high
+# Tradition's Toll is the quest of the Final Letter from Dekhara's body; maxroll lists the two names
+# as separate rewards, but poe2db and PoB's 0.5.5 QuestRewards have one reward for both.
+- id: fallen-dekhara
+  detect: manual
+  name: Fallen Dekhara (Tradition's Toll)
+  zone: G2_8
+  reward: +2 Passive Skill Points and 2 Weapon Set Passive Skill Points (Book of Specialisation)
+  upgrade: +2 passives
+  passives: 2
+  verdict: must
+  reason: 'Not a boss: loot the letter from the body and hand it to Shambrin in town.'
+  confidence: high
+- id: sisters-of-garukhan
+  detect: manual
+  name: Sisters of Garukhan
+  zone: G2_9_2
+  reward: +10% Lightning Resistance
+  upgrade: +10% lightning res
+  verdict: must
+  reason: 'Not a boss: shrine in the Spires. Clicking it spawns lightning packs, so tag Tor Gul first.'
+  confidence: high
+# The trial itself: the log shows the ascendancy nodes allocated after it, which counts it done.
+- id: trial-of-the-sekhemas
+  detect: manual
+  name: Trial of the Sekhemas
+  zone: G2_13
+  reward: 2 Ascendancy Passive Skill Points (needs a Djinn Barya)
+  upgrade: +2 ascendancy
+  ascendancy: 2
+  # Area level from PoB's WorldAreas (0.5.5); the key and where it drops from this act's own notes
+  # (Balbala's reward, and the Deshar steps and tips). near: where the trial is one step away.
+  trial:
+    areaLevel: 22
+    key: Djinn Barya
+    keyFrom: Balbala in the Traitor's Passage, or the two vultures in Deshar
+    near: [G2_town, G2_13]
+  verdict: must
+  reason: The first Ascendancy is the biggest power spike of the campaign; the Trial of Chaos in Act III is the other way in.
+  confidence: high
+# Gem-only side objectives the log cannot see: confirmed by hand.
+- id: lost-city-chest
+  detect: manual
+  name: Golden Chest (Lost City)
+  zone: G2_4_2
+  reward: Level 6 uncut spirit gem on the first opening
+  gems: [{type: spirit, level: 6}]
+  verdict: skip
+  reason: Gem only, but a spirit gem.
+  confidence: medium
+- id: shrine-of-bones
+  detect: manual
+  name: Shrine of Bones (Mastodon Badlands)
+  zone: G2_5_1
+  reward: Uncut support gem (level 1 or 2; maxroll's pages disagree)
+  gems: [{type: support}]
+  verdict: skip
+  reason: Gem only.
+  confidence: medium
+- id: hushed-urn
+  detect: manual
+  name: Hushed Urn (Path of Mourning)
+  zone: G2_9_1
+  reward: Level 2 uncut support gem from the Shifting Vases
+  gems: [{type: support, level: 2}]
+  verdict: skip
+  reason: Gem only.
+  confidence: medium
+- id: guarded-sarcophagus
+  detect: manual
+  name: Guarded Sarcophagus (Buried Shrines)
+  zone: G2_4_3
+  reward: An uncut gem, type not stated in sources
+  gems: [{type: skill}]
+  verdict: skip
+  reason: Gem only; the gem type is a guess.
+  confidence: low
+zones:
+  G2_1:
+    name: Vastiri Outskirts
+    aliases: []
+    route: required
+    objective: Kill Rathbreaker and unlock the Ardura Caravan.
+    steps:
+    - text: Talk to The Hooded One
+      kind: quest
+      at: S
+      atConfidence: medium
+    - text: Hug the wall on the side the camp leans toward
+    - text: Find the narrow canyon to Rathbreaker and kill him
+      kind: boss
+      at: NE
+      atConfidence: low
+    - text: Portal back to the start and talk to Zarka
+      kind: quest
+      at: S
+      atConfidence: medium
+    - text: Enter the Ardura Caravan
+      kind: zone-exit
+      at: S
+      atConfidence: medium
+      zone: G2_town
+    waypoint: true
+    bosses:
+    - Rathbreaker
+    layout:
+      shape: open
+      entrance: S
+      exit:
+        rule: 'Z-shape: hug the inside wall on the side the camp exit leans, then follow the next wall to a narrow canyon'
+        confidence: medium
+      pois:
+      - kind: boss
+        label: Rathbreaker arena
+        note: drawn for a camp that leans right; mirror to NW when it leans left
+        at: NE
+      - kind: exit
+        label: Ardura Caravan
+        at: S
+        note: back at the zone start
+      confidence: medium
+      note: 'Camp exit leans NE or NW like a slash; mirror the route to match. Sketch frame: entrance drawn at S; the real
+        zone rotates or mirrors by seed, so read compass points relative to where you enter.'
+    tips:
+    - Keep away from the cliff edge; javelin throwers sit above.
+    - Rathbreaker's last swarm drops from the cliffs.
+    sources:
+    - https://mobalytics.gg/poe-2/guides/campaign-layout-act-2
+    - https://domistae.github.io/poe2-leveling/poe2_act2_guide.html
+    - https://maxroll.gg/poe2/getting-started/path-of-exile-2-campaign-guide
+    - https://poe2db.tw/us/Act_2
+    - https://web.archive.org/web/20260109134343/https://mobalytics.gg/poe-2/guides/campaign-layout-act-2
+  G2_3:
+    name: The Halani Gates
+    aliases:
+    - G2_3a
+    - G2_3s
+    route: required
+    objective: Visit once to talk to Asala, return later to open the gates and kill Jamanra.
+    steps:
+    - text: 'First visit: talk to Sekhema Asala, then back to the caravan'
+      kind: quest
+      at: S
+      atConfidence: medium
+    - text: Return via Traitor's Passage stairs
+      kind: zone-exit
+      zone: G2_2
+    - text: Summon Asala and follow her to each gate lever
+      kind: quest
+      at: C
+      atConfidence: medium
+    - text: Kill Jamanra, the Risen King
+      kind: boss
+      at: N
+      atConfidence: high
+    - text: When he retreats, go down the arena stairs to the sandstorm
+      kind: quest
+      at: N
+      atConfidence: medium
+    - text: Portal to the caravan and talk to Shambrin, Zarka and Asala
+    waypoint: false
+    bosses:
+    - Jamanra, the Risen King
+    - L'im the Impaler
+    sideBoss: lim-the-impaler
+    layout:
+      shape: corridor
+      entrance: S
+      exit:
+        direction: N
+        rule: head opposite the entrance and follow the bridges; boss and exit are at the far end
+        confidence: high
+      pois:
+      - kind: boss
+        label: Jamanra, the Risen King
+        note: end of the gate funnel
+        at: N
+      - kind: loot
+        label: Command tents
+        note: just before the last gate
+        at: N
+      - kind: quest
+        label: Gate levers (Asala)
+        at: C
+        note: along the funnel
+      confidence: high
+      note: 'Same narrow funnel every time, only rotated (softcore tends to run top to bottom). Sketch frame: entrance drawn
+        at S; the real zone rotates or mirrors by seed, so read compass points relative to where you enter.'
+    tips:
+    - If Asala lags behind, reset at a checkpoint and she snaps to you.
+    - Bring lightning resistance (Topaz charm helps) for Jamanra.
+    sources:
+    - https://mobalytics.gg/poe-2/guides/campaign-layout-act-2
+    - https://domistae.github.io/poe2-leveling/poe2_act2_guide.html
+    - https://maxroll.gg/poe2/getting-started/path-of-exile-2-campaign-guide
+    - https://poe2db.tw/us/Act_2
+    - https://web.archive.org/web/20260109134343/https://mobalytics.gg/poe-2/guides/campaign-layout-act-2
+    - https://maxroll.gg/poe2/getting-started/comprehensive-league-start-leveling-guide
+  G2_10_1:
+    name: Mawdun Quarry
+    aliases: []
+    route: required
+    objective: Cross the quarry to the Mawdun Mine.
+    steps:
+    - text: Follow the bridges through two open sections
+    - text: Pass the last bridge and checkpoint
+      at: N
+      atConfidence: medium
+    - text: Enter the Mawdun Mine
+      kind: zone-exit
+      at: N
+      atConfidence: medium
+      zone: G2_10_2
+    waypoint: true
+    layout:
+      shape: corridor
+      entrance: S
+      exit:
+        direction: N
+        rule: S or Z shape running top to bottom; mine entrance is after the final bridge and checkpoint
+        confidence: medium
+      pois:
+      - kind: deadend
+        label: Bridges to dead ends
+        note: some bridges are traps
+      - kind: loot
+        label: Faridun War Cache
+        note: near a checkpoint; optional
+      - kind: exit
+        label: Mawdun Mine entrance
+        at: N
+        note: after the final bridge and checkpoint; the zone runs top to bottom or bottom to top
+      confidence: medium
+      note: 'Sketch frame: entrance drawn at S; the real zone rotates or mirrors by seed, so read compass points relative
+        to where you enter.'
+    tips:
+    - When unsure, hug a wall and follow the bridges.
+    sources:
+    - https://mobalytics.gg/poe-2/guides/campaign-layout-act-2
+    - https://domistae.github.io/poe2-leveling/poe2_act2_guide.html
+    - https://poe2db.tw/us/Act_2
+    - https://web.archive.org/web/20260109134343/https://mobalytics.gg/poe-2/guides/campaign-layout-act-2
+  G2_10_2:
+    name: Mawdun Mine
+    aliases: []
+    route: required
+    objective: Kill Rudja and free Risu.
+    steps:
+    - text: Follow the connected rail tracks at each junction
+    - text: Keep heading north to the top of the mine
+      at: C
+      atConfidence: high
+    - text: Kill Rudja, Dread Engineer
+      kind: boss
+      at: N
+      atConfidence: high
+    - text: Free Risu from the cage, then portal to the caravan
+      kind: quest
+      at: N
+      atConfidence: high
+    - text: Talk to Risu and Asala in the caravan
+      kind: quest
+      zone: G2_town
+    waypoint: true
+    bosses:
+    - Rudja, Dread Engineer
+    layout:
+      shape: maze
+      entrance: S
+      exit:
+        direction: N
+        rule: 'diamond shape: spawn near the bottom corner, boss at the top corner'
+        confidence: high
+      pois:
+      - kind: boss
+        label: Rudja
+        at: N
+      confidence: high
+      note: '0.5 cue: rail turnouts that connect the tracks stay on the critical path.'
+    tips:
+    - Stack fire resistance for Rudja's bombs.
+    sources:
+    - https://mobalytics.gg/poe-2/guides/campaign-layout-act-2
+    - https://domistae.github.io/poe2-leveling/poe2_act2_guide.html
+    - https://poe2db.tw/us/Act_2
+    - https://web.archive.org/web/20260109134343/https://mobalytics.gg/poe-2/guides/campaign-layout-act-2
+    - https://maxroll.gg/poe2/getting-started/path-of-exile-2-campaign-guide
+  G2_2:
+    name: Traitor's Passage
+    aliases: []
+    route: required
+    objective: Pass through to the upper Halani Gates; Balbala is optional.
+    steps:
+    - text: Open the Ancient Seal door and Runic Seals
+    - text: At the one intersection, take the branch without parchment
+      at: C
+      atConfidence: medium
+    - text: Skip Balbala (parchment branch) unless ascending now
+      kind: skip
+      at: W
+      atConfidence: low
+    - text: Take the stairs up into The Halani Gates
+      opensAfter: {text: the seal door, step: 0}
+      kind: zone-exit
+      at: N
+      atConfidence: medium
+      zone: G2_3
+    waypoint: true
+    bosses:
+    - Balbala, the Traitor
+    sideBoss: balbala
+    layout:
+      shape: branching
+      entrance: S
+      exit:
+        direction: N
+        rule: '0.5: one guaranteed fork; the branch hung with parchment goes to Balbala, the other to the exit; broadly away
+          from the entrance'
+        confidence: medium
+      pois:
+      - kind: sideboss
+        label: Prison of the Disgraced (Balbala)
+        note: one branch of the fork; side varies, follow the parchment seals
+        at: W
+      - kind: quest
+        label: Decree of Imprisonment pillar
+        note: about halfway in
+        at: C
+      - kind: loot
+        label: Bell chest
+        note: in a dead end
+      - kind: exit
+        label: Halani Gates stairs
+        at: N
+        note: the non-parchment branch, broadly away from the entrance
+      confidence: medium
+      note: 'Older guide splits the zone into an opening area and the C-shaped Six Sisters bridge near the end. Sketch frame:
+        entrance drawn at S; the real zone rotates or mirrors by seed, so read compass points relative to where you enter.'
+    tips:
+    - Ignore Balbala; get the backup Barya in Deshar later.
+    sources:
+    - https://mobalytics.gg/poe-2/guides/campaign-layout-act-2
+    - https://domistae.github.io/poe2-leveling/poe2_act2_guide.html
+    - https://maxroll.gg/poe2/getting-started/path-of-exile-2-campaign-guide
+    - https://poe2db.tw/us/Act_2
+    - https://web.archive.org/web/20260109134343/https://mobalytics.gg/poe-2/guides/campaign-layout-act-2
+  G2_13:
+    name: Trial of the Sekhemas
+    aliases: []
+    route: required
+    objective: Complete the trial for the first Ascendancy.
+    steps:
+    - text: Take the waypoint on the first visit
+      kind: waypoint
+      at: S
+      atConfidence: medium
+    - text: Come back around level 28
+    - text: Pick the level 28 Djinn Barya, not the level 22 one
+    - text: Prefer Ritual, then Chalice, Hourglass, Gauntlet rooms
+    - text: Finish the trial and ascend
+    waypoint: true
+    layout:
+      shape: branching
+      entrance: S
+      confidence: medium
+      note: 'Room-by-room trial; you choose the next room on a small map. Sketch frame: entrance drawn at S; the real zone
+        rotates or mirrors by seed, so read compass points relative to where you enter.'
+      pois: []
+    tips:
+    - First Ascendancy is a big power spike; most runs take it before Jamanra.
+    - 'Hourglass: kill rares to add time.'
+    sources:
+    - https://domistae.github.io/poe2-leveling/poe2_act2_guide.html
+    - https://maxroll.gg/poe2/getting-started/path-of-exile-2-campaign-guide
+    - https://poe2db.tw/us/Act_2
+    - https://web.archive.org/web/20260109134343/https://mobalytics.gg/poe-2/guides/campaign-layout-act-2
+  G2_5_1:
+    name: Mastodon Badlands
+    aliases: []
+    route: required
+    objective: Cross to The Bone Pits (run before Keth).
+    steps:
+    - text: Ignore the ground cracks; they lead to optional side areas
+      kind: skip
+    - text: 'Optional: Shrine of Bones effigy near a checkpoint'
+      kind: skip
+    - text: Enter The Bone Pits, diagonally across from the entrance
+      kind: zone-exit
+      at: NE
+      atConfidence: medium
+      zone: G2_5_2
+    waypoint: true
+    layout:
+      shape: open
+      entrance: S
+      exit:
+        direction: NE
+        rule: always diagonal from the entrance (NE or NW); some layouts are C-shaped
+        confidence: medium
+      confidence: low
+      note: 'Ground cracks lead to the optional Lightless Passage and Well of Souls, not to the Bone Pits. Sketch frame: entrance
+        drawn at S; the real zone rotates or mirrors by seed, so read compass points relative to where you enter.'
+      pois:
+      - kind: exit
+        label: The Bone Pits entrance
+        at: NE
+        note: always diagonal from the entrance (NE or NW); some layouts are C-shaped
+        short: diagonal from the entrance
+    tips:
+    - Do this before Keth so Kabala drops a higher gem.
+    sources:
+    - https://mobalytics.gg/poe-2/guides/campaign-layout-act-2
+    - https://domistae.github.io/poe2-leveling/poe2_act2_guide.html
+    - https://poe2db.tw/us/Act_2
+    - https://web.archive.org/web/20260109134343/https://mobalytics.gg/poe-2/guides/campaign-layout-act-2
+    - https://maxroll.gg/poe2/getting-started/path-of-exile-2-campaign-guide
+  G2_5_2:
+    name: The Bone Pits
+    aliases: []
+    route: required
+    objective: Get the Sun Clan Relic and the Mastodon Tusks.
+    steps:
+    - text: Kill hyenas until the Sun Clan Relic drops
+    - text: Go straight on past the bone arch
+      at: C
+      atConfidence: high
+    - text: Kill Iktab and Ekbab and loot the Mastodon Tusks
+      kind: boss
+      at: N
+      atConfidence: high
+    - text: Portal to the caravan and talk to Zarka
+    waypoint: true
+    bosses:
+    - Iktab, the Deathlord
+    - Ekbab, Ancient Steed
+    layout:
+      shape: open
+      entrance: S
+      exit:
+        direction: N
+        rule: boss room is almost straight ahead of the entrance past the bone arch, on the far wall
+        confidence: high
+      pois:
+      - kind: boss
+        label: Iktab and Ekbab arena
+        note: far wall, roughly in line with the entrance
+        at: N
+      - kind: quest
+        label: Bone arch
+        at: C
+        note: just past the entrance
+      confidence: high
+      note: 'Sketch frame: entrance drawn at S; the real zone rotates or mirrors by seed, so read compass points relative
+        to where you enter.'
+    tips:
+    - Tall hyena Goliaths drop the relic more often.
+    sources:
+    - https://mobalytics.gg/poe-2/guides/campaign-layout-act-2
+    - https://domistae.github.io/poe2-leveling/poe2_act2_guide.html
+    - https://maxroll.gg/poe2/getting-started/path-of-exile-2-campaign-guide
+    - https://poe2db.tw/us/Act_2
+    - https://web.archive.org/web/20260109134343/https://mobalytics.gg/poe-2/guides/campaign-layout-act-2
+  G2_4_1:
+    name: Keth
+    aliases: []
+    route: required
+    levelling:
+      rating: good
+      reason: Decent experience when run again in a new instance, with an easy optional boss.
+      sources:
+      - https://gamerant.com/path-exile-2-best-places-farm-xp-poe2/
+      - https://www.mmoexp.com/News/best-places-to-farm-xp-in-path-of-exile-2.html
+    objective: Kill Kabala and get the Kabala Clan Relic, then reach The Lost City.
+    steps:
+    - text: Kill snakes until the Kabala Clan Relic drops
+    - text: Run one outer edge looking for the Venom Pit
+    - text: Kill Kabala, Constrictor Queen
+      kind: sideboss
+      at: C
+      atConfidence: medium
+    - text: Take the exit tile, usually the far corner
+      kind: zone-exit
+      at: NE
+      atConfidence: medium
+      zone: G2_4_2
+    waypoint: true
+    bosses:
+    - Kabala, Constrictor Queen
+    sideBoss: kabala
+    layout:
+      shape: open
+      entrance: SW
+      exit:
+        direction: NE
+        rule: exit is usually the corner opposite the entrance, after a big bridge
+        confidence: medium
+      pois:
+      - kind: sideboss
+        label: Venom Pit (Kabala)
+        note: always in the middle third toward the exit, before the sand turns to stone tiles
+        short: middle third, before the stone tiles
+        at: C
+      - kind: deadend
+        label: Abandoned Prayer stairs
+        note: optional amulet
+      - kind: exit
+        label: The Lost City
+        at: NE
+        note: usually the corner opposite the entrance, after a big bridge
+      confidence: medium
+      note: 'Spawn and key spots sit on the corners of a square in the middle; about 8 learnable variants. Sketch frame: entrance
+        drawn at SW; the real zone rotates or mirrors by seed, so read compass points relative to where you enter.'
+    tips:
+    - If Kabala is not on the first edge, tag the exit checkpoint and sweep the other edge.
+    sources:
+    - https://mobalytics.gg/poe-2/guides/campaign-layout-act-2
+    - https://domistae.github.io/poe2-leveling/poe2_act2_guide.html
+    - https://maxroll.gg/poe2/getting-started/path-of-exile-2-campaign-guide
+    - https://poe2db.tw/us/Act_2
+    - https://web.archive.org/web/20260109134343/https://mobalytics.gg/poe-2/guides/campaign-layout-act-2
+    - https://gamerant.com/path-exile-2-best-places-farm-xp-poe2/
+    - https://www.mmoexp.com/News/best-places-to-farm-xp-in-path-of-exile-2.html
+  G2_4_2:
+    name: The Lost City
+    aliases: []
+    route: required
+    objective: Cross both halves of the city to the Buried Shrines.
+    steps:
+    - text: Find the V-shaped bridge on the far left or right
+      at: W
+      atConfidence: medium
+    - text: Cross into the second section
+    - text: Follow the far wall to the Buried Shrines exit
+      kind: zone-exit
+      at: N
+      atConfidence: low
+      zone: G2_4_3
+    waypoint: true
+    layout:
+      shape: open
+      entrance: S
+      exit:
+        direction: N
+        rule: always on the edge opposite the entrance, in the second section; wing-shaped tile
+        confidence: medium
+      pois:
+      - kind: quest
+        label: V-shaped bridge
+        note: far left or far right of the first section
+        at: W
+      - kind: loot
+        label: Golden Tomb sarcophagus
+        note: spirit gem
+      - kind: loot
+        label: Ninth Treasure of Keth
+        note: dangerous rare; skip
+      - kind: exit
+        label: Buried Shrines entrance
+        at: N
+        note: always on the edge opposite the entrance, in the second section; wing-shaped tile
+      confidence: medium
+      note: 'Two large rectangles joined by the V bridge, with many corridors and dead ends. Sketch frame: entrance drawn
+        at S; the real zone rotates or mirrors by seed, so read compass points relative to where you enter.'
+    tips:
+    - Skip the Ninth Treasure; it hits hard for a jewel.
+    sources:
+    - https://mobalytics.gg/poe-2/guides/campaign-layout-act-2
+    - https://domistae.github.io/poe2-leveling/poe2_act2_guide.html
+    - https://poe2db.tw/us/Act_2
+    - https://web.archive.org/web/20260109134343/https://mobalytics.gg/poe-2/guides/campaign-layout-act-2
+  G2_4_3:
+    name: Buried Shrines
+    aliases: []
+    route: required
+    objective: Kill Azarian and take the Essence of Water.
+    steps:
+    - text: Cross a bridge pair into the second section
+      at: C
+      atConfidence: medium
+    - text: Find the crown-shaped boss tile
+      kind: boss
+      at: N
+      atConfidence: medium
+    - text: Kill Azarian, the Forsaken Son
+      kind: boss
+      at: N
+      atConfidence: low
+    - text: Use the Everburning Cinders on the Water Goddess
+      kind: quest
+      at: N
+      atConfidence: low
+    - text: Pick up the Essence of Water
+      kind: loot
+      at: N
+      atConfidence: low
+    - text: Portal to the caravan and talk to Zarka
+    waypoint: true
+    bosses:
+    - Azarian, the Forsaken Son
+    layout:
+      shape: open
+      entrance: S
+      exit:
+        rule: 'crossing a bridge south-to-north: boss at the northern tip; north-to-south: boss to the east'
+        confidence: medium
+      pois:
+      - kind: boss
+        label: Crown-shaped boss tile
+        note: N tip when you cross the bridges heading north; E when heading south
+        at: N
+      - kind: loot
+        label: Elemental Offering
+        note: lore book and checkpoint; pick one resistance ring
+      - kind: quest
+        label: Bridge pair
+        at: C
+        note: joins the two sections
+      confidence: high
+      note: 'Unresolved: one 0.5.5 guide names a separate Heart of Keth area for Azarian, while the quest database and another
+        guide place him in the Buried Shrines. Sketch frame: entrance drawn at S; the real zone rotates or mirrors by seed,
+        so read compass points relative to where you enter.'
+    tips:
+    - Take the Fire Offering ring if fire resistance is low.
+    - Break the four corner pots or his fire stays in the arena.
+    sources:
+    - https://mobalytics.gg/poe-2/guides/campaign-layout-act-2
+    - https://domistae.github.io/poe2-leveling/poe2_act2_guide.html
+    - https://maxroll.gg/poe2/getting-started/path-of-exile-2-campaign-guide
+    - https://poe2db.tw/us/Act_2
+    - https://web.archive.org/web/20260109134343/https://mobalytics.gg/poe-2/guides/campaign-layout-act-2
+    - https://poe2db.tw/us/The_City_of_Seven_Waters
+  G2_6:
+    name: Valley of the Titans
+    aliases: []
+    route: required
+    objective: Break three Ancient Seals and use the Relic Altar.
+    steps:
+    - text: Take the waypoint
+      kind: waypoint
+      at: E
+      atConfidence: low
+    - text: Run the outer edge and touch the 3 Ancient Seals
+      kind: quest
+      at: W
+      atConfidence: low
+    - text: Follow each titan head to its seal canyon; portal back out
+      kind: quest
+    - text: Place both relics on the Relic Altar next to the waypoint
+      kind: quest
+      at: E
+      atConfidence: medium
+    - text: Enter The Titan Grotto
+      # The Grotto entrance is sealed until the three Ancient Seals are broken (the zone's objective).
+      opensAfter: {text: the 3 seals, step: 1}
+      kind: zone-exit
+      at: N
+      atConfidence: medium
+      zone: G2_7
+    waypoint: true
+    sideBoss: relic-altar
+    layout:
+      shape: ring
+      entrance: S
+      exit:
+        direction: N
+        rule: sealed Grotto entrance is roughly straight ahead from the entrance; checkpoint with a red hand icon
+        confidence: medium
+      pois:
+      - kind: quest
+        label: Ancient Seal x3
+        note: around the outer edge, each by a titan head; one can sit on the inner edge of the central gorge
+        at: W
+      - kind: sideboss
+        label: Relic Altar (Medallion)
+        note: next to the waypoint; the two are joined to the rest of the map by a small tunnel
+        short: next to the waypoint
+        at: E
+      - kind: exit
+        label: Titan Grotto entrance
+        at: N
+        note: roughly straight ahead from the entrance; red-hand checkpoint
+      confidence: medium
+      note: 'Inaccessible central gorge; one seal can sit on its inner edge. Sketch frame: entrance drawn at S; the real zone
+        rotates or mirrors by seed, so read compass points relative to where you enter.'
+    tips:
+    - Titan heads are visible on entry; each marks a seal.
+    sources:
+    - https://mobalytics.gg/poe-2/guides/campaign-layout-act-2
+    - https://domistae.github.io/poe2-leveling/poe2_act2_guide.html
+    - https://maxroll.gg/poe2/getting-started/path-of-exile-2-campaign-guide
+    - https://poe2db.tw/us/Act_2
+    - https://web.archive.org/web/20260109134343/https://mobalytics.gg/poe-2/guides/campaign-layout-act-2
+  G2_7:
+    name: The Titan Grotto
+    aliases: []
+    route: required
+    objective: Kill Zalmarath and take the Flame Ruby.
+    steps:
+    - text: Note which way the zone opens from the start
+    - text: Push to the far wall through the corridors
+    - text: Find the long stair bridge and kill Zalmarath
+      kind: boss
+      at: N
+      atConfidence: medium
+    - text: Take the Flame Ruby he drops and portal to the caravan
+      kind: quest
+      at: N
+      atConfidence: medium
+    - text: Get the horn from Zarka in the caravan
+      kind: quest
+      zone: G2_town
+    - text: Travel to the sandstorm and sound the horn
+      kind: quest
+    - text: Talk to Asala, then travel to Deshar
+      kind: zone-exit
+      zone: G2_8
+    waypoint: true
+    bosses:
+    - Zalmarath, the Colossus
+    layout:
+      shape: maze
+      entrance: S
+      exit:
+        direction: N
+        rule: boss passage is on the side opposite the starting passage
+        confidence: medium
+      pois:
+      - kind: boss
+        label: Zalmarath
+        note: long staircase bridge on the far wall
+        at: N
+      confidence: medium
+      note: 'Sketch frame: entrance drawn at S; the real zone rotates or mirrors by seed, so read compass points relative
+        to where you enter.'
+    tips:
+    - Stay close at 12 o'clock in phase 1 and 3 o'clock in phase 2.
+    sources:
+    - https://mobalytics.gg/poe-2/guides/campaign-layout-act-2
+    - https://domistae.github.io/poe2-leveling/poe2_act2_guide.html
+    - https://poe2db.tw/us/Act_2
+    - https://web.archive.org/web/20260109134343/https://mobalytics.gg/poe-2/guides/campaign-layout-act-2
+    - https://poe2db.tw/us/The_Trail_of_Corruption
+  G2_8:
+    name: Deshar
+    aliases:
+    - G2_8a
+    route: required
+    objective: Find the Fallen Dekhara letter and cross to the Path of Mourning.
+    steps:
+    - text: Cross the empty first section
+    - text: Check building bases for the Fallen Dekhara
+      kind: quest
+      at: N
+      atConfidence: low
+    - text: Loot the letter from the Fallen Dekhara
+      kind: loot
+      at: N
+      atConfidence: low
+    - text: Kill the 2 vultures for a backup Djinn Barya
+    - text: Exit on the far edge of the building section
+      kind: zone-exit
+      at: N
+      atConfidence: medium
+      zone: G2_9_1
+    - text: Later in the caravan, give the letter to Shambrin
+      kind: quest
+      zone: G2_town
+    waypoint: true
+    sideBoss: fallen-dekhara
+    layout:
+      shape: open
+      entrance: S
+      exit:
+        direction: N
+        rule: farthest edge of the second (building) section, opposite the entrance
+        confidence: medium
+      pois:
+      - kind: quest
+        label: Fallen Dekhara body
+        note: beside any building in the second (northern) section
+        at: N
+      - kind: loot
+        label: Vulture pair
+        note: side area; level 28 Djinn Barya
+      - kind: exit
+        label: Path of Mourning
+        at: N
+        note: farthest edge of the building section
+      confidence: medium
+      note: 'Sketch frame: entrance drawn at S; the real zone rotates or mirrors by seed, so read compass points relative
+        to where you enter.'
+    tips:
+    - The vulture Barya is the easy route to the first Ascendancy.
+    sources:
+    - https://mobalytics.gg/poe-2/guides/campaign-layout-act-2
+    - https://domistae.github.io/poe2-leveling/poe2_act2_guide.html
+    - https://maxroll.gg/poe2/getting-started/path-of-exile-2-campaign-guide
+    - https://poe2db.tw/us/Act_2
+    - https://web.archive.org/web/20260109134343/https://mobalytics.gg/poe-2/guides/campaign-layout-act-2
+  G2_9_1:
+    name: Path of Mourning
+    aliases: []
+    route: required
+    objective: Cross to The Spires of Deshar.
+    steps:
+    - text: Follow the chain of round buildings and bridges
+    - text: Keep heading to the opposite side of the zone
+    - text: Enter The Spires of Deshar
+      kind: zone-exit
+      at: E
+      atConfidence: medium
+      zone: G2_9_2
+    waypoint: true
+    layout:
+      shape: linear
+      entrance: W
+      exit:
+        direction: E
+        rule: opposite side of the zone; trust the world map direction
+        confidence: medium
+      confidence: low
+      note: 'Older softcore pattern: three buildings, then switch between up-right and down-right bridges. Sketch frame: entrance
+        drawn at W; the real zone rotates or mirrors by seed, so read compass points relative to where you enter.'
+      pois:
+      - kind: exit
+        label: The Spires of Deshar
+        at: E
+        note: opposite side of the zone; the world map shows the direction
+    tips:
+    - Shifting Vases encounter is optional loot.
+    sources:
+    - https://mobalytics.gg/poe-2/guides/campaign-layout-act-2
+    - https://domistae.github.io/poe2-leveling/poe2_act2_guide.html
+    - https://poe2db.tw/us/Act_2
+    - https://web.archive.org/web/20260109134343/https://mobalytics.gg/poe-2/guides/campaign-layout-act-2
+  G2_9_2:
+    name: The Spires of Deshar
+    aliases: []
+    route: required
+    objective: Kill Tor Gul and take the lightning resistance shrine.
+    steps:
+    - text: Go straight across to Tor Gul's checkpoint
+      at: N
+      atConfidence: medium
+    - text: Kill Tor Gul, the Defiler
+      kind: boss
+      at: N
+      atConfidence: medium
+    - text: Go back and use the Sisters of Garukhan shrine
+    - text: Portal to the caravan and talk to Asala twice
+    waypoint: true
+    bosses:
+    - Tor Gul, the Defiler
+    sideBoss: sisters-of-garukhan
+    layout:
+      shape: branching
+      entrance: S
+      exit:
+        direction: N
+        rule: Tor Gul is in a straight line directly opposite the entrance
+        confidence: medium
+      pois:
+      - kind: boss
+        label: Tor Gul arena
+        note: straight line from the entrance
+        at: N
+      - kind: sideboss
+        label: Sisters of Garukhan
+        note: 'G-shaped tile: bridges from below and right, platforms above and left'
+      confidence: medium
+      note: 'Sketch frame: entrance drawn at S; the real zone rotates or mirrors by seed, so read compass points relative
+        to where you enter.'
+    tips:
+    - Tag Tor Gul first; the shrine floods the platforms with lightning mobs.
+    - Cap lightning resistance for Tor Gul.
+    sources:
+    - https://mobalytics.gg/poe-2/guides/campaign-layout-act-2
+    - https://domistae.github.io/poe2-leveling/poe2_act2_guide.html
+    - https://maxroll.gg/poe2/getting-started/path-of-exile-2-campaign-guide
+    - https://poe2db.tw/us/Act_2
+    - https://web.archive.org/web/20260109134343/https://mobalytics.gg/poe-2/guides/campaign-layout-act-2
+  G2_11:
+    name: The Dreadnought's Wake
+    aliases: []
+    route: skip
+    objective: Not on the 0.5 route; the caravan travels straight to the Dreadnought (G2_12).
+    steps:
+    - text: Not needed in 0.5; travel from the caravan to the Dreadnought
+      kind: skip
+      zone: G2_12
+    layout:
+      shape: linear
+      entrance: S
+      exit:
+        direction: N
+        rule: far end, opposite the entrance
+        confidence: medium
+      confidence: low
+      note: 'Kept only so older log entries still resolve. Patch 0.5.0 removed the second Dreadnought area; the area database
+        lists Dreadnought (G2_12) as the zone that connects to the caravan and holds Jamanra. Sketch frame: entrance drawn
+        at S; the real zone rotates or mirrors by seed, so read compass points relative to where you enter.'
+      pois:
+      - kind: exit
+        label: Dreadnought
+        at: N
+        note: far end
+    tips:
+    - Linear; just keep moving.
+    sources:
+    - https://mobalytics.gg/poe-2/guides/campaign-layout-act-2
+    - https://domistae.github.io/poe2-leveling/poe2_act2_guide.html
+    - https://web.archive.org/web/20260109134343/https://mobalytics.gg/poe-2/guides/campaign-layout-act-2
+    - https://poe2db.tw/us/Version_0.5.0
+    - https://poe2db.tw/us/Dreadnought
+  G2_12:
+    name: Dreadnought
+    aliases: []
+    route: required
+    objective: Kill Jamanra, the Abomination to finish the act.
+    steps:
+    - text: Use the Desert Map in the caravan to reach the Dreadnought
+      kind: quest
+    - text: Weave forward to the far end
+    - text: Kill Jamanra, the Abomination (act boss)
+      kind: boss
+      at: N
+      atConfidence: high
+    - text: Portal to the caravan and talk to The Hooded One
+    - text: 'Talk to Asala: travel to the Sandswept Marsh'
+      kind: zone-exit
+      zone: G3_1
+    waypoint: true
+    bosses:
+    - Jamanra, the Abomination
+    layout:
+      shape: linear
+      entrance: S
+      exit:
+        direction: N
+        rule: boss at the far end, opposite the entrance
+        confidence: high
+      pois:
+      - kind: boss
+        label: Jamanra, the Abomination
+        note: end of the ship
+        at: N
+      confidence: high
+      note: 'Sketch frame: entrance drawn at S; the real zone rotates or mirrors by seed, so read compass points relative
+        to where you enter.'
+    tips:
+    - Aim for level 29 before Jamanra.
+    - Blue packs near the last checkpoint are good XP.
+    sources:
+    - https://mobalytics.gg/poe-2/guides/campaign-layout-act-2
+    - https://domistae.github.io/poe2-leveling/poe2_act2_guide.html
+    - https://maxroll.gg/poe2/getting-started/path-of-exile-2-campaign-guide
+    - https://poe2db.tw/us/Act_2
+    - https://web.archive.org/web/20260109134343/https://mobalytics.gg/poe-2/guides/campaign-layout-act-2
+    - https://poe2db.tw/us/Version_0.5.0
+    - https://poe2db.tw/us/Dreadnought

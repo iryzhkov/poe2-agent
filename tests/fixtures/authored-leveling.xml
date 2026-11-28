@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PathOfBuilding2>
+	<Build className="Sorceress" level="80" mainSocketGroup="1" targetVersion="0_1" />
+	<Tree activeSpec="3">
+		<Spec classId="7" classInternalId="7" ascendClassId="0" treeVersion="0_5" title="Level 12" nodes="4739,22419" />
+		<Spec classId="7" classInternalId="7" ascendClassId="0" treeVersion="0_5" title="Act 2 (28)" nodes="44871" />
+		<Spec classId="7" classInternalId="7" ascendClassId="0" treeVersion="0_5" title="Lv 40" nodes="4739,22419,18407" />
+	</Tree>
+	<Skills activeSkillSet="2">
+		<SkillSet id="1" title="12 - Ember">
+			<Skill enabled="true" mainActiveSkill="1">
+				<Gem enabled="true" gemId="Metadata/Items/Gems/SkillGemEmberFusillade" nameSpec="Ember Fusillade" variantId="EmberFusillade" level="5" quality="0" />
+				<Gem enabled="true" gemId="Metadata/Items/Gems/SupportGemFireMastery" nameSpec="Fire Mastery" variantId="FireMasterySupport" level="1" quality="0" />
+			</Skill>
+		</SkillSet>
+		<SkillSet id="2" title="Lv 30">
+			<Skill enabled="true" mainActiveSkill="1">
+				<Gem enabled="true" gemId="Metadata/Items/Gems/SkillGemFrostBomb" nameSpec="Frost Bomb" variantId="FrostBomb" level="8" quality="0" />
+			</Skill>
+		</SkillSet>
+	</Skills>
+	<Items activeItemSet="2">
+		<Item id="1">Rarity: UNIQUE
+Ingenuity
+Utility Belt
+</Item>
+		<ItemSet id="1" title="Level 12" />
+		<ItemSet id="2" title="Level 55">
+			<Slot itemId="1" name="Belt" />
+		</ItemSet>
+	</Items>
+</PathOfBuilding2>

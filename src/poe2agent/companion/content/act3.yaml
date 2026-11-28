@@ -1,0 +1,993 @@
+act: 3
+title: Act III
+patch: 0.5.5
+contentRevision: 5
+summary: 'Jungle to Utzaal (0.5 order): Jungle Ruins, Infested Barrens, Chimeral Wetlands and Jiquani''s soul cores, Matlan
+  Waterways and Azak Bog, then the Drowned City, Kopec and the past for Doryani.'
+town: G3_town
+townName: The Ziggurat Refuge
+route:
+- G3_1
+- G3_3
+- G3_2_1
+- G3_5
+- G3_6_1
+- G3_6_2
+- G3_3
+- G3_2_2
+- G3_7
+- G3_8
+- G3_11
+- G3_12
+- G3_14
+- G3_16
+- G3_17
+sideBosses:
+- id: rootdredge
+  name: Rootdredge
+  zone: G3_1
+  reward: Level 9 uncut skill gem
+  gems: [{type: skill, level: 9}]
+  verdict: skip
+  reason: Gem only; nothing permanent.
+  confidence: high
+- id: silverfist
+  name: Mighty Silverfist
+  zone: G3_3
+  reward: +2 Passive Skill Points and 2 Weapon Set Passive Skill Points (Book of Specialisation)
+  upgrade: +2 passives
+  passives: 2
+  verdict: must
+  reason: Permanent points; arena is usually in the top third of the Jungle Ruins.
+  confidence: high
+- id: orok-venom
+  detect: manual
+  name: Corpse-snake Venom (The Slithering Dead)
+  zone: G3_4
+  reward: 'Permanent choice: +25% Stun Threshold, +30% Elemental Ailment Threshold or +25% Mana Regeneration'
+  upgrade: stun, ailment or mana
+  verdict: recommended
+  reason: 'Not a boss: loot the poison in the Venom Crypts and give it to Servi. The choice can never be changed.'
+  confidence: high
+- id: blackjaw
+  name: Blackjaw, the Remnant
+  zone: G3_6_1
+  reward: +10% Fire Resistance
+  upgrade: +10% fire res
+  verdict: must
+  reason: Permanent resistance behind a soul-core door in the Machinarium, which you are already clearing.
+  confidence: high
+- id: ignagduk
+  name: Ignagduk, the Bog Witch
+  zone: G3_7
+  reward: +30 Spirit and a level 10 Uncut Spirit Gem (from the Gembloom Skull)
+  upgrade: +30 spirit
+  gems: [{type: spirit, level: 10}]
+  verdict: must
+  reason: Second Spirit reward; the Azak Bog is a side zone off the Matlan Waterways.
+  confidence: high
+- id: mektul
+  name: Mektul, the Forgemaster
+  zone: G3_9
+  reward: Reforging Bench (first character) and a level 10 uncut skill gem, from Oswald for the Hammer of Kamasa
+  gems: [{type: skill, level: 10, from: Oswald}]
+  verdict: skip
+  reason: Timed fight under a molten flood; account unlock, not character power.
+  confidence: medium
+- id: sacrificial-dais
+  detect: manual
+  name: Sacrificial Dais (Aggorat)
+  zone: G3_16
+  reward: +2 Passive Skill Points and 2 Weapon Set Passive Skill Points (Blood Sacrifice)
+  upgrade: +2 passives
+  passives: 2
+  verdict: must
+  reason: 'Not a boss: place a Sacrificial Heart (from Vaal Goliaths) and stab it with the dagger.'
+  confidence: high
+# The trial itself: the log shows the ascendancy nodes allocated after it, which counts it done.
+- id: trial-of-chaos
+  detect: manual
+  name: The Trial of Chaos
+  zone: G3_10
+  reward: 2 Ascendancy Passive Skill Points (needs an Inscribed Ultimatum)
+  upgrade: +2 ascendancy
+  ascendancy: 2
+  # Area level from PoB's WorldAreas (0.5.5); the key from the Chimeral Wetlands tip in this file.
+  trial:
+    areaLevel: 38
+    key: Inscribed Ultimatum
+    keyFrom: Xyclucian in the Chimeral Wetlands
+    near: [G3_5, G3_10_Airlock, G3_10]
+  verdict: recommended
+  reason: The second Ascendancy, or the first if the Trial of the Sekhemas was skipped; take it when the build can clear it.
+  confidence: high
+zones:
+  G3_1:
+    name: Sandswept Marsh
+    aliases: []
+    route: required
+    objective: Reach the Ziggurat Encampment; grab the Jeweller's Orb chest.
+    steps:
+    - text: Talk to The Hooded One
+      kind: quest
+      at: S
+      atConfidence: high
+    - text: Leave the start area and keep going to the far wall
+    - text: Find the town entrance on that wall, tag its checkpoint
+      at: N
+      atConfidence: high
+    - text: Follow the wall for the campfire chest (Jeweller's Orb)
+      kind: loot
+      at: NW
+      atConfidence: medium
+    - text: Enter the Ziggurat Encampment
+      kind: zone-exit
+      at: N
+      atConfidence: high
+      zone: G3_town
+    waypoint: true
+    bosses:
+    - Rootdredge
+    sideBoss: rootdredge
+    layout:
+      shape: linear
+      entrance: S
+      exit:
+        direction: N
+        rule: town entrance is on the far wall opposite the entrance
+        confidence: high
+      pois:
+      - kind: loot
+        label: Orok campfire chest
+        note: beside the town entrance, left or right
+        at: NW
+      - kind: sideboss
+        label: Rootdredge (Foul Ritual)
+        note: middle of the first third
+        at: S
+      - kind: loot
+        label: Hanging Tree
+        note: magic ring
+      - kind: exit
+        label: Ziggurat Encampment (town)
+        at: N
+        note: on the far wall
+      confidence: high
+      note: 'Long rectangle. Sources name the camp Orok Campsite, Orok Campfire or Azak Campfire. Sketch frame: entrance drawn
+        at S; the real zone rotates or mirrors by seed, so read compass points relative to where you enter.'
+    tips:
+    - The Jeweller's Orb chest is worth the short detour at league start.
+    sources:
+    - https://mobalytics.gg/poe-2/guides/campaign-layout-act-3
+    - https://domistae.github.io/poe2-leveling/poe2_act3_guide.html
+    - https://maxroll.gg/poe2/getting-started/path-of-exile-2-campaign-guide
+    - https://poe2db.tw/us/Act_3
+    - https://web.archive.org/web/20260109134343/https://mobalytics.gg/poe-2/guides/campaign-layout-act-3
+  G3_3:
+    name: Jungle Ruins
+    aliases: []
+    route: required
+    levelling:
+      rating: good
+      reason: Many elites and minor bosses besides Mighty Silverfist.
+      sources:
+      - https://gamerant.com/path-exile-2-best-places-farm-xp-poe2/
+      - https://www.mmoexp.com/News/best-places-to-farm-xp-in-path-of-exile-2.html
+    objective: Kill Silverfist, find the Venom Crypts, exit to the Infested Barrens; later raise the Waterways.
+    steps:
+    - text: Follow a wall toward the far side
+    - text: Kill Mighty Silverfist
+      kind: sideboss
+      at: NW
+      atConfidence: low
+    - text: Take the waypoint by the Venom Crypts
+      kind: waypoint
+      at: C
+      atConfidence: low
+    - text: Exit to the Infested Barrens on the far wall
+      kind: zone-exit
+      at: N
+      atConfidence: medium
+      zone: G3_2_1
+    - text: 'Return later: use the Large Soul Core on the Stone Altar'
+    - text: Enter The Matlan Waterways
+      # Opens on the return visit, once the Large Soul Core is on the Stone Altar (the step before).
+      opensAfter: {text: the Soul Core altar, step: 4}
+      kind: zone-exit
+      zone: G3_2_2
+    waypoint: true
+    bosses:
+    - Mighty Silverfist
+    sideBoss: silverfist
+    layout:
+      shape: open
+      entrance: S
+      exit:
+        direction: N
+        rule: Infested Barrens entrance is on the wall opposite the entrance
+        confidence: medium
+      pois:
+      - kind: sideboss
+        label: Mighty Silverfist
+        note: usually the top third, sometimes the middle; side varies
+        at: NW
+      - kind: waypoint
+        label: Waypoint and Venom Crypts entrance
+        note: one of about nine spread-out spots; explorer camps reveal it
+        at: C
+      - kind: quest
+        label: Stone Altar
+        note: Large Soul Core raises the Matlan Waterways entrance
+      - kind: loot
+        label: Troubled Camp vendor
+        note: guaranteed rare gloves
+      - kind: exit
+        label: Infested Barrens
+        at: N
+        note: on the wall opposite the entrance
+      confidence: medium
+      note: '0.5 cue: talking to explorer camps reveals the next area on the minimap. Sketch frame: entrance drawn at S; the
+        real zone rotates or mirrors by seed, so read compass points relative to where you enter.'
+    tips:
+    - Dodge Silverfist's slam sideways, not backwards.
+    - Older guides put the soul-core altar in the Infested Barrens; the 0.5.5 guide says here.
+    sources:
+    - https://mobalytics.gg/poe-2/guides/campaign-layout-act-3
+    - https://domistae.github.io/poe2-leveling/poe2_act3_guide.html
+    - https://maxroll.gg/poe2/getting-started/path-of-exile-2-campaign-guide
+    - https://poe2db.tw/us/Act_3
+    - https://web.archive.org/web/20260109134343/https://mobalytics.gg/poe-2/guides/campaign-layout-act-3
+    - https://gamerant.com/path-exile-2-best-places-farm-xp-poe2/
+    - https://www.mmoexp.com/News/best-places-to-farm-xp-in-path-of-exile-2.html
+  G3_4:
+    name: The Venom Crypts
+    aliases: []
+    route: optional
+    objective: Loot the Orok poison for Servi's permanent buff.
+    steps:
+    - text: Find the corpse and loot the Corpse-snake Venom
+    - text: Portal to town and give it to Servi
+    - text: Pick the buff carefully; it is permanent
+    sideBoss: orok-venom
+    layout:
+      shape: maze
+      confidence: low
+      note: No layout pattern known.
+    tips:
+    - Most builds take the Stun Threshold option.
+    sources:
+    - https://mobalytics.gg/poe-2/guides/campaign-layout-act-3
+    - https://domistae.github.io/poe2-leveling/poe2_act3_guide.html
+    - https://maxroll.gg/poe2/getting-started/path-of-exile-2-campaign-guide
+    - https://poe2db.tw/us/Act_3
+  G3_2_1:
+    name: Infested Barrens
+    aliases: []
+    route: required
+    objective: Meet Alva and continue to the Chimeral Wetlands.
+    steps:
+    - text: Find Alva and take the waypoint near her
+      kind: waypoint
+      at: W
+      atConfidence: low
+    - text: Run the outer edge rather than the middle
+    - text: Enter the Chimeral Wetlands
+      kind: zone-exit
+      at: N
+      atConfidence: medium
+      zone: G3_5
+    waypoint: true
+    layout:
+      shape: open
+      entrance: S
+      exit:
+        direction: N
+        rule: Chimeral Wetlands is on the outer wall, typically opposite where you came in
+        confidence: medium
+      pois:
+      - kind: waypoint
+        label: Waypoint by Alva
+        at: W
+        note: on the outer edge; side varies
+      - kind: loot
+        label: Troubled Camp vendor
+        note: guaranteed rare boots
+      - kind: exit
+        label: Chimeral Wetlands
+        at: N
+        note: outer wall, typically opposite the entrance
+      confidence: medium
+      note: 'All key checkpoints sit on the outside edge. Older layouts also had Azak Bog and Waterways exits here. Sketch
+        frame: entrance drawn at S; the real zone rotates or mirrors by seed, so read compass points relative to where you
+        enter.'
+    tips:
+    - Hug the outside wall.
+    sources:
+    - https://mobalytics.gg/poe-2/guides/campaign-layout-act-3
+    - https://domistae.github.io/poe2-leveling/poe2_act3_guide.html
+    - https://maxroll.gg/poe2/getting-started/path-of-exile-2-campaign-guide
+    - https://poe2db.tw/us/Act_3
+    - https://web.archive.org/web/20260109134343/https://mobalytics.gg/poe-2/guides/campaign-layout-act-3
+  G3_5:
+    name: Chimeral Wetlands
+    aliases: []
+    route: required
+    objective: Kill Xyclucian and enter Jiquani's Machinarium behind it.
+    steps:
+    - text: Hug the outside wall
+    - text: 'Optional: tag the Temple of Chaos waypoint'
+      kind: skip
+      at: N
+      atConfidence: medium
+      zone: G3_10_Airlock
+    - text: Kill Xyclucian, the Chimera and loot the Ultimatum
+      kind: boss
+    - text: Enter Jiquani's Machinarium behind the arena
+      kind: zone-exit
+      zone: G3_6_1
+    waypoint: true
+    bosses:
+    - Xyclucian, the Chimera
+    layout:
+      shape: open
+      entrance: S
+      exit:
+        rule: the boss arena tile faces west, but that is the tile's orientation, not its place on the map; the arena's
+          position varies, with the Machinarium entrance behind it
+        confidence: low
+      pois:
+      - kind: boss
+        label: Xyclucian arena and Machinarium
+        note: position varies by seed; the arena tile faces west but is not reliably on the west side
+      - kind: exit
+        label: Temple of Chaos
+        at: N
+      - kind: loot
+        label: Ravaged Camp
+        note: guaranteed rare armour
+      confidence: medium
+      note: 'Sketch frame: entrance drawn at S; the real zone rotates or mirrors by seed, so read compass points relative
+        to where you enter.'
+    tips:
+    - The Ultimatum from Xyclucian opens the Trial of Chaos.
+    sources:
+    - https://mobalytics.gg/poe-2/guides/campaign-layout-act-3
+    - https://domistae.github.io/poe2-leveling/poe2_act3_guide.html
+    - https://maxroll.gg/poe2/getting-started/path-of-exile-2-campaign-guide
+    - https://poe2db.tw/us/Act_3
+    - https://web.archive.org/web/20260109134343/https://mobalytics.gg/poe-2/guides/campaign-layout-act-3
+    - https://web.archive.org/web/20260114190946/https://mobalytics.gg/poe-2/guides/campaign-layout-act-3
+  G3_10_Airlock:
+    name: The Temple of Chaos
+    aliases: []
+    route: optional
+    objective: Entrance hub for the Trial of Chaos (second Ascendancy).
+    steps:
+    - text: Take the waypoint
+      kind: waypoint
+    - text: Use the Inscribed Ultimatum when ready to ascend
+    waypoint: true
+    layout:
+      shape: arena
+      confidence: low
+      note: Small hub; no layout data needed.
+    sources:
+    - https://domistae.github.io/poe2-leveling/poe2_act3_guide.html
+    - https://poe2db.tw/us/Act_3
+  G3_10:
+    name: The Trial of Chaos
+    aliases: []
+    route: optional
+    objective: Complete the trial for the second Ascendancy.
+    steps:
+    - text: Choose modifiers you can handle
+    - text: Avoid lightning runes if lightning resistance is low
+      kind: skip
+    - text: Complete the trial and ascend
+    waypoint: true
+    bosses:
+    - The Trialmaster
+    layout:
+      shape: arena
+      confidence: medium
+      note: Wave-based rooms rather than a zone to navigate.
+    tips:
+    - 'Soul core skip: dodge roll during placement to fill every socket.'
+    - Second Ascendancy; take it when your build can clear it.
+    sources:
+    - https://domistae.github.io/poe2-leveling/poe2_act3_guide.html
+    - https://maxroll.gg/poe2/getting-started/path-of-exile-2-campaign-guide
+    - https://poe2db.tw/us/Act_3
+  G3_6_1:
+    name: Jiquani's Machinarium
+    aliases: []
+    route: required
+    objective: Use small soul cores to open doors, kill Blackjaw, reach the Sanctum.
+    steps:
+    - text: Talk to Alva in the first room
+      kind: quest
+      at: S
+      atConfidence: medium
+    - text: Find the first Small Soul Core in a side room
+      kind: quest
+      at: SW
+      atConfidence: low
+    - text: Place it on the Stone Altar by Alva
+      kind: quest
+      at: S
+      atConfidence: medium
+    - text: Collect more cores; open the Blackjaw door in a far corner
+      kind: quest
+      at: NW
+      atConfidence: medium
+    - text: Kill Blackjaw, the Remnant
+      kind: sideboss
+      at: NW
+      atConfidence: medium
+    - text: Open the Sanctum door straight ahead
+      # Doors here open with small soul cores (the zone's objective); which ones the Sanctum door
+      # needs is not in the guides, so it opens with the cores step.
+      opensAfter: {text: the soul cores, step: 3}
+      kind: zone-exit
+      at: N
+      atConfidence: medium
+      zone: G3_6_2
+    waypoint: true
+    bosses:
+    - Blackjaw, the Remnant
+    sideBoss: blackjaw
+    layout:
+      shape: branching
+      entrance: S
+      exit:
+        direction: N
+        rule: Sanctum passage is in a straight line from the start of the second section
+        confidence: medium
+      pois:
+      - kind: quest
+        label: First Small Soul Core
+        note: left or right side room of the first section
+        at: SW
+      - kind: sideboss
+        label: Blackjaw door
+        note: in either far corner; usually the corner at the main tunnel's last turn before the first blockage
+        short: a far corner, at the tunnel's last turn
+        at: NW
+      - kind: exit
+        label: Jiquani's Sanctum door
+        at: N
+        note: straight on from the start of the second section
+      - kind: quest
+        label: Alva and Stone Altar
+        at: S
+        note: central room of the first section
+      confidence: medium
+      note: 'Second section is a long central corridor with side rooms; 4 small cores in total. Sketch frame: entrance drawn
+        at S; the real zone rotates or mirrors by seed, so read compass points relative to where you enter.'
+    tips:
+    - A loot filter that shows soul cores saves searching.
+    sources:
+    - https://mobalytics.gg/poe-2/guides/campaign-layout-act-3
+    - https://domistae.github.io/poe2-leveling/poe2_act3_guide.html
+    - https://maxroll.gg/poe2/getting-started/path-of-exile-2-campaign-guide
+    - https://poe2db.tw/us/Act_3
+    - https://web.archive.org/web/20260109134343/https://mobalytics.gg/poe-2/guides/campaign-layout-act-3
+  G3_6_2:
+    name: Jiquani's Sanctum
+    aliases: []
+    route: required
+    objective: Power both generators, kill Zicoatl and take the Large Soul Core.
+    steps:
+    - text: Talk to Alva
+      kind: quest
+      at: S
+      atConfidence: high
+    - text: Find a Medium Soul Core and power the first generator
+      kind: quest
+      at: NW
+      atConfidence: medium
+    - text: Find the second core and power the other generator
+      kind: quest
+      at: NE
+      atConfidence: medium
+    - text: Back at the start, use the Large Soul Core
+      kind: quest
+      at: S
+      atConfidence: high
+    - text: Kill Zicoatl, Warden of the Core and loot the core
+      kind: boss
+      at: S
+      atConfidence: high
+    - text: Portal to the Jungle Ruins altar
+      kind: zone-exit
+      zone: G3_3
+    waypoint: true
+    bosses:
+    - Zicoatl, Warden of the Core
+    layout:
+      shape: ring
+      entrance: S
+      pois:
+      - kind: quest
+        label: Generator x2
+        note: 'one at the back of each mirrored half: NW and NE'
+        at: NW
+      - kind: quest
+        label: Medium Soul Core x2
+        note: random spots
+        at: C
+      - kind: boss
+        label: Zicoatl
+        note: back at the start
+        at: S
+      - kind: quest
+        label: Second generator
+        at: NE
+        note: mirror of the first
+      confidence: high
+      note: 'Two nearly mirrored halves. Community notes describe a squared U with generators at the tips. Sketch frame: entrance
+        drawn at S; the real zone rotates or mirrors by seed, so read compass points relative to where you enter.'
+    tips:
+    - No core near the generator? Respawn at its checkpoint; one may appear close by.
+    - Respawning while carrying a core deletes it.
+    sources:
+    - https://mobalytics.gg/poe-2/guides/campaign-layout-act-3
+    - https://domistae.github.io/poe2-leveling/poe2_act3_guide.html
+    - https://maxroll.gg/poe2/getting-started/path-of-exile-2-campaign-guide
+    - https://poe2db.tw/us/Act_3
+    - https://web.archive.org/web/20260109134343/https://mobalytics.gg/poe-2/guides/campaign-layout-act-3
+  G3_2_2:
+    name: The Matlan Waterways
+    aliases: []
+    route: required
+    objective: Cross the canals; take the Azak Bog side entrance.
+    steps:
+    - text: Walk over the pressure pads (6 to 8 per layout)
+    - text: Take the waypoint if this layout has one
+      kind: waypoint
+    - text: Enter Azak Bog from its side entrance
+      kind: zone-exit
+      zone: G3_7
+    - text: Finish the pre-drained final canal
+      at: N
+      atConfidence: medium
+    layout:
+      shape: linear
+      entrance: S
+      pois:
+      - kind: waypoint
+        label: Waypoint
+        note: unconfirmed for 0.5; older guides put it about half to two thirds through
+      - kind: exit
+        label: Azak Bog side entrance
+        note: Servi summon corpse at its door
+      - kind: loot
+        label: Narag's Hut
+        note: optional rare weapon
+      confidence: high
+      note: '0.5: levers became walk-over pads and the last canal starts drained. Unresolved: one guide says this zone has
+        no waypoint, while another guide and the area database list one; its position is unconfirmed for 0.5. Sketch frame: entrance drawn at S; the real zone rotates or mirrors by seed, so read compass points relative
+        to where you enter.'
+      exit:
+        direction: N
+        confidence: medium
+    tips:
+    - Bring fire resistance for the canal packs.
+    sources:
+    - https://mobalytics.gg/poe-2/guides/campaign-layout-act-3
+    - https://domistae.github.io/poe2-leveling/poe2_act3_guide.html
+    - https://maxroll.gg/poe2/getting-started/path-of-exile-2-campaign-guide
+    - https://poe2db.tw/us/Act_3
+    - https://web.archive.org/web/20260109134343/https://mobalytics.gg/poe-2/guides/campaign-layout-act-3
+  G3_7:
+    name: The Azak Bog
+    aliases: []
+    route: required
+    objective: Kill Ignagduk for +30 Spirit.
+    steps:
+    - text: Head for the top-right quadrant
+    - text: Kill Ignagduk, the Bog Witch
+      kind: sideboss
+      at: NE
+      atConfidence: medium
+    - text: Use the skull for +30 Spirit
+      kind: quest
+      at: NE
+      atConfidence: high
+    - text: Return the spear to Servi in town for a charm
+    waypoint: true
+    bosses:
+    - Ignagduk, the Bog Witch
+    sideBoss: ignagduk
+    layout:
+      shape: maze
+      entrance: SW
+      exit:
+        direction: NE
+        rule: boss arena is in the top-right quarter of the zone
+        confidence: medium
+      pois:
+      - kind: sideboss
+        label: Ignagduk arena
+        at: NE
+      - kind: loot
+        label: Flameskin rituals
+        note: optional
+      confidence: medium
+      note: 'Big zone with narrow paths. 0.5: side zone off the Matlan Waterways. Sketch frame: entrance drawn at SW; the
+        real zone rotates or mirrors by seed, so read compass points relative to where you enter.'
+    tips:
+    - Only optional zone in the act that is a must for the Spirit.
+    sources:
+    - https://mobalytics.gg/poe-2/guides/campaign-layout-act-3
+    - https://domistae.github.io/poe2-leveling/poe2_act3_guide.html
+    - https://maxroll.gg/poe2/getting-started/path-of-exile-2-campaign-guide
+    - https://poe2db.tw/us/Act_3
+    - https://web.archive.org/web/20260109134343/https://mobalytics.gg/poe-2/guides/campaign-layout-act-3
+  G3_8:
+    name: The Drowned City
+    aliases: []
+    route: required
+    objective: Find the Apex of Filth entrance.
+    steps:
+    - text: Cross the first block to the bridge with a checkpoint
+      at: C
+      atConfidence: medium
+    - text: Push through the ambush chokepoint
+      at: C
+      atConfidence: medium
+    - text: Turn left or right to the Apex of Filth
+      kind: zone-exit
+      at: NW
+      atConfidence: low
+      zone: G3_11
+    - text: Skip the Molten Vault on a speed route
+      kind: skip
+      at: SE
+      atConfidence: low
+      zone: G3_9
+    waypoint: true
+    layout:
+      shape: open
+      entrance: S
+      exit:
+        rule: after the ambush chokepoint, Apex of Filth is either to the right or to the left
+        confidence: medium
+      pois:
+      - kind: checkpoint
+        label: Bridge checkpoint and ambush
+        note: joins the two blocks
+        at: C
+      - kind: exit
+        label: Molten Vault
+        note: far bottom corner of block 1, or right side of block 2
+        at: SE
+      - kind: exit
+        label: Apex of Filth
+        at: NW
+        note: after the chokepoint turn left or right; drawn left
+      confidence: medium
+      note: 'Fixed layout that mirrors Utzaal. Two blocks joined by a short chokepoint. Sketch frame: entrance drawn at S;
+        the real zone rotates or mirrors by seed, so read compass points relative to where you enter.'
+    tips:
+    - Teal drowning orbs cut vision; keep moving.
+    sources:
+    - https://mobalytics.gg/poe-2/guides/campaign-layout-act-3
+    - https://domistae.github.io/poe2-leveling/poe2_act3_guide.html
+    - https://maxroll.gg/poe2/getting-started/path-of-exile-2-campaign-guide
+    - https://poe2db.tw/us/Act_3
+    - https://web.archive.org/web/20260109134343/https://mobalytics.gg/poe-2/guides/campaign-layout-act-3
+  G3_9:
+    name: The Molten Vault
+    aliases: []
+    route: skip
+    objective: 'Optional: kill Mektul for the Reforging Bench.'
+    steps:
+    - text: Skip on a speed route
+      kind: skip
+    - text: 'First character only: kill Mektul before the flood timer'
+    - text: Loot the Hammer of Kamasa
+      kind: loot
+    - text: Give the hammer to Oswald to unlock the Reforging Bench
+      kind: quest
+      zone: G3_town
+    waypoint: true
+    bosses:
+    - Mektul, the Forgemaster
+    sideBoss: mektul
+    layout:
+      shape: arena
+      confidence: low
+      note: Timed zone, about four minutes.
+    tips:
+    - Bring fire resistance and overlevel if you do it.
+    sources:
+    - https://domistae.github.io/poe2-leveling/poe2_act3_guide.html
+    - https://maxroll.gg/poe2/getting-started/path-of-exile-2-campaign-guide
+    - https://poe2db.tw/us/Act_3
+  G3_11:
+    name: Apex of Filth
+    aliases: []
+    route: required
+    objective: Kill the Queen of Filth for the Temple Door Idol.
+    steps:
+    - text: Take the waypoint
+      kind: waypoint
+      at: S
+      atConfidence: high
+    - text: Go to the central platform with the lore book
+      at: C
+      atConfidence: high
+    - text: Pass under the arch to a checkpoint
+      at: N
+      atConfidence: medium
+    - text: Turn left over a small bridge into the main area
+      at: W
+      atConfidence: medium
+    - text: Kill The Queen of Filth on the top wall and take the Temple Door Idol
+      kind: boss
+      at: NW
+      atConfidence: medium
+    - text: In town, take the idol to Alva downstairs to open the temple
+      kind: quest
+      zone: G3_town
+    waypoint: true
+    bosses:
+    - The Queen of Filth
+    layout:
+      shape: open
+      entrance: S
+      exit:
+        rule: boss on the top wall of the main area, far left or far right
+        confidence: high
+      pois:
+      - kind: checkpoint
+        label: Checkpoint past the arch
+        at: N
+      - kind: boss
+        label: Queen of Filth arena
+        at: NW
+        note: top wall of the main area, far left or far right; the zone rotates
+      - kind: loot
+        label: Cauldron Keeper
+        note: optional flask quality and vendor
+      - kind: waypoint
+        label: Waypoint
+        at: S
+        note: at the entrance
+      - kind: quest
+        label: Central platform with lore book
+        at: C
+      confidence: high
+      note: 'Directions are relative to the features; the zone can rotate. Sketch frame: entrance drawn at S; the real zone
+        rotates or mirrors by seed, so read compass points relative to where you enter.'
+    tips:
+    - Stay close to the Queen; moving away triggers her rolling slam.
+    sources:
+    - https://mobalytics.gg/poe-2/guides/campaign-layout-act-3
+    - https://domistae.github.io/poe2-leveling/poe2_act3_guide.html
+    - https://poe2db.tw/us/Act_3
+    - https://poe2db.tw/us/Legacy_of_the_Vaal
+    - https://web.archive.org/web/20260109134343/https://mobalytics.gg/poe-2/guides/campaign-layout-act-3
+  G3_12:
+    name: Temple of Kopec
+    aliases: []
+    route: required
+    objective: Climb the temple and kill Ketzuli.
+    steps:
+    - text: Check the far corner of each triangular floor first
+    - text: Take the stairs up and repeat on the next floor
+      at: N
+      atConfidence: medium
+    - text: Kill Ketzuli, High Priest of the Sun
+      kind: boss
+      at: N
+      atConfidence: medium
+    - text: Talk to Alva, then take the Gateway in town
+    waypoint: false
+    bosses:
+    - Ketzuli, High Priest of the Sun
+    layout:
+      shape: multilevel
+      entrance: S
+      exit:
+        rule: next floor is in one of three triangle corners; the far corner is right about half the time
+        confidence: medium
+      pois:
+      - kind: boss
+        label: Ketzuli
+        note: top floor
+        at: N
+      - kind: exit
+        label: Stairs up
+        at: N
+        note: one of the triangle's three corners; the far one about half the time
+      confidence: high
+      note: 'On floor 2, an impassable rift means the boss stairs are the way you cross it. Sketch frame: entrance drawn at
+        S; the real zone rotates or mirrors by seed, so read compass points relative to where you enter.'
+    tips:
+    - Stay in the shade; sunlight stacks a burning debuff.
+    sources:
+    - https://mobalytics.gg/poe-2/guides/campaign-layout-act-3
+    - https://domistae.github.io/poe2-leveling/poe2_act3_guide.html
+    - https://poe2db.tw/us/Act_3
+    - https://web.archive.org/web/20260109134343/https://mobalytics.gg/poe-2/guides/campaign-layout-act-3
+  G3_14:
+    name: Utzaal
+    aliases: []
+    route: required
+    levelling:
+      rating: good
+      reason: Large open areas with dense packs.
+      sources:
+      - https://gamerant.com/path-exile-2-best-places-farm-xp-poe2/
+      - https://www.mmoexp.com/News/best-places-to-farm-xp-in-path-of-exile-2.html
+    objective: Kill Viper Napuatzi and reach Aggorat.
+    steps:
+    - text: Follow the paved road to Viper's ambush spot
+      at: C
+      atConfidence: medium
+    - text: Kill Viper Napuatzi
+      kind: boss
+      at: C
+      atConfidence: medium
+    - text: Turn left or right to the Aggorat stairs
+      kind: zone-exit
+      at: NW
+      atConfidence: low
+      zone: G3_16
+    - text: Kill Vaal Goliaths for a Sacrificial Heart
+    waypoint: true
+    bosses:
+    - Viper Napuatzi
+    layout:
+      shape: open
+      entrance: S
+      exit:
+        rule: past Viper's arena, turn one way; if no exit, go back and check the other side
+        confidence: high
+      pois:
+      - kind: boss
+        label: Viper Napuatzi
+        note: where the Drowned City ambush was
+        at: C
+      - kind: exit
+        label: Aggorat stairs
+        at: NW
+        note: turn left or right past Viper's arena; drawn left
+      confidence: high
+      note: 'Same layout as the Drowned City, in the past. Sketch frame: entrance drawn at S; the real zone rotates or mirrors
+        by seed, so read compass points relative to where you enter.'
+    tips:
+    - Goliaths with a shoulder canister drop the Sacrificial Heart.
+    sources:
+    - https://mobalytics.gg/poe-2/guides/campaign-layout-act-3
+    - https://domistae.github.io/poe2-leveling/poe2_act3_guide.html
+    - https://poe2db.tw/us/Act_3
+    - https://web.archive.org/web/20260109134343/https://mobalytics.gg/poe-2/guides/campaign-layout-act-3
+    - https://gamerant.com/path-exile-2-best-places-farm-xp-poe2/
+    - https://www.mmoexp.com/News/best-places-to-farm-xp-in-path-of-exile-2.html
+  G3_15:
+    name: Library of Kamasa
+    aliases: []
+    route: skip
+    objective: Not on any guide's route; no information found.
+    steps:
+    - text: No route guidance found; skip
+      kind: skip
+    layout:
+      shape: arena
+      confidence: low
+      note: Present in game data only; no guide covers it.
+    sources: []
+  G3_16:
+    name: Aggorat
+    aliases: []
+    route: required
+    objective: Sacrifice the heart for points, then enter the Black Chambers.
+    steps:
+    - text: Head up to the worship platform (Atziri chanting)
+      at: C
+      atConfidence: high
+    - text: Cross it to the arch and checkpoint
+      at: N
+      atConfidence: high
+    - text: Pick up the Sacrificial Dagger near the altar
+      kind: loot
+      at: NE
+      atConfidence: medium
+    - text: Place the heart on the Sacrificial Altar and stab it
+      kind: sideboss
+      at: NE
+      atConfidence: medium
+    - text: Find the long stairs to The Black Chambers
+      kind: zone-exit
+      at: NW
+      atConfidence: high
+      zone: G3_17
+    waypoint: true
+    sideBoss: sacrificial-dais
+    layout:
+      shape: branching
+      entrance: S
+      exit:
+        direction: NW
+        rule: Black Chambers stairs at the top left; after the arch checkpoint one side is a dead end
+        confidence: medium
+      pois:
+      - kind: sideboss
+        label: Sacrificial Altar
+        at: NE
+        note: top right; sometimes on the opposite side but in line with it
+      - kind: exit
+        label: Black Chambers stairs
+        at: NW
+      - kind: quest
+        label: Worship platform
+        at: C
+        note: follow the chanting
+      - kind: quest
+        label: Arch checkpoint
+        at: N
+        note: one side beyond it is a dead end
+      confidence: high
+      note: 'Directions from the 0.5.5 guide assume the usual orientation. Sketch frame: entrance drawn at S; the real zone
+        rotates or mirrors by seed, so read compass points relative to where you enter.'
+    tips:
+    - Chanting gets louder toward the worship platform.
+    sources:
+    - https://mobalytics.gg/poe-2/guides/campaign-layout-act-3
+    - https://domistae.github.io/poe2-leveling/poe2_act3_guide.html
+    - https://maxroll.gg/poe2/getting-started/path-of-exile-2-campaign-guide
+    - https://maxroll.gg/poe2/getting-started/comprehensive-league-start-leveling-guide
+    - https://poe2db.tw/us/Act_3
+    - https://web.archive.org/web/20260109134343/https://mobalytics.gg/poe-2/guides/campaign-layout-act-3
+  G3_17:
+    name: The Black Chambers
+    aliases: []
+    route: required
+    objective: Kill Doryani to finish the act.
+    steps:
+    - text: Go left or right, then up to the first bridge
+    - text: Keep to the zone's centre line across the bridges
+      at: C
+      atConfidence: medium
+    - text: Kill Doryani, Royal Thaumaturge (act boss)
+      kind: boss
+      at: N
+      atConfidence: high
+    - text: Portal to town and talk to Doryani to trigger the Cataclysm
+      kind: quest
+    - text: Talk to Doryani again, then The Hooded One
+      kind: quest
+    - text: Talk to Alva last to travel on to Act 4
+      kind: quest
+    waypoint: true
+    bosses:
+    - Doryani, Royal Thaumaturge
+    layout:
+      shape: linear
+      entrance: S
+      exit:
+        direction: N
+        rule: Doryani's arena is opposite the entrance after three bridged sections
+        confidence: high
+      pois:
+      - kind: checkpoint
+        label: Checkpoint at the second bridge
+        at: C
+      - kind: boss
+        label: Doryani arena
+        note: far end
+        at: N
+      confidence: high
+      note: 'Sketch frame: entrance drawn at S; the real zone rotates or mirrors by seed, so read compass points relative
+        to where you enter.'
+    tips:
+    - Loot takes about 30 seconds to drop after the fight.
+    sources:
+    - https://mobalytics.gg/poe-2/guides/campaign-layout-act-3
+    - https://domistae.github.io/poe2-leveling/poe2_act3_guide.html
+    - https://maxroll.gg/poe2/getting-started/path-of-exile-2-campaign-guide
+    - https://poe2db.tw/us/Act_3
+    - https://web.archive.org/web/20260109134343/https://mobalytics.gg/poe-2/guides/campaign-layout-act-3

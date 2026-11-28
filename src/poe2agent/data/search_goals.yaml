@@ -1,0 +1,83 @@
+# Each entry in stats is required. A nested list means any one of those alternatives.
+# Put the least important requirements last so they can be dropped if the paste is too long.
+generic:
+  - name: Spell levels
+    classes: [Wand, Staff, Amulet]
+    stats: [spell-levels, lightning-levels, fire-levels]
+# Generic loot is a broad OR of individual rolls, not a per-item keep checklist.
+# Use a slot preset or guided Top defence to require the defence prefixes together.
+  - name: Local defences
+    classes: [Body Armour, Helmet, Gloves, Boots, Shield, Buckler, Focus]
+    stats: [local_physical_damage_reduction_rating_+%, local_evasion_rating_+%, local-es-percent]
+  - name: Movement speed
+    classes: [Boots]
+    stats: [movement-speed]
+  - name: Armour and Energy Shield
+    classes: &protection [Body Armour, Helmet, Gloves, Boots, Shield, Buckler]
+    stats: [local_armour_and_energy_shield_+%]
+  - name: Evasion and Energy Shield
+    classes: *protection
+    stats: [local_evasion_and_energy_shield_+%]
+  - name: Armour and Evasion
+    classes: *protection
+    stats: [local_armour_and_evasion_+%]
+
+goals:
+  body-armour:
+    name: Body armour
+    item_class: Body Armour
+    stats: [local-es, local-es-percent, [int_armour-life, int_armour-mana], spirit, intelligence, &res [fire-resistance, cold-resistance, lightning-resistance]]
+  boots:
+    name: Boots
+    item_class: Boots
+    stats: [movement-speed, local-es, local-es-percent, *res]
+  wand:
+    name: Wand
+    item_class: Wand
+    stats: [[spell-levels, lightning-levels, fire-levels], spell-damage, cast-speed]
+    exclude: [flat-mana]
+  staff:
+    name: Staff
+    item_class: Staff
+    stats: [[spell-levels, lightning-levels, fire-levels], spell-damage, cast-speed]
+    exclude: [flat-mana]
+  focus:
+    name: Focus
+    item_class: Focus
+    stats: [spell-levels, spell-damage, cast-speed]
+    exclude: [flat-mana]
+  helmet:
+    name: Helmet
+    item_class: Helmet
+    stats: [local-es, local-es-percent, [int_armour-life, int_armour-mana], flat-mana, intelligence, *res]
+  gloves:
+    name: Gloves
+    item_class: Gloves
+    stats: [local-es, local-es-percent, [int_armour-life, int_armour-mana], flat-mana, *res]
+  amulet:
+    name: Amulet
+    item_class: Amulet
+    stats: [spirit, spell-levels, flat-mana, intelligence]
+  ring:
+    name: Ring
+    item_class: Ring
+    stats: [flat-mana, cast-speed, *res]
+  belt:
+    name: Belt
+    item_class: Belt
+    stats: [flat-mana, *res, charm_charges_gained_+%]
+  jewel:
+    name: Sapphire jewel
+    item_class: Jewel
+    base: Sapphire
+    stats: [global-es-percent, mana-regeneration, spell-damage, cast-speed]
+  stone-charm:
+    name: Stone charm
+    item_class: UtilityFlask
+    base: Stone Charm
+    stats: [charm_recover_X_mana_when_used, local_charges_added_+%]
+  thawing-charm:
+    name: Thawing charm
+    item_class: UtilityFlask
+    base: Thawing Charm
+    stats: [local_charm_duration_+%, local_charges_added_+%]

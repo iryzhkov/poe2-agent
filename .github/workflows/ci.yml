@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: ${{ matrix.os }} / Python ${{ matrix.python }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, python: "3.11" }
+          - { os: ubuntu-latest, python: "3.13" }
+          - { os: windows-latest, python: "3.12" }
+          - { os: macos-latest, python: "3.12" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: Install dependencies
+        run: uv sync --python ${{ matrix.python }}
+      - name: Check Python syntax
+        run: uv run python -m compileall -q src tests
+      # Starts the command line the way a user would, with its own scratch data folder.
+      - name: Command line starts
+        shell: bash
+        env:
+          POE2AGENT_HOME: ${{ runner.temp }}/poe2agent-home
+          POE2AGENT_FILTER_DIR: ${{ runner.temp }}/poe2agent-home/filters
+          POE2AGENT_CONFIG: ${{ runner.temp }}/poe2agent-config/config.toml
+        run: |
+          uv run poe2 --help > /dev/null
+          uv run poe2 vendor-regex --level 20
+          uv run poe2 filter list > /dev/null
+          # No guides ship with the package; an empty guides folder is reported, not an error.
+          uv run poe2 guide list | grep -q 'No guides found'
+          uv run poe2 settings init
+          uv run poe2 settings validate
+          uv run poe2 settings show
+          # The runner has no game, so doctor reports problems (exit 1); any other exit is a crash.
+          uv run poe2 doctor || test $? -eq 1
+      # Integration tests need Path of Building and LuaJIT, which CI does not install; they skip.
+      # Tests marked linux_only (evdev, /proc, Wayland/X clipboards, systemd) skip on Windows and macOS.
+      - name: Unit tests
+        run: uv run pytest -q

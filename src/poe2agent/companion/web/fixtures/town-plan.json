@@ -1,0 +1,365 @@
+{
+  "example": true,
+  "note": "In town at level 16 with an exported build plan: three points to spend, new gems, and the first trial coming up.",
+  "state": {
+    "now": 1795600000,
+    "mode": "items",
+    "zoneComplete": false,
+    "area": "G1_town",
+    "zoneName": "Clearfell Encampment",
+    "act": "Act I",
+    "areaLevel": 15,
+    "zoneSeconds": 47,
+    "objective": "Sell, restock flasks, head out.",
+    "yourNote": null,
+    "tips": [],
+    "sources": [],
+    "steps": [],
+    "layout": null,
+    "nextZones": [
+      {
+        "id": "G1_4",
+        "name": "The Grelwood",
+        "objective": "Find the waypoint, then the way to the Red Vale"
+      },
+      {
+        "id": "G1_5",
+        "name": "The Red Vale",
+        "objective": "Three obelisks, then back to town"
+      }
+    ],
+    "sideBosses": [
+      {
+        "name": "Beira of the Rotten Pack",
+        "zone": "Clearfell",
+        "reward": "+10% Cold Resistance",
+        "verdict": "must",
+        "status": "done"
+      },
+      {
+        "name": "The Devourer",
+        "zone": "Mud Burrow",
+        "reward": "example reward",
+        "verdict": "recommended",
+        "status": "pending"
+      },
+      {
+        "name": "Example boss C",
+        "zone": "The Red Vale",
+        "reward": "example reward",
+        "verdict": "must",
+        "status": "pending"
+      }
+    ],
+    "run": {
+      "id": 7,
+      "character": "ExampleSorceress",
+      "class": "Sorceress",
+      "label": "example run",
+      "level": 16,
+      "seconds": 1490,
+      "actSeconds": 1490,
+      "best": 2462,
+      "deaths": 1,
+      "deathsThisAct": 1,
+      "levelState": "unknown",
+      "passivePoints": {
+        "earned": 19,
+        "spent": 16,
+        "unspent": 3,
+        "estimate": true,
+        "unconfirmed": 0,
+        "assumed": 0,
+        "overspent": 0,
+        "weaponSet": { "earned": 4, "spent": 2, "perSet": [2, 1], "unspent": 2, "unconfirmed": 0, "assumed": 0 }
+      },
+      "versusBest": {
+        "zoneBest": null,
+        "atEntry": 1443,
+        "bestAtEntry": 1500,
+        "entryDelta": -57
+      },
+      "afkSeconds": 0,
+      "actAfkSeconds": 0,
+      "splits": {
+        "act": "Act I",
+        "current": null,
+        "baselineRun": 6,
+        "hasBest": true,
+        "zones": [
+          {
+            "area": "G1_1",
+            "name": "The Riverbank",
+            "shortName": "Riverbank",
+            "status": "done",
+            "seconds": 251,
+            "afkSeconds": 0,
+            "atEntry": 0,
+            "best": 268,
+            "bestAtEntry": 0
+          },
+          {
+            "area": "G1_2",
+            "name": "Clearfell",
+            "shortName": "Clearfell",
+            "status": "done",
+            "seconds": 345,
+            "afkSeconds": 0,
+            "atEntry": 251,
+            "best": 318,
+            "bestAtEntry": 268
+          },
+          {
+            "area": "G1_3",
+            "name": "Mud Burrow",
+            "shortName": "Mud Burrow",
+            "status": "done",
+            "seconds": 340,
+            "afkSeconds": 0,
+            "atEntry": 596,
+            "best": 402,
+            "bestAtEntry": 610
+          },
+          {
+            "area": "G1_4",
+            "name": "The Grelwood",
+            "shortName": "Grelwood",
+            "status": "done",
+            "seconds": 260,
+            "afkSeconds": 0,
+            "atEntry": 1115,
+            "best": 270,
+            "bestAtEntry": 1180
+          },
+          {
+            "area": "G1_5",
+            "name": "The Red Vale",
+            "shortName": "Red Vale",
+            "status": "todo",
+            "seconds": null,
+            "afkSeconds": 0,
+            "atEntry": null,
+            "best": 240,
+            "bestAtEntry": 1450
+          },
+          {
+            "area": "G1_6",
+            "name": "The Grim Tangle",
+            "shortName": "Grim Tangle",
+            "status": "todo",
+            "seconds": null,
+            "afkSeconds": 0,
+            "atEntry": null,
+            "best": 330,
+            "bestAtEntry": 1690
+          },
+          {
+            "area": "G1_11",
+            "name": "Cemetery of the Eternals",
+            "shortName": "Cemetery",
+            "status": "todo",
+            "seconds": null,
+            "afkSeconds": 0,
+            "atEntry": null,
+            "best": 544,
+            "bestAtEntry": 2020
+          },
+          {
+            "area": "G1_8",
+            "name": "Hunting Grounds",
+            "shortName": "Hunting Grounds",
+            "status": "todo",
+            "seconds": null,
+            "afkSeconds": 0,
+            "atEntry": null,
+            "best": 410,
+            "bestAtEntry": 2564
+          },
+          {
+            "area": "G1_9",
+            "name": "Freythorn",
+            "shortName": "Freythorn",
+            "status": "todo",
+            "seconds": null,
+            "afkSeconds": 0,
+            "atEntry": null,
+            "best": 300,
+            "bestAtEntry": 2974
+          },
+          {
+            "area": "G1_12",
+            "name": "Ogham Farmlands",
+            "shortName": "Farmlands",
+            "status": "todo",
+            "seconds": null,
+            "afkSeconds": 0,
+            "atEntry": null,
+            "best": 280,
+            "bestAtEntry": 3274
+          },
+          {
+            "area": "G1_13",
+            "name": "Ogham Village",
+            "shortName": "Ogham Village",
+            "status": "todo",
+            "seconds": null,
+            "afkSeconds": 0,
+            "atEntry": null,
+            "best": 350,
+            "bestAtEntry": 3554
+          },
+          {
+            "area": "G1_14",
+            "name": "The Manor Ramparts",
+            "shortName": "Ramparts",
+            "status": "todo",
+            "seconds": null,
+            "afkSeconds": 0,
+            "atEntry": null,
+            "best": 260,
+            "bestAtEntry": 3904
+          },
+          {
+            "area": "G1_15",
+            "name": "Ogham Manor",
+            "shortName": "Manor",
+            "status": "todo",
+            "seconds": null,
+            "afkSeconds": 0,
+            "atEntry": null,
+            "best": 520,
+            "bestAtEntry": 4164
+          }
+        ]
+      }
+    },
+    "filter": {
+      "filter": "example-campaign",
+      "ok": true,
+      "time": 1795599000
+    },
+    "filterWarning": { "kind": "reload", "filter": "example-campaign", "plan": "example plan", "compiled": 1795599100, "loaded": 1795599000 },
+    "filterStage": {
+      "filter": "example-campaign",
+      "plan": "example plan",
+      "active": [
+        "All rares",
+        "caster bases"
+      ],
+      "next": {
+        "areaLevel": 16,
+        "where": "Hunting Grounds",
+        "starts": [
+          "hide white armour"
+        ],
+        "ends": []
+      }
+    },
+    "game": {
+      "lastLine": 1795599999,
+      "running": true
+    },
+    "rewardsToCollect": [
+      {
+        "name": "Beira of the Rotten Pack",
+        "reward": "+10% Cold Resistance",
+        "zone": "Clearfell"
+      },
+      {
+        "name": "Example quest",
+        "reward": "Uncut skill gem",
+        "zone": "Mud Burrow"
+      }
+    ],
+    "afk": false,
+    "afkSince": null,
+    "afkReason": null,
+    "controller": true,
+    "zoneAfkSeconds": 0,
+    "buildPlan": {
+      "name": "Example Stormweaver",
+      "level": 16,
+      "passives": {
+        "planned": 19,
+        "taken": 15,
+        "due": 4,
+        "offPlan": 1,
+        "unspent": 3,
+        "next": [
+          {
+            "name": "Mana Regeneration",
+            "level": 13,
+            "notable": false
+          },
+          {
+            "name": "Arcane Blossom",
+            "level": 14,
+            "notable": true
+          },
+          {
+            "name": "Intelligence",
+            "level": 15,
+            "notable": false
+          },
+          {
+            "name": "Intelligence",
+            "level": 16,
+            "notable": false
+          }
+        ],
+        "refund": [],
+        "refundDue": 0,
+        "move": []
+      },
+      "ascendancy": null,
+      "gems": {
+        "since": 13,
+        "new": [
+          {
+            "skill": "Frost Bomb",
+            "cut": false,
+            "level": 16,
+            "supports": [
+              "Potent Exposure",
+              "Spell Echo"
+            ]
+          },
+          {
+            "skill": "Ember Fusillade",
+            "cut": true,
+            "level": 14,
+            "supports": [],
+            "main": true
+          }
+        ],
+        "drop": []
+      },
+      "uniques": [],
+      "next": {
+        "level": 22,
+        "gems": [
+          {
+            "skill": "Elemental Weakness",
+            "cut": true,
+            "level": 22,
+            "supports": []
+          },
+          {
+            "skill": "Mana Tempest",
+            "cut": true,
+            "level": 22,
+            "supports": [
+              "Considered Casting"
+            ]
+          }
+        ],
+        "drop": [],
+        "uniques": [],
+        "ascendancy": 2,
+        "refund": 0,
+        "move": 0
+      },
+      "basis": "Passives are matched to the plan by the node ids in the game log. Gems, uniques and ascendancy points are listed by the plan's level estimates; the log cannot confirm them."
+    }
+  }
+}

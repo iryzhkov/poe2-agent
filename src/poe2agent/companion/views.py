@@ -1,0 +1,1925 @@
+"""What the tablet page shows (the live state while playing and the report after a run), and the
+same data for agents: snapshot() is the one builder used by the web server, the MCP tools and the
+CLI, and compact_report() is the short form of a run report.
+
+Comparisons always use one baseline run, chosen by choose_baseline(): another run whose visits in
+the act are over, a full run before a partial practice run, then the fastest. The "sum of best"
+figure is something else: the fastest time per zone over all runs added up, which no single run
+has played.
+"""
+
+from __future__ import annotations
+
+import re
+import time
+from typing import Any, Callable
+
+from .. import settings
+from ..filter_watchdog import last as last_filter_refresh
+from . import plan as build_plan_view
+from .content import Content, quest_points, upgrade_kind
+from .logwatch import is_campaign, is_town
+from .tracker import UNDER_LEVEL_MARGIN, Tracker, act_of, boss_status
+
+INFERENCE_LIMITS = (
+    "Times come from the game log. A silence of 10 minutes or more is an unknown gap: not counted, and not known to be a break.",
+    "AFK time is part of the times, shown as a breakdown, not taken out of them.",
+    "Loading screens happen inside zone visits, so loading time is already part of the zone times.",
+    "A boss's lines in the log show it was met, not beaten; quest passive points from bosses the player has not confirmed count only as far as the allocations in the log need them.",
+    "The log does not say which weapon set a passive went into: the build plan's weapon set nodes, and nodes allocated twice, count as weapon set points.",
+    "Zone notes are written from public guides for patch 0.5.5 and are approximate; zones are generated from a seed.",
+    "The comparison is one earlier run (the baseline), not the best time per zone; the sum of best is listed separately.",
+)
+
+
+def under_level_margin() -> int:
+    """companion.under_level_margin in the settings (default UNDER_LEVEL_MARGIN)."""
+    return settings.get("companion.under_level_margin")
+
+
+def _level_state(char_level: int | None, area_level: int) -> str:
+    if not char_level or not area_level:
+        return "unknown"
+    if char_level < area_level - under_level_margin():
+        return "under"
+    if char_level > area_level + 5:
+        return "over"
+    return "on"
+
+
+LEVELLING_SOON = 3  # a levelling zone at most this many route zones ahead is worth pushing on to
+
+
+def _xp_ceiling(area_level: int) -> int:
+    """The highest character level that still gains full experience in an area of this level: PoE2
+    starts its experience penalty past 3 + level / 16 levels over the area."""
+    return area_level + 3 + area_level // 16
+
+
+BRIEF_VISIT_SECONDS = 180  # in a hub act, a zone left sooner than this was a visit (a shop, a waypoint), not played
+VISIT_AHEAD_LEVELS = 4  # a zone this many levels above the next sensible zone is ahead of the route
+
+
+def played_zones(content: Content, visits: list[Any], until: float | None = None) -> set[str]:
+    """The zones a run has played, from its visits that are over (and that began before until). In an
+    act whose zones can be played in any order from a hub, a zone counts once the run spent
+    BRIEF_VISIT_SECONDS there, or went on to a later zone of the same leg: a sail to a later island
+    for its shop and straight back does not move the run along. In a linear act any entry counts."""
+    seconds: dict[str, float] = {}
+    entered: list[str] = []
+    for visit in visits:
+        if visit["left"] is None or (until is not None and visit["entered"] >= until):
+            continue
+        key = content.canonical(visit["area"])
+        seconds[key] = seconds.get(key, 0.0) + visit["left"] - visit["entered"]
+        entered.append(key)
+    played = set()
+    for key in entered:
+        act = content.act(key) or {}
+        if not act.get("anyOrder") or seconds[key] >= BRIEF_VISIT_SECONDS:
+            played.add(key)
+            continue
+        for leg in content.legs(act):
+            if key in leg and any(later in entered for later in leg[leg.index(key) + 1 :]):
+                played.add(key)
+    return played
+
+
+def visiting_ahead(content: Content, area: str | None, done: set[str], stay: float | None) -> dict[str, Any] | None:
+    """A brief visit ahead of the route in a hub act: the zone is VISIT_AHEAD_LEVELS or more above
+    the lowest-level zone still to do in the act (the one to sensibly do next) and the run has been
+    in it less than BRIEF_VISIT_SECONDS. The page stays calm for it (no under-level band, no
+    takeover in red, no left-behind warning on leaving) and names the zone to go back to. None
+    otherwise, and from BRIEF_VISIT_SECONDS on, when the stay is no longer brief."""
+    act = content.act(area) if area else None
+    if not act or not act.get("hub") or not content.zone(area) or stay is None or stay >= BRIEF_VISIT_SECONDS:
+        return None
+    key = content.canonical(area or "")
+    level = content.area_level(key)
+    remaining = [zone_id for zone_id in content.act_route(act, done) if zone_id not in done and zone_id != key]
+    if not level or not remaining:
+        return None
+    target = min(remaining, key=lambda zone_id: (content.area_level(zone_id) or 0, remaining.index(zone_id)))
+    expected = content.area_level(target) or 0
+    if level < expected + VISIT_AHEAD_LEVELS:
+        return None
+    return {
+        "zone": key,
+        "zoneName": content.zone_name(key),
+        "areaLevel": level,
+        "next": {"zone": target, "zoneName": content.zone_name(target), "areaLevel": expected},
+        "seconds": round(stay),
+    }
+
+
+def order_hint(content: Content, area: str | None, done: set[str]) -> str | None:
+    """In a hub act with any-order islands still to do: which to do first when it matters, that is when
+    the lowest-level island left is VISIT_AHEAD_LEVELS or more below the next zone after the group
+    ("do Whakapanu Island (46) before Arastas (52)"). None otherwise."""
+    act = content.act(area) if area else None
+    if not act or not act.get("hub"):
+        return None
+    legs = content.remaining_legs(act, done)
+    if not legs:
+        return None
+    flat = {zone_id for leg in content.legs(act) for zone_id in leg}
+    after = next((zone_id for zone_id in content.act_route(act, done) if zone_id not in flat and zone_id not in done), None)
+    first = next(zone_id for zone_id in legs[0] if zone_id not in done)
+    low, high = content.area_level(first), content.area_level(after) if after else None
+    if not low or not high or high - low < VISIT_AHEAD_LEVELS:
+        return None
+    return f"do {content.zone_name(first)} ({low}) before {content.zone_name(after or '')} ({high})"
+
+
+def level_ahead(content: Content, area: str | None, char_level: int | None, done: set[str] | None = None) -> dict[str, Any] | None:
+    """Levelling advice from the route ahead, or None when there is nothing worth saying.
+
+    The route is every act's route in order (Content.full_route), each zone with its fixed area
+    level (area-levels.yaml) and only the zones the act files tag with `levelling` count as good
+    places to gain levels. Looking ahead runs from the next zone up to the next levelling zone,
+    and never past the first zone of the next act. A zone counts as under level as elsewhere: more
+    than UNDER_LEVEL_MARGIN levels above the character.
+
+    - In a levelling zone, when a zone before the next levelling zone would put the character under
+      level: "last", naming that zone and the level to farm to here (capped at the level this zone
+      still gives full experience at).
+    - Under level now, outside a levelling zone, with one 1 to LEVELLING_SOON zones ahead: "ahead".
+    - Under level now with no levelling zone in the rest of the act: "none", naming the act's last
+      zone (its boss).
+    """
+    if not area or not char_level:
+        return None
+    # In a hub act the islands still to do come lowest level first, so the gap ahead is the one to the
+    # island one would sensibly do next; done islands are passed over.
+    done = done or set()
+    route = [(owner, zone_id) for owner, zone_id in content.full_route(done, area) if not (owner.get("anyOrder") and zone_id in done and zone_id != content.canonical(area))]
+    ids = [zone_id for _act, zone_id in route]
+    key = content.canonical(area)
+    here_level = content.area_level(key)
+    if key not in ids or not here_level:
+        return None
+    start = ids.index(key)
+    act = route[start][0]
+    ahead: list[tuple[dict[str, Any], str]] = []
+    for owner, zone_id in route[start + 1 :]:
+        ahead.append((owner, zone_id))
+        if owner is not act:
+            break  # the first zone of the next act ends the look-ahead
+
+    def levelling(zone_id: str) -> bool:
+        return bool((content.zone(zone_id) or {}).get("levelling"))
+
+    def under(zone_id: str) -> bool:
+        return _level_state(char_level, content.area_level(zone_id) or 0) == "under"
+
+    soon = next((index for index, (_owner, zone_id) in enumerate(ahead) if levelling(zone_id)), None)
+    stretch = ahead[:soon] if soon is not None else ahead
+    if levelling(key):
+        blocker = next((zone_id for _owner, zone_id in stretch if under(zone_id)), None)
+        if blocker is None:
+            return None
+        needed = (content.area_level(blocker) or 0) - under_level_margin()
+        farm_to = max(min(needed, _xp_ceiling(here_level)), char_level + 1)
+        name = content.zone_name(blocker)
+        return {
+            "kind": "last",
+            "zone": blocker,
+            "zoneName": name,
+            "areaLevel": content.area_level(blocker),
+            "farmTo": farm_to,
+            "title": f"Last good XP before {name}",
+            "detail": f"farm to ~{farm_to}",
+        }
+    if _level_state(char_level, here_level) != "under":
+        return None
+    if soon is not None and soon < LEVELLING_SOON and ahead[soon][0] is act:
+        zone_id = ahead[soon][1]
+        distance = soon + 1
+        name = content.zone_name(zone_id)
+        return {
+            "kind": "ahead",
+            "zone": zone_id,
+            "zoneName": name,
+            "distance": distance,
+            "title": f"Good XP in {distance} zone{'s' if distance != 1 else ''}: {name}",
+            "detail": "push on and farm there",
+        }
+    in_act = [zone_id for owner, zone_id in ahead if owner is act]
+    if in_act and not any(levelling(zone_id) for zone_id in in_act):
+        boss = in_act[-1]
+        name = content.zone_name(boss)
+        return {
+            "kind": "none",
+            "zone": boss,
+            "zoneName": name,
+            "title": f"No good XP zone before {name}",
+            "detail": "farm here",
+        }
+    return None
+
+
+# Time: one way to measure visits, acts and runs, for the live clocks and the reports alike.
+
+
+def visit_seconds(visit: Any, end: float) -> float:
+    """A visit's observed play time; an open visit runs up to end (the cutoff)."""
+    return max((visit["left"] if visit["left"] is not None else end) - visit["entered"], 0.0)
+
+
+def act_totals(visits: list[Any], end: float, pieces: list[dict[str, Any]]) -> dict[str, dict[str, float]]:
+    """Per act: field (zones), town (the act's town and hideouts while in it), total and AFK seconds.
+    A visit belongs to the act of its zone, so a trip back to an earlier act counts there."""
+    out: dict[str, dict[str, float]] = {}
+    for visit in visits:
+        entry = out.setdefault(act_of(visit["area"]), {"field": 0.0, "town": 0.0, "total": 0.0, "afk": 0.0})
+        seconds = visit_seconds(visit, end)
+        entry["town" if is_town(visit["area"]) else "field"] += seconds
+        entry["total"] += seconds
+    for piece in pieces:
+        out.setdefault(act_of(piece["area"]), {"field": 0.0, "town": 0.0, "total": 0.0, "afk": 0.0})["afk"] += piece["seconds"]
+    return out
+
+
+def run_splits(
+    tracker: Tracker, content: Content, run_id: int, until: float | None = None, closed_only: bool = False, visits: list[Any] | None = None
+) -> dict[str, dict[str, float]]:
+    """Per zone in one run: the seconds spent there and the played time before first entering it.
+    An open visit is measured up to the cutoff, or left out with closed_only."""
+    end = until or tracker.cutoff()
+    out: dict[str, dict[str, float]] = {}
+    played = 0.0
+    for visit in visits if visits is not None else tracker.visits(run_id):
+        if closed_only and visit["left"] is None:
+            continue
+        seconds = visit_seconds(visit, end)
+        entry = out.setdefault(content.canonical(visit["area"]), {"seconds": 0.0, "atEntry": played})
+        entry["seconds"] += seconds
+        played += seconds
+    return out
+
+
+def act_seconds(tracker: Tracker, run_id: int, act: str, visits: list[Any] | None = None) -> float | None:
+    """The played time a run spent in an act it finished (zones and towns of the act, measured the
+    same way as the live act clock). None when the run did not finish the act or a visit is open."""
+    all_visits = visits if visits is not None else tracker.visits(run_id)
+    mine = [v for v in all_visits if act_of(v["area"]) == act]
+    if not mine or any(v["left"] is None for v in mine):
+        return None
+    if not any(v["entered"] > mine[-1]["entered"] and act_of(v["area"]) != act for v in all_visits):
+        return None  # the act was not finished in that run
+    return sum(visit_seconds(v, v["left"]) for v in mine)
+
+
+def _history(tracker: Tracker, key: tuple[Any, ...], compute: Callable[[], Any]) -> Any:
+    """A summary of a run that is not active, kept until the tracker records a write that changes
+    earlier runs (a run started, stopped, finished or split)."""
+    cache: dict[Any, Any] = tracker.__dict__.setdefault("_history_cache", {})
+    if cache.get("version") != tracker.history_version:
+        cache.clear()
+        cache["version"] = tracker.history_version
+    if key not in cache:
+        cache[key] = compute()
+    return cache[key]
+
+
+def choose_baseline(tracker: Tracker, subject: int, act: str, explicit: int | None = None) -> dict[str, Any]:
+    """The one run a run is compared with in an act, used by the live state and the reports.
+
+    Never the subject run, and only visits that are over. explicit picks the run by hand. Otherwise
+    it is the fastest other run that finished the act, preferring runs of the same base class (a
+    Stormweaver is a Sorceress), then full runs (started on The Riverbank) over partial practice
+    runs. Returns the run id (None when there is none), its act seconds, how it was chosen, match
+    (same-class, or any-class when no run of the subject's class finished the act) and the
+    baseline's base class."""
+    subject_row = tracker.run(subject) if subject >= 0 else None
+    mine = build_plan_view.base_class(subject_row["class"]) if subject_row is not None else None
+
+    def described(run_id: int) -> dict[str, Any]:
+        row = tracker.run(run_id)
+        theirs = build_plan_view.base_class(row["class"]) if row is not None else None
+        return {"match": "same-class" if mine and theirs == mine else "any-class", "class": theirs}
+
+    if explicit is not None:
+        if int(explicit) == subject:
+            raise ValueError("a run cannot be its own baseline")
+        row = tracker.run(int(explicit))
+        if row is None:
+            raise KeyError(f"No run {explicit}")
+        return {"run": int(explicit), "seconds": act_seconds(tracker, int(explicit), act), "partial": bool(row["partial"]), "chosen": "explicit", **described(int(explicit))}
+    active = tracker.active_run()
+    active_id = active["id"] if active is not None else None
+
+    def rank_of(row: Any, seconds: float) -> tuple[int, int, float, int]:
+        other_class = build_plan_view.base_class(row["class"])
+        return (int(not (mine and other_class == mine)), int(row["partial"] or 0), seconds, row["id"])
+
+    def best_of_history() -> tuple[int, int, float, int] | None:
+        # Runs other than the active one only change through writes that bump history_version,
+        # so their best is computed once per act and subject, not on every live update.
+        found: tuple[int, int, float, int] | None = None
+        for other in tracker.db.execute("select id, partial, class from runs where id != ? and id != ?", (subject, active_id or -1)).fetchall():
+            seconds = act_seconds(tracker, other["id"], act)
+            if seconds is not None:
+                rank = rank_of(other, seconds)
+                found = rank if found is None or rank < found else found
+        return found
+
+    best: tuple[int, int, float, int] | None = _history(tracker, ("baseline", subject, act, active_id, mine), best_of_history)
+    if active is not None and active_id != subject:
+        seconds = act_seconds(tracker, active_id, act)
+        if seconds is not None:
+            rank = rank_of(active, seconds)
+            best = rank if best is None or rank < best else best
+    if best is None:
+        return {"run": None, "seconds": None, "partial": None, "chosen": None, "match": None, "class": None}
+    return {"run": best[3], "seconds": best[2], "partial": bool(best[1]), "chosen": "auto", **described(best[3])}
+
+
+def baseline_splits(tracker: Tracker, content: Content, run_id: int | None) -> dict[str, dict[str, float]]:
+    """The baseline run's splits, from visits that are over only."""
+    if run_id is None:
+        return {}
+    active = tracker.active_run()
+    if active is not None and active["id"] == run_id:
+        return run_splits(tracker, content, run_id, closed_only=True)
+    return _history(tracker, ("splits", run_id), lambda: run_splits(tracker, content, run_id, closed_only=True))
+
+
+def best_split(tracker: Tracker, act: str, exclude: int | None = None) -> float | None:
+    """The baseline run's time for an act (see choose_baseline)."""
+    return choose_baseline(tracker, exclude if exclude is not None else -1, act)["seconds"]
+
+
+def sum_of_best(tracker: Tracker, content: Content, base: str | None = None, exclude: int | None = None) -> dict[str, float]:
+    """Per zone, the fastest time any run spent there in visits that are over. Adding these up
+    gives the sum of best: a target no single run has played, kept apart from the baseline.
+
+    With base, only runs of that base class count when there are any, as for the baseline; exclude
+    leaves one run out (the live run, whose own times are what is being compared)."""
+    rows = [row for row in tracker.db.execute("select id, class from runs").fetchall() if row["id"] != exclude]
+    same = [row for row in rows if base and build_plan_view.base_class(row["class"]) == base]
+    best: dict[str, float] = {}
+    for run in same or rows:
+        for area, entry in run_splits(tracker, content, run["id"], closed_only=True).items():
+            if entry["seconds"] > 0:
+                best[area] = min(best.get(area, entry["seconds"]), entry["seconds"])
+    return best
+
+
+def zone_records(tracker: Tracker, content: Content, run: Any) -> dict[str, float]:
+    """The fastest time per zone over the other runs (same base class preferred, as sum_of_best):
+    beating it is a personal best for the zone. Kept until earlier runs change."""
+    base = build_plan_view.base_class(run["class"])
+    return _history(tracker, ("records", run["id"], base), lambda: sum_of_best(tracker, content, base, exclude=run["id"]))
+
+
+# The live page
+
+
+IMPLIED_KINDS = {None, "quest", "boss"}  # step kinds that count as done once a later step is done
+
+
+def route_steps(tracker: Tracker, content: Content, zone: dict[str, Any], run_id: int | None, visits: list[Any] | None = None) -> list[dict[str, Any]]:
+    """The zone's ordered steps with progress.
+
+    A step is text, or a mapping with text, at (a compass point on the layout sketch), kind, zone
+    (the zone the step leads into) and optionally id. Its id is the content's id or its position.
+    A step with a zone is done automatically once this run has entered that zone after first
+    entering this one (aliases count as the same zone). A waypoint step is done once the run has
+    come into this zone straight from a town, which takes its waypoint (or a portal, which the log
+    cannot tell apart). A step marked by hand, done or not done, keeps that state whatever the log says.
+
+    The current step is the first open one after the furthest step done, so coming back to a zone
+    later carries on from there instead of pointing at an early step that was skipped or cannot be
+    seen in the log. Open steps before it stay open (todo).
+    """
+    zone_id = zone.get("id")
+    reached: set[str] = set()
+    from_town = False
+    marks: dict[str, bool] = {}
+    legacy = 0
+    if run_id is not None and zone_id:
+        visits = visits if visits is not None else tracker.visits(run_id)
+        here = [v["entered"] for v in visits if content.canonical(v["area"]) == zone_id]
+        if here:
+            reached = {content.canonical(v["area"]) for v in visits if v["entered"] > here[0] and v["reason"] != "resume"}
+        entries = [v for v in visits if v["reason"] != "resume"]
+        from_town = any(
+            content.canonical(visit["area"]) == zone_id and is_town(before["area"]) for before, visit in zip(entries, entries[1:])
+        )
+        marks = tracker.step_marks(run_id, zone_id)
+        legacy = int(tracker._meta(f"steps:{run_id}:{zone_id}") or 0)  # "first N done", from before per-step marks
+    steps = []
+    for index, raw in enumerate(zone.get("steps") or []):
+        step = {"text": raw} if isinstance(raw, str) else dict(raw)
+        key = str(step.get("id", index))
+        target = content.canonical(step["zone"]) if step.get("zone") else None
+        auto = bool(target and target != zone_id and target in reached) or (step.get("kind") == "waypoint" and from_town)
+        mark = marks.get(key)
+        done = mark if mark is not None else (auto or index < legacy)
+        steps.append({**step, "index": index, "id": key, "status": "done" if done else "todo", "auto": auto, "marked": mark})
+    furthest = max((step["index"] for step in steps if step["status"] == "done"), default=-1)
+    # A story step done means the story steps before it were done too: the zone's quest and boss
+    # steps (and plain directions) happen in order. Side content (waypoints, side bosses, loot,
+    # skip advice, side zones) and steps marked optional can be passed by, so they are not implied;
+    # neither is a step the player unticked by hand.
+    for step in steps:
+        if (
+            step["index"] < furthest
+            and step["status"] == "todo"
+            and step["marked"] is None
+            and step.get("kind") in IMPLIED_KINDS
+            and not step.get("zone")
+            and not step.get("optional")
+        ):
+            step["status"], step["implied"] = "done", True
+    after = [step for step in steps if step["status"] == "todo" and step["index"] > furthest]
+    current = after or [step for step in steps if step["status"] == "todo"]
+    if current:
+        current[0]["status"] = "current"
+    return steps
+
+
+POI_SHORT = 40
+
+
+def poi_short(poi: dict[str, Any]) -> str | None:
+    """A point of interest's note in at most POI_SHORT characters for the sketch's corner legend:
+    the content's own short form, else the note's first clause, else the note cut at a word."""
+    if poi.get("short"):
+        return str(poi["short"])[:POI_SHORT]
+    note = str(poi.get("note") or "").strip()
+    if not note:
+        return None
+    first = note.split(";", 1)[0].strip()
+    if len(first) <= POI_SHORT:
+        return first
+    cut = first[: POI_SHORT - 1].rsplit(" ", 1)[0].rstrip(",")
+    return cut + "…"
+
+
+def with_poi_shorts(layout: dict[str, Any] | None) -> dict[str, Any] | None:
+    if not layout or not layout.get("pois"):
+        return layout
+    return {**layout, "pois": [{**poi, "short": poi_short(poi)} for poi in layout["pois"]]}
+
+
+def _area_name(tracker: Tracker, content: Content, area: str | None) -> str | None:
+    """A readable name for any area: the content's (towns included), else the one the game's
+    loading screen showed, else the id."""
+    if not area:
+        return area
+    name = content.zone_name(area)
+    return tracker.area_name(area) or area if name == area else name
+
+
+def _boss_named(text: str, boss: dict[str, Any]) -> bool:
+    """Whether a step's text is about a side boss: its full name, or the part before a comma or
+    "(" ("Ervig, the Rotted Druid" is named as "Ervig")."""
+    name = str(boss.get("name") or "")
+    short = re.split(r",| \(", name)[0].strip()
+    return bool(name) and (name in text or (len(short) >= 4 and re.search(rf"\b{re.escape(short)}\b", text) is not None))
+
+
+def with_side_rewards(steps: list[dict[str, Any]], act_doc: dict[str, Any], seen: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+    """The steps the page shows. A step about a side boss carries its reward ("+10% cold res"),
+    so the bonus is visible where the work is. Side content worth nothing lasting is
+    left out: advice to skip something, and steps about a side objective whose verdict is skip and
+    that gives no uncut gem."""
+    bosses = act_doc.get("sideBosses") or []
+    out, lost_current = [], None
+    for step in steps:
+        boss = next((boss for boss in bosses if _boss_named(str(step.get("text") or ""), boss)), None)
+        worthless = boss is not None and step.get("kind") in ("sideboss", "loot", "quest", None) and boss.get("verdict") == "skip" and not boss.get("gems")
+        if step.get("kind") == "skip" or worthless:
+            if step["status"] == "current":
+                lost_current = step["index"]
+            continue
+        if boss is not None and step.get("kind") in ("sideboss", "loot", "quest", None):
+            # The upgrade's few words when it has them ("+2 passives"), else the reward text.
+            step = {**step, "reward": boss.get("upgrade") or boss.get("reward"), "rewardVerdict": boss.get("verdict")}
+            # The side boss confirmed beaten (from its box) is this step done, unless unticked by hand.
+            beaten = boss_progress(boss, (seen or {}).get(boss.get("name"))) in ("confirmed", "collected")
+            if beaten and step.get("marked") is None and step["status"] != "done":
+                if step["status"] == "current":
+                    lost_current = step["index"]
+                step["status"] = "done"
+        out.append(step)
+    if lost_current is not None:
+        # The step that was current is not shown: the next open one shown takes its place.
+        todo = [step for step in out if step["status"] == "todo"]
+        later = [step for step in todo if step["index"] > lost_current]
+        if later or todo:
+            (later or todo)[0]["status"] = "current"
+    return out
+
+
+def zone_exits(
+    content: Content, zone: dict[str, Any], visits: list[Any], steps: list[dict[str, Any]] | None = None, seen: dict[str, Any] | None = None
+) -> dict[str, Any] | None:
+    """The zone's ways out that the notes name (steps that lead into another zone), and which of them
+    this run has found: a way out is found once the run has entered the zone it leads to. Optional
+    ones (a side zone the notes say to skip) are listed but not counted. unsure marks a way out
+    whose place the notes rate low. None when the notes name no way out.
+
+    A way out that opens only later (the step's opensAfter: {text, step, boss}) is locked until the
+    run has entered it, the step at that index is done (steps: this zone's route_steps), or the boss
+    was heard or confirmed (seen); a locked one is listed with what opens it and not counted."""
+    zone_id = zone.get("id")
+    entered = {content.canonical(visit["area"]) for visit in visits}
+    done_steps = {step.get("index") for step in steps or [] if step.get("status") == "done"}
+    items: dict[str, dict[str, Any]] = {}
+    for raw in zone.get("steps") or []:
+        if not isinstance(raw, dict) or not raw.get("zone"):
+            continue
+        target = content.canonical(raw["zone"])
+        if target == zone_id or not content.zone(target) or target in items:
+            continue  # a town is not an exit to discover
+        optional = raw.get("kind") == "skip" or (content.zone(target) or {}).get("route") == "skip"
+        gate = raw.get("opensAfter") if isinstance(raw.get("opensAfter"), dict) else None
+        opened = gate is None or target in entered or gate.get("step") in done_steps
+        if gate is not None and gate.get("boss") and not opened:
+            row = (seen or {}).get(gate["boss"]) or {}
+            opened = bool(row.get("first_seen") or row.get("confirmed") or row.get("collected"))
+        items[target] = {
+            "zone": target,
+            "name": content.zone_name(target),
+            "found": target in entered,
+            "optional": optional,
+            "unsure": raw.get("atConfidence") == "low",
+            "locked": not opened,
+            "opensAfter": gate.get("text") if gate else None,
+        }
+    if not items:
+        return None
+    needed = [item for item in items.values() if not item["optional"] and not item["locked"]]
+    return {
+        "found": sum(1 for item in needed if item["found"]),
+        "total": len(needed),
+        "locked": sum(1 for item in items.values() if item["locked"] and not item["optional"]),
+        "items": sorted(items.values(), key=lambda item: (item["optional"], item["locked"])),
+    }
+
+
+def add_zone_names(steps: list[dict[str, Any]], content: Content) -> list[dict[str, Any]]:
+    for step in steps:
+        if step.get("zone"):
+            step["zoneName"] = content.zone_name(step["zone"]) if content.zone(step["zone"]) else "town"
+    return steps
+
+
+def route_position(content: Content, area: str) -> dict[str, int] | None:
+    """Where this zone sits on its act's route: zone 6 of 14."""
+    act = content.act(area)
+    zone = content.zone(area)
+    if not act or not zone:
+        return None
+    route = list(dict.fromkeys(act.get("route") or []))
+    if zone["id"] not in route:
+        return None
+    return {"index": route.index(zone["id"]) + 1, "count": len(route)}
+
+
+def boss_progress(boss: dict[str, Any], row: dict[str, Any] | None) -> str:
+    """open, encountered (its lines were in the log), confirmed or collected (both by the player).
+    Side bosses the log cannot see (detect: manual) are never just encountered."""
+    status = row["status"] if row else "open"
+    if status == "confirmed" and boss.get("detect") == "manual" and not row.get("confirmed"):
+        return "open"  # heard in the log only: an altar or quest needs the player's word
+    return status
+
+
+_ASCENDANCY_NODE = re.compile(r"^ascendancy", re.IGNORECASE)
+JUST_LEFT_SECONDS = 120  # a reward this soon after entering a zone may belong to the zone just left
+
+
+def reward_matches(content: Content, rewards: list[dict[str, Any]], visits: list[Any]) -> dict[str, dict[str, Any]]:
+    """Which permanent upgrade each announced reward is, by kind (content.upgrade_kind): {upgrade
+    name: reward row with how it was matched}.
+
+    In time order, each reward goes to an upgrade not matched yet: first one of its kind in the
+    zone it came in, or in the zone just left when it came within JUST_LEFT_SECONDS of entering
+    the next one (how: zone); then a choice of buffs (kind boon) there; then, in the act of that
+    zone, the one of its kind whose zone the run entered last before the reward (how: act), such as
+    a quest item handed in in town. Weapon set points come with the passive points and match nothing."""
+    upgrades = [(act, boss) for act in content.acts for boss in act.get("sideBosses") or [] if boss.get("upgrade")]
+    out: dict[str, dict[str, Any]] = {}
+    for reward in rewards:
+        if reward["kind"] == "weaponSet":
+            continue
+        when = reward["time"]
+        before = [visit for visit in visits if visit["entered"] <= when]
+        here = content.canonical(reward["area"] or (before[-1]["area"] if before else ""))
+        recent = [here]
+        if len(before) >= 2 and when - before[-1]["entered"] <= JUST_LEFT_SECONDS:
+            recent.append(content.canonical(before[-2]["area"]))
+        free = [(act, boss) for act, boss in upgrades if boss["name"] not in out]
+
+        def zone_of(boss: dict[str, Any]) -> str:
+            return content.canonical(boss.get("zone") or "")
+
+        found, how = None, "zone"
+        for kinds in ((reward["kind"],), ("boon",)):
+            found = next((boss for _act, boss in free if upgrade_kind(boss) in kinds and zone_of(boss) in recent), None)
+            if found:
+                break
+        if found is None:
+            act_doc = content.act(here) or {}
+            same = [boss for act, boss in free if act is act_doc and upgrade_kind(boss) == reward["kind"]]
+            entered = {content.canonical(visit["area"]): visit["entered"] for visit in before}
+            if same:
+                found, how = max(same, key=lambda boss: entered.get(zone_of(boss), -1.0)), "act"
+        if found is not None:
+            out[found["name"]] = {**reward, "how": how}
+    return out
+
+
+def seen_with_rewards(tracker: Tracker, content: Content, run_id: int, visits: list[Any] | None = None) -> dict[str, dict[str, Any]]:
+    """The run's side boss rows (tracker.bosses_seen) with the upgrades the log announced as
+    collected (detected: the reward's time). The player's word that one is not done wins."""
+    seen = tracker.bosses_seen(run_id)
+    matches = reward_matches(content, tracker.rewards(run_id), visits if visits is not None else tracker.visits(run_id))
+    for name, reward in matches.items():
+        row = seen.get(name)
+        if row is not None and row.get("confirmed") == 0:
+            continue
+        base = dict(row) if row else {"run_id": run_id, "name": name, "area": reward["area"], "first_seen": None, "confirmed": None, "collected": None}
+        seen[name] = {**base, "collected": base.get("collected") or reward["time"], "detected": reward["time"], "status": "collected"}
+    return seen
+
+
+def passive_points(tracker: Tracker, content: Content, run: Any, seen: dict[str, Any]) -> dict[str, Any]:
+    """Points earned (one per level after the first, plus quest rewards) against points allocated,
+    for the shared tree, with the weapon set points as a separate pool under weaponSet.
+
+    An estimate. Quest rewards count for side bosses the player confirmed (a quest reward of passive
+    points gives as many shared points as weapon set points, see content.quest_points). The points of a boss only
+    heard in the log, and of an open one in an act the run has left behind (an altar or a quest
+    item the log cannot see, most often), are listed as unconfirmed. They are counted (as assumed)
+    only as far as the log's allocations need them: a character cannot have spent points it does
+    not have. Ascendancy nodes cost no passive points. The log does not say which
+    weapon set a node went into, so a node the exported build plan takes in one weapon set only is
+    counted in that set, a node allocated twice is counted in both sets (a shared node can be taken
+    only once), and every other node is a shared one. Unspent is never negative: a shortfall the
+    estimate cannot explain is reported as overspent instead.
+
+    When the log announced quest points for the run ("You have received 2 Passive Skill Points.",
+    and the same for weapon set points), those messages are the count instead (source "log"), and
+    nothing is unconfirmed or assumed. The log still does not say which weapon set a node went
+    into: shared nodes beyond the shared points are then counted in the weapon sets, as far as
+    their points reach (inferredWeaponSet), since a character cannot spend points it does not have.
+    """
+    level = run["level"] or 1
+    here = content.act(tracker.area) or {}
+    announced = [row for row in tracker.rewards(run["id"]) if row["kind"] in ("passives", "weaponSet")]
+    from_quests = unconfirmed = weapon_quests = weapon_unconfirmed = 0
+    for act in content.acts if not announced else []:
+        behind = isinstance(here.get("act"), int) and isinstance(act.get("act"), int) and act["act"] < here["act"]
+        for boss in act.get("sideBosses") or []:
+            progress = boss_progress(boss, seen.get(boss.get("name")))
+            points, weapon = quest_points(boss)
+            if progress in ("confirmed", "collected"):
+                from_quests += points
+                weapon_quests += weapon
+            elif progress == "encountered" or behind:
+                unconfirmed += points
+                weapon_unconfirmed += weapon
+    sets, ascendancy = build_plan_view.node_sets(build_plan_view.load(), level)
+    shared, per_set = 0, [0, 0]
+    for node, count in tracker.passive_counts(run["id"]).items():
+        if node in ascendancy or _ASCENDANCY_NODE.match(node):
+            continue
+        if count >= 2:
+            per_set[0] += 1
+            per_set[1] += 1
+        elif node in sets:
+            per_set[sets[node] - 1] += 1
+        else:
+            shared += 1
+    inferred = 0
+    if announced:
+        from_quests = sum(row["amount"] or 0 for row in announced if row["kind"] == "passives")
+        weapon_quests = sum(row["amount"] or 0 for row in announced if row["kind"] == "weaponSet")
+        overflow = max(shared - max(level - 1, 0) - from_quests, 0)
+        while overflow and min(per_set) < weapon_quests:
+            per_set[per_set.index(min(per_set))] += 1
+            overflow, shared, inferred = overflow - 1, shared - 1, inferred + 1
+    earned = max(level - 1, 0) + from_quests
+    assumed = min(unconfirmed, max(shared - earned, 0))
+    weapon_spent = max(per_set)
+    weapon_assumed = min(weapon_unconfirmed, max(weapon_spent - weapon_quests, 0))
+    return {
+        "earned": earned,
+        "spent": shared,
+        "unspent": max(earned + assumed - shared, 0),
+        "estimate": not announced,
+        "source": "log" if announced else "estimate",
+        "inferredWeaponSet": inferred,
+        "unconfirmed": unconfirmed,
+        "assumed": assumed,
+        "overspent": max(shared - earned - assumed, 0),
+        "weaponSet": {
+            "earned": weapon_quests,
+            "spent": weapon_spent,
+            "perSet": per_set,
+            "unspent": max(weapon_quests + weapon_assumed - weapon_spent, 0),
+            "unconfirmed": weapon_unconfirmed,
+            "assumed": weapon_assumed,
+        },
+    }
+
+
+def versus_best(content: Content, mine: dict[str, dict[str, float]], best: dict[str, dict[str, float]], area: str) -> dict[str, Any]:
+    """How this run compares with the baseline run: in this zone, and at the moment of entering it."""
+    here = content.canonical(area) if area else ""
+    own, other = mine.get(here), best.get(here)
+    at_entry = own["atEntry"] if own else None
+    best_entry = other["atEntry"] if other else None
+    return {
+        "zoneBest": other["seconds"] if other and other["seconds"] > 0 else None,
+        "atEntry": at_entry,
+        "bestAtEntry": best_entry,
+        "entryDelta": None if at_entry is None or best_entry is None else at_entry - best_entry,
+    }
+
+
+def _afk_by_zone(content: Content, pieces: list[dict[str, Any]]) -> dict[str, float]:
+    out: dict[str, float] = {}
+    for piece in pieces:
+        key = content.canonical(piece["area"])
+        out[key] = out.get(key, 0.0) + piece["seconds"]
+    return out
+
+
+def act_splits(
+    content: Content,
+    area: str,
+    mine: dict[str, dict[str, float]],
+    baseline: int | None,
+    best: dict[str, dict[str, float]],
+    pieces: list[dict[str, Any]],
+    records: dict[str, float] | None = None,
+    played: set[str] | None = None,
+) -> dict[str, Any] | None:
+    """The current act's route as splits for the delta bar: per zone this run's time so far, the
+    baseline run's time there, and both runs' played time on first entering it. The page adds the
+    seconds since this state to the current zone and works out the live delta itself.
+
+    In an act whose islands are played in any order the zones come in the order the run is playing
+    them (Content.act_route), and with played (played_zones) a zone only visited briefly stays to do,
+    so the projection still counts it; anyOrder marks the islands still to do, shown as a group."""
+    act_doc = content.act(area) or {}
+    here = content.canonical(area)
+    route = list(dict.fromkeys(content.canonical(zone_id) for zone_id in content.act_route(act_doc, played, here)))
+    if not route:
+        return None
+    afk = _afk_by_zone(content, pieces)
+    grouped = {zone_id for leg in content.legs(act_doc) for zone_id in leg}
+    zones = []
+    for zone_id in route:
+        own, other = mine.get(zone_id), best.get(zone_id) or {}
+        done = bool(own) and (played is None or not act_doc.get("anyOrder") or zone_id in played)
+        status = "current" if zone_id == here else "done" if done else "todo"
+        zones.append(
+            {
+                "area": zone_id,
+                "name": content.zone_name(zone_id),
+                "shortName": content.short_name(zone_id),
+                "status": status,
+                "seconds": own["seconds"] if own else None,
+                "afkSeconds": afk.get(zone_id, 0.0),
+                "atEntry": own["atEntry"] if own and status != "todo" else None,
+                "anyOrder": zone_id in grouped and status == "todo",
+                "best": other.get("seconds") or None,
+                "bestAtEntry": other.get("atEntry"),
+                # The fastest time over the other runs (zone_records): beating it is a personal best.
+                "record": (records or {}).get(zone_id),
+            }
+        )
+    return {
+        "act": act_doc.get("title") or act_of(area),
+        "current": here if here in route else None,
+        "baselineRun": baseline,
+        "hasBest": any(zone["best"] is not None for zone in zones),
+        "zones": zones,
+    }
+
+
+# The projected finish assumes the rest goes this much slower than the baseline run (1.2: 20% worse).
+# The default of companion.projection_factor in the settings.
+PROJECTION_FACTOR = 1.2
+
+
+def project_act(zones: list[dict[str, Any]], elapsed: float, factor: float = PROJECTION_FACTOR) -> dict[str, Any]:
+    """A projected act time from the act's splits (act_splits zones): the time played in the act so
+    far plus what the baseline run took for the zones still ahead, times factor. The current zone
+    counts with what is left of the baseline's time there. A zone the baseline has no time for uses
+    the fastest time over the other runs (record) and is listed under fallback; a zone with neither
+    is left out and listed under unknown. pace is the same projection at this run's own pace: its
+    ratio to the baseline over the zones it finished (None before any)."""
+    done_own = done_best = 0.0
+    for zone in zones:
+        if zone["status"] == "done" and zone.get("best") and zone.get("seconds"):
+            done_own += zone["seconds"]
+            done_best += zone["best"]
+    ratio = done_own / done_best if done_best else None
+    remaining = 0.0
+    fallback: list[str] = []
+    unknown: list[str] = []
+    for zone in zones:
+        if zone["status"] == "done":
+            continue
+        target = zone.get("best") or zone.get("record")
+        if not zone.get("best"):
+            (fallback if target else unknown).append(zone["area"])
+        if not target:
+            continue
+        remaining += max(target - (zone.get("seconds") or 0), 0) if zone["status"] == "current" else target
+    return {
+        "eta": elapsed + remaining * factor,
+        "pace": elapsed + remaining * ratio if ratio else None,
+        "remaining": remaining,
+        "ratio": ratio,
+        "fallback": fallback,
+        "unknown": unknown,
+    }
+
+
+def projection(
+    tracker: Tracker, content: Content, run: Any, area: str, splits: dict[str, Any] | None, act_elapsed: float | None, run_elapsed: float, records: dict[str, float]
+) -> dict[str, Any] | None:
+    """Projected finish of the current act and of the run (see project_act): later acts count with
+    their baseline run's act time times the factor, or the sum of the records over their route when
+    no run finished them (partial says so; an act with neither is left out and counted in missing).
+    baseline is the baseline's own total for comparison: the act's baseline time, and for the run
+    the baselines of every act added up (None when an act has none)."""
+    if not splits or act_elapsed is None:
+        return None
+    factor = settings.get("companion.projection_factor")
+    here = content.act(area) or {}
+    act = project_act(splits["zones"], act_elapsed, factor)
+    act_key = act_of(area)
+    act["baseline"] = choose_baseline(tracker, run["id"], act_key)["seconds"]
+    later = later_pace = 0.0
+    partial, missing = bool(act["fallback"] or act["unknown"]), 0
+    baselines: list[float | None] = []
+    fallback_acts: list[str] = []
+    for doc in content.acts:
+        zones = list((doc.get("zones") or {}).keys())
+        key = act_of(zones[0]) if zones else None
+        # Acts without a route (the interludes) are not on the way through the campaign.
+        if key is None or not doc.get("route"):
+            continue
+        seconds = choose_baseline(tracker, run["id"], key)["seconds"]
+        baselines.append(seconds)
+        if not (isinstance(doc.get("act"), int) and isinstance(here.get("act"), int) and doc["act"] > here["act"]):
+            continue
+        if seconds is None:
+            seconds = sum(records.get(zone_id, 0) for zone_id in dict.fromkeys(doc.get("route") or [])) or None
+            partial = True
+            if seconds is not None:
+                fallback_acts.append(doc.get("title") or key)
+        if seconds is None:
+            missing += 1
+            continue
+        later += seconds
+        later_pace += seconds * (act["ratio"] or 1)
+    run_total = None if any(seconds is None for seconds in baselines) else sum(seconds for seconds in baselines if seconds)
+    before = run_elapsed - act_elapsed
+    return {
+        "factor": factor,
+        "act": act,
+        "run": {
+            "eta": before + act["eta"] + later * factor,
+            "pace": before + act["pace"] + later_pace if act["pace"] is not None else None,
+            "baseline": run_total,
+            "partial": partial,
+            "missing": missing,
+            # Later acts no run finished, counted with the sum of their zone records instead.
+            "fallbackActs": fallback_acts,
+        },
+    }
+
+
+def hero_signal(state: dict[str, Any]) -> dict[str, Any]:
+    """The one signal the zone view shows huge, for a glance from across the room. The priority is
+    defined here and nowhere else: under the zone's level, then a permanent upgrade still to do in
+    this zone, then exits still to find, then "push on". kind names the signal (under, upgrade,
+    exits, push); big is the large figure or words, label the line under it, icon the page's icon
+    for it and tone the colour (bad, todo, calm)."""
+    run = state.get("run") or {}
+    if run.get("levelState") == "under" and (run.get("levelGap") or 0) > 0:
+        gap = run["levelGap"]
+        return {"kind": "under", "big": f"−{gap}", "label": f"level{'s' if gap != 1 else ''} under · slow down", "icon": "under", "tone": "bad"}
+    here = [item for item in ((state.get("upgrades") or {}).get("items") or []) if item.get("here") and item.get("status") != "done"]
+    if here:
+        first = here[0]
+        more = f" · +{len(here) - 1} more" if len(here) > 1 else ""
+        short = re.split(r",| \(", first["name"])[0].strip()  # "Fallen Dekhara (Tradition's Toll)" is "Fallen Dekhara"
+        return {"kind": "upgrade", "big": first["upgrade"], "label": f"here · {short}{more}", "icon": first.get("kind") or "boon", "tone": "todo"}
+    exits = state.get("exits") or {}
+    to_find = max((exits.get("total") or 0) - (exits.get("found") or 0), 0)
+    if to_find:
+        return {"kind": "exits", "big": str(to_find), "label": f"exit{'s' if to_find != 1 else ''} to find", "icon": "exit", "tone": "todo"}
+    following = (state.get("nextZones") or [{}])[0].get("name") if state.get("nextZones") else None
+    return {"kind": "push", "big": "Push on", "label": f"next: {following}" if following else "nothing else here", "icon": "onlevel", "tone": "calm"}
+
+
+def _severity(gap: int | None) -> str:
+    """How loudly to show being under the zone's level: none, mild (1 or 2 levels: the level chip
+    only), warn (3 or 4: a dark band) or severe (5 or more: a filled band)."""
+    if not gap or gap <= 0:
+        return "none"
+    return "mild" if gap <= 2 else "warn" if gap <= 4 else "severe"
+
+
+def zone_verdict(content: Content, area: str | None, state: dict[str, Any]) -> dict[str, Any]:
+    """The one thing to do in this zone, decided here and nowhere else, so every surface of the page
+    (the takeover on entering a zone, the band, the tiles, the level chip) says the same.
+
+    kind is collect (a permanent upgrade here is still to do), farm-here (levelling advice says to
+    gain levels here: the last good XP zone before a stretch that would leave the character under,
+    no good XP zone left in the act, or under level in a zone good for levelling), farm-at (under
+    level with a levelling zone a few zones ahead: push on to it) or push. headline is the words for
+    the takeover, tone its colour (todo, bad or calm).
+
+    level is the levelling part, present while it has something to say: its own kind (farm-here,
+    farm-at, or push when under level with no levelling advice), words and detail, the deficit
+    (gap: zone level minus character level), its severity (_severity) and a gauge from the character
+    level to the level to reach (target). band says whether the levelling band shows: from three
+    levels under, or for farm-here advice. nextUpgrade is the next permanent upgrade still open
+    ahead on the act's route, with how many zones away it is."""
+    run = state.get("run") or {}
+    certain = (run.get("identity") or {}).get("status") != "uncertain"
+    gap = run.get("levelGap") if certain and run.get("level") else None
+    char = run.get("level") if certain else None
+    severity = _severity(gap)
+    advice = state.get("levelAdvice")
+    zone = content.zone(area) or {}
+    level: dict[str, Any] | None = None
+    area_level = state.get("areaLevel")
+    margin = under_level_margin()
+    at_level = area_level - margin if area_level else None
+    if advice and advice["kind"] == "ahead":
+        distance = advice["distance"]
+        level = {"kind": "farm-at", "words": f"Farm at {advice['zoneName']}", "detail": f"{distance} zone{'s' if distance != 1 else ''} ahead", "zoneName": advice["zoneName"], "distance": distance, "target": area_level}
+    elif advice and advice["kind"] == "last":
+        level = {"kind": "farm-here", "words": "Farm here", "detail": f"last good XP before {advice['zoneName']}", "farmTo": advice["farmTo"], "target": advice["farmTo"]}
+    elif advice and advice["kind"] == "none":
+        level = {"kind": "farm-here", "words": "Farm here", "detail": f"no good XP zone before {advice['zoneName']}", "farmTo": at_level, "target": at_level}
+    elif gap is not None and gap > margin and zone.get("levelling"):
+        level = {"kind": "farm-here", "words": "Farm here", "detail": "good XP here", "farmTo": at_level, "target": at_level}
+    elif severity in ("warn", "severe"):
+        level = {"kind": "push", "words": "Push on", "detail": "clear packs on the way", "target": area_level}
+    if level is not None:
+        level.update(gap=gap, severity=severity, level=char)
+    band = level is not None and (severity in ("warn", "severe") or level["kind"] == "farm-here")
+
+    visiting = state.get("visitingAhead")
+    if visiting:
+        # A brief visit ahead of the route: nothing loud, and where to go back to.
+        level, band, severity = None, False, "none"
+    items = (state.get("upgrades") or {}).get("items") or []
+    here = [item for item in items if item.get("here") and item["status"] != "done"]
+    route = [content.canonical(zone_id) for zone_id in (content.act(area) or {}).get("route") or []] if area else []
+    key = content.canonical(area) if area else ""
+    next_upgrade = None
+    act_doc = content.act(area) if area else None
+    if act_doc and act_doc.get("hub"):
+        # Islands in any order: the open upgrade on the lowest-level island, with no distance.
+        open_items = [item for item in items if item["status"] == "open" and item["zone"] in route and item["zone"] != key]
+        if open_items:
+            item = min(open_items, key=lambda it: (content.area_level(it["zone"]) or 0, route.index(it["zone"])))
+            next_upgrade = {"upgrade": item["upgrade"], "kind": item.get("kind"), "zone": item["zone"], "zoneName": item["zoneName"], "distance": None}
+    elif key in route:
+        start = route.index(key)
+        ahead = [(route.index(item["zone"], start + 1) - start, item) for item in items if item["status"] == "open" and item["zone"] in route[start + 1 :]]
+        if ahead:
+            distance, item = min(ahead, key=lambda pair: pair[0])
+            next_upgrade = {"upgrade": item["upgrade"], "kind": item.get("kind"), "zone": item["zone"], "zoneName": item["zoneName"], "distance": distance}
+
+    exits = state.get("exits") or {}
+    to_find = max((exits.get("total") or 0) - (exits.get("found") or 0), 0)
+    if here:
+        kind, headline, tone = "collect", here[0]["upgrade"], "todo"
+    elif visiting:
+        kind, headline, tone = "visit", "Visiting ahead", "calm"
+    elif level is not None and level["kind"] in ("farm-here", "farm-at") and band:
+        kind, headline, tone = level["kind"], level["words"], "bad" if severity in ("warn", "severe") else "todo"
+    elif to_find:
+        kind, headline, tone = "push", f"No upgrade · {to_find} exit{'s' if to_find != 1 else ''}", "calm"
+    else:
+        kind, headline, tone = "push", "Push on", "calm"
+    return {
+        "kind": kind,
+        "headline": headline,
+        "tone": tone,
+        "upgrade": {"upgrade": here[0]["upgrade"], "kind": here[0].get("kind"), "name": here[0]["name"], "more": len(here) - 1} if here else None,
+        "level": level,
+        "band": band,
+        "severity": severity,
+        "nextUpgrade": next_upgrade,
+        "visiting": visiting,
+    }
+
+
+def act_dots(content: Content, area: str, visits: list[Any], upgrades: dict[str, Any] | None) -> list[dict[str, Any]]:
+    """One dot per zone of the current act's route, in order, for a row read without text: state
+    is done (entered and left behind), current or ahead; mark is open when a permanent upgrade there
+    is still to do and missed when one there was passed by (missed wins)."""
+    act_doc = content.act(area) or {}
+    route = list(dict.fromkeys(content.canonical(zone_id) for zone_id in act_doc.get("route") or []))
+    here = content.canonical(area) if area else ""
+    entered = {content.canonical(visit["area"]) for visit in visits}
+    marks: dict[str, str] = {}
+    for item in (upgrades or {}).get("items") or []:
+        if item["status"] == "missed":
+            marks[item["zone"]] = "missed"
+        elif item["status"] in ("open", "here") and marks.get(item["zone"]) != "missed":
+            marks[item["zone"]] = "open"
+    ups = zone_upgrades((upgrades or {}).get("items") or [])
+    return [
+        {
+            "zone": zone_id,
+            "name": content.zone_name(zone_id),
+            "state": "current" if zone_id == here else "done" if zone_id in entered else "ahead",
+            "mark": marks.get(zone_id),
+            "ups": ups.get(zone_id, []),
+        }
+        for zone_id in route
+    ]
+
+
+def zone_upgrades(items: list[dict[str, Any]], finished: bool = False) -> dict[str, list[dict[str, Any]]]:
+    """Permanent upgrades (permanent_upgrades items) by zone, for marks on the act strip: kind (the
+    reward's icon), the upgrade's words and status todo (still to do, here or ahead), done or
+    missed. In an act the run has finished nothing is still to do: what is not done was missed."""
+    out: dict[str, list[dict[str, Any]]] = {}
+    for item in items:
+        status = item["status"]
+        status = "done" if status == "done" else "missed" if status == "missed" or finished else "todo"
+        out.setdefault(item["zone"], []).append({"kind": item.get("kind"), "upgrade": item.get("upgrade"), "status": status})
+    return out
+
+
+LEAVE_WARNING_SECONDS = 120  # how long after entering the next zone the "left something behind" warning stands
+PACE_EVEN_SECONDS = 10  # within this much of the baseline the pace bar is yellow (level with it)
+
+
+def left_behind(
+    tracker: Tracker, content: Content, run_id: int, visits: list[Any], seen: dict[str, Any], ascendancy: int, now: float
+) -> dict[str, Any] | None:
+    """What the zone just left still had to do, for a warning right after leaving it (the log only
+    reports a zone change once it has happened): its permanent upgrades not done, and its exits
+    not found that are neither optional nor locked. None when there is nothing, when the zone left
+    is a town or one the route says to skip, when the new zone is the same one, or once the run has
+    been in the new zone for LEAVE_WARNING_SECONDS. at is when the new zone was entered."""
+    entries = [visit for visit in visits if visit["reason"] != "resume"]
+    if len(entries) < 2:
+        return None
+    current, previous = entries[-1], entries[-2]
+    if now - current["entered"] > LEAVE_WARNING_SECONDS:
+        return None
+    # A brief visit ahead of the route (a later island's shop) leaves nothing behind.
+    if visiting_ahead(content, previous["area"], played_zones(content, visits, until=previous["entered"]), current["entered"] - previous["entered"]):
+        return None
+    left = content.canonical(previous["area"])
+    zone = content.zone(left)
+    if zone is None or is_town(previous["area"]) or zone.get("route") == "skip" or content.canonical(current["area"]) == left:
+        return None
+    ups = permanent_upgrades(content, left, seen, visits, ascendancy) or {"items": []}
+    upgrades = [{"name": item["name"], "upgrade": item["upgrade"]} for item in ups["items"] if item["zone"] == left and item["status"] != "done"]
+    steps = route_steps(tracker, content, zone, run_id, visits)
+    exits = zone_exits(content, zone, visits, steps, seen) or {"items": []}
+    missing = [item["name"] for item in exits["items"] if not item["found"] and not item["optional"] and not item["locked"]]
+    if not upgrades and not missing:
+        return None
+    return {"zone": left, "zoneName": content.zone_name(left), "at": current["entered"], "upgrades": upgrades, "exits": missing}
+
+
+def finished_act(visits: list[Any]) -> dict[str, Any] | None:
+    """The act the run finished last: the act of the campaign zone before the first entry into a zone
+    of an act the run had not been in (towns and hideouts are passed over), with the time of that
+    entry (at). None before the run has left its first act."""
+    seen_acts: list[str] = []
+    last_act: str | None = None
+    found = None
+    for visit in visits:
+        if not is_campaign(visit["area"]):
+            continue
+        act = act_of(visit["area"])
+        if last_act is not None and act not in seen_acts:
+            found = {"act": last_act, "next": act, "at": visit["entered"]}
+        if act not in seen_acts:
+            seen_acts.append(act)
+        last_act = act
+    return found
+
+
+def act_summary(tracker: Tracker, content: Content, run_id: int, finished: dict[str, Any], seen: dict[str, Any]) -> dict[str, Any]:
+    """The end-of-act card: the act's time against its baseline run, its permanent upgrades done and
+    missed, deaths in it, and the zone that lost the most time against the baseline."""
+    act = finished["act"]
+    seconds = act_seconds(tracker, run_id, act)
+    baseline = choose_baseline(tracker, run_id, act)
+    doc = next((doc for doc in content.acts if any(act_of(zone_id) == act for zone_id in (doc.get("zones") or {}))), None) or {}
+    collected, missed, missed_where = [], [], []
+    for boss in doc.get("sideBosses") or []:
+        if boss.get("upgrade"):
+            done = boss_progress(boss, seen.get(boss["name"])) in ("confirmed", "collected")
+            (collected if done else missed).append(boss["upgrade"])
+            if not done:
+                zone_id = content.canonical(boss.get("zone") or "")
+                missed_where.append({"upgrade": boss["upgrade"], "kind": upgrade_kind(boss), "zone": zone_id, "zoneName": content.zone_name(zone_id)})
+    deaths = sum(1 for row in tracker.db.execute("select area from deaths where run_id = ?", (run_id,)) if row["area"] and act_of(row["area"]) == act)
+    mine = run_splits(tracker, content, run_id, closed_only=True)
+    best = baseline_splits(tracker, content, baseline["run"])
+    losses = [(entry["seconds"] - best[area]["seconds"], area) for area, entry in mine.items() if act_of(area) == act and best.get(area, {}).get("seconds")]
+    slowest = max(losses) if losses else None
+    # The run so far at the end of the act, against the baselines of every act it has finished.
+    visits = tracker.visits(run_id)
+    run_seconds = sum(visit_seconds(v, min(v["left"] or finished["at"], finished["at"])) for v in visits if v["entered"] < finished["at"])
+    done_acts = list(dict.fromkeys(act_of(v["area"]) for v in visits if v["entered"] < finished["at"] and is_campaign(v["area"])))
+    run_baselines = [choose_baseline(tracker, run_id, key)["seconds"] for key in done_acts]
+    run_baseline = sum(s for s in run_baselines if s) if done_acts and all(s is not None for s in run_baselines) else None
+    return {
+        **finished,
+        "title": doc.get("title") or act,
+        "seconds": seconds,
+        "baseline": baseline["seconds"],
+        "delta": seconds - baseline["seconds"] if seconds is not None and baseline["seconds"] is not None else None,
+        "collected": collected,
+        "missed": missed,
+        # The missed upgrades with the zone each one was in, for the card's chips.
+        "missedWhere": missed_where,
+        "deaths": deaths,
+        "slowest": {"zone": slowest[1], "zoneName": content.zone_name(slowest[1]), "lost": slowest[0]} if slowest and slowest[0] > 0 else None,
+        "runSeconds": round(run_seconds),
+        "runBaseline": round(run_baseline) if run_baseline is not None else None,
+        "runDelta": round(run_seconds - run_baseline) if run_baseline is not None else None,
+    }
+
+
+def pace_bar(act_elapsed: float | None, baseline: float | None, delta: float | None, eta: float | None, best_possible: float | None) -> dict[str, Any] | None:
+    """The pace bar under the page: how far into the baseline run's act time this act is (fill, 0 to
+    1, full once past it) and its racing colour: pb when the projected act time beats the best
+    possible act (the sum of the fastest time per zone), good when ahead of the baseline by more
+    than PACE_EVEN_SECONDS, even within that, bad when behind. None without a baseline."""
+    if not baseline or act_elapsed is None:
+        return None
+    if eta is not None and best_possible and eta < best_possible:
+        colour = "pb"
+    elif delta is None or abs(delta) <= PACE_EVEN_SECONDS:
+        colour = "even"
+    else:
+        colour = "good" if delta < 0 else "bad"
+    return {"fill": max(0.0, min(act_elapsed / baseline, 1.0)), "colour": colour, "baseline": baseline, "bestPossible": best_possible}
+
+
+def rewards_to_collect(tracker: Tracker, content: Content, run: Any, seen: dict[str, Any], visits: list[Any]) -> list[dict[str, Any]]:
+    """Side bosses met or confirmed since the last time in town and not marked collected, as a
+    reminder to collect or check their rewards. status says how sure that is."""
+    left_town = [v["left"] for v in visits if v["left"] is not None and is_town(v["area"])]
+    since = max(left_town) if left_town else run["started"]
+    out = []
+    for act in content.acts:
+        for boss in act.get("sideBosses") or []:
+            row = seen.get(boss.get("name"))
+            progress = boss_progress(boss, row)
+            if progress not in ("encountered", "confirmed") or row is None:
+                continue
+            if max(row["first_seen"] or 0, row["confirmed"] or 0) < since:
+                continue
+            out.append(
+                {
+                    "name": boss["name"],
+                    "reward": boss.get("reward"),
+                    "zone": content.zone_name(boss.get("zone", "")),
+                    "status": progress,
+                    "confidence": boss.get("confidence"),
+                }
+            )
+    return out
+
+
+def filter_stage_for(filter_stage: Any, last_filter: dict[str, Any] | None, loaded: dict[str, Any] | None, area_level: int) -> dict[str, Any] | None:
+    """The filter plan's stage for the loaded filter: the one loaded() resolved when the stage
+    reader can tell, else the filter the log last named."""
+    if not filter_stage:
+        return None
+    if loaded:
+        return filter_stage(loaded["filter"], area_level, selected=True)
+    return filter_stage(last_filter.get("filter") if last_filter else None, area_level)
+
+
+def live_state(
+    tracker: Tracker,
+    content: Content,
+    now: float | None = None,
+    filter_stage: Callable[..., dict[str, Any] | None] | None = None,
+) -> dict[str, Any]:
+    now = now or time.time()
+    find_loaded, warn = getattr(filter_stage, "loaded", None), getattr(filter_stage, "warning", None)
+    loaded_filter = find_loaded(tracker.last_filter, tracker.game_start) if find_loaded else None
+    running = tracker.is_running(now)
+    # Past SILENCE_SECONDS without a log line, timers stop at the last line instead of counting the gap.
+    clock = tracker.cutoff(now)
+    area = tracker.area or ""
+    run = tracker.active_run()
+    zone = content.zone(area) or {}
+    layout = zone.get("layout")
+    override = tracker.override(zone.get("id") or area, tracker.seed) if area else None
+    if override and override.get("exit_at") and layout:
+        layout = {**layout, "exit": {**(layout.get("exit") or {}), "direction": override["exit_at"], "rule": "marked by you", "confidence": "yours"}}
+    act_doc = content.act(area) or {}
+    act = act_of(area) if not is_town(area) or area.startswith("G") else "Town"
+    visits = tracker.visits(run["id"]) if run is not None else []
+    state: dict[str, Any] = {
+        "now": now,
+        "mode": "items" if is_town(area) else "field",
+        "area": area,
+        "zoneName": zone.get("name") or _area_name(tracker, content, area),
+        "act": act_doc.get("title") or act,
+        "areaLevel": tracker.area_level,
+        "zoneSeconds": clock - tracker.entered if tracker.entered else None,
+        "objective": zone.get("objective"),
+        "steps": with_side_rewards(
+            add_zone_names(route_steps(tracker, content, zone, run["id"] if run is not None else None, visits), content),
+            act_doc,
+            seen_with_rewards(tracker, content, run["id"], visits) if run is not None else {},
+        ),
+        "routePosition": route_position(content, area),
+        # The zone's ways out and which this run found, so nothing needs a trip back (zone_exits).
+        "exits": zone_exits(content, zone, visits) if zone else None,
+        # Guides call this zone a good place to gain levels: {rating, reason, sources}.
+        "levelling": zone.get("levelling"),
+        "tips": zone.get("tips") or [],
+        "layout": with_poi_shorts(layout),
+        "yourNote": override.get("note") if override else None,
+        "yourNoteScope": (override or {}).get("scope", {}).get("note"),
+        "sources": zone.get("sources") or [],
+        "contentRevision": content.revision,
+        "game": {
+            "lastLine": tracker.last_line,
+            "running": running,
+            # A long silence is not proof the game was closed: it may be idle. Either way it is not counted.
+            "quietSeconds": max(now - tracker.last_line, 0) if tracker.last_line and not running else 0,
+        },
+        "filterStage": filter_stage_for(filter_stage, tracker.last_filter, loaded_filter, tracker.area_level),
+        # The loaded filter is not one of the filter plans' outputs, or needs a reload after a compile.
+        "filterWarning": warn(loaded_filter) if warn and loaded_filter else None,
+        "rewardsToCollect": [],
+        "nextZones": content.next_zones(area),
+        "filter": tracker.last_filter,
+        # AFK time counts in every timer; these fields say how much of each timer it is.
+        "afk": tracker.afk,
+        "afkSince": tracker.afk_since() if tracker.afk else None,
+        "afkReason": ("flag" if tracker.afk_flag else "idle") if tracker.afk else None,
+        "controller": tracker.controller,
+        "zoneAfkSeconds": 0.0,
+        "run": None,
+        # What the exported build plan says at this character's level; None without a plan or a run.
+        "buildPlan": None,
+        "sideBosses": [],
+        # Permanent rewards of this act and those still missing from earlier acts (permanent_upgrades).
+        "upgrades": permanent_upgrades(content, area, {}, []),
+        # The next ascendancy trial and whether the character is ready for it (next_trial).
+        "nextTrial": None,
+        "zoneComplete": False,
+        "leftBehind": None,
+        "lastAct": None,
+        "levelAdvice": None,
+        # A brief visit ahead of the route in a hub act (visiting_ahead) and the order to take the
+        # islands in when it matters (order_hint).
+        "visitingAhead": None,
+        "orderHint": None,
+    }
+    if run is None:
+        state["actDots"] = act_dots(content, area, [], state["upgrades"])
+        state["hero"] = hero_signal(state)
+        state["verdict"] = zone_verdict(content, area, state)
+        return state
+    pieces = tracker.afk_pieces(run["id"], clock, visits)
+    if tracker.entered:
+        state["zoneAfkSeconds"] = sum(piece["seconds"] for piece in pieces if piece["start"] >= tracker.entered)
+    totals = act_totals(visits, clock, pieces)
+    here_act = totals.get(act_of(area)) if area else None
+    deaths = tracker.db.execute("select area from deaths where run_id = ?", (run["id"],)).fetchall()
+    mine = run_splits(tracker, content, run["id"], clock, visits=visits)
+    baseline = choose_baseline(tracker, run["id"], act_of(area)) if area else {"run": None, "seconds": None}
+    best = baseline_splits(tracker, content, baseline["run"])
+    seen = seen_with_rewards(tracker, content, run["id"], visits)
+    identity = tracker.identity(run["id"])
+    state["run"] = {
+        "id": run["id"],
+        "character": run["character"],
+        "class": run["class"],
+        "label": run["label"],
+        "level": run["level"],
+        "partial": bool(run["partial"]),
+        "startArea": run["start_area"],
+        "startAreaName": _area_name(tracker, content, run["start_area"]),
+        "identity": identity,
+        "seconds": sum(visit_seconds(v, clock) for v in visits),
+        # The current act's zones and towns, measured like the report's act totals.
+        "actSeconds": here_act["total"] if here_act else None,
+        "actFieldSeconds": here_act["field"] if here_act else None,
+        "actTownSeconds": here_act["town"] if here_act else None,
+        "afkSeconds": sum(piece["seconds"] for piece in pieces),
+        "actAfkSeconds": here_act["afk"] if here_act else None,
+        "unknownGaps": len(tracker.unknown_gaps(run["id"])),
+        "deaths": len(deaths),
+        "deathsThisAct": sum(1 for row in deaths if row["area"] and act_of(row["area"]) == act_of(area)),
+        # Unknown while the character itself is: an earlier character's level says nothing here.
+        "levelState": None if identity["status"] == "uncertain" else _level_state(run["level"], tracker.area_level),
+        # Zone level minus character level: 3 means three levels under the zone.
+        "levelGap": None if identity["status"] == "uncertain" or not run["level"] or not tracker.area_level else tracker.area_level - run["level"],
+        "best": baseline["seconds"],
+        "baselineRun": baseline["run"],
+        "passivePoints": passive_points(tracker, content, run, seen),
+        "versusBest": versus_best(content, mine, best, area),
+        "splits": act_splits(content, area, mine, baseline["run"], best, pieces, zone_records(tracker, content, run), played_zones(content, visits)),
+        # same-class when the baseline is a run of this character's base class, else any-class.
+        "baselineMatch": baseline.get("match"),
+        "baselineClass": baseline.get("class"),
+        "uncutGems": gem_tally(content, seen, act_doc),
+    }
+    # Levelling advice from the route ahead (level_ahead); None while the character is uncertain.
+    # Zones played (a brief hop to a later island does not count) and a brief visit ahead of the route.
+    done = played_zones(content, visits)
+    stay = clock - tracker.entered if tracker.entered else None
+    state["visitingAhead"] = visiting_ahead(content, area, done, stay)
+    state["nextZones"] = content.next_zones(area, done=done) if area else []
+    state["orderHint"] = order_hint(content, area, done)
+    state["levelAdvice"] = None if identity["status"] == "uncertain" or state["visitingAhead"] else level_ahead(content, area, run["level"], done)
+    state["buildPlan"] = build_plan_view.for_run(tracker, run, identity, state["run"]["passivePoints"])
+    # Exits again, now that the run's steps and bosses can say which locked ones have opened.
+    state["exits"] = zone_exits(content, zone, visits, state["steps"], seen) if zone else None
+    # Projected act and run finish against the baseline run (projection; PROJECTION_FACTOR).
+    state["run"]["projection"] = projection(
+        tracker, content, run, area, state["run"]["splits"], state["run"]["actSeconds"], state["run"]["seconds"], zone_records(tracker, content, run)
+    ) if area else None
+    ascendancy = ascendancy_points(tracker, run)
+    state["upgrades"] = permanent_upgrades(content, area, seen, visits, ascendancy)
+    plan_state = state["buildPlan"] if state["buildPlan"] and not state["buildPlan"].get("mismatch") else None
+    state["nextTrial"] = next_trial(content, area, seen, visits, ascendancy, run["level"], plan_state) if area else None
+    # What the zone just left still had to do (left_behind), and the act finished last (act_summary).
+    state["leftBehind"] = left_behind(tracker, content, run["id"], visits, seen, ascendancy, clock)
+    finished = finished_act(visits)
+    state["lastAct"] = act_summary(tracker, content, run["id"], finished, seen) if finished else None
+    records = zone_records(tracker, content, run)
+    route = list(dict.fromkeys(content.canonical(zone_id) for zone_id in act_doc.get("route") or []))
+    best_possible = sum(records[zone_id] for zone_id in route) if route and all(zone_id in records for zone_id in route) else None
+    projected = (state["run"]["projection"] or {}).get("act") or {}
+    state["run"]["paceBar"] = pace_bar(
+        state["run"]["actSeconds"], baseline["seconds"], state["run"]["versusBest"].get("entryDelta"), projected.get("eta"), best_possible
+    )
+    if is_town(area):
+        state["rewardsToCollect"] = rewards_to_collect(tracker, content, run, seen, visits)
+    here = zone.get("id")
+    for boss in act_doc.get("sideBosses") or []:
+        progress = boss_progress(boss, seen.get(boss.get("name")))
+        at_here = bool(here) and content.canonical(boss.get("zone") or "") == here
+        status = "done" if progress in ("confirmed", "collected") else "encountered" if progress == "encountered" else "here" if at_here else "pending"
+        state["sideBosses"].append(
+            {
+                "name": boss.get("name"),
+                "zone": content.zone_name(boss.get("zone", "")),
+                "here": at_here,
+                "reward": boss.get("reward"),
+                "upgrade": boss.get("upgrade"),
+                "kind": upgrade_kind(boss),
+                "verdict": boss.get("verdict"),
+                "status": status,
+                "progress": progress,
+                "confidence": boss.get("confidence"),
+                "manual": boss.get("detect") == "manual",
+                "gems": boss.get("gems") or [],
+            }
+        )
+    # Done with this zone: every step is done and no side boss here that must be done is still open
+    # (only the player's confirmation counts; a boss heard in the log may not have been beaten).
+    open_must = any(
+        content.canonical(boss.get("zone") or "") == here and boss.get("verdict") == "must" and boss_progress(boss, seen.get(boss.get("name"))) not in ("confirmed", "collected")
+        for boss in act_doc.get("sideBosses") or []
+    )
+    # Advice to skip something is not work to do, so it never holds a zone open.
+    steps = [step for step in state["steps"] if step.get("kind") != "skip"]
+    state["zoneComplete"] = bool(here) and bool(steps) and all(step["status"] == "done" for step in steps) and not open_must
+    state["actDots"] = act_dots(content, area, visits, state["upgrades"])
+    state["hero"] = hero_signal(state)
+    state["verdict"] = zone_verdict(content, area, state)
+    return state
+
+
+def gem_tally(content: Content, seen: dict[str, dict[str, Any]], act_doc: dict[str, Any] | None) -> dict[str, int]:
+    """Uncut gems from side objectives in the acts reached so far (up to and including the current
+    one): how many the player has confirmed and how many there were to get."""
+    collected = available = 0
+    for act in content.acts:
+        for boss in act.get("sideBosses") or []:
+            count = len(boss.get("gems") or [])
+            available += count
+            if boss_progress(boss, seen.get(boss.get("name"))) in ("confirmed", "collected"):
+                collected += count
+        if act_doc and act.get("act") == act_doc.get("act"):
+            break  # past the current act; outside the campaign every act counts
+    return {"collected": collected, "available": available}
+
+
+def ascendancy_points(tracker: Tracker, run: Any) -> int:
+    """Ascendancy nodes the log shows allocated in this run (each trial gives two points)."""
+    _sets, ascendancy = build_plan_view.node_sets(build_plan_view.load(), run["level"] or 1)
+    return sum(1 for node in tracker.passive_counts(run["id"]) if node in ascendancy or _ASCENDANCY_NODE.match(node))
+
+
+def _trials_by_log(content: Content, first: dict[str, float], ascendancy: int) -> set[str]:
+    """The ascendancy trials the log's ascendancy points account for: the trials entered first take
+    them (first: when the run first entered each zone)."""
+    trials = [boss for act in content.acts for boss in act.get("sideBosses") or [] if isinstance(boss.get("ascendancy"), int)]
+    trials.sort(key=lambda boss: first.get(content.canonical(boss.get("zone") or ""), float("inf")))
+    done: set[str] = set()
+    left = ascendancy
+    for boss in trials:
+        if boss["ascendancy"] <= left:
+            done.add(boss["name"])
+            left -= boss["ascendancy"]
+    return done
+
+
+def next_trial(
+    content: Content, area: str, seen: dict[str, Any], visits: list[Any], ascendancy: int, level: int | None, plan: dict[str, Any] | None
+) -> dict[str, Any] | None:
+    """The next ascendancy trial not done yet (content order), for the zone view: where it is, its
+    area level, the key item it needs and where that drops, the level the exported build plan takes
+    those points at (planLevel) and the plan's check at the character's level. now: the player is in
+    the trial or one step from it (its act's town, the zone with its entrance). ready: the character
+    is at least the trial's level and the plan's level for it (when there is a plan) and the plan's
+    check is not danger. None once every trial is done."""
+    first: dict[str, float] = {}
+    for visit in visits:
+        first.setdefault(content.canonical(visit["area"]), visit["entered"])
+    by_log = _trials_by_log(content, first, ascendancy)
+    trials = [boss for act in content.acts for boss in act.get("sideBosses") or [] if isinstance(boss.get("trial"), dict)]
+    done = 0
+    for boss in trials:
+        row = seen.get(boss["name"])
+        undone = row is not None and row.get("confirmed") == 0
+        if boss_progress(boss, row) in ("confirmed", "collected") or (boss["name"] in by_log and not undone):
+            done += 1
+            continue
+        trial = boss["trial"]
+        levels = build_plan_view.ascendancy_levels(build_plan_view.load()) if plan else []
+        plan_level = levels[done] if done < len(levels) else None
+        check = (plan or {}).get("check") or {}
+        here = content.canonical(area) if area else ""
+        ready = bool(level) and level >= trial["areaLevel"] and (plan_level is None or level >= plan_level) and check.get("verdict") != "danger"
+        return {
+            "name": boss["name"],
+            "zone": content.canonical(boss["zone"]),
+            "zoneName": content.zone_name(boss["zone"]),
+            "areaLevel": trial["areaLevel"],
+            "key": trial.get("key"),
+            "keyFrom": trial.get("keyFrom"),
+            "number": done + 1,
+            "level": level,
+            "planLevel": plan_level,
+            "check": {"verdict": check.get("verdict"), "danger": check.get("danger")} if check else None,
+            "ready": ready,
+            "now": here in {content.canonical(zone_id) for zone_id in trial.get("near") or []},
+        }
+    return None
+
+
+def permanent_upgrades(
+    content: Content, area: str, seen: dict[str, Any], visits: list[Any], ascendancy: int = 0
+) -> dict[str, Any] | None:
+    """The side objectives with a permanent reward (content's upgrade field) for the current act, and
+    the ones still not done in the acts before it, with where each one stands:
+
+    done: the player confirmed it, or the log heard the boss (see boss_progress); an ascendancy
+    trial also counts as done once the log shows its ascendancy points allocated. here: it is in the
+    zone the player is in now. missed: its zone is behind the player, or its act is. open: still ahead.
+
+    A zone on the act's route is behind once the run has entered a route zone that first comes after
+    the zone's last place on the route; a zone off the route (a side cave, a trial) is behind once the
+    run entered it and left. None outside the acts the content covers."""
+    act_doc = content.act(area)
+    if not act_doc:
+        return None
+    here = content.canonical(area)
+    first: dict[str, float] = {}
+    for visit in visits:
+        first.setdefault(content.canonical(visit["area"]), visit["entered"])
+    route = [content.canonical(zone_id) for zone_id in act_doc.get("route") or []]
+    # In an act played from a hub, a brief hop to a later island does not move the run past the
+    # islands before it, and an any-order island is never passed by while the act is being played.
+    hub = bool(act_doc.get("anyOrder"))
+    played = played_zones(content, visits) | {here} if hub else set(first)
+    grouped = {zone_id for leg in content.legs(act_doc) for zone_id in leg}
+    reached = max((route.index(zone_id) for zone_id in played if zone_id in route), default=-1)
+    by_log = _trials_by_log(content, first, ascendancy)
+
+    def entry(boss: dict[str, Any], behind: bool) -> dict[str, Any]:
+        row = seen.get(boss["name"])
+        progress = boss_progress(boss, row)
+        zone_id = content.canonical(boss.get("zone") or "")
+        at_here = bool(here) and zone_id == here
+        # The player's word that it is not done (confirmed = 0) wins over the ascendancy points too.
+        undone = row is not None and row.get("confirmed") == 0
+        if progress in ("confirmed", "collected") or (boss["name"] in by_log and not undone):
+            status = "done"
+        elif at_here:
+            status = "here"
+        elif behind:
+            status = "missed"
+        elif hub and zone_id in grouped:
+            status = "missed" if zone_id in played and zone_id != here and all(z in played for leg in content.legs(act_doc) if zone_id in leg for z in leg) else "open"
+        elif zone_id in route:
+            last = len(route) - 1 - route[::-1].index(zone_id)
+            status = "missed" if reached > last else "open"
+        else:
+            status = "missed" if zone_id in first else "open"
+        return {
+            "name": boss["name"],
+            "upgrade": boss["upgrade"],
+            "kind": upgrade_kind(boss),
+            "reward": boss.get("reward"),
+            "zone": zone_id,
+            "zoneName": content.zone_name(zone_id),
+            "here": at_here,
+            "status": status,
+            "progress": progress,
+            "manual": boss.get("detect") == "manual",
+            # Done by the log alone (an announced reward, or ascendancy points), not by a tap.
+            "auto": status == "done" and (bool(row and row.get("detected")) or progress not in ("confirmed", "collected")),
+            "verdict": boss.get("verdict"),
+            "confidence": boss.get("confidence"),
+        }
+
+    items = [entry(boss, False) for boss in act_doc.get("sideBosses") or [] if boss.get("upgrade")]
+    earlier = []
+    number = act_doc.get("act")
+    for act in content.acts:
+        if not (isinstance(act.get("act"), int) and isinstance(number, int) and act["act"] < number):
+            continue
+        left_open = [entry(boss, True) for boss in act.get("sideBosses") or [] if boss.get("upgrade")]
+        left_open = [item for item in left_open if item["status"] != "done"]
+        if left_open:
+            earlier.append({"act": act.get("title") or f"Act {act['act']}", "items": left_open})
+    return {
+        "act": act_doc.get("title"),
+        "items": items,
+        "done": sum(1 for item in items if item["status"] == "done"),
+        "total": len(items),
+        "earlier": earlier,
+        "ascendancy": ascendancy,
+    }
+
+
+def _compact_state(state: dict[str, Any]) -> dict[str, Any]:
+    run = state.get("run")
+    out = {
+        key: state.get(key)
+        for key in ("area", "zoneName", "act", "areaLevel", "mode", "zoneSeconds", "objective", "nextZones", "rewardsToCollect", "observation", "afk", "filterRefresh", "filterWarning", "buildPlan", "exits", "levelling", "levelAdvice", "nextTrial", "hero", "verdict")
+    }
+    out["steps"] = [{"id": step["id"], "text": step.get("text"), "status": step["status"]} for step in state.get("steps") or []]
+    out["sideBosses"] = [{key: boss.get(key) for key in ("name", "zone", "progress", "verdict", "confidence", "gems")} for boss in state.get("sideBosses") or []]
+    upgrades = state.get("upgrades")
+    brief = lambda item: {key: item.get(key) for key in ("name", "upgrade", "zoneName", "status")}  # noqa: E731
+    out["upgrades"] = (
+        {
+            "act": upgrades["act"],
+            "items": [brief(item) for item in upgrades["items"]],
+            "earlier": [{"act": group["act"], "items": [brief(item) for item in group["items"]]} for group in upgrades["earlier"]],
+        }
+        if upgrades
+        else None
+    )
+    if run:
+        keep = ("id", "character", "class", "level", "levelState", "levelGap", "projection", "partial", "identity", "seconds", "actSeconds", "afkSeconds", "deaths", "baselineRun", "best", "versusBest", "passivePoints", "unknownGaps", "uncutGems")
+        out["run"] = {key: run.get(key) for key in keep}
+    else:
+        out["run"] = None
+    return out
+
+
+def snapshot(
+    tracker: Tracker,
+    content: Content,
+    now: float | None = None,
+    filter_stage: Callable[[str | None, int], dict[str, Any] | None] | None = None,
+    detail: str = "full",
+) -> dict[str, Any]:
+    """The live state as the page, the MCP tools and the CLI all see it, with how fresh it is:
+    observation.ageSeconds since the last log line, whether the game looks to be running and
+    whether a companion server is following the log (without one, nothing new is being read)."""
+    if detail not in ("compact", "full"):
+        raise ValueError("detail must be 'compact' or 'full'")
+    now = now or time.time()
+    state = live_state(tracker, content, now=now, filter_stage=filter_stage)
+    state["observation"] = tracker.observation(now)
+    state["filterRefresh"] = last_filter_refresh(tracker)
+    return _compact_state(state) if detail == "compact" else state
+
+
+def resolve_run(tracker: Tracker, run: str | int | None) -> int:
+    """A run id from a number, 'last' (the most recent run that is not active) or 'current'."""
+    if run is None or str(run) in ("last", "current"):
+        rows = tracker.runs()
+        wanted = [row for row in rows if (row["status"] == "active") == (str(run) == "current")]
+        if not wanted:
+            raise KeyError(f"No {run or 'last'} run recorded yet")
+        return int(wanted[0]["id"])
+    return int(run)
+
+
+# Reports
+
+
+def split_order(act_doc: dict[str, Any], route: list[str], extra: list[str]) -> list[str]:
+    """The act's route with the other zones a run went into placed where they sit on the way: each
+    one goes after the last route zone listed before it in the act's content (Mud Burrow, listed
+    after Clearfell, follows Clearfell). Zones the content does not list go last, in the order given."""
+    listed = list((act_doc.get("zones") or {}).keys())
+    after: dict[str | None, list[str]] = {}
+    for zone_id in extra:
+        anchor = None
+        if zone_id in listed:
+            earlier = [other for other in listed[: listed.index(zone_id)] if other in route]
+            anchor = earlier[-1] if earlier else ""
+        after.setdefault(anchor, []).append(zone_id)
+    out = list(after.pop("", []))
+    for zone_id in route:
+        out.append(zone_id)
+        out.extend(after.pop(zone_id, []))
+    for rest in after.values():
+        out.extend(rest)
+    return out
+
+
+def _report_split(
+    content: Content,
+    act: str,
+    rows: list[dict[str, Any]],
+    baseline: int | None,
+    best: dict[str, dict[str, float]],
+    records: dict[str, float] | None = None,
+    ups: dict[str, list[dict[str, Any]]] | None = None,
+) -> dict[str, Any]:
+    """One act of a run as a split bar: the act's route in order, then any other zone the run went
+    into, each against the act's baseline run, with the fastest time over the other runs (record:
+    beating it is a personal best) and the zone's permanent upgrades (zone_upgrades)."""
+    mine: dict[str, dict[str, Any]] = {}
+    for row in rows:
+        entry = mine.setdefault(content.canonical(row["area"]), {"seconds": 0, "afkSeconds": 0})
+        entry["seconds"] += row["seconds"]
+        entry["afkSeconds"] += row["afkSeconds"]
+    # The act's content comes from any zone of the run the content knows, not only the first one.
+    act_doc = next((found for found in (content.act(row["area"]) for row in rows) if found), None) or {}
+    route = [zone_id for zone_id in dict.fromkeys(content.canonical(z) for z in act_doc.get("route") or []) if act_of(zone_id) == act]
+    zones = []
+    for zone_id in split_order(act_doc, route, [zone_id for zone_id in mine if zone_id not in route]):
+        own, other = mine.get(zone_id), (best.get(zone_id) or {}).get("seconds")
+        zones.append(
+            {
+                "area": zone_id,
+                "name": content.zone_name(zone_id),
+                "shortName": content.short_name(zone_id),
+                "status": "done" if own else "todo",
+                "seconds": own["seconds"] if own else None,
+                "afkSeconds": own["afkSeconds"] if own else 0,
+                "best": round(other) if other else None,
+                "record": round((records or {})[zone_id]) if (records or {}).get(zone_id) else None,
+                "ups": (ups or {}).get(zone_id, []),
+            }
+        )
+    return {"act": act, "title": act_doc.get("title") or act, "baselineRun": baseline, "hasBest": any(zone["best"] is not None for zone in zones), "zones": zones}
+
+
+def _act_pace(split: dict[str, Any], baseline_seconds: float | None, finished: bool) -> dict[str, Any]:
+    """An act's timing for the report: its baseline time; delta, the act's time against that for a
+    finished act, or for an act still being played the time gained or lost over its finished zones
+    with a baseline time (the delta at this point); and bestPossible, the sum of the zone records
+    over the act's route when every zone has one."""
+    zones = split["zones"]
+    if finished:
+        delta = split["seconds"] - baseline_seconds if baseline_seconds is not None else None
+    else:
+        timed = [zone for zone in zones if zone["status"] == "done" and zone["best"] is not None and zone["seconds"] is not None]
+        delta = sum(zone["seconds"] - zone["best"] for zone in timed) if timed else None
+    records = [zone.get("record") for zone in zones]
+    return {
+        "finished": finished,
+        "baseline": round(baseline_seconds) if baseline_seconds is not None else None,
+        "delta": round(delta) if delta is not None else None,
+        "bestPossible": round(sum(r for r in records if r)) if records and all(records) else None,
+    }
+
+
+def run_report(tracker: Tracker, content: Content, run_id: int, baseline: int | None = None) -> dict[str, Any]:
+    """Where the time went in one run, act by act and zone by zone, against one baseline run per
+    act (choose_baseline; baseline picks the run by hand for every act)."""
+    run = tracker.run(run_id)
+    if run is None:
+        raise KeyError(f"No run {run_id}")
+    end = run["ended"] or tracker.cutoff()
+    visits = tracker.visits(run_id)
+    zones = tracker.zone_times(run_id, until=end)
+    pieces = tracker.afk_pieces(run_id, until=end, visits=visits)
+    totals = act_totals(visits, end, pieces)
+    afk_by_area: dict[str, float] = {}
+    for piece in pieces:
+        afk_by_area[piece["area"]] = afk_by_area.get(piece["area"], 0.0) + piece["seconds"]
+    death_rows = [dict(row) for row in tracker.db.execute("select time, area, char_level from deaths where run_id = ?", (run_id,))]
+    deaths_by_area: dict[str, int] = {}
+    for death in death_rows:
+        death["zone"] = content.zone_name(death["area"] or "")
+        deaths_by_area[death["area"]] = deaths_by_area.get(death["area"], 0) + 1
+    act_names = list(dict.fromkeys(act_of(area) for area in sorted(zones, key=lambda area: zones[area]["first"]) if not is_town(area)))
+    baselines = {act: choose_baseline(tracker, run_id, act, baseline) for act in act_names}
+    best_by_act = {act: baseline_splits(tracker, content, choice["run"]) for act, choice in baselines.items()}
+    rows, town_seconds, town_trips = [], 0.0, 0
+    for area, entry in sorted(zones.items(), key=lambda item: item[1]["first"]):
+        if is_town(area):
+            town_seconds += entry["seconds"]
+            town_trips += entry["entries"]
+            continue
+        act = act_of(area)
+        other = (best_by_act.get(act) or {}).get(content.canonical(area))
+        best = other["seconds"] if other and other["seconds"] > 0 else None
+        rows.append(
+            {
+                "area": area,
+                "zone": content.zone_name(area),
+                "act": act,
+                "seconds": round(entry["seconds"]),
+                "afkSeconds": round(afk_by_area.get(area, 0)),
+                "best": round(best) if best is not None else None,
+                "lost": round(entry["seconds"] - best) if best is not None else 0,
+                "entries": entry["entries"],
+                "reentries": max(entry["entries"] - 1, 0),
+                "resumes": entry["resumes"],
+                "deaths": deaths_by_area.get(area, 0),
+                "areaLevel": entry["areaLevel"],
+                "charLevel": entry["charLevel"],
+                "underLevelled": _level_state(entry["charLevel"], entry["areaLevel"]) == "under",
+            }
+        )
+    breakdown = {
+        act: {key: round(value) for key, value in totals.get(act, {"field": 0, "town": 0, "total": 0, "afk": 0}).items()}
+        for act in [*act_names, *(act for act in totals if act not in act_names)]
+    }
+    splits = []
+    records = zone_records(tracker, content, run)
+    seen = seen_with_rewards(tracker, content, run_id, visits)
+    ascendancy = ascendancy_points(tracker, run)
+    deaths_by_act: dict[str, int] = {}
+    for death in death_rows:
+        if death["area"]:
+            deaths_by_act[act_of(death["area"])] = deaths_by_act.get(act_of(death["area"]), 0) + 1
+    pace_delta: float | None = None
+    for act in act_names:
+        finished = act_seconds(tracker, run_id, act, visits) is not None
+        # The act's upgrades as they stood when the run last was in the act.
+        last_zone = next((visit["area"] for visit in reversed(visits) if act_of(visit["area"]) == act and content.zone(visit["area"])), None)
+        items = ((permanent_upgrades(content, last_zone, seen, visits, ascendancy) or {}).get("items") or []) if last_zone else []
+        ups = zone_upgrades(items, finished=finished)
+        split = _report_split(content, act, [row for row in rows if row["act"] == act], baselines[act]["run"], best_by_act[act], records, ups)
+        figures = breakdown[act]
+        split.update(seconds=figures["total"], fieldSeconds=figures["field"], townSeconds=figures["town"], afkSeconds=figures["afk"])
+        split.update(_act_pace(split, baselines[act]["seconds"], finished))
+        marks = [mark for marks in ups.values() for mark in marks]
+        split["upgrades"] = {
+            status: [mark["upgrade"] for mark in marks if mark["status"] == status] for status in ("done", "missed", "todo")
+        }
+        split["deaths"] = deaths_by_act.get(act, 0)
+        if split["delta"] is not None:
+            pace_delta = (pace_delta or 0) + split["delta"]
+        splits.append(split)
+    afk_total = sum(piece["seconds"] for piece in pieces)
+    loading = tracker.db.execute("select coalesce(sum(seconds), 0), count(*) from loads where run_id = ?", (run_id,)).fetchone()
+    gaps = tracker.unknown_gaps(run_id)
+    best_zones = sum_of_best(tracker, content, build_plan_view.base_class(run["class"]))
+    return {
+        "run": {
+            **dict(run),
+            "partial": bool(run["partial"]),
+            "seconds": round(sum(visit_seconds(v, end) for v in visits)),
+            "afkSeconds": round(afk_total),
+            "identity": tracker.identity(run_id),
+        },
+        "baselineRun": baseline,
+        "baselineRuns": {act: choice["run"] for act, choice in baselines.items()},
+        # Per act: zones, towns, their total (what the live act clock shows) and the AFK share of it.
+        "acts": {act: figures["total"] for act, figures in breakdown.items()},
+        "actBreakdown": breakdown,
+        # AFK time is part of the times above, not taken out of them: this is the breakdown.
+        "actAfk": {act: figures["afk"] for act, figures in breakdown.items()},
+        "afk": {
+            "seconds": round(afk_total),
+            "townSeconds": round(sum(piece["seconds"] for piece in pieces if is_town(piece["area"]))),
+            "intervals": [
+                {
+                    "start": piece["start"],
+                    "end": piece["end"],
+                    "seconds": round(piece["seconds"]),
+                    "area": piece["area"],
+                    "zone": content.zone_name(piece["area"]),
+                    "reason": piece["reason"],
+                }
+                for piece in pieces
+            ],
+        },
+        "splits": splits,
+        # The run against its baselines so far: finished acts against their baseline act times, the
+        # act being played by its finished zones (each act has its own baseline run, choose_baseline).
+        "pace": {"delta": round(pace_delta) if pace_delta is not None else None},
+        "zones": rows,
+        "biggestLosses": sorted((row for row in rows if row["lost"] > 0), key=lambda row: -row["lost"])[:5],
+        # Zones entered more than once. A resume visit after an unknown gap is not an entry.
+        "reentries": [
+            {key: row[key] for key in ("area", "zone", "entries", "reentries", "resumes", "seconds")} for row in rows if row["entries"] > 1
+        ],
+        "unknownGaps": {"seconds": round(sum(gap["seconds"] for gap in gaps)), "count": len(gaps), "counted": False},
+        "town": {"seconds": round(town_seconds), "trips": town_trips},
+        "deaths": death_rows,
+        "loading": {
+            "seconds": round(loading[0]),
+            "screens": loading[1],
+            "overlapsZoneTime": True,
+            "note": "Loading screens happen inside zone visits: this time is already part of the zone times.",
+        },
+        "underLevelled": [row["zone"] for row in rows if row["underLevelled"]],
+        # Not a run that happened: the fastest time per zone over all runs, added up, plus this run's town time.
+        "sumOfBest": round(sum(best_zones.get(content.canonical(row["area"]), row["seconds"]) for row in rows) + town_seconds),
+        "sumOfBestNote": "Fastest time per zone over all runs (this one included) plus this run's town time; no single run played it. Compare with baselineRuns for a real run.",
+        "zoneSeconds": sum(row["seconds"] for row in rows),
+        "contentRevision": run["content_rev"],
+    }
+
+
+def _act_key(act: str | int | None) -> str | None:
+    if act is None:
+        return None
+    text = str(act).strip()
+    return f"Act {text}" if text.isdigit() else text
+
+
+def compact_report(report: dict[str, Any], content: Content, act: str | int | None = None, limit: int = 8) -> dict[str, Any]:
+    """The report reduced to what an agent needs to coach: totals, per-act figures, the baseline,
+    and the zones that lost the most time against it, with the evidence and the route advice."""
+    wanted = _act_key(act)
+    run = report["run"]
+    rows = [row for row in report["zones"] if wanted is None or row["act"] == wanted]
+    differences = []
+    for row in sorted(rows, key=lambda row: -(row["lost"] or 0)):
+        if row["best"] is None or row["lost"] <= 0:
+            continue
+        zone = content.zone(row["area"]) or {}
+        evidence = {
+            "reentries": row["reentries"],
+            "deaths": row["deaths"],
+            "underLevelled": row["underLevelled"],
+            "afkSeconds": row["afkSeconds"],
+            "resumesAfterUnknownGap": row["resumes"],
+        }
+        differences.append(
+            {
+                "area": row["area"],
+                "zone": row["zone"],
+                "act": row["act"],
+                "seconds": row["seconds"],
+                "baselineSeconds": row["best"],
+                "lost": row["lost"],
+                "evidence": {key: value for key, value in evidence.items() if value},
+                "route": zone.get("route"),
+                "objective": zone.get("objective"),
+                "tip": (zone.get("tips") or [None])[0],
+            }
+        )
+        if len(differences) == limit:
+            break
+    acts = [
+        {"act": name, **figures, "baselineRun": report["baselineRuns"].get(name)}
+        for name, figures in report["actBreakdown"].items()
+        if wanted is None or name == wanted
+    ]
+    return {
+        "run": {key: run.get(key) for key in ("id", "character", "class", "label", "level", "status", "partial", "start_area", "identity")},
+        "totals": {
+            "seconds": run["seconds"],
+            "afkSeconds": run["afkSeconds"],
+            "townSeconds": report["town"]["seconds"],
+            "deaths": len(report["deaths"]),
+            "loadingSeconds": report["loading"]["seconds"],
+            "unknownGapSeconds": report["unknownGaps"]["seconds"],
+        },
+        "acts": acts,
+        "baselineRun": report["baselineRun"],
+        "baselineRuns": report["baselineRuns"],
+        "differences": differences,
+        "sumOfBest": report["sumOfBest"],
+        "contentRevision": report["contentRevision"],
+        "limits": list(INFERENCE_LIMITS),
+    }

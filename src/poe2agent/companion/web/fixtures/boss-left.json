@@ -1,0 +1,73 @@
+{
+  "example": true,
+  "note": "Example data for the Field view with every step done while a side boss here that must be done is still unconfirmed: zoneComplete is false, so the page asks for the boss instead of pointing at the exit. Not verified game facts.",
+  "state": {
+    "now": 1795600000,
+    "mode": "field",
+    "zoneComplete": false,
+    "area": "G1_2",
+    "zoneName": "Clearfell",
+    "act": "Act I",
+    "areaLevel": 2,
+    "zoneSeconds": 301,
+    "objective": "Open both exits and take their waypoints before moving on.",
+    "yourNote": null,
+    "tips": ["Follow the road: both exits sit at the end of a dirt track.", "The checkpoint in the middle is a quick way back after the boss."],
+    "sources": [],
+    "steps": [
+      { "index": 0, "text": "Open the stash chest by the campfire", "at": "C", "kind": "loot", "status": "done" },
+      { "index": 1, "text": "Find the Mud Burrow entrance and step inside", "at": "W", "kind": "zone-exit", "zone": "G1_3", "status": "done" },
+      { "index": 2, "text": "Find the Grelwood gate and take its waypoint", "at": "NE", "kind": "waypoint", "zone": "G1_4", "status": "done" },
+      { "index": 3, "text": "Ignore the side paths in the south-east", "kind": "skip", "status": "done" },
+      { "index": 4, "text": "Find Beira's den in the north", "at": "N", "kind": "quest", "status": "done" },
+      { "index": 5, "text": "Leave through the Grelwood gate", "at": "NE", "kind": "zone-exit", "zone": "G1_4", "status": "done" }
+    ],
+    "layout": {
+      "shape": "open",
+      "entrance": "S",
+      "exit": { "direction": "NE", "rule": "Exit is usually on the far side from the entrance", "confidence": "medium", "label": "The Grelwood" },
+      "pois": [
+        { "kind": "checkpoint", "label": "Checkpoint", "at": "C", "short": null },
+        { "kind": "deadend", "label": "Dead end", "at": "SE", "short": null },
+        { "kind": "loot", "label": "Hunter's cache", "note": "under a lean-to beside one of the checkpoints; which one changes", "short": "under a lean-to by a checkpoint" }
+      ],
+      "confidence": "medium",
+      "note": "roads lead to both exits"
+    },
+    "nextZones": [
+      { "id": "G1_4", "name": "The Grelwood", "objective": "Find the waypoint, then the Red Vale" },
+      { "id": "G1_3", "name": "Mud Burrow", "objective": "Optional: kill the Devourer" }
+    ],
+    "sideBosses": [
+      { "name": "Beira of the Rotten Pack", "zone": "Clearfell", "here": true, "reward": "+10% Cold Resistance", "verdict": "must", "status": "encountered", "progress": "encountered", "confidence": "high", "manual": false },
+      { "name": "The Devourer", "zone": "Mud Burrow", "here": false, "reward": "example reward", "verdict": "recommended", "status": "pending", "progress": "open", "confidence": "high", "manual": false },
+      { "name": "Example boss D", "zone": "Hunting Grounds", "here": false, "reward": "example reward", "verdict": "skip", "status": "pending", "progress": "open", "confidence": "medium", "manual": false }
+    ],
+    "run": {
+      "id": 7, "character": "ExampleWitch", "class": "Witch", "label": "example run", "level": 3,
+      "seconds": 1187, "actSeconds": 1187, "best": 2462, "deaths": 1, "deathsThisAct": 1, "levelState": "on",
+      "passivePoints": { "earned": 4, "spent": 4, "unspent": 0, "estimate": true },
+      "versusBest": { "zoneBest": 318, "atEntry": 886, "bestAtEntry": 844, "entryDelta": 42 },
+      "afkSeconds": 0, "actAfkSeconds": 0,
+      "splits": {
+        "act": "Act I", "current": "G1_2", "baselineRun": 6, "hasBest": true,
+        "zones": [
+          { "area": "G1_1", "name": "The Riverbank", "shortName": "Riverbank", "status": "done", "seconds": 310, "afkSeconds": 0, "atEntry": 0, "best": 268, "bestAtEntry": 0 },
+          { "area": "G1_2", "name": "Clearfell", "shortName": "Clearfell", "status": "current", "seconds": 301, "afkSeconds": 0, "atEntry": 886, "best": 318, "bestAtEntry": 844 },
+          { "area": "G1_3", "name": "Mud Burrow", "shortName": "Mud Burrow", "status": "done", "seconds": 364, "afkSeconds": 0, "atEntry": 420, "best": 402, "bestAtEntry": 400 },
+          { "area": "G1_4", "name": "The Grelwood", "shortName": "Grelwood", "status": "todo", "seconds": null, "afkSeconds": 0, "atEntry": null, "best": 270, "bestAtEntry": 1180 },
+          { "area": "G1_5", "name": "The Red Vale", "shortName": "Red Vale", "status": "todo", "seconds": null, "afkSeconds": 0, "atEntry": null, "best": 240, "bestAtEntry": 1450 },
+          { "area": "G1_6", "name": "The Grim Tangle", "shortName": "Grim Tangle", "status": "todo", "seconds": null, "afkSeconds": 0, "atEntry": null, "best": 330, "bestAtEntry": 1690 },
+          { "area": "G1_11", "name": "Cemetery of the Eternals", "shortName": "Cemetery", "status": "todo", "seconds": null, "afkSeconds": 0, "atEntry": null, "best": 544, "bestAtEntry": 2020 },
+          { "area": "G1_8", "name": "Hunting Grounds", "shortName": "Hunting Grounds", "status": "todo", "seconds": null, "afkSeconds": 0, "atEntry": null, "best": 410, "bestAtEntry": 2564 },
+          { "area": "G1_15", "name": "Ogham Manor", "shortName": "Manor", "status": "todo", "seconds": null, "afkSeconds": 0, "atEntry": null, "best": 520, "bestAtEntry": 2974 }
+        ]
+      }
+    },
+    "filter": { "filter": "example-campaign", "ok": true, "time": 1795599000 },
+    "filterStage": null,
+    "game": { "lastLine": 1795599998, "running": true },
+    "rewardsToCollect": [],
+    "afk": false, "afkSince": null, "afkReason": null, "controller": true, "zoneAfkSeconds": 0
+  }
+}

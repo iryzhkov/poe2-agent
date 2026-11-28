@@ -1,0 +1,87 @@
+{
+  "example": true,
+  "note": "Example data that stresses the Field view: a long zone name, eight steps with long text, an over-best act split, a player-corrected exit and a ring layout. Not verified game facts.",
+  "state": {
+    "now": 1795600000,
+    "mode": "field",
+    "zoneComplete": false,
+    "area": "G3_6",
+    "zoneName": "The Drowned City of Example Names",
+    "act": "Act III",
+    "areaLevel": 38,
+    "zoneSeconds": 3725,
+    "objective": "Work around the flooded ring clockwise, pulling each lever, then drop into the temple.",
+    "yourNote": "Second lever hides behind the collapsed bridge.",
+    "tips": ["Levers glow on the minimap once you are within a screen of them.", "The temple door only opens after all three levers."],
+    "sources": [],
+    "steps": [
+      { "index": 0, "text": "Touch the waypoint right at the entrance", "at": "SW", "kind": "waypoint", "status": "done" },
+      { "index": 1, "text": "Pull the first lever on the western quay", "at": "W", "kind": "quest", "status": "done" },
+      { "index": 2, "text": "Do not clear the flooded market", "kind": "skip", "status": "done" },
+      { "index": 3, "text": "Pull the second lever behind the collapsed bridge", "at": "NW", "kind": "quest", "status": "done" },
+      { "index": 4, "text": "Kill the example side boss guarding the northern stairs", "at": "N", "kind": "sideboss", "status": "current" },
+      { "index": 5, "text": "Pull the third lever on the eastern quay", "at": "E", "kind": "quest", "status": "todo" },
+      { "index": 6, "text": "Take the checkpoint beside the temple door", "at": "E", "kind": "quest", "status": "todo" },
+      { "index": 7, "text": "Drop into the Example Temple", "at": "SE", "kind": "zone-exit", "zone": "G3_7", "status": "todo" }
+    ],
+    "layout": {
+      "shape": "ring",
+      "entrance": "SW",
+      "exit": { "direction": "E", "rule": "Temple door faces the entrance across the water", "confidence": "yours", "label": "Example Temple" },
+      "pois": [
+        { "kind": "waypoint", "label": "Waypoint", "at": "SW", "short": null },
+        { "kind": "loot", "label": "Chest", "at": "S", "short": null },
+        { "kind": "deadend", "label": "Dead end", "at": "NE", "short": null },
+        { "kind": "sideboss", "label": "Northern stairs", "at": "N", "note": "at the top of the stairs past the two braziers; the arena closes behind you", "short": "top of the stairs, past the two braziers" },
+        { "kind": "loot", "label": "Example sunken reliquary", "note": "under whichever bridge has collapsed; look for the bubbles", "short": "under whichever bridge has collapsed" },
+        { "kind": "quest", "label": "Example ferryman", "short": null }
+      ],
+      "confidence": "low",
+      "note": "the middle is water"
+    },
+    "nextZones": [
+      { "id": "G3_7", "name": "Example Temple", "objective": "Boss at the bottom, three floors down" }
+    ],
+    "sideBosses": [
+      { "name": "Example side boss with a long name", "zone": "The Drowned City", "reward": "+30 Spirit", "verdict": "recommended", "status": "here" }
+    ],
+    "run": {
+      "id": 7, "character": "ExampleWitch", "class": "Witch", "label": "example run", "level": 41,
+      "seconds": 11125, "actSeconds": 4410, "best": 4100, "deaths": 12, "deathsThisAct": 3, "levelState": "over",
+      "passivePoints": { "earned": 52, "spent": 41, "unspent": 11, "estimate": true },
+      "versusBest": { "zoneBest": 498, "atEntry": 7400, "bestAtEntry": 7100, "entryDelta": 300 },
+      "afkSeconds": 2475, "actAfkSeconds": 2010,
+      "splits": {
+        "act": "Act III", "current": "G3_6", "baselineRun": 6, "hasBest": true,
+        "zones": [
+          { "area": "G3_1", "name": "Sandswept Marsh", "shortName": "Marsh", "status": "done", "seconds": 300, "afkSeconds": 0, "atEntry": 6715, "best": 280, "bestAtEntry": 6500 },
+          { "area": "G3_2", "name": "Example jungle", "shortName": "Jungle", "status": "done", "seconds": 420, "afkSeconds": 170, "atEntry": 6790, "best": 289, "bestAtEntry": 6600 },
+          { "area": "G3_3", "name": "Jungle Ruins", "shortName": "Ruins", "status": "done", "seconds": 250, "afkSeconds": 0, "atEntry": 6900, "best": 310, "bestAtEntry": 6700 },
+          { "area": "G3_4", "name": "The Venom Crypts", "shortName": "Venom Crypts", "status": "done", "seconds": 200, "afkSeconds": 0, "atEntry": 7000, "best": 200, "bestAtEntry": 6800 },
+          { "area": "G3_5", "name": "Infested Barrens", "shortName": "Barrens", "status": "done", "seconds": 380, "afkSeconds": 0, "atEntry": 7100, "best": 260, "bestAtEntry": 6900 },
+          { "area": "G3_6", "name": "The Drowned City of Example Names", "shortName": "Drowned City", "status": "current", "seconds": 3980, "afkSeconds": 1840, "atEntry": 7400, "best": 498, "bestAtEntry": 7100 },
+          { "area": "G3_7", "name": "Chimeral Wetlands", "shortName": "Wetlands", "status": "todo", "seconds": null, "afkSeconds": 0, "atEntry": null, "best": 400, "bestAtEntry": 7600 },
+          { "area": "G3_8", "name": "The Matlan Waterways", "shortName": "Waterways", "status": "todo", "seconds": null, "afkSeconds": 0, "atEntry": null, "best": 350, "bestAtEntry": 8000 },
+          { "area": "G3_9", "name": "Example machinarium", "shortName": "Machinarium", "status": "todo", "seconds": null, "afkSeconds": 0, "atEntry": null, "best": 300, "bestAtEntry": 8350 },
+          { "area": "G3_10", "name": "Example sanctum", "shortName": "Sanctum", "status": "todo", "seconds": null, "afkSeconds": 0, "atEntry": null, "best": 420, "bestAtEntry": 8650 },
+          { "area": "G3_11", "name": "The Azak Bog", "shortName": "Azak Bog", "status": "todo", "seconds": null, "afkSeconds": 0, "atEntry": null, "best": 310, "bestAtEntry": 9070 },
+          { "area": "G3_12", "name": "Apex of Filth", "shortName": "Apex", "status": "todo", "seconds": null, "afkSeconds": 0, "atEntry": null, "best": 90, "bestAtEntry": 9380 },
+          { "area": "G3_13", "name": "Example temple", "shortName": "Temple", "status": "todo", "seconds": null, "afkSeconds": 0, "atEntry": null, "best": null, "bestAtEntry": null },
+          { "area": "G3_14", "name": "Utzaal", "shortName": "Utzaal", "status": "todo", "seconds": null, "afkSeconds": 0, "atEntry": null, "best": 330, "bestAtEntry": 9900 },
+          { "area": "G3_15", "name": "Aggorat", "shortName": "Aggorat", "status": "todo", "seconds": null, "afkSeconds": 0, "atEntry": null, "best": 300, "bestAtEntry": 10230 },
+          { "area": "G3_16", "name": "The Black Chambers", "shortName": "Black Chambers", "status": "todo", "seconds": null, "afkSeconds": 0, "atEntry": null, "best": 1450, "bestAtEntry": 10530 }
+        ]
+      }
+    },
+    "filter": { "filter": "example-campaign", "ok": true, "time": 1795599000 },
+    "filterWarning": { "kind": "unplanned", "filter": "JVxKM9hX", "source": "log", "planned": ["Mapping", "example-campaign"] },
+    "filterStage": {
+      "filter": "example-campaign", "plan": "example plan",
+      "active": ["Rares with life", "caster bases", "gold piles above 200", "all currency"],
+      "next": { "areaLevel": 46, "where": "Isle of Kin", "starts": ["hide magic armour"], "ends": ["gold piles above 200"] }
+    },
+    "game": { "lastLine": 1795599999, "running": true },
+    "rewardsToCollect": [],
+    "afk": true, "afkSince": 1795599400, "afkReason": "idle", "controller": true, "zoneAfkSeconds": 1840
+  }
+}

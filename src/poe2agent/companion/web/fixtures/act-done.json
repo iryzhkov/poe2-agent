@@ -1,0 +1,957 @@
+{
+ "example": true,
+ "note": "Example of the first seconds of Act III, with the end-of-Act II card; built from a synthetic log with the shipped content.",
+ "state": {
+  "now": 1795552940.0,
+  "mode": "field",
+  "area": "G3_1",
+  "zoneName": "Sandswept Marsh",
+  "act": "Act III",
+  "areaLevel": 32,
+  "zoneSeconds": 20.0,
+  "objective": "Reach the Ziggurat Encampment; grab the Jeweller's Orb chest.",
+  "steps": [
+   {
+    "text": "Talk to The Hooded One",
+    "kind": "quest",
+    "at": "S",
+    "atConfidence": "high",
+    "index": 0,
+    "id": "0",
+    "status": "current",
+    "auto": false,
+    "marked": null
+   },
+   {
+    "text": "Leave the start area and keep going to the far wall",
+    "index": 1,
+    "id": "1",
+    "status": "todo",
+    "auto": false,
+    "marked": null
+   },
+   {
+    "text": "Find the town entrance on that wall, tag its checkpoint",
+    "at": "N",
+    "atConfidence": "high",
+    "index": 2,
+    "id": "2",
+    "status": "todo",
+    "auto": false,
+    "marked": null
+   },
+   {
+    "text": "Follow the wall for the campfire chest (Jeweller's Orb)",
+    "kind": "loot",
+    "at": "NW",
+    "atConfidence": "medium",
+    "index": 3,
+    "id": "3",
+    "status": "todo",
+    "auto": false,
+    "marked": null
+   },
+   {
+    "text": "Enter the Ziggurat Encampment",
+    "kind": "zone-exit",
+    "at": "N",
+    "atConfidence": "high",
+    "zone": "G3_town",
+    "index": 4,
+    "id": "4",
+    "status": "todo",
+    "auto": false,
+    "marked": null,
+    "zoneName": "town"
+   }
+  ],
+  "routePosition": {
+   "index": 1,
+   "count": 14
+  },
+  "exits": null,
+  "levelling": null,
+  "tips": [
+   "The Jeweller's Orb chest is worth the short detour at league start."
+  ],
+  "layout": {
+   "shape": "linear",
+   "entrance": "S",
+   "exit": {
+    "direction": "N",
+    "rule": "town entrance is on the far wall opposite the entrance",
+    "confidence": "high"
+   },
+   "pois": [
+    {
+     "kind": "loot",
+     "label": "Orok campfire chest",
+     "note": "beside the town entrance, left or right",
+     "at": "NW",
+     "short": "beside the town entrance, left or right"
+    },
+    {
+     "kind": "sideboss",
+     "label": "Rootdredge (Foul Ritual)",
+     "note": "middle of the first third",
+     "at": "S",
+     "short": "middle of the first third"
+    },
+    {
+     "kind": "loot",
+     "label": "Hanging Tree",
+     "note": "magic ring",
+     "short": "magic ring"
+    },
+    {
+     "kind": "exit",
+     "label": "Ziggurat Encampment (town)",
+     "at": "N",
+     "note": "on the far wall",
+     "short": "on the far wall"
+    }
+   ],
+   "confidence": "high",
+   "note": "Long rectangle. Sources name the camp Orok Campsite, Orok Campfire or Azak Campfire. Sketch frame: entrance drawn at S; the real zone rotates or mirrors by seed, so read compass points relative to where you enter."
+  },
+  "yourNote": null,
+  "yourNoteScope": null,
+  "sources": [
+   "https://mobalytics.gg/poe-2/guides/campaign-layout-act-3",
+   "https://domistae.github.io/poe2-leveling/poe2_act3_guide.html",
+   "https://maxroll.gg/poe2/getting-started/path-of-exile-2-campaign-guide",
+   "https://poe2db.tw/us/Act_3",
+   "https://web.archive.org/web/20260109134343/https://mobalytics.gg/poe-2/guides/campaign-layout-act-3"
+  ],
+  "contentRevision": "0.5.5 r5",
+  "game": {
+   "lastLine": 1795552950.0,
+   "running": true,
+   "quietSeconds": 0
+  },
+  "filterStage": null,
+  "filterWarning": null,
+  "rewardsToCollect": [],
+  "nextZones": [
+   {
+    "id": "G3_3",
+    "name": "Jungle Ruins",
+    "objective": "Kill Silverfist, find the Venom Crypts, exit to the Infested Barrens; later raise the Waterways.",
+    "levelling": {
+     "rating": "good",
+     "reason": "Many elites and minor bosses besides Mighty Silverfist.",
+     "sources": [
+      "https://gamerant.com/path-exile-2-best-places-farm-xp-poe2/",
+      "https://www.mmoexp.com/News/best-places-to-farm-xp-in-path-of-exile-2.html"
+     ]
+    }
+   },
+   {
+    "id": "G3_2_1",
+    "name": "Infested Barrens",
+    "objective": "Meet Alva and continue to the Chimeral Wetlands.",
+    "levelling": null
+   }
+  ],
+  "filter": null,
+  "afk": false,
+  "afkSince": null,
+  "afkReason": null,
+  "controller": false,
+  "zoneAfkSeconds": 0,
+  "run": {
+   "id": 1,
+   "character": "Example",
+   "class": "Sorceress",
+   "label": null,
+   "level": 28,
+   "partial": false,
+   "startArea": "G1_1",
+   "startAreaName": "The Riverbank",
+   "identity": {
+    "status": "confirmed"
+   },
+   "seconds": 9500.0,
+   "actSeconds": 20.0,
+   "actFieldSeconds": 20.0,
+   "actTownSeconds": 0.0,
+   "afkSeconds": 0,
+   "actAfkSeconds": 0.0,
+   "unknownGaps": 0,
+   "deaths": 0,
+   "deathsThisAct": 0,
+   "levelState": "under",
+   "levelGap": 4,
+   "best": null,
+   "baselineRun": null,
+   "passivePoints": {
+    "earned": 29,
+    "spent": 31,
+    "unspent": 0,
+    "estimate": true,
+    "source": "estimate",
+    "inferredWeaponSet": 0,
+    "unconfirmed": 6,
+    "assumed": 2,
+    "overspent": 0,
+    "weaponSet": {
+     "earned": 2,
+     "spent": 0,
+     "perSet": [
+      0,
+      0
+     ],
+     "unspent": 2,
+     "unconfirmed": 6,
+     "assumed": 0
+    }
+   },
+   "versusBest": {
+    "zoneBest": null,
+    "atEntry": 9480.0,
+    "bestAtEntry": null,
+    "entryDelta": null
+   },
+   "splits": {
+    "act": "Act III",
+    "current": "G3_1",
+    "baselineRun": null,
+    "hasBest": false,
+    "zones": [
+     {
+      "area": "G3_1",
+      "name": "Sandswept Marsh",
+      "shortName": "Sandswept Marsh",
+      "status": "current",
+      "seconds": 20.0,
+      "afkSeconds": 0.0,
+      "atEntry": 9480.0,
+      "best": null,
+      "bestAtEntry": null,
+      "record": null
+     },
+     {
+      "area": "G3_3",
+      "name": "Jungle Ruins",
+      "shortName": "Jungle Ruins",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0.0,
+      "atEntry": null,
+      "best": null,
+      "bestAtEntry": null,
+      "record": null
+     },
+     {
+      "area": "G3_2_1",
+      "name": "Infested Barrens",
+      "shortName": "Infested Barrens",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0.0,
+      "atEntry": null,
+      "best": null,
+      "bestAtEntry": null,
+      "record": null
+     },
+     {
+      "area": "G3_5",
+      "name": "Chimeral Wetlands",
+      "shortName": "Chimeral Wetlands",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0.0,
+      "atEntry": null,
+      "best": null,
+      "bestAtEntry": null,
+      "record": null
+     },
+     {
+      "area": "G3_6_1",
+      "name": "Jiquani's Machinarium",
+      "shortName": "Jiquani's Machinarium",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0.0,
+      "atEntry": null,
+      "best": null,
+      "bestAtEntry": null,
+      "record": null
+     },
+     {
+      "area": "G3_6_2",
+      "name": "Jiquani's Sanctum",
+      "shortName": "Jiquani's Sanctum",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0.0,
+      "atEntry": null,
+      "best": null,
+      "bestAtEntry": null,
+      "record": null
+     },
+     {
+      "area": "G3_2_2",
+      "name": "The Matlan Waterways",
+      "shortName": "Matlan Waterways",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0.0,
+      "atEntry": null,
+      "best": null,
+      "bestAtEntry": null,
+      "record": null
+     },
+     {
+      "area": "G3_7",
+      "name": "The Azak Bog",
+      "shortName": "Azak Bog",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0.0,
+      "atEntry": null,
+      "best": null,
+      "bestAtEntry": null,
+      "record": null
+     },
+     {
+      "area": "G3_8",
+      "name": "The Drowned City",
+      "shortName": "Drowned City",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0.0,
+      "atEntry": null,
+      "best": null,
+      "bestAtEntry": null,
+      "record": null
+     },
+     {
+      "area": "G3_11",
+      "name": "Apex of Filth",
+      "shortName": "Apex of Filth",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0.0,
+      "atEntry": null,
+      "best": null,
+      "bestAtEntry": null,
+      "record": null
+     },
+     {
+      "area": "G3_12",
+      "name": "Temple of Kopec",
+      "shortName": "Temple of Kopec",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0.0,
+      "atEntry": null,
+      "best": null,
+      "bestAtEntry": null,
+      "record": null
+     },
+     {
+      "area": "G3_14",
+      "name": "Utzaal",
+      "shortName": "Utzaal",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0.0,
+      "atEntry": null,
+      "best": null,
+      "bestAtEntry": null,
+      "record": null
+     },
+     {
+      "area": "G3_16",
+      "name": "Aggorat",
+      "shortName": "Aggorat",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0.0,
+      "atEntry": null,
+      "best": null,
+      "bestAtEntry": null,
+      "record": null
+     },
+     {
+      "area": "G3_17",
+      "name": "The Black Chambers",
+      "shortName": "Black Chambers",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0.0,
+      "atEntry": null,
+      "best": null,
+      "bestAtEntry": null,
+      "record": null
+     }
+    ]
+   },
+   "baselineMatch": null,
+   "baselineClass": null,
+   "uncutGems": {
+    "collected": 1,
+    "available": 18
+   },
+   "projection": {
+    "factor": 1.2,
+    "act": {
+     "eta": 20.0,
+     "pace": null,
+     "remaining": 0.0,
+     "ratio": null,
+     "fallback": [],
+     "unknown": [
+      "G3_1",
+      "G3_3",
+      "G3_2_1",
+      "G3_5",
+      "G3_6_1",
+      "G3_6_2",
+      "G3_2_2",
+      "G3_7",
+      "G3_8",
+      "G3_11",
+      "G3_12",
+      "G3_14",
+      "G3_16",
+      "G3_17"
+     ],
+     "baseline": null
+    },
+    "run": {
+     "eta": 9500.0,
+     "pace": null,
+     "baseline": null,
+     "partial": true,
+     "missing": 2
+    }
+   },
+   "paceBar": null
+  },
+  "buildPlan": null,
+  "sideBosses": [
+   {
+    "name": "Rootdredge",
+    "zone": "Sandswept Marsh",
+    "here": true,
+    "reward": "Level 9 uncut skill gem",
+    "upgrade": null,
+    "kind": null,
+    "verdict": "skip",
+    "status": "here",
+    "progress": "open",
+    "confidence": "high",
+    "manual": false,
+    "gems": [
+     {
+      "type": "skill",
+      "level": 9
+     }
+    ]
+   },
+   {
+    "name": "Mighty Silverfist",
+    "zone": "Jungle Ruins",
+    "here": false,
+    "reward": "+2 Passive Skill Points and 2 Weapon Set Passive Skill Points (Book of Specialisation)",
+    "upgrade": "+2 passives",
+    "kind": "passives",
+    "verdict": "must",
+    "status": "pending",
+    "progress": "open",
+    "confidence": "high",
+    "manual": false,
+    "gems": []
+   },
+   {
+    "name": "Corpse-snake Venom (The Slithering Dead)",
+    "zone": "The Venom Crypts",
+    "here": false,
+    "reward": "Permanent choice: +25% Stun Threshold, +30% Elemental Ailment Threshold or +25% Mana Regeneration",
+    "upgrade": "stun, ailment or mana",
+    "kind": "boon",
+    "verdict": "recommended",
+    "status": "pending",
+    "progress": "open",
+    "confidence": "high",
+    "manual": true,
+    "gems": []
+   },
+   {
+    "name": "Blackjaw, the Remnant",
+    "zone": "Jiquani's Machinarium",
+    "here": false,
+    "reward": "+10% Fire Resistance",
+    "upgrade": "+10% fire res",
+    "kind": "fire",
+    "verdict": "must",
+    "status": "pending",
+    "progress": "open",
+    "confidence": "high",
+    "manual": false,
+    "gems": []
+   },
+   {
+    "name": "Ignagduk, the Bog Witch",
+    "zone": "The Azak Bog",
+    "here": false,
+    "reward": "+30 Spirit and a level 10 Uncut Spirit Gem (from the Gembloom Skull)",
+    "upgrade": "+30 spirit",
+    "kind": "spirit",
+    "verdict": "must",
+    "status": "pending",
+    "progress": "open",
+    "confidence": "high",
+    "manual": false,
+    "gems": [
+     {
+      "type": "spirit",
+      "level": 10
+     }
+    ]
+   },
+   {
+    "name": "Mektul, the Forgemaster",
+    "zone": "The Molten Vault",
+    "here": false,
+    "reward": "Reforging Bench (first character) and a level 10 uncut skill gem, from Oswald for the Hammer of Kamasa",
+    "upgrade": null,
+    "kind": null,
+    "verdict": "skip",
+    "status": "pending",
+    "progress": "open",
+    "confidence": "medium",
+    "manual": false,
+    "gems": [
+     {
+      "type": "skill",
+      "level": 10,
+      "from": "Oswald"
+     }
+    ]
+   },
+   {
+    "name": "Sacrificial Dais (Aggorat)",
+    "zone": "Aggorat",
+    "here": false,
+    "reward": "+2 Passive Skill Points and 2 Weapon Set Passive Skill Points (Blood Sacrifice)",
+    "upgrade": "+2 passives",
+    "kind": "passives",
+    "verdict": "must",
+    "status": "pending",
+    "progress": "open",
+    "confidence": "high",
+    "manual": true,
+    "gems": []
+   },
+   {
+    "name": "The Trial of Chaos",
+    "zone": "The Trial of Chaos",
+    "here": false,
+    "reward": "2 Ascendancy Passive Skill Points (needs an Inscribed Ultimatum)",
+    "upgrade": "+2 ascendancy",
+    "kind": "ascendancy",
+    "verdict": "recommended",
+    "status": "pending",
+    "progress": "open",
+    "confidence": "high",
+    "manual": true,
+    "gems": []
+   }
+  ],
+  "upgrades": {
+   "act": "Act III",
+   "items": [
+    {
+     "name": "Mighty Silverfist",
+     "upgrade": "+2 passives",
+     "kind": "passives",
+     "reward": "+2 Passive Skill Points and 2 Weapon Set Passive Skill Points (Book of Specialisation)",
+     "zone": "G3_3",
+     "zoneName": "Jungle Ruins",
+     "here": false,
+     "status": "open",
+     "progress": "open",
+     "manual": false,
+     "auto": false,
+     "verdict": "must",
+     "confidence": "high"
+    },
+    {
+     "name": "Corpse-snake Venom (The Slithering Dead)",
+     "upgrade": "stun, ailment or mana",
+     "kind": "boon",
+     "reward": "Permanent choice: +25% Stun Threshold, +30% Elemental Ailment Threshold or +25% Mana Regeneration",
+     "zone": "G3_4",
+     "zoneName": "The Venom Crypts",
+     "here": false,
+     "status": "open",
+     "progress": "open",
+     "manual": true,
+     "auto": false,
+     "verdict": "recommended",
+     "confidence": "high"
+    },
+    {
+     "name": "Blackjaw, the Remnant",
+     "upgrade": "+10% fire res",
+     "kind": "fire",
+     "reward": "+10% Fire Resistance",
+     "zone": "G3_6_1",
+     "zoneName": "Jiquani's Machinarium",
+     "here": false,
+     "status": "open",
+     "progress": "open",
+     "manual": false,
+     "auto": false,
+     "verdict": "must",
+     "confidence": "high"
+    },
+    {
+     "name": "Ignagduk, the Bog Witch",
+     "upgrade": "+30 spirit",
+     "kind": "spirit",
+     "reward": "+30 Spirit and a level 10 Uncut Spirit Gem (from the Gembloom Skull)",
+     "zone": "G3_7",
+     "zoneName": "The Azak Bog",
+     "here": false,
+     "status": "open",
+     "progress": "open",
+     "manual": false,
+     "auto": false,
+     "verdict": "must",
+     "confidence": "high"
+    },
+    {
+     "name": "Sacrificial Dais (Aggorat)",
+     "upgrade": "+2 passives",
+     "kind": "passives",
+     "reward": "+2 Passive Skill Points and 2 Weapon Set Passive Skill Points (Blood Sacrifice)",
+     "zone": "G3_16",
+     "zoneName": "Aggorat",
+     "here": false,
+     "status": "open",
+     "progress": "open",
+     "manual": true,
+     "auto": false,
+     "verdict": "must",
+     "confidence": "high"
+    },
+    {
+     "name": "The Trial of Chaos",
+     "upgrade": "+2 ascendancy",
+     "kind": "ascendancy",
+     "reward": "2 Ascendancy Passive Skill Points (needs an Inscribed Ultimatum)",
+     "zone": "G3_10",
+     "zoneName": "The Trial of Chaos",
+     "here": false,
+     "status": "open",
+     "progress": "open",
+     "manual": true,
+     "auto": false,
+     "verdict": "recommended",
+     "confidence": "high"
+    }
+   ],
+   "done": 0,
+   "total": 6,
+   "earlier": [
+    {
+     "act": "Act I",
+     "items": [
+      {
+       "name": "The Crowbell",
+       "upgrade": "+2 passives",
+       "kind": "passives",
+       "reward": "+2 Passive Skill Points and 2 Weapon Set Passive Skill Points (Book of Specialisation)",
+       "zone": "G1_11",
+       "zoneName": "Hunting Grounds",
+       "here": false,
+       "status": "missed",
+       "progress": "open",
+       "manual": false,
+       "auto": false,
+       "verdict": "must",
+       "confidence": "high"
+      },
+      {
+       "name": "Una's Lute",
+       "upgrade": "+2 passives",
+       "kind": "passives",
+       "reward": "+2 Passive Skill Points and 2 Weapon Set Passive Skill Points (Book of Specialisation)",
+       "zone": "G1_13_1",
+       "zoneName": "Ogham Farmlands",
+       "here": false,
+       "status": "missed",
+       "progress": "open",
+       "manual": true,
+       "auto": false,
+       "verdict": "must",
+       "confidence": "high"
+      }
+     ]
+    },
+    {
+     "act": "Act II",
+     "items": [
+      {
+       "name": "Relic Altar (Ancient Vows)",
+       "upgrade": "+1 charm slot",
+       "kind": "charm",
+       "reward": "+1 Charm Slot and a charm buff choice",
+       "zone": "G2_6",
+       "zoneName": "Valley of the Titans",
+       "here": false,
+       "status": "missed",
+       "progress": "open",
+       "manual": true,
+       "auto": false,
+       "verdict": "must",
+       "confidence": "high"
+      },
+      {
+       "name": "Fallen Dekhara (Tradition's Toll)",
+       "upgrade": "+2 passives",
+       "kind": "passives",
+       "reward": "+2 Passive Skill Points and 2 Weapon Set Passive Skill Points (Book of Specialisation)",
+       "zone": "G2_8",
+       "zoneName": "Deshar",
+       "here": false,
+       "status": "missed",
+       "progress": "open",
+       "manual": true,
+       "auto": false,
+       "verdict": "must",
+       "confidence": "high"
+      },
+      {
+       "name": "Sisters of Garukhan",
+       "upgrade": "+10% lightning res",
+       "kind": "lightning",
+       "reward": "+10% Lightning Resistance",
+       "zone": "G2_9_2",
+       "zoneName": "The Spires of Deshar",
+       "here": false,
+       "status": "missed",
+       "progress": "open",
+       "manual": true,
+       "auto": false,
+       "verdict": "must",
+       "confidence": "high"
+      },
+      {
+       "name": "Trial of the Sekhemas",
+       "upgrade": "+2 ascendancy",
+       "kind": "ascendancy",
+       "reward": "2 Ascendancy Passive Skill Points (needs a Djinn Barya)",
+       "zone": "G2_13",
+       "zoneName": "Trial of the Sekhemas",
+       "here": false,
+       "status": "missed",
+       "progress": "open",
+       "manual": true,
+       "auto": false,
+       "verdict": "must",
+       "confidence": "high"
+      }
+     ]
+    }
+   ],
+   "ascendancy": 0
+  },
+  "nextTrial": {
+   "name": "Trial of the Sekhemas",
+   "zone": "G2_13",
+   "zoneName": "Trial of the Sekhemas",
+   "areaLevel": 22,
+   "key": "Djinn Barya",
+   "keyFrom": "Balbala in the Traitor's Passage, or the two vultures in Deshar",
+   "number": 1,
+   "level": 28,
+   "planLevel": null,
+   "check": null,
+   "ready": true,
+   "now": false
+  },
+  "zoneComplete": false,
+  "leftBehind": null,
+  "lastAct": {
+   "act": "Act 2",
+   "next": "Act 3",
+   "at": 1795552920.0,
+   "title": "Act II",
+   "seconds": 5160.0,
+   "baseline": 4920.0,
+   "delta": 240,
+   "collected": [
+    "+2 passives"
+   ],
+   "missed": [
+    "+1 charm slot",
+    "+2 passives",
+    "+10% lightning res",
+    "+2 ascendancy"
+   ],
+   "deaths": 0,
+   "slowest": {
+    "zone": "G2_9_1",
+    "zoneName": "Path of Mourning",
+    "lost": 95
+   },
+   "missedWhere": [
+    {
+     "upgrade": "+2 passives",
+     "kind": "passives",
+     "zone": "G2_4_1",
+     "zoneName": "Keth"
+    },
+    {
+     "upgrade": "+1 charm slot",
+     "kind": "charm",
+     "zone": "G2_6",
+     "zoneName": "Valley of the Titans"
+    },
+    {
+     "upgrade": "+10% lightning res",
+     "kind": "lightning",
+     "zone": "G2_9_2",
+     "zoneName": "The Spires of Deshar"
+    },
+    {
+     "upgrade": "+2 ascendancy",
+     "kind": "ascendancy",
+     "zone": "G2_13",
+     "zoneName": "Trial of the Sekhemas"
+    }
+   ]
+  },
+  "actDots": [
+   {
+    "zone": "G3_1",
+    "name": "Sandswept Marsh",
+    "state": "current",
+    "mark": null
+   },
+   {
+    "zone": "G3_3",
+    "name": "Jungle Ruins",
+    "state": "ahead",
+    "mark": "open"
+   },
+   {
+    "zone": "G3_2_1",
+    "name": "Infested Barrens",
+    "state": "ahead",
+    "mark": null
+   },
+   {
+    "zone": "G3_5",
+    "name": "Chimeral Wetlands",
+    "state": "ahead",
+    "mark": null
+   },
+   {
+    "zone": "G3_6_1",
+    "name": "Jiquani's Machinarium",
+    "state": "ahead",
+    "mark": "open"
+   },
+   {
+    "zone": "G3_6_2",
+    "name": "Jiquani's Sanctum",
+    "state": "ahead",
+    "mark": null
+   },
+   {
+    "zone": "G3_2_2",
+    "name": "The Matlan Waterways",
+    "state": "ahead",
+    "mark": null
+   },
+   {
+    "zone": "G3_7",
+    "name": "The Azak Bog",
+    "state": "ahead",
+    "mark": "open"
+   },
+   {
+    "zone": "G3_8",
+    "name": "The Drowned City",
+    "state": "ahead",
+    "mark": null
+   },
+   {
+    "zone": "G3_11",
+    "name": "Apex of Filth",
+    "state": "ahead",
+    "mark": null
+   },
+   {
+    "zone": "G3_12",
+    "name": "Temple of Kopec",
+    "state": "ahead",
+    "mark": null
+   },
+   {
+    "zone": "G3_14",
+    "name": "Utzaal",
+    "state": "ahead",
+    "mark": null
+   },
+   {
+    "zone": "G3_16",
+    "name": "Aggorat",
+    "state": "ahead",
+    "mark": "open"
+   },
+   {
+    "zone": "G3_17",
+    "name": "The Black Chambers",
+    "state": "ahead",
+    "mark": null
+   }
+  ],
+  "hero": {
+   "kind": "under",
+   "big": "−4",
+   "label": "levels under · slow down",
+   "icon": "under",
+   "tone": "bad"
+  },
+  "observation": {
+   "lastLine": 1795552950.0,
+   "ageSeconds": -10.0,
+   "gameRunning": true,
+   "quiet": false,
+   "serverRunning": true,
+   "serverSeen": 1795828339.24525
+  },
+  "verdict": {
+   "kind": "push",
+   "headline": "Push on",
+   "tone": "calm",
+   "upgrade": null,
+   "level": {
+    "kind": "push",
+    "words": "Push on",
+    "detail": "clear packs on the way",
+    "target": 32,
+    "gap": 4,
+    "severity": "warn",
+    "level": 28
+   },
+   "band": true,
+   "severity": "warn",
+   "nextUpgrade": {
+    "upgrade": "+2 passives",
+    "kind": "passives",
+    "zone": "G3_3",
+    "zoneName": "Jungle Ruins",
+    "distance": 1
+   },
+   "visiting": null
+  }
+ }
+}

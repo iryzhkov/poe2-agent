@@ -1,0 +1,63 @@
+{
+  "example": true,
+  "note": "Example data for the Field view on a first run: there is no earlier run to compare with, so the split bar shows times without colour and there is no delta. Names, steps and times are illustrative, not verified game facts.",
+  "state": {
+    "now": 1795600000,
+    "mode": "field",
+    "zoneComplete": false,
+    "area": "G1_4",
+    "zoneName": "The Grelwood",
+    "act": "Act I",
+    "areaLevel": 4,
+    "zoneSeconds": 188,
+    "objective": "Find the waypoint, then the way to the Red Vale.",
+    "yourNote": null,
+    "tips": ["The waypoint is usually near the middle of the wood."],
+    "sources": [],
+    "steps": [
+      { "index": 0, "text": "Take the waypoint", "at": "C", "kind": "waypoint", "status": "done" },
+      { "index": 1, "text": "Find the entrance to the Red Vale", "at": "E", "kind": "zone-exit", "zone": "G1_5", "status": "current" },
+      { "index": 2, "text": "Come back for the Grim Tangle", "at": "N", "kind": "zone-exit", "zone": "G1_6", "status": "todo" }
+    ],
+    "layout": {
+      "shape": "branching",
+      "entrance": "SW",
+      "exit": { "direction": "E", "rule": "Two exits: east first, north later", "confidence": "low", "label": "The Red Vale" },
+      "pois": [],
+      "confidence": "low",
+      "note": "paths fork often"
+    },
+    "nextZones": [
+      { "id": "G1_5", "name": "The Red Vale", "objective": "Collect the three runes" },
+      { "id": "G1_6", "name": "The Grim Tangle", "objective": "Find the way down" }
+    ],
+    "sideBosses": [],
+    "run": {
+      "id": 1, "character": "ExampleMonk", "class": "Monk", "label": null, "level": 5,
+      "seconds": 1462, "actSeconds": 1462, "best": null, "deaths": 0, "deathsThisAct": 0, "levelState": "on",
+      "passivePoints": { "earned": 4, "spent": 4, "unspent": 0, "estimate": true },
+      "versusBest": { "zoneBest": null, "atEntry": 1274, "bestAtEntry": null, "entryDelta": null },
+      "afkSeconds": 222, "actAfkSeconds": 222,
+      "splits": {
+        "act": "Act I", "current": "G1_4", "baselineRun": null, "hasBest": false,
+        "zones": [
+          { "area": "G1_1", "name": "The Riverbank", "shortName": "Riverbank", "status": "done", "seconds": 342, "afkSeconds": 0, "atEntry": 0, "best": null, "bestAtEntry": null },
+          { "area": "G1_2", "name": "Clearfell", "shortName": "Clearfell", "status": "done", "seconds": 468, "afkSeconds": 222, "atEntry": 342, "best": null, "bestAtEntry": null },
+          { "area": "G1_3", "name": "Mud Burrow", "shortName": "Mud Burrow", "status": "done", "seconds": 296, "afkSeconds": 0, "atEntry": 810, "best": null, "bestAtEntry": null },
+          { "area": "G1_4", "name": "The Grelwood", "shortName": "Grelwood", "status": "current", "seconds": 188, "afkSeconds": 0, "atEntry": 1274, "best": null, "bestAtEntry": null },
+          { "area": "G1_5", "name": "The Red Vale", "shortName": "Red Vale", "status": "todo", "seconds": null, "afkSeconds": 0, "atEntry": null, "best": null, "bestAtEntry": null },
+          { "area": "G1_6", "name": "The Grim Tangle", "shortName": "Grim Tangle", "status": "todo", "seconds": null, "afkSeconds": 0, "atEntry": null, "best": null, "bestAtEntry": null },
+          { "area": "G1_11", "name": "Cemetery of the Eternals", "shortName": "Cemetery", "status": "todo", "seconds": null, "afkSeconds": 0, "atEntry": null, "best": null, "bestAtEntry": null },
+          { "area": "G1_8", "name": "Hunting Grounds", "shortName": "Hunting Grounds", "status": "todo", "seconds": null, "afkSeconds": 0, "atEntry": null, "best": null, "bestAtEntry": null },
+          { "area": "G1_9", "name": "Freythorn", "shortName": "Freythorn", "status": "todo", "seconds": null, "afkSeconds": 0, "atEntry": null, "best": null, "bestAtEntry": null },
+          { "area": "G1_15", "name": "Ogham Manor", "shortName": "Manor", "status": "todo", "seconds": null, "afkSeconds": 0, "atEntry": null, "best": null, "bestAtEntry": null }
+        ]
+      }
+    },
+    "filter": null,
+    "filterStage": null,
+    "game": { "lastLine": 1795599998, "running": true },
+    "rewardsToCollect": [],
+    "afk": false, "afkSince": null, "afkReason": null, "controller": false, "zoneAfkSeconds": 0
+  }
+}

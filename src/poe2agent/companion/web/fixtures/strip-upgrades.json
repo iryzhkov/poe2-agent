@@ -1,0 +1,917 @@
+{
+ "example": true,
+ "note": "Example of the act strip with permanent upgrades collected, missed and still to do: a Sorceress run in Act III against an earlier Sorceress run that finished Acts I to III, built from synthetic logs with the shipped content (times invented).",
+ "view": "field",
+ "state": {
+  "now": 1795571536.0,
+  "mode": "field",
+  "area": "G3_6_1",
+  "zoneName": "Jiquani's Machinarium",
+  "act": "Act III",
+  "areaLevel": 37,
+  "zoneSeconds": 140.0,
+  "objective": "Use small soul cores to open doors, kill Blackjaw, reach the Sanctum.",
+  "steps": [
+   {
+    "text": "Talk to Alva in the first room",
+    "kind": "quest",
+    "at": "S",
+    "atConfidence": "medium",
+    "index": 0,
+    "id": "0",
+    "status": "current",
+    "auto": false,
+    "marked": null
+   },
+   {
+    "text": "Find the first Small Soul Core in a side room",
+    "kind": "quest",
+    "at": "SW",
+    "atConfidence": "low",
+    "index": 1,
+    "id": "1",
+    "status": "todo",
+    "auto": false,
+    "marked": null
+   },
+   {
+    "text": "Place it on the Stone Altar by Alva",
+    "kind": "quest",
+    "at": "S",
+    "atConfidence": "medium",
+    "index": 2,
+    "id": "2",
+    "status": "todo",
+    "auto": false,
+    "marked": null
+   },
+   {
+    "text": "Collect more cores; open the Blackjaw door in a far corner",
+    "kind": "quest",
+    "at": "NW",
+    "atConfidence": "medium",
+    "index": 3,
+    "id": "3",
+    "status": "done",
+    "auto": false,
+    "marked": null,
+    "reward": "+10% fire res",
+    "rewardVerdict": "must"
+   },
+   {
+    "text": "Kill Blackjaw, the Remnant",
+    "kind": "sideboss",
+    "at": "NW",
+    "atConfidence": "medium",
+    "index": 4,
+    "id": "4",
+    "status": "done",
+    "auto": false,
+    "marked": null,
+    "reward": "+10% fire res",
+    "rewardVerdict": "must"
+   },
+   {
+    "text": "Open the Sanctum door straight ahead",
+    "opensAfter": {
+     "text": "the soul cores",
+     "step": 3
+    },
+    "kind": "zone-exit",
+    "at": "N",
+    "atConfidence": "medium",
+    "zone": "G3_6_2",
+    "index": 5,
+    "id": "5",
+    "status": "todo",
+    "auto": false,
+    "marked": null,
+    "zoneName": "Jiquani's Sanctum"
+   }
+  ],
+  "routePosition": {
+   "index": 5,
+   "count": 14
+  },
+  "exits": {
+   "found": 0,
+   "total": 1,
+   "locked": 0,
+   "items": [
+    {
+     "zone": "G3_6_2",
+     "name": "Jiquani's Sanctum",
+     "found": false,
+     "optional": false,
+     "unsure": false,
+     "locked": false,
+     "opensAfter": "the soul cores"
+    }
+   ]
+  },
+  "levelling": null,
+  "tips": [
+   "A loot filter that shows soul cores saves searching."
+  ],
+  "layout": {
+   "shape": "branching",
+   "entrance": "S",
+   "exit": {
+    "direction": "N",
+    "rule": "Sanctum passage is in a straight line from the start of the second section",
+    "confidence": "medium"
+   },
+   "pois": [
+    {
+     "kind": "quest",
+     "label": "First Small Soul Core",
+     "note": "left or right side room of the first section",
+     "at": "SW",
+     "short": "left or right side room of the first…"
+    },
+    {
+     "kind": "sideboss",
+     "label": "Blackjaw door",
+     "note": "in either far corner; usually the corner at the main tunnel's last turn before the first blockage",
+     "short": "a far corner, at the tunnel's last turn",
+     "at": "NW"
+    },
+    {
+     "kind": "exit",
+     "label": "Jiquani's Sanctum door",
+     "at": "N",
+     "note": "straight on from the start of the second section",
+     "short": "straight on from the start of the…"
+    },
+    {
+     "kind": "quest",
+     "label": "Alva and Stone Altar",
+     "at": "S",
+     "note": "central room of the first section",
+     "short": "central room of the first section"
+    }
+   ],
+   "confidence": "medium",
+   "note": "Second section is a long central corridor with side rooms; 4 small cores in total. Sketch frame: entrance drawn at S; the real zone rotates or mirrors by seed, so read compass points relative to where you enter."
+  },
+  "yourNote": null,
+  "yourNoteScope": null,
+  "sources": [
+   "https://mobalytics.gg/poe-2/guides/campaign-layout-act-3",
+   "https://domistae.github.io/poe2-leveling/poe2_act3_guide.html",
+   "https://maxroll.gg/poe2/getting-started/path-of-exile-2-campaign-guide",
+   "https://poe2db.tw/us/Act_3",
+   "https://web.archive.org/web/20260109134343/https://mobalytics.gg/poe-2/guides/campaign-layout-act-3"
+  ],
+  "contentRevision": "0.5.5 r5",
+  "game": {
+   "lastLine": 1795571601.0,
+   "running": true,
+   "quietSeconds": 0
+  },
+  "filterStage": null,
+  "filterWarning": null,
+  "rewardsToCollect": [],
+  "nextZones": [
+   {
+    "id": "G3_6_2",
+    "name": "Jiquani's Sanctum",
+    "objective": "Power both generators, kill Zicoatl and take the Large Soul Core.",
+    "levelling": null
+   },
+   {
+    "id": "G3_2_2",
+    "name": "The Matlan Waterways",
+    "objective": "Cross the canals; take the Azak Bog side entrance.",
+    "levelling": null
+   }
+  ],
+  "filter": null,
+  "afk": false,
+  "afkSince": null,
+  "afkReason": null,
+  "controller": false,
+  "zoneAfkSeconds": 0,
+  "run": {
+   "id": 2,
+   "character": "Example",
+   "class": "Sorceress",
+   "label": null,
+   "level": 36,
+   "partial": false,
+   "startArea": "G1_1",
+   "startAreaName": "The Riverbank",
+   "identity": {
+    "status": "confirmed"
+   },
+   "seconds": 10807.0,
+   "actSeconds": 1462.0,
+   "actFieldSeconds": 1375.0,
+   "actTownSeconds": 87.0,
+   "afkSeconds": 0,
+   "actAfkSeconds": 0.0,
+   "unknownGaps": 0,
+   "deaths": 2,
+   "deathsThisAct": 0,
+   "levelState": "on",
+   "levelGap": 1,
+   "best": 4351.0,
+   "baselineRun": 1,
+   "passivePoints": {
+    "earned": 43,
+    "spent": 0,
+    "unspent": 43,
+    "estimate": true,
+    "source": "estimate",
+    "inferredWeaponSet": 0,
+    "unconfirmed": 0,
+    "assumed": 0,
+    "overspent": 0,
+    "weaponSet": {
+     "earned": 8,
+     "spent": 0,
+     "perSet": [
+      0,
+      0
+     ],
+     "unspent": 8,
+     "unconfirmed": 0,
+     "assumed": 0
+    }
+   },
+   "versusBest": {
+    "zoneBest": 197.0,
+    "atEntry": 10667.0,
+    "bestAtEntry": 11140.0,
+    "entryDelta": -473.0
+   },
+   "splits": {
+    "act": "Act III",
+    "current": "G3_6_1",
+    "baselineRun": 1,
+    "hasBest": true,
+    "zones": [
+     {
+      "area": "G3_1",
+      "name": "Sandswept Marsh",
+      "shortName": "Sandswept Marsh",
+      "status": "done",
+      "seconds": 332.0,
+      "afkSeconds": 0.0,
+      "atEntry": 9432.0,
+      "best": 325.0,
+      "bestAtEntry": 9862.0,
+      "record": 325.0
+     },
+     {
+      "area": "G3_3",
+      "name": "Jungle Ruins",
+      "shortName": "Jungle Ruins",
+      "status": "done",
+      "seconds": 414.0,
+      "afkSeconds": 0.0,
+      "atEntry": 9764.0,
+      "best": 379.0,
+      "bestAtEntry": 10187.0,
+      "record": 379.0
+     },
+     {
+      "area": "G3_2_1",
+      "name": "Infested Barrens",
+      "shortName": "Infested Barrens",
+      "status": "done",
+      "seconds": 321.0,
+      "afkSeconds": 0.0,
+      "atEntry": 10178.0,
+      "best": 384.0,
+      "bestAtEntry": 10566.0,
+      "record": 384.0
+     },
+     {
+      "area": "G3_5",
+      "name": "Chimeral Wetlands",
+      "shortName": "Chimeral Wetlands",
+      "status": "done",
+      "seconds": 168.0,
+      "afkSeconds": 0.0,
+      "atEntry": 10499.0,
+      "best": 190.0,
+      "bestAtEntry": 10950.0,
+      "record": 190.0
+     },
+     {
+      "area": "G3_6_1",
+      "name": "Jiquani's Machinarium",
+      "shortName": "Jiquani's Machinarium",
+      "status": "current",
+      "seconds": 140.0,
+      "afkSeconds": 0.0,
+      "atEntry": 10667.0,
+      "best": 197.0,
+      "bestAtEntry": 11140.0,
+      "record": 197.0
+     },
+     {
+      "area": "G3_6_2",
+      "name": "Jiquani's Sanctum",
+      "shortName": "Jiquani's Sanctum",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0.0,
+      "atEntry": null,
+      "best": 297.0,
+      "bestAtEntry": 11337.0,
+      "record": 297.0
+     },
+     {
+      "area": "G3_2_2",
+      "name": "The Matlan Waterways",
+      "shortName": "Matlan Waterways",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0.0,
+      "atEntry": null,
+      "best": 428.0,
+      "bestAtEntry": 11634.0,
+      "record": 428.0
+     },
+     {
+      "area": "G3_7",
+      "name": "The Azak Bog",
+      "shortName": "Azak Bog",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0.0,
+      "atEntry": null,
+      "best": 279.0,
+      "bestAtEntry": 12062.0,
+      "record": 279.0
+     },
+     {
+      "area": "G3_8",
+      "name": "The Drowned City",
+      "shortName": "Drowned City",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0.0,
+      "atEntry": null,
+      "best": 265.0,
+      "bestAtEntry": 12341.0,
+      "record": 265.0
+     },
+     {
+      "area": "G3_11",
+      "name": "Apex of Filth",
+      "shortName": "Apex of Filth",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0.0,
+      "atEntry": null,
+      "best": 239.0,
+      "bestAtEntry": 12606.0,
+      "record": 239.0
+     },
+     {
+      "area": "G3_12",
+      "name": "Temple of Kopec",
+      "shortName": "Temple of Kopec",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0.0,
+      "atEntry": null,
+      "best": 264.0,
+      "bestAtEntry": 12845.0,
+      "record": 264.0
+     },
+     {
+      "area": "G3_14",
+      "name": "Utzaal",
+      "shortName": "Utzaal",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0.0,
+      "atEntry": null,
+      "best": 258.0,
+      "bestAtEntry": 13109.0,
+      "record": 258.0
+     },
+     {
+      "area": "G3_16",
+      "name": "Aggorat",
+      "shortName": "Aggorat",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0.0,
+      "atEntry": null,
+      "best": 338.0,
+      "bestAtEntry": 13367.0,
+      "record": 338.0
+     },
+     {
+      "area": "G3_17",
+      "name": "The Black Chambers",
+      "shortName": "Black Chambers",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0.0,
+      "atEntry": null,
+      "best": 418.0,
+      "bestAtEntry": 13705.0,
+      "record": 418.0
+     }
+    ]
+   },
+   "baselineMatch": "same-class",
+   "baselineClass": "Sorceress",
+   "uncutGems": {
+    "collected": 1,
+    "available": 18
+   },
+   "projection": {
+    "factor": 1.2,
+    "act": {
+     "eta": 4873.6,
+     "pace": 4209.343505477308,
+     "remaining": 2843.0,
+     "ratio": 0.9663536776212832,
+     "fallback": [],
+     "unknown": [],
+     "baseline": 4351.0
+    },
+    "run": {
+     "eta": 17705.8,
+     "pace": 16362.567292644757,
+     "baseline": 17029.0,
+     "partial": false,
+     "missing": 0,
+     "fallbackActs": []
+    }
+   },
+   "paceBar": {
+    "fill": 0.3360147092622386,
+    "colour": "good",
+    "baseline": 4351.0,
+    "bestPossible": 4261.0
+   }
+  },
+  "buildPlan": null,
+  "sideBosses": [
+   {
+    "name": "Rootdredge",
+    "zone": "Sandswept Marsh",
+    "here": false,
+    "reward": "Level 9 uncut skill gem",
+    "upgrade": null,
+    "kind": null,
+    "verdict": "skip",
+    "status": "pending",
+    "progress": "open",
+    "confidence": "high",
+    "manual": false,
+    "gems": [
+     {
+      "type": "skill",
+      "level": 9
+     }
+    ]
+   },
+   {
+    "name": "Mighty Silverfist",
+    "zone": "Jungle Ruins",
+    "here": false,
+    "reward": "+2 Passive Skill Points and 2 Weapon Set Passive Skill Points (Book of Specialisation)",
+    "upgrade": "+2 passives",
+    "kind": "passives",
+    "verdict": "must",
+    "status": "pending",
+    "progress": "open",
+    "confidence": "high",
+    "manual": false,
+    "gems": []
+   },
+   {
+    "name": "Corpse-snake Venom (The Slithering Dead)",
+    "zone": "The Venom Crypts",
+    "here": false,
+    "reward": "Permanent choice: +25% Stun Threshold, +30% Elemental Ailment Threshold or +25% Mana Regeneration",
+    "upgrade": "stun, ailment or mana",
+    "kind": "boon",
+    "verdict": "recommended",
+    "status": "pending",
+    "progress": "open",
+    "confidence": "high",
+    "manual": true,
+    "gems": []
+   },
+   {
+    "name": "Blackjaw, the Remnant",
+    "zone": "Jiquani's Machinarium",
+    "here": true,
+    "reward": "+10% Fire Resistance",
+    "upgrade": "+10% fire res",
+    "kind": "fire",
+    "verdict": "must",
+    "status": "done",
+    "progress": "confirmed",
+    "confidence": "high",
+    "manual": false,
+    "gems": []
+   },
+   {
+    "name": "Ignagduk, the Bog Witch",
+    "zone": "The Azak Bog",
+    "here": false,
+    "reward": "+30 Spirit and a level 10 Uncut Spirit Gem (from the Gembloom Skull)",
+    "upgrade": "+30 spirit",
+    "kind": "spirit",
+    "verdict": "must",
+    "status": "pending",
+    "progress": "open",
+    "confidence": "high",
+    "manual": false,
+    "gems": [
+     {
+      "type": "spirit",
+      "level": 10
+     }
+    ]
+   },
+   {
+    "name": "Mektul, the Forgemaster",
+    "zone": "The Molten Vault",
+    "here": false,
+    "reward": "Reforging Bench (first character) and a level 10 uncut skill gem, from Oswald for the Hammer of Kamasa",
+    "upgrade": null,
+    "kind": null,
+    "verdict": "skip",
+    "status": "pending",
+    "progress": "open",
+    "confidence": "medium",
+    "manual": false,
+    "gems": [
+     {
+      "type": "skill",
+      "level": 10,
+      "from": "Oswald"
+     }
+    ]
+   },
+   {
+    "name": "Sacrificial Dais (Aggorat)",
+    "zone": "Aggorat",
+    "here": false,
+    "reward": "+2 Passive Skill Points and 2 Weapon Set Passive Skill Points (Blood Sacrifice)",
+    "upgrade": "+2 passives",
+    "kind": "passives",
+    "verdict": "must",
+    "status": "pending",
+    "progress": "open",
+    "confidence": "high",
+    "manual": true,
+    "gems": []
+   },
+   {
+    "name": "The Trial of Chaos",
+    "zone": "The Trial of Chaos",
+    "here": false,
+    "reward": "2 Ascendancy Passive Skill Points (needs an Inscribed Ultimatum)",
+    "upgrade": "+2 ascendancy",
+    "kind": "ascendancy",
+    "verdict": "recommended",
+    "status": "pending",
+    "progress": "open",
+    "confidence": "high",
+    "manual": true,
+    "gems": []
+   }
+  ],
+  "upgrades": {
+   "act": "Act III",
+   "items": [
+    {
+     "name": "Mighty Silverfist",
+     "upgrade": "+2 passives",
+     "kind": "passives",
+     "reward": "+2 Passive Skill Points and 2 Weapon Set Passive Skill Points (Book of Specialisation)",
+     "zone": "G3_3",
+     "zoneName": "Jungle Ruins",
+     "here": false,
+     "status": "missed",
+     "progress": "open",
+     "manual": false,
+     "auto": false,
+     "verdict": "must",
+     "confidence": "high"
+    },
+    {
+     "name": "Corpse-snake Venom (The Slithering Dead)",
+     "upgrade": "stun, ailment or mana",
+     "kind": "boon",
+     "reward": "Permanent choice: +25% Stun Threshold, +30% Elemental Ailment Threshold or +25% Mana Regeneration",
+     "zone": "G3_4",
+     "zoneName": "The Venom Crypts",
+     "here": false,
+     "status": "open",
+     "progress": "open",
+     "manual": true,
+     "auto": false,
+     "verdict": "recommended",
+     "confidence": "high"
+    },
+    {
+     "name": "Blackjaw, the Remnant",
+     "upgrade": "+10% fire res",
+     "kind": "fire",
+     "reward": "+10% Fire Resistance",
+     "zone": "G3_6_1",
+     "zoneName": "Jiquani's Machinarium",
+     "here": true,
+     "status": "done",
+     "progress": "confirmed",
+     "manual": false,
+     "auto": false,
+     "verdict": "must",
+     "confidence": "high"
+    },
+    {
+     "name": "Ignagduk, the Bog Witch",
+     "upgrade": "+30 spirit",
+     "kind": "spirit",
+     "reward": "+30 Spirit and a level 10 Uncut Spirit Gem (from the Gembloom Skull)",
+     "zone": "G3_7",
+     "zoneName": "The Azak Bog",
+     "here": false,
+     "status": "open",
+     "progress": "open",
+     "manual": false,
+     "auto": false,
+     "verdict": "must",
+     "confidence": "high"
+    },
+    {
+     "name": "Sacrificial Dais (Aggorat)",
+     "upgrade": "+2 passives",
+     "kind": "passives",
+     "reward": "+2 Passive Skill Points and 2 Weapon Set Passive Skill Points (Blood Sacrifice)",
+     "zone": "G3_16",
+     "zoneName": "Aggorat",
+     "here": false,
+     "status": "open",
+     "progress": "open",
+     "manual": true,
+     "auto": false,
+     "verdict": "must",
+     "confidence": "high"
+    },
+    {
+     "name": "The Trial of Chaos",
+     "upgrade": "+2 ascendancy",
+     "kind": "ascendancy",
+     "reward": "2 Ascendancy Passive Skill Points (needs an Inscribed Ultimatum)",
+     "zone": "G3_10",
+     "zoneName": "The Trial of Chaos",
+     "here": false,
+     "status": "open",
+     "progress": "open",
+     "manual": true,
+     "auto": false,
+     "verdict": "recommended",
+     "confidence": "high"
+    }
+   ],
+   "done": 1,
+   "total": 6,
+   "earlier": [
+    {
+     "act": "Act II",
+     "items": [
+      {
+       "name": "Relic Altar (Ancient Vows)",
+       "upgrade": "+1 charm slot",
+       "kind": "charm",
+       "reward": "+1 Charm Slot and a charm buff choice",
+       "zone": "G2_6",
+       "zoneName": "Valley of the Titans",
+       "here": false,
+       "status": "missed",
+       "progress": "open",
+       "manual": true,
+       "auto": false,
+       "verdict": "must",
+       "confidence": "high"
+      }
+     ]
+    }
+   ],
+   "ascendancy": 0
+  },
+  "nextTrial": {
+   "name": "The Trial of Chaos",
+   "zone": "G3_10",
+   "zoneName": "The Trial of Chaos",
+   "areaLevel": 38,
+   "key": "Inscribed Ultimatum",
+   "keyFrom": "Xyclucian in the Chimeral Wetlands",
+   "number": 2,
+   "level": 36,
+   "planLevel": null,
+   "check": null,
+   "ready": false,
+   "now": false
+  },
+  "zoneComplete": false,
+  "leftBehind": null,
+  "lastAct": {
+   "act": "Act 2",
+   "next": "Act 3",
+   "at": 1795570161.0,
+   "title": "Act II",
+   "seconds": 5322.0,
+   "baseline": 5473.0,
+   "delta": -151.0,
+   "collected": [
+    "+2 passives",
+    "+2 passives",
+    "+10% lightning res",
+    "+2 ascendancy"
+   ],
+   "missed": [
+    "+1 charm slot"
+   ],
+   "deaths": 1,
+   "slowest": {
+    "zone": "G2_5_2",
+    "zoneName": "The Bone Pits",
+    "lost": 60.0
+   },
+   "runSeconds": 9432,
+   "runBaseline": 9772,
+   "runDelta": -340,
+   "missedWhere": [
+    {
+     "upgrade": "+1 charm slot",
+     "kind": "charm",
+     "zone": "G2_6",
+     "zoneName": "Valley of the Titans"
+    }
+   ]
+  },
+  "levelAdvice": null,
+  "actDots": [
+   {
+    "zone": "G3_1",
+    "name": "Sandswept Marsh",
+    "state": "done",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G3_3",
+    "name": "Jungle Ruins",
+    "state": "done",
+    "mark": "missed",
+    "ups": [
+     {
+      "kind": "passives",
+      "upgrade": "+2 passives",
+      "status": "missed"
+     }
+    ]
+   },
+   {
+    "zone": "G3_2_1",
+    "name": "Infested Barrens",
+    "state": "done",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G3_5",
+    "name": "Chimeral Wetlands",
+    "state": "done",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G3_6_1",
+    "name": "Jiquani's Machinarium",
+    "state": "current",
+    "mark": null,
+    "ups": [
+     {
+      "kind": "fire",
+      "upgrade": "+10% fire res",
+      "status": "done"
+     }
+    ]
+   },
+   {
+    "zone": "G3_6_2",
+    "name": "Jiquani's Sanctum",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G3_2_2",
+    "name": "The Matlan Waterways",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G3_7",
+    "name": "The Azak Bog",
+    "state": "ahead",
+    "mark": "open",
+    "ups": [
+     {
+      "kind": "spirit",
+      "upgrade": "+30 spirit",
+      "status": "todo"
+     }
+    ]
+   },
+   {
+    "zone": "G3_8",
+    "name": "The Drowned City",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G3_11",
+    "name": "Apex of Filth",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G3_12",
+    "name": "Temple of Kopec",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G3_14",
+    "name": "Utzaal",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G3_16",
+    "name": "Aggorat",
+    "state": "ahead",
+    "mark": "open",
+    "ups": [
+     {
+      "kind": "passives",
+      "upgrade": "+2 passives",
+      "status": "todo"
+     }
+    ]
+   },
+   {
+    "zone": "G3_17",
+    "name": "The Black Chambers",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   }
+  ],
+  "hero": {
+   "kind": "exits",
+   "big": "1",
+   "label": "exit to find",
+   "icon": "exit",
+   "tone": "todo"
+  },
+  "observation": {
+   "lastLine": 1795571601.0,
+   "ageSeconds": -65.0,
+   "gameRunning": true,
+   "quiet": false,
+   "serverRunning": true,
+   "serverSeen": 1795835204.2765028
+  },
+  "verdict": {
+   "kind": "push",
+   "headline": "No upgrade · 1 exit",
+   "tone": "calm",
+   "upgrade": null,
+   "level": null,
+   "band": false,
+   "severity": "mild",
+   "nextUpgrade": {
+    "upgrade": "+30 spirit",
+    "kind": "spirit",
+    "zone": "G3_7",
+    "zoneName": "The Azak Bog",
+    "distance": 3
+   },
+   "visiting": null
+  }
+ }
+}

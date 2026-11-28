@@ -1,0 +1,250 @@
+"""Level-tiered search strings for the English PoE2 vendor and stash UI.
+
+Profiles ship in data/vendor_profiles.yaml; the settings file can add its own under
+[vendor.profiles] and choose one with vendor.profile (see settings.py).
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import re
+import subprocess
+import sys
+import warnings
+from dataclasses import dataclass
+from functools import cache
+from importlib.resources import files
+from pathlib import Path
+
+import yaml
+
+from . import settings
+
+# The profile used when neither a command nor the settings choose one (settings key vendor.profile).
+DEFAULT_PROFILE = "sorceress-campaign"
+SEARCH_LIMIT = 250
+PROC_ROOT = Path("/proc")
+logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class VendorSearch:
+    regex: str
+    min_level: int
+    max_level: int | None
+
+    @property
+    def band(self) -> str:
+        return f"{self.min_level}–{self.max_level}" if self.max_level else f"{self.min_level}+"
+
+
+@cache
+def shipped_profiles() -> dict:
+    return yaml.safe_load(
+        files("poe2agent").joinpath("data", "vendor_profiles.yaml").read_text(encoding="utf-8")
+    )
+
+
+def profiles() -> dict:
+    """The shipped profiles with the settings file's profiles over them."""
+    return {**shipped_profiles(), **settings.current().vendor_profiles}
+
+
+def _digit_range(first: int, last: int) -> str:
+    if first == last:
+        return str(first)
+    if last - first == 1:
+        return f"[{first}{last}]"
+    return r"\d" if (first, last) == (0, 9) else rf"[{first}-{last}]"
+
+
+def _at_least(minimum: int) -> str:
+    """Match canonical, unpadded integers from minimum through 999.
+
+    Walk the cutoff's digits from right to left. For each position, keep the
+    preceding digits, admit a larger digit here, and allow any remaining digits.
+    """
+    if not 1 <= minimum <= 999:
+        raise ValueError(f"Vendor minimum must be between 1 and 999, got {minimum}")
+    if minimum == 1:
+        return r"[1-9]\d?\d?"
+    if minimum == 10:
+        return r"[1-9]\d\d?"
+    digits = str(minimum)
+    # Trailing zeroes already allow any digit at those positions.
+    prefix = digits.rstrip("0")
+    alternatives = []
+    for index in range(len(prefix) - 1, -1, -1):
+        first = int(prefix[index]) + (index != len(prefix) - 1)
+        if first <= 9:
+            alternatives.append(
+                prefix[:index] + _digit_range(first, 9) + r"\d" * (len(digits) - index - 1)
+            )
+    for width in range(len(digits) + 1, 4):
+        alternatives.append(r"[1-9]" + r"\d" * (width - 1))
+    return "(" + "|".join(alternatives) + ")" if len(alternatives) > 1 else alternatives[0]
+
+
+def vendor_search(level: int, profile: str | None = None) -> VendorSearch:
+    """The search for a character level; profile defaults to the settings' vendor.profile."""
+    if level < 1:
+        raise ValueError("Character level must be at least 1")
+    profile = profile or settings.get("vendor.profile")
+    config = profiles().get(profile)
+    if config is None:
+        raise ValueError(f"Unknown vendor profile: {profile}")
+    upper = None
+    for band in reversed(config["bands"]):
+        start = band["level"]
+        if level >= start:
+            break
+        upper = start - 1
+    else:
+        raise ValueError(f"No vendor band for level {level} in {profile}")
+    return compile_band(profile, config, start, upper)
+
+
+def compile_band(profile: str, config: dict, start: int, upper: int | None) -> VendorSearch:
+    """The search for the profile's band that starts at level start. KeyError names a placeholder
+    the patterns use and the band does not set; ValueError says the search is too long."""
+    return _compile_search(profile, json.dumps(config, sort_keys=True), start, upper)
+
+
+@cache
+def _compile_search(profile: str, config_json: str, start: int, upper: int | None) -> VendorSearch:
+    config = json.loads(config_json)
+    band = next(band for band in config["bands"] if band["level"] == start)
+    # Numbers are minimum values; text is inserted as written (for band-specific alternatives).
+    ranges = {name: value if isinstance(value, str) else _at_least(value) for name, value in band.items() if name != "level"}
+    terms = ["|".join(pattern.format_map(ranges) for pattern in config["patterns"]),
+             *(gate.format_map(ranges) for gate in config.get("gates", ()))]
+    regex = " ".join(f'"{term}"' for term in terms)
+    if len(regex) > SEARCH_LIMIT:
+        raise ValueError(f"Vendor profile {profile}, level {start}: {len(regex)} characters exceeds {SEARCH_LIMIT}")
+    return VendorSearch(regex, start, upper)
+
+
+def _game_display() -> str | None:
+    """Use the newest Path of Exile process with a local X display."""
+    candidates: list[tuple[int, int, str]] = []
+    try:
+        processes = list(PROC_ROOT.iterdir())
+    except OSError:
+        return None
+    for process in processes:
+        if not process.name.isdecimal():
+            continue
+        try:
+            args = (process / "cmdline").read_bytes().lower().split(b"\0")
+            if not any(
+                re.fullmatch(rb"pathofexile(?:[a-z0-9_-]*\.exe)?", re.split(rb"[/\\]", arg.strip(b'"'))[-1])
+                for arg in args
+            ):
+                continue
+            # The command name in stat can contain spaces and parentheses.
+            # Start time is field 22, counted from the PID in field 1.
+            start = int((process / "stat").read_bytes().rsplit(b")", 1)[1].split()[19])
+            for entry in (process / "environ").read_bytes().split(b"\0"):
+                if re.fullmatch(rb"DISPLAY=(unix/|unix)?:\d+(\.\d+)?", entry):
+                    candidates.append((start, int(process.name), entry[8:].decode("ascii")))
+                    break
+        except (OSError, ValueError, IndexError):
+            continue  # process exited, access denied, or stat was incomplete
+    return max(candidates)[2] if candidates else None
+
+
+def read_game_clipboard() -> str:
+    display = _game_display()
+    if display is None:
+        raise ValueError("No Path of Exile process with a local X display")
+    try:
+        return subprocess.run(
+            ["xclip", "-selection", "clipboard", "-out"],
+            env={**os.environ, "DISPLAY": display}, capture_output=True,
+            text=True, timeout=2, check=True,
+        ).stdout
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise ValueError("Could not read the game clipboard with xclip") from exc
+
+
+def _copy_to_game(text: str) -> None:
+    display = _game_display()
+    if display is None:
+        logger.debug("No Path of Exile process with a local X display")
+        return
+    try:
+        # xclip forks a clipboard owner by default. Open a new session and
+        # discard output so the owner can outlive the caller and its streams.
+        subprocess.run(
+            ["xclip", "-selection", "clipboard"],
+            input=text,
+            text=True,
+            env={**os.environ, "DISPLAY": display},
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+            timeout=1,
+            check=True,
+        )
+    except FileNotFoundError:
+        logger.debug("xclip is unavailable, skipping the game clipboard")
+    except (OSError, subprocess.SubprocessError) as exc:
+        logger.debug("Could not set the game clipboard on %s: %s", display, exc)
+
+
+def copy_to_clipboard(text: str) -> str | None:
+    """Copy to Wayland and the game's X clipboard. Return any Wayland error."""
+    if not sys.platform.startswith("linux"):
+        # Windows and macOS clipboard backends come later; until then the text is only printed.
+        return "Copying to the clipboard is only supported on Linux for now"
+    error = _copy_to_wayland(text)
+    _copy_to_game(text)
+    return error
+
+
+def _copy_to_wayland(text: str) -> str | None:
+    env = os.environ.copy()
+    env["XDG_RUNTIME_DIR"] = env.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+    if not env.get("WAYLAND_DISPLAY"):
+        runtime = Path(env["XDG_RUNTIME_DIR"])
+        try:
+            sockets = [
+                path.name
+                for path in runtime.glob("wayland-*")
+                if re.fullmatch(r"wayland-\d+", path.name) and path.is_socket()
+            ]
+        except OSError:
+            sockets = []
+        if not sockets:
+            return f"No Wayland display socket found in {runtime}"
+        env["WAYLAND_DISPLAY"] = min(sockets, key=lambda name: int(name.split("-")[1]))
+    try:
+        subprocess.run(
+            ["wl-copy", "--type", "text/plain"],
+            input=text,
+            text=True,
+            env=env,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=1,
+            check=True,
+        )
+    except FileNotFoundError:
+        return "wl-copy is unavailable. Install wl-clipboard to copy to Wayland."
+    except subprocess.TimeoutExpired:
+        return "wl-copy timed out"
+    except subprocess.CalledProcessError as exc:
+        return f"wl-copy failed for {env['WAYLAND_DISPLAY']} (exit {exc.returncode})"
+    except OSError as exc:
+        return f"Could not run wl-copy: {exc}"
+    return None
+
+
+def vendor_regex(level: int, profile: str | None = None, copy: bool = False) -> str:
+    """Return the quoted search string, optionally copying it to the desktop and game clipboards."""
+    regex = vendor_search(level, profile).regex
+    if copy and (error := copy_to_clipboard(regex)):
+        warnings.warn(error, RuntimeWarning, stacklevel=2)
+    return regex

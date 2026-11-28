@@ -1,0 +1,42 @@
+[project]
+name = "poe2-agent"
+version = "0.1.0"
+description = "Path of Exile 2 build analysis and campaign companion for agents and the command line, on Path of Building's engine run headless."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE", "THIRD_PARTY.md"]
+keywords = ["path-of-exile-2", "poe2", "path-of-building", "mcp"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: OS Independent",
+    "Topic :: Games/Entertainment",
+]
+requires-python = ">=3.11"
+dependencies = ["mcp>=2.3,<3", "platformdirs>=4", "pyyaml>=6", "starlette>=0.40", "uvicorn>=0.30"]
+
+[project.urls]
+Homepage = "https://github.com/iryzhkov/poe2-agent"
+Source = "https://github.com/iryzhkov/poe2-agent"
+Issues = "https://github.com/iryzhkov/poe2-agent/issues"
+Documentation = "https://github.com/iryzhkov/poe2-agent/blob/main/docs/reference.md"
+
+[project.scripts]
+poe2 = "poe2agent.cli:main"
+poe2-mcp = "poe2agent.mcp_server:main"
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/poe2agent"]
+
+# The source archive takes only what is listed, so local runtime data never ends up in it.
+[tool.hatch.build.targets.sdist]
+include = ["/src", "/tests", "/docs", "/scripts", "/README.md", "/LICENSE", "/THIRD_PARTY.md", "/pyproject.toml", "/uv.lock"]
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

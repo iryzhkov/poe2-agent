@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "name": "Second Example",
+  "build": {"className": "Ranger"},
+  "tree_metadata": {"treeVersion": "0_5", "className": "Ranger", "classId": "2", "classInternalId": "ranger", "startNode": "100"},
+  "support_plan": {},
+  "stages": [{"title": "Start", "level": 1, "tree": ["100"]}]
+}

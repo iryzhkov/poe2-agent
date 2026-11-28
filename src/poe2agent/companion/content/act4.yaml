@@ -1,0 +1,930 @@
+act: 4
+title: Act IV
+patch: 0.5.5
+contentRevision: 5
+summary: 'Karui archipelago from Kingsmarch: clear Whakapanu, Shrike Island and the Abandoned Prison in any order for the
+  weapon fragments, then Arastas, the Excavation and Ngakanu for Tavakai.'
+town: G4_town
+townName: Kingsmarch
+# Kingsmarch is a hub: the boat reaches every island from there, so the Hooded One's three islands
+# are played in any order (each island's zones in order), and a player may sail to a later island
+# for a shop or a waypoint and back. The look-ahead takes the lowest-level island still to do.
+hub: G4_town
+anyOrder:
+  name: The Hooded One's islands
+  legs:
+  - [G4_3_1, G4_3_2]
+  - [G4_7]
+  - [G4_5_1, G4_5_2]
+route:
+- G4_3_1
+- G4_3_2
+- G4_7
+- G4_5_1
+- G4_5_2
+- G4_8a
+- G4_10
+- G4_11_1a
+- G4_11_2
+sideBosses:
+- id: great-white-one
+  name: The Great White One
+  zone: G4_3_1
+  reward: 'Shark Fin; hand to Kaimana in Ngakanu for a permanent defence choice: Kaom''s 30% increased Defences,
+    or Rakiata''s armour-to-elemental, deflection and recharge benefits'
+  upgrade: +30% defences
+  verdict: recommended
+  reason: Permanent defence bonus worth taking for progression; a pure any% run may skip the off-path fight and turn-in.
+  confidence: high
+- id: goddess-of-justice
+  detect: manual
+  name: Goddess of Justice (Chapel)
+  zone: G4_5_1
+  reward: Choice of 30% increased Life or Mana Recovery from Flasks
+  upgrade: +30% flask recovery
+  verdict: recommended
+  reason: 'Not a boss: Chapel Key drops from monsters in the Prison you are already clearing.'
+  confidence: high
+- id: beast-pen
+  detect: manual
+  name: Beast Pen (Isle of Kin)
+  zone: G4_1_1
+  reward: Level 4 uncut support gem from the rare beast
+  gems: [{type: support, level: 4}]
+  verdict: skip
+  reason: Gem only, on an optional island.
+  confidence: medium
+- id: blind-beast
+  name: The Blind Beast
+  zone: G4_1_1
+  # PoB's 0.5.5 QuestRewards still lists +2 passive points here (Isle of Kin) and none for
+  # Omniphobia; poe2db and maxroll give the points to Omniphobia and a rune here. Unverified in game.
+  reward: Greater Blank Rune; the quest also gives a level 12 uncut skill gem
+  gems: [{type: skill, level: 12}]
+  verdict: skip
+  reason: Points were moved away from this boss; a rune and a gem remain.
+  confidence: medium
+- id: magma-twins
+  name: Magma Twins
+  zone: G4_1_2
+  reward: Ruby or Topaz ring depending on kill order
+  verdict: skip
+  reason: Not permanent; optional island.
+  confidence: medium
+- id: silent-hall
+  detect: manual
+  name: The Silent Hall (Navali's Gift)
+  zone: G4_4_1
+  reward: +5% maximum Mana
+  upgrade: +5% max mana
+  verdict: recommended
+  reason: 'Not a boss: altar on the Eye of Hinekora branch. Needs Matiki freed first.'
+  confidence: high
+- id: hinekora-tests
+  detect: manual
+  name: Tawhoa's, Tasalio's and Ngamahu's Tests
+  zone: G4_4_2
+  reward: 'Three tattoos: each +5% Fire, Cold or Lightning Resistance, or +5 to an attribute'
+  upgrade: +15% res or attributes
+  verdict: recommended
+  reason: Up to +15% elemental resistance in total, on the way to Yama.
+  confidence: high
+- id: yama
+  detect: manual
+  name: Yama, the White
+  zone: G4_4_2
+  reward: +2 Passive Skill Points and 2 Weapon Set Passive Skill Points (Tattoo of Hinekora, after the Trial of the Ancestors)
+  upgrade: +2 passives
+  passives: 2
+  verdict: recommended
+  reason: Points come from finishing the chain; easy fight, but the chain costs three extra zones.
+  confidence: medium
+- id: omniphobia
+  detect: manual
+  name: Omniphobia, Fear Manifest
+  zone: G4_2_2
+  # Unverified: PoB's 0.5.5 QuestRewards has these points on The Blind Beast instead (see there).
+  reward: +2 Passive Skill Points and 2 Weapon Set Passive Skill Points (Mist-shrouded Tome from Tujen)
+  upgrade: +2 passives
+  passives: 2
+  verdict: recommended
+  reason: Dark Mists quest; needs a town trip to Dannig for Verisium Spikes mid-quest.
+  confidence: high
+# Gem-only side objectives the log cannot see: confirmed by hand.
+- id: whakapanu-exploration
+  detect: manual
+  name: Whakapanu Island exploration
+  zone: G4_3_1
+  reward: Level 12 uncut skill gem for exploring the island
+  gems: [{type: skill, level: 12}]
+  verdict: skip
+  reason: Gem only.
+  confidence: low
+- id: abandoned-prison-gem
+  detect: manual
+  name: Abandoned Prison gem
+  zone: G4_5_1
+  reward: Level 12 uncut skill gem
+  gems: [{type: skill, level: 12}]
+  verdict: skip
+  reason: Gem only.
+  confidence: low
+zones:
+  G4_3_1:
+    name: Whakapanu Island
+    aliases: []
+    route: required
+    objective: Reach the Singing Caverns.
+    steps:
+    - text: Sail from Kingsmarch (talk to Makoru on the ship)
+    - text: Loot the Petrified Pirate on the coast (Torn Map)
+    - text: Kill The Great White One in the Shark Pit for its fin
+      kind: sideboss
+    - text: Find the Singing Caverns entrance
+      kind: zone-exit
+      zone: G4_3_2
+    waypoint: true
+    bosses:
+    - The Great White One
+    sideBoss: great-white-one
+    layout:
+      shape: open
+      pois:
+      - kind: loot
+        label: Petrified Pirate
+        note: on the coast; Torn Map piece
+      - kind: sideboss
+        label: Shark Pit (Great White One)
+        note: near the shoreline
+      - kind: loot
+        label: Crabshell Cavern
+        note: Clawcrunch, support gem
+      confidence: low
+      note: Community says it is solved but needs several complex tells; expect to wander.
+    tips:
+    - Use the wandering here to catch up on XP.
+    sources:
+    - https://mobalytics.gg/poe-2/guides/campaign-layout-act-4
+    - https://domistae.github.io/poe2-leveling/poe2_act4_guide.html
+    - https://www.iggm.com/news/poe-2-patch-0-3-0-all-act-4-side-quests-walkthrough
+    - https://poe2db.tw/us/Act_4
+    - https://maxroll.gg/poe2/getting-started/comprehensive-league-start-leveling-guide
+    - https://maxroll.gg/poe2/getting-started/path-of-exile-2-campaign-guide
+    - https://poe2db.tw/us/Tribal_Medicine
+  G4_3_2:
+    name: Singing Caverns
+    aliases: []
+    route: required
+    objective: Kill Diamora.
+    steps:
+    - text: Take the waypoint
+      kind: waypoint
+      at: S
+      atConfidence: low
+    - text: 'Optional: Beckoning Clam for the Humming Pearl'
+      kind: skip
+    - text: Cross to the opposite side of the cavern
+    - text: Kill Diamora, Song of Death
+      kind: boss
+      at: N
+      atConfidence: medium
+    - text: Talk to The Hooded One and portal to town
+      kind: quest
+      at: N
+      atConfidence: medium
+    waypoint: true
+    bosses:
+    - Diamora, Song of Death
+    layout:
+      shape: ring
+      entrance: S
+      exit:
+        rule: boss is on the opposite side of the diamond, to the left, right or straight across
+        confidence: medium
+      pois:
+      - kind: boss
+        label: Diamora
+        at: N
+        note: 'opposite side of the diamond: left, right or straight across'
+      - kind: loot
+        label: Beckoning Clam
+        note: pearl for Rog; Egg Cave is almost always directly opposite
+      confidence: medium
+      note: 'Four known layouts. Sketch frame: entrance drawn at S; the real zone rotates or mirrors by seed, so read compass
+        points relative to where you enter.'
+    tips:
+    - The pearl buys a rare amulet from Rog; take it only if on the way.
+    sources:
+    - https://mobalytics.gg/poe-2/guides/campaign-layout-act-4
+    - https://domistae.github.io/poe2-leveling/poe2_act4_guide.html
+    - https://www.iggm.com/news/poe-2-patch-0-3-0-all-act-4-side-quests-walkthrough
+    - https://poe2db.tw/us/Act_4
+    - https://web.archive.org/web/20260109134343/https://mobalytics.gg/poe-2/guides/campaign-layout-act-4
+  G4_7:
+    name: Shrike Island
+    aliases: []
+    route: required
+    objective: Kill the Scourge of the Skies.
+    steps:
+    - text: Follow the single winding road
+    - text: 'Optional: Corpse Nest by a checkpoint (Torn Map)'
+      kind: skip
+    - text: Kill the Scourge of the Skies at the end
+      kind: boss
+      at: N
+      atConfidence: high
+    - text: Talk to The Hooded One and sail on
+      kind: quest
+      at: N
+      atConfidence: high
+    waypoint: true
+    bosses:
+    - Scourge of the Skies
+    layout:
+      shape: linear
+      entrance: S
+      exit:
+        direction: N
+        rule: boss at the end of the one long road
+        confidence: high
+      pois:
+      - kind: boss
+        label: Scourge of the Skies
+        note: end of the road
+        at: N
+      - kind: loot
+        label: Corpse Nest
+        note: beside a checkpoint; Torn Map piece
+      confidence: high
+      note: 'Sketch frame: entrance drawn at S; the real zone rotates or mirrors by seed, so read compass points relative
+        to where you enter.'
+    tips:
+    - Cannot get lost; just push.
+    sources:
+    - https://mobalytics.gg/poe-2/guides/campaign-layout-act-4
+    - https://domistae.github.io/poe2-leveling/poe2_act4_guide.html
+    - https://www.iggm.com/news/poe-2-patch-0-3-0-all-act-4-side-quests-walkthrough
+    - https://poe2db.tw/us/Act_4
+    - https://web.archive.org/web/20260109134343/https://mobalytics.gg/poe-2/guides/campaign-layout-act-4
+  G4_5_1:
+    name: Abandoned Prison
+    aliases: []
+    route: required
+    objective: Reach Solitary Confinement; use the Goddess of Justice on the way.
+    steps:
+    - text: Kill monsters until the Chapel Key drops
+    - text: Open the Chapel and kill Forael, the Soulkeeper
+      kind: boss
+    - text: Use the Goddess of Justice for the flask blessing
+      kind: quest
+    - text: Find the Solitary Confinement entrance
+      kind: zone-exit
+      zone: G4_5_2
+    waypoint: true
+    sideBoss: goddess-of-justice
+    layout:
+      shape: maze
+      pois:
+      - kind: sideboss
+        label: Chapel (Goddess of Justice)
+        note: needs the Chapel Key
+      - kind: loot
+        label: Armoury and Forgotten Cells
+        note: optional
+      confidence: low
+      note: Four known layouts, but no simple rule; needs study.
+    tips:
+    - The key drops from ordinary monsters; keep killing on the way.
+    sources:
+    - https://mobalytics.gg/poe-2/guides/campaign-layout-act-4
+    - https://domistae.github.io/poe2-leveling/poe2_act4_guide.html
+    - https://poe2db.tw/us/Act_4
+  G4_5_2:
+    name: Solitary Confinement
+    aliases: []
+    route: required
+    objective: Kill The Prisoner.
+    steps:
+    - text: Hug the wall the waves crash into
+    - text: Kill The Prisoner
+      kind: boss
+      at: N
+      atConfidence: high
+    - text: Talk to The Hooded One and sail on
+      kind: quest
+      at: N
+      atConfidence: high
+    waypoint: true
+    bosses:
+    - The Prisoner
+    layout:
+      shape: linear
+      entrance: S
+      exit:
+        direction: N
+        rule: follow the wall the waves hit; boss at the end
+        confidence: high
+      pois:
+      - kind: boss
+        label: The Prisoner
+        note: end of the path
+        at: N
+      confidence: high
+      note: 'Sketch frame: entrance drawn at S; the real zone rotates or mirrors by seed, so read compass points relative
+        to where you enter.'
+    sources:
+    - https://mobalytics.gg/poe-2/guides/campaign-layout-act-4
+    - https://domistae.github.io/poe2-leveling/poe2_act4_guide.html
+    - https://poe2db.tw/us/Act_4
+    - https://web.archive.org/web/20260109134343/https://mobalytics.gg/poe-2/guides/campaign-layout-act-4
+  G4_1_1:
+    name: Isle of Kin
+    aliases: []
+    route: optional
+    objective: Only needed if Matiki is held here or a weapon-piece objective needs Krutog; otherwise skip.
+    steps:
+    - text: Check Kingsmarch quest state for Matiki and Krutog
+    - text: Head away from the dock to the far wall
+    - text: Enter the Volcanic Warrens on the far wall
+      kind: zone-exit
+      at: N
+      atConfidence: medium
+      zone: G4_1_2
+    waypoint: true
+    bosses:
+    - Mimok the Enslaved
+    - The Blind Beast
+    sideBoss: blind-beast
+    layout:
+      shape: open
+      entrance: S
+      exit:
+        direction: N
+        rule: Volcanic Warrens is on the far wall from the dock
+        confidence: medium
+      pois:
+      - kind: sideboss
+        label: Primal Arena (Blind Beast)
+        note: far end along the back wall
+        at: NE
+      - kind: loot
+        label: Beast Pen
+        note: gems; Mimok
+      - kind: loot
+        label: Flayed Sailor or wreck
+        note: Torn Map piece near the shore
+      - kind: exit
+        label: Volcanic Warrens
+        at: N
+        note: far wall from the dock
+      confidence: medium
+      note: 'Sketch frame: entrance drawn at S; the real zone rotates or mirrors by seed, so read compass points relative
+        to where you enter.'
+    tips:
+    - Matiki's island changes each league.
+    sources:
+    - https://mobalytics.gg/poe-2/guides/campaign-layout-act-4
+    - https://domistae.github.io/poe2-leveling/poe2_act4_guide.html
+    - https://poe2db.tw/us/Act_4
+    - https://web.archive.org/web/20260109134343/https://mobalytics.gg/poe-2/guides/campaign-layout-act-4
+    - https://poe2db.tw/us/The_Search
+  G4_1_2:
+    name: Volcanic Warrens
+    aliases: []
+    route: optional
+    objective: Kill Krutog; frees Matiki in some leagues.
+    steps:
+    - text: Push to the side opposite the entrance
+    - text: Kill Krutog, Lord of Kin
+      kind: boss
+      at: N
+      atConfidence: low
+    - text: Free Matiki if she is held here
+    waypoint: true
+    bosses:
+    - Krutog, Lord of Kin
+    sideBoss: magma-twins
+    layout:
+      shape: corridor
+      entrance: S
+      exit:
+        rule: boss is on the side opposite the entrance
+        confidence: medium
+      pois:
+      - kind: boss
+        label: Krutog (Tyrant Throne)
+        at: N
+        note: side opposite the entrance
+      - kind: loot
+        label: Volcanic Nest (Magma Twins)
+        note: behind a checkpoint, roughly in line with the entrance
+        at: C
+      confidence: low
+      note: 'Long and winding; not solved by the community. Sketch frame: entrance drawn at S; the real zone rotates or mirrors
+        by seed, so read compass points relative to where you enter.'
+    tips:
+    - 'Magma Twins: lightning one first for a Ruby ring.'
+    sources:
+    - https://mobalytics.gg/poe-2/guides/campaign-layout-act-4
+    - https://domistae.github.io/poe2-leveling/poe2_act4_guide.html
+    - https://maxroll.gg/poe2/getting-started/path-of-exile-2-campaign-guide
+    - https://poe2db.tw/us/Act_4
+    - https://web.archive.org/web/20260109134343/https://mobalytics.gg/poe-2/guides/campaign-layout-act-4
+  G4_4_1:
+    name: Eye of Hinekora
+    aliases: []
+    route: optional
+    objective: Pass three tests and take Navali's +5% mana gift.
+    steps:
+    - text: Talk to Matiki at the well and click the well
+      kind: quest
+      at: S
+      atConfidence: medium
+    - text: Clear the 3 challenge rooms
+      kind: quest
+      at: C
+      atConfidence: medium
+    - text: At the fork, take the Silent Hall branch first
+      at: NW
+      atConfidence: low
+    - text: Pay respects at the altar for +5% mana
+      kind: quest
+      at: NW
+      atConfidence: low
+    - text: Talk to Navali to finish claiming the gift
+      kind: quest
+      at: NW
+      atConfidence: medium
+    - text: Enter the Halls of the Dead
+      kind: zone-exit
+      at: NE
+      atConfidence: low
+      zone: G4_4_2
+    waypoint: true
+    sideBoss: silent-hall
+    layout:
+      shape: corridor
+      entrance: S
+      exit:
+        rule: snake-like funnel; after the third room it forks to the Silent Hall and the Halls of the Dead
+        confidence: high
+      pois:
+      - kind: sideboss
+        label: Silent Hall altar
+        note: one branch of the fork after the third room; side varies
+        at: NW
+      - kind: exit
+        label: Halls of the Dead
+        note: the other branch
+        at: NE
+      - kind: loot
+        label: Chest behind the waterfall
+        note: spirit gem
+      - kind: quest
+        label: Matiki and the well
+        at: S
+        note: start of the zone
+      - kind: quest
+        label: Challenge rooms x3
+        at: C
+        note: along the funnel before the fork
+      confidence: high
+      note: 'Sketch frame: entrance drawn at S; the real zone rotates or mirrors by seed, so read compass points relative
+        to where you enter.'
+    tips:
+    - Requires Matiki to be freed first.
+    sources:
+    - https://mobalytics.gg/poe-2/guides/campaign-layout-act-4
+    - https://domistae.github.io/poe2-leveling/poe2_act4_guide.html
+    - https://maxroll.gg/poe2/getting-started/path-of-exile-2-campaign-guide
+    - https://poe2db.tw/us/Act_4
+    - https://web.archive.org/web/20260109134343/https://mobalytics.gg/poe-2/guides/campaign-layout-act-4
+  G4_4_2:
+    name: Halls of the Dead
+    aliases: []
+    route: optional
+    objective: Complete three totem tests for tattoos and kill Yama.
+    steps:
+    - text: Hug the left-hand wall from the entrance
+    - text: Complete each Hinekora totem test at the corners
+      kind: quest
+      at: NW
+      atConfidence: medium
+    - text: Pick resistance tattoos for most builds
+    - text: Kill Yama, the White
+      kind: sideboss
+      at: SE
+      atConfidence: medium
+    - text: Enter the Trial of the Ancestors at the far end of the zone
+      kind: zone-exit
+      at: N
+      atConfidence: medium
+      zone: G4_4_3
+    waypoint: true
+    bosses:
+    - Yama, the White
+    sideBoss: hinekora-tests
+    layout:
+      shape: ring
+      entrance: S
+      exit:
+        rule: totems on the corners of a tall rectangle; Yama further along the same loop
+        confidence: medium
+      pois:
+      - kind: quest
+        label: Hinekora totem x3
+        note: 'corners of a tall rectangle: SW, NW and NE when hugging the left-hand wall'
+        at: NW
+      - kind: sideboss
+        label: Yama, the White
+        note: further along the same loop
+        at: SE
+      - kind: exit
+        label: Trial of the Ancestors
+        at: SE
+        note: past Yama at the end of the loop
+      confidence: medium
+      note: 'Sketch frame: entrance drawn at S; the real zone rotates or mirrors by seed, so read compass points relative
+        to where you enter.'
+    tips:
+    - Yama has low life and stuns easily.
+    sources:
+    - https://mobalytics.gg/poe-2/guides/campaign-layout-act-4
+    - https://domistae.github.io/poe2-leveling/poe2_act4_guide.html
+    - https://maxroll.gg/poe2/getting-started/path-of-exile-2-campaign-guide
+    - https://poe2db.tw/us/Act_4
+    - https://web.archive.org/web/20260109134343/https://mobalytics.gg/poe-2/guides/campaign-layout-act-4
+  G4_4_3:
+    name: Trial of the Ancestors
+    aliases: []
+    route: optional
+    objective: Talk to Navali and Hinekora for weapon set points.
+    steps:
+    - text: Talk to Navali at the top of the trial
+      kind: quest
+      at: N
+      atConfidence: medium
+    - text: Talk to Hinekora for +2 Weapon Set points
+      kind: quest
+      at: N
+      atConfidence: low
+    waypoint: true
+    sideBoss: yama
+    layout:
+      shape: arena
+      entrance: S
+      confidence: low
+      note: 'Guides describe only the talk-to steps here; one older summary says the trial itself is not implemented. Sketch
+        frame: entrance drawn at S; the real zone rotates or mirrors by seed, so read compass points relative to where you
+        enter.'
+      pois: []
+    sources:
+    - https://domistae.github.io/poe2-leveling/poe2_act4_guide.html
+    - https://poe2db.tw/us/Act_4
+    - https://web.archive.org/web/20260109134343/https://mobalytics.gg/poe-2/guides/campaign-layout-act-4
+  G4_2_1:
+    name: Kedge Bay
+    aliases: []
+    route: optional
+    objective: Cross to Journey's End (Dark Mists quest).
+    steps:
+    - text: Follow the path to the other side
+    - text: 'Optional: Dead Man''s Chest or Smuggler''s Stash (Torn Map)'
+      kind: skip
+    - text: Enter Journey's End
+      kind: zone-exit
+      at: N
+      atConfidence: high
+      zone: G4_2_2
+    waypoint: true
+    layout:
+      shape: linear
+      entrance: S
+      exit:
+        direction: N
+        rule: Journey's End is at the other end of the path
+        confidence: high
+      pois:
+      - kind: loot
+        label: Abandoned Ship
+        note: rare chest
+      - kind: loot
+        label: Smuggler's Stash
+        note: next to a checkpoint; Torn Map, gold cave behind
+      - kind: exit
+        label: Journey's End
+        at: N
+        note: other end of the path
+      confidence: high
+      note: 'Sketch frame: entrance drawn at S; the real zone rotates or mirrors by seed, so read compass points relative
+        to where you enter.'
+    tips:
+    - Doran, the Deft near the entrance is a hard optional exile; skip.
+    sources:
+    - https://mobalytics.gg/poe-2/guides/campaign-layout-act-4
+    - https://domistae.github.io/poe2-leveling/poe2_act4_guide.html
+    - https://poe2db.tw/us/Act_4
+    - https://web.archive.org/web/20260109134343/https://mobalytics.gg/poe-2/guides/campaign-layout-act-4
+  G4_2_2:
+    name: Journey's End
+    aliases: []
+    route: optional
+    objective: Kill Captain Hartlin and Omniphobia for +2 weapon set points.
+    steps:
+    - text: Talk to Tujen
+      kind: quest
+      at: S
+      atConfidence: low
+    - text: Kill Captain Hartlin and loot the Verisium
+      kind: boss
+      at: N
+      atConfidence: low
+    - text: Talk to Freya Hartlin
+      kind: quest
+      at: N
+      atConfidence: low
+    - text: 'Town: get Verisium Spikes from Dannig'
+    - text: Return to Freya, use the totem, kill Omniphobia
+      kind: boss
+      at: N
+      atConfidence: low
+    - text: Talk to Tujen in town for the reward
+    waypoint: true
+    bosses:
+    - Captain Hartlin
+    - Omniphobia, Fear Manifest
+    sideBoss: omniphobia
+    layout:
+      shape: corridor
+      entrance: S
+      exit:
+        direction: N
+        rule: objective is on the side farthest from where you came in
+        confidence: low
+      confidence: low
+      note: 'Long and winding; not studied in detail. Sketch frame: entrance drawn at S; the real zone rotates or mirrors
+        by seed, so read compass points relative to where you enter.'
+      pois:
+      - kind: boss
+        label: Captain Hartlin and Freya
+        at: N
+        note: objective is on the side farthest from the entrance
+    tips:
+    - Worth it at league start for the points; skip for pure any%.
+    sources:
+    - https://mobalytics.gg/poe-2/guides/campaign-layout-act-4
+    - https://domistae.github.io/poe2-leveling/poe2_act4_guide.html
+    - https://maxroll.gg/poe2/getting-started/path-of-exile-2-campaign-guide
+    - https://poe2db.tw/us/Act_4
+    - https://web.archive.org/web/20260109134343/https://mobalytics.gg/poe-2/guides/campaign-layout-act-4
+  G4_13:
+    name: Plunder's Point
+    aliases: []
+    route: skip
+    objective: Expedition area; finishes the Runeseeker quest (Verisium Anvil).
+    steps:
+    - text: Hand all 4 Torn Map pieces to Makoru first
+    - text: Talk to Dannig and run the expedition
+    - text: Summon Farrow at the Deserted Post
+    waypoint: true
+    layout:
+      shape: open
+      confidence: low
+      note: Expedition-style area; no layout guide.
+    tips:
+    - Account unlock, not character power; do it later.
+    sources:
+    - https://domistae.github.io/poe2-leveling/poe2_act4_guide.html
+    - https://poe2db.tw/us/Act_4
+  G4_8a:
+    name: Arastas
+    aliases:
+    - G4_8b
+    route: required
+    objective: Follow Lorandis, break the shield and kill Torvian.
+    steps:
+    - text: Talk to Missionary Lorandis and follow him
+      kind: quest
+      at: S
+      atConfidence: medium
+    - text: Destroy the shield
+      kind: quest
+      at: S
+      atConfidence: low
+    - text: Leave the main town toward the coastal ridge
+      at: C
+      atConfidence: medium
+    - text: 'Optional: ring the two bells (3 Exalted, 3 Regal)'
+      kind: skip
+      at: W
+      atConfidence: low
+    - text: Kill Torvian and enter The Excavation
+      kind: zone-exit
+      at: N
+      atConfidence: medium
+      zone: G4_10
+    waypoint: true
+    bosses:
+    - Torvian, Hand of the Saviour
+    layout:
+      shape: linear
+      entrance: S
+      exit:
+        direction: N
+        rule: main town, then a coastal ridge, then downtown; Torvian is down the central path
+        confidence: medium
+      pois:
+      - kind: loot
+        label: Evening Bell
+        note: up the side wall just outside the main town
+        at: W
+      - kind: loot
+        label: Morning Bell
+        note: directly across the ridge from the Evening Bell
+        at: E
+      - kind: boss
+        label: Torvian arena
+        note: end of the central path
+        at: N
+      - kind: quest
+        label: Coastal ridge
+        at: C
+        note: between the main town and downtown
+      confidence: medium
+      note: 'Four layouts, one per league. Unresolved: the fixed three-island route before Arastas is an older any% template;
+        check which islands hold the current weapon pieces, and a current guide has you speak to The Hooded One and Makoru
+        before sailing here. Sketch frame: entrance drawn at S; the real zone rotates or mirrors by seed, so read compass
+        points relative to where you enter.'
+    tips:
+    - Bells are cheap currency if on the way.
+    - Let Torvian's thrown stones hit the two priests above.
+    sources:
+    - https://mobalytics.gg/poe-2/guides/campaign-layout-act-4
+    - https://domistae.github.io/poe2-leveling/poe2_act4_guide.html
+    - https://poe2db.tw/us/Act_4
+    - https://web.archive.org/web/20260109134343/https://mobalytics.gg/poe-2/guides/campaign-layout-act-4
+    - https://web.archive.org/web/20260108210815/https://mobalytics.gg/poe-2/guides/campaign-layout-act-4
+    - https://poe2db.tw/us/The_Search
+  G4_10:
+    name: The Excavation
+    aliases: []
+    route: required
+    objective: Kill Benedictus.
+    steps:
+    - text: Exit the first block into the small connecting square
+      at: C
+      atConfidence: medium
+    - text: Hug one wall through the second block
+    - text: Kill Benedictus in the corner opposite the entrance
+      kind: boss
+      at: NE
+      atConfidence: medium
+    - text: Talk to The Hooded One, sail to Ngakanu
+      kind: zone-exit
+      at: NE
+      atConfidence: medium
+      zone: G4_11_1a
+    waypoint: true
+    bosses:
+    - Benedictus, First Herald of Utopia
+    layout:
+      shape: open
+      entrance: S
+      exit:
+        direction: NE
+        rule: blocks joined by small squares; each exits in its far corner, and the boss is in the corner opposite the entrance
+        confidence: medium
+      pois:
+      - kind: checkpoint
+        label: Connecting square
+        note: checkpoint at its start
+        at: C
+      - kind: boss
+        label: Benedictus arena
+        note: in the corner opposite the entrance (NE or NW); each block exits in its far corner
+        short: corner opposite the entrance
+        at: NE
+      confidence: medium
+      note: 'Sketch frame: entrance drawn at S; the real zone rotates or mirrors by seed, so read compass points relative
+        to where you enter.'
+    tips:
+    - Wall-hugging is slow but reliable here.
+    sources:
+    - https://mobalytics.gg/poe-2/guides/campaign-layout-act-4
+    - https://domistae.github.io/poe2-leveling/poe2_act4_guide.html
+    - https://poe2db.tw/us/Act_4
+    - https://web.archive.org/web/20260109134343/https://mobalytics.gg/poe-2/guides/campaign-layout-act-4
+  G4_11_1a:
+    name: Ngakanu
+    aliases:
+    - G4_11_1b
+    route: required
+    objective: Cross the village to the Heart of the Tribe.
+    steps:
+    - text: Leave the first building
+      at: S
+      atConfidence: high
+    - text: Go through the fence doorway
+      at: S
+      atConfidence: medium
+    - text: Find the zone edge and follow it up
+      at: W
+      atConfidence: medium
+    - text: Enter the Heart of the Tribe
+      kind: zone-exit
+      at: N
+      atConfidence: high
+      zone: G4_11_2
+    waypoint: true
+    layout:
+      shape: open
+      entrance: S
+      exit:
+        direction: N
+        rule: follow the boundary edge all the way up from the fence doorway
+        confidence: high
+      pois:
+      - kind: exit
+        label: Heart of the Tribe entrance
+        at: N
+        note: follow the zone edge all the way up from the fence doorway
+      - kind: loot
+        label: Mad Butcher hut
+        note: optional
+      confidence: high
+      note: 'Sketch frame: entrance drawn at S; the real zone rotates or mirrors by seed, so read compass points relative
+        to where you enter.'
+    tips:
+    - Turn in the Shark Fin to Kaimana here if you have it.
+    sources:
+    - https://mobalytics.gg/poe-2/guides/campaign-layout-act-4
+    - https://domistae.github.io/poe2-leveling/poe2_act4_guide.html
+    - https://poe2db.tw/us/Act_4
+    - https://web.archive.org/web/20260109134343/https://mobalytics.gg/poe-2/guides/campaign-layout-act-4
+  G4_11_2:
+    name: Heart of the Tribe
+    aliases: []
+    route: required
+    objective: Kill Tavakai to finish the act.
+    steps:
+    - text: Keep heading north
+    - text: Kill Tavakai, the Chieftain (act boss)
+      kind: boss
+      at: N
+      atConfidence: medium
+    - text: Talk to Tavakai, then The Hooded One
+      kind: quest
+      at: N
+      atConfidence: high
+    waypoint: true
+    bosses:
+    - Tavakai, the Chieftain
+    layout:
+      shape: open
+      entrance: S
+      exit:
+        direction: N
+        rule: keep heading north to the final boss
+        confidence: medium
+      pois:
+      - kind: boss
+        label: Tavakai
+        at: N
+      - kind: loot
+        label: Meeting House
+        note: optional chests
+      confidence: medium
+      note: Guide also says to walk away from a checkpoint you see; unclear, so treat as low detail.
+    tips:
+    - Finishing the act unlocks the Interludes.
+    sources:
+    - https://mobalytics.gg/poe-2/guides/campaign-layout-act-4
+    - https://domistae.github.io/poe2-leveling/poe2_act4_guide.html
+    - https://poe2db.tw/us/Act_4
+    - https://web.archive.org/web/20260109134343/https://mobalytics.gg/poe-2/guides/campaign-layout-act-4
+  G4_9_:
+    name: Isle of Decay
+    aliases: []
+    route: skip
+    objective: No guide covers this area.
+    steps:
+    - text: No route guidance found; skip
+      kind: skip
+    layout:
+      shape: open
+      confidence: low
+      note: Present in game data; no source found.
+    sources: []
+  G4_14:
+    name: Brinerot Cove
+    aliases: []
+    route: skip
+    objective: No guide covers this area.
+    steps:
+    - text: No route guidance found; skip
+      kind: skip
+    layout:
+      shape: open
+      confidence: low
+      note: Present in game data; no source found.
+    sources: []

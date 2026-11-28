@@ -1,0 +1,101 @@
+{
+  "example": true,
+  "note": "Example data for the Run view: one finished run's report and the list of runs. Times are invented.",
+  "view": "run",
+  "runs": [
+    { "id": 7, "character": "ExampleWitch", "class": "Witch", "label": "example run", "started": 1795500000, "ended": 1795522340, "status": "finished", "level": 52, "seconds": 20412, "deaths": 6 },
+    { "id": 6, "character": "ExampleMonk", "class": "Monk", "label": "league start practice", "started": 1795300000, "ended": 1795325000, "status": "finished", "level": 50, "seconds": 22790, "deaths": 11 },
+    { "id": 5, "character": "ExampleRanger", "class": "Ranger", "label": "", "started": 1795100000, "ended": 1795127000, "status": "finished", "level": 49, "seconds": 24105, "deaths": 9 },
+    { "id": 4, "character": "ExampleWarrior", "class": "Warrior", "label": "first try", "started": 1794900000, "ended": 1794931000, "status": "finished", "level": 47, "seconds": 28930, "deaths": 17 }
+  ],
+  "report": {
+    "run": { "id": 7, "character": "ExampleWitch", "class": "Witch", "label": "example run", "started": 1795500000, "ended": 1795522340, "status": "finished", "level": 52, "seconds": 20412, "afkSeconds": 765 },
+    "acts": { "Act I": 3120, "Act II": 3895, "Act III": 4710, "Act IV": 3260, "Interlude": 3642 },
+    "actAfk": { "Act I": 95, "Act II": 0, "Act III": 540, "Act IV": 130, "Interlude": 0 },
+    "afk": {
+      "seconds": 765, "townSeconds": 0,
+      "intervals": [
+        { "start": 1795500400, "end": 1795500495, "seconds": 95, "area": "G1_2", "zone": "Clearfell", "reason": "idle" },
+        { "start": 1795511800, "end": 1795512170, "seconds": 370, "area": "G3_6", "zone": "The Drowned City", "reason": "flag" },
+        { "start": 1795513000, "end": 1795513170, "seconds": 170, "area": "G3_2", "zone": "Example jungle", "reason": "idle" },
+        { "start": 1795518000, "end": 1795518130, "seconds": 130, "area": "G4_2", "zone": "Example isle", "reason": "idle" }
+      ]
+    },
+    "splits": [
+      { "act": "Act I", "title": "Act I", "seconds": 3120, "afkSeconds": 95, "baselineRun": 6, "hasBest": true, "zones": [
+        { "area": "G1_1", "name": "The Riverbank", "shortName": "Riverbank", "status": "done", "seconds": 251, "afkSeconds": 0, "best": 268 },
+        { "area": "G1_2", "name": "Clearfell", "shortName": "Clearfell", "status": "done", "seconds": 345, "afkSeconds": 95, "best": 318 },
+        { "area": "G1_3", "name": "Mud Burrow", "shortName": "Mud Burrow", "status": "done", "seconds": 340, "afkSeconds": 0, "best": 402 },
+        { "area": "G1_4", "name": "The Grelwood", "shortName": "Grelwood", "status": "done", "seconds": 365, "afkSeconds": 0, "best": 270 },
+        { "area": "G1_5", "name": "The Red Vale", "shortName": "Red Vale", "status": "done", "seconds": 236, "afkSeconds": 0, "best": 240 },
+        { "area": "G1_6", "name": "The Grim Tangle", "shortName": "Grim Tangle", "status": "done", "seconds": 300, "afkSeconds": 0, "best": 330 },
+        { "area": "G1_11", "name": "Cemetery of the Eternals", "shortName": "Cemetery", "status": "done", "seconds": 540, "afkSeconds": 0, "best": 322 },
+        { "area": "G1_8", "name": "Hunting Grounds", "shortName": "Hunting Grounds", "status": "done", "seconds": 395, "afkSeconds": 0, "best": 410 },
+        { "area": "G1_9", "name": "Freythorn", "shortName": "Freythorn", "status": "todo", "seconds": null, "afkSeconds": 0, "best": 300 },
+        { "area": "G1_15", "name": "Ogham Manor", "shortName": "Manor", "status": "done", "seconds": 348, "afkSeconds": 0, "best": 520 }
+      ] },
+      { "act": "Act II", "title": "Act II", "seconds": 3895, "afkSeconds": 0, "baselineRun": 6, "hasBest": true, "zones": [
+        { "area": "G2_1", "name": "Example outskirts", "shortName": "Outskirts", "status": "done", "seconds": 410, "afkSeconds": 0, "best": 430 },
+        { "area": "G2_2", "name": "Example quarry", "shortName": "Quarry", "status": "done", "seconds": 520, "afkSeconds": 0, "best": 500 },
+        { "area": "G2_3", "name": "Example pass", "shortName": "Pass", "status": "done", "seconds": 480, "afkSeconds": 0, "best": 390 },
+        { "area": "G2_4", "name": "Example keth", "shortName": "Keth", "status": "done", "seconds": 610, "afkSeconds": 0, "best": 640 },
+        { "area": "G2_5", "name": "Example valley", "shortName": "Valley", "status": "done", "seconds": 300, "afkSeconds": 0, "best": 300 },
+        { "area": "G2_7", "name": "Example zone with a rather long name", "shortName": "Long name", "status": "done", "seconds": 655, "afkSeconds": 0, "best": 371 },
+        { "area": "G2_8", "name": "Example spires", "shortName": "Spires", "status": "done", "seconds": 420, "afkSeconds": 0, "best": 470 },
+        { "area": "G2_9", "name": "Example dreadnought", "shortName": "Dreadnought", "status": "done", "seconds": 500, "afkSeconds": 0, "best": 560 }
+      ] },
+      { "act": "Act III", "title": "Act III", "seconds": 4710, "afkSeconds": 540, "baselineRun": 6, "hasBest": true, "zones": [
+        { "area": "G3_1", "name": "Sandswept Marsh", "shortName": "Marsh", "status": "done", "seconds": 300, "afkSeconds": 0, "best": 280 },
+        { "area": "G3_2", "name": "Example jungle", "shortName": "Jungle", "status": "done", "seconds": 420, "afkSeconds": 170, "best": 289 },
+        { "area": "G3_3", "name": "Jungle Ruins", "shortName": "Ruins", "status": "done", "seconds": 250, "afkSeconds": 0, "best": 310 },
+        { "area": "G3_4", "name": "The Venom Crypts", "shortName": "Venom Crypts", "status": "done", "seconds": 200, "afkSeconds": 0, "best": 200 },
+        { "area": "G3_5", "name": "Infested Barrens", "shortName": "Barrens", "status": "done", "seconds": 380, "afkSeconds": 0, "best": 260 },
+        { "area": "G3_6", "name": "The Drowned City", "shortName": "Drowned City", "status": "done", "seconds": 912, "afkSeconds": 370, "best": 498 },
+        { "area": "G3_7", "name": "Chimeral Wetlands", "shortName": "Wetlands", "status": "done", "seconds": 380, "afkSeconds": 0, "best": 400 },
+        { "area": "G3_8", "name": "The Matlan Waterways", "shortName": "Waterways", "status": "done", "seconds": 300, "afkSeconds": 0, "best": 350 },
+        { "area": "G3_11", "name": "The Azak Bog", "shortName": "Azak Bog", "status": "done", "seconds": 330, "afkSeconds": 0, "best": 310 },
+        { "area": "G3_14", "name": "Utzaal", "shortName": "Utzaal", "status": "done", "seconds": 300, "afkSeconds": 0, "best": 330 },
+        { "area": "G3_16", "name": "The Black Chambers", "shortName": "Black Chambers", "status": "done", "seconds": 938, "afkSeconds": 0, "best": 990 }
+      ] },
+      { "act": "Act IV", "title": "Act IV", "seconds": 3260, "afkSeconds": 130, "baselineRun": 6, "hasBest": true, "zones": [
+        { "area": "G4_1", "name": "Example harbour", "shortName": "Harbour", "status": "done", "seconds": 420, "afkSeconds": 0, "best": 400 },
+        { "area": "G4_2", "name": "Example isle", "shortName": "Isle", "status": "done", "seconds": 760, "afkSeconds": 130, "best": 610 },
+        { "area": "G4_3", "name": "Example reef", "shortName": "Reef", "status": "done", "seconds": 540, "afkSeconds": 0, "best": 580 },
+        { "area": "G4_4", "name": "Example shrine", "shortName": "Shrine", "status": "todo", "seconds": null, "afkSeconds": 0, "best": 320 },
+        { "area": "G4_5", "name": "Example trench", "shortName": "Trench", "status": "done", "seconds": 690, "afkSeconds": 0, "best": 700 },
+        { "area": "G4_6", "name": "Example citadel", "shortName": "Citadel", "status": "done", "seconds": 850, "afkSeconds": 0, "best": 905 }
+      ] },
+      { "act": "Interlude", "title": "Interlude", "seconds": 3642, "afkSeconds": 0, "baselineRun": null, "hasBest": false, "zones": [
+        { "area": "P1_1", "name": "Example interlude one", "shortName": "Interlude 1", "status": "done", "seconds": 1210, "afkSeconds": 0, "best": null },
+        { "area": "P1_2", "name": "Example interlude two", "shortName": "Interlude 2", "status": "done", "seconds": 842, "afkSeconds": 0, "best": null },
+        { "area": "P1_3", "name": "Example interlude three", "shortName": "Interlude 3", "status": "done", "seconds": 1590, "afkSeconds": 0, "best": null }
+      ] }
+    ],
+    "zones": [],
+    "biggestLosses": [
+      { "area": "G3_6", "zone": "The Drowned City", "act": "Act III", "seconds": 912, "best": 498, "lost": 414, "entries": 3, "underLevelled": false },
+      { "area": "G2_7", "zone": "Example zone with a rather long name", "act": "Act II", "seconds": 655, "best": 371, "lost": 284, "entries": 1, "underLevelled": true },
+      { "area": "G1_11", "zone": "Cemetery of the Eternals", "act": "Act I", "seconds": 540, "best": 322, "lost": 218, "entries": 2, "underLevelled": false },
+      { "area": "G3_2", "zone": "Example jungle", "act": "Act III", "seconds": 420, "best": 289, "lost": 131, "entries": 1, "underLevelled": false },
+      { "area": "G1_4", "zone": "The Grelwood", "act": "Act I", "seconds": 365, "best": 270, "lost": 95, "entries": 1, "underLevelled": false }
+    ],
+    "backtracks": [
+      { "area": "G3_6", "zone": "The Drowned City", "entries": 3 },
+      { "area": "G1_11", "zone": "Cemetery of the Eternals", "entries": 2 },
+      { "area": "G2_3", "zone": "Example pass", "entries": 2 }
+    ],
+    "town": { "seconds": 1785, "trips": 23 },
+    "deaths": [
+      { "time": 1795503000, "area": "G1_11", "zone": "Cemetery of the Eternals", "char_level": 8 },
+      { "time": 1795507000, "area": "G2_7", "zone": "Example zone", "char_level": 19 },
+      { "time": 1795507400, "area": "G2_7", "zone": "Example zone", "char_level": 19 },
+      { "time": 1795512000, "area": "G3_6", "zone": "The Drowned City", "char_level": 33 },
+      { "time": 1795512600, "area": "G3_6", "zone": "The Drowned City", "char_level": 33 },
+      { "time": 1795519000, "area": "G4_2", "zone": "Example isle", "char_level": 44 }
+    ],
+    "loading": { "seconds": 512, "screens": 141 },
+    "underLevelled": ["Example zone with a rather long name"],
+    "sumOfBest": 18655,
+    "zoneSeconds": 18627
+  }
+}

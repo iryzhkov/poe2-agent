@@ -1,0 +1,230 @@
+"""Currency and other stackable item prices from poe.ninja's PoE2 economy pages.
+
+poe.ninja publishes exchange prices per league and category (Currency, Fragments, Runes,
+Essences, Ritual omens, Soul Cores, and so on). Values are given in Divine Orbs together with the
+current Divine Orb rate in Exalted and Chaos Orbs, so any price can be expressed in any of the
+three. Responses are cached under the poe2-agent home for an hour so repeated compiles do not hit
+the site; prices in a compiled filter are a snapshot and change only when it is compiled again.
+"""
+
+from __future__ import annotations
+
+import json
+import time
+import urllib.parse
+import urllib.request
+from pathlib import Path
+from typing import Any
+
+from . import paths
+
+BASE_URL = "https://poe.ninja/poe2/api"
+USER_AGENT = "poe2-agent (personal theorycrafting tool)"
+CACHE_SECONDS = 3600
+UNITS = ("exalted", "divine", "chaos")
+# Categories whose names are item base types, so they can go straight into a filter's BaseType.
+FILTER_TYPES = ("Currency", "Fragments", "Runes", "Essences", "Ritual", "SoulCores", "Idols", "Abyss", "Delirium", "Breach", "Expedition")
+# Every exchange category the price archive (economy_history.py) keeps.
+ARCHIVE_TYPES = FILTER_TYPES + ("UncutGems", "LineageSupportGems")
+
+
+class FetchError(RuntimeError):
+    """poe.ninja could not be reached or refused a request.
+
+    status is the HTTP status code when there was one (429 means the site asks us to slow down) and
+    retry_after the number of seconds its Retry-After header asked for, if it sent one.
+    """
+
+    def __init__(self, message: str, status: int | None = None, retry_after: float | None = None):
+        super().__init__(message)
+        self.status = status
+        self.retry_after = retry_after
+
+
+def _retry_after(headers: Any) -> float | None:
+    value = headers.get("Retry-After") if headers is not None else None
+    try:
+        return max(0.0, float(value)) if value is not None else None
+    except (TypeError, ValueError):
+        return None  # an HTTP date; the caller falls back to its own backoff
+
+
+def _cache_dir() -> Path:
+    return paths.home() / "prices"
+
+
+def fetched_at(cache_name: str) -> float | None:
+    """When the cached response was fetched from poe.ninja (its file time), or None if it is not cached."""
+    try:
+        return (_cache_dir() / cache_name).stat().st_mtime
+    except FileNotFoundError:
+        return None
+
+
+def utc_stamp(seconds: float) -> str:
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(seconds))
+
+
+def is_fresh(cache_name: str, max_age: int) -> bool:
+    """Whether a cached response is young enough to be used without asking poe.ninja."""
+    cache = _cache_dir() / cache_name
+    return cache.exists() and time.time() - cache.stat().st_mtime < max_age
+
+
+def _get(url: str, cache_name: str, max_age: int, stale_ok: bool = True) -> Any:
+    """JSON from poe.ninja through the cache. On a failed request, stale_ok returns an expired
+    cached copy (price lookups prefer old prices to none); without it the failure is raised, so
+    a history refresh sees every failure and can back off."""
+    cache = _cache_dir() / cache_name
+    if is_fresh(cache_name, max_age):
+        return json.loads(cache.read_text(encoding="utf-8"))
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            data = json.loads(response.read())
+    except (OSError, ValueError) as exc:
+        if stale_ok and cache.exists():
+            return json.loads(cache.read_text(encoding="utf-8"))  # stale beats nothing
+        raise FetchError(f"Could not fetch prices from poe.ninja: {exc}", getattr(exc, "code", None), _retry_after(getattr(exc, "headers", None))) from exc
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    cache.write_text(json.dumps(data), encoding="utf-8")
+    return data
+
+
+def leagues(max_age: int = CACHE_SECONDS, *, cache_only: bool = False) -> list[dict[str, Any]]:
+    if cache_only:
+        if not is_fresh("index-state.json", max_age):
+            return []
+        data = json.loads((_cache_dir() / "index-state.json").read_text(encoding="utf-8"))
+    else:
+        data = _get(f"{BASE_URL}/data/index-state", "index-state.json", max_age)
+    return [
+        {"name": league["name"], "hardcore": league.get("hardcore", False), "indexed": league.get("indexed", False)}
+        for league in data.get("economyLeagues", [])
+    ]
+
+
+def default_league(max_age: int = CACHE_SECONDS, *, cache_only: bool = False) -> str:
+    """game.league from the settings when it names one; otherwise the official softcore challenge
+    league, even before poe.ninja indexes it."""
+    from . import settings
+    from .trade_client import TradeClient, TradeError
+
+    configured = settings.get("game.league")
+    if configured != settings.AUTO:
+        return configured
+
+    try:
+        # Without network access, an official list of any age beats poe.ninja's index, which can
+        # still name the previous league as the newest one with prices.
+        official = TradeClient().leagues(ttl=float("inf") if cache_only else max_age, cache_only=cache_only)
+        for league in official["result"]:
+            name = league["id"]
+            normalized = name.casefold()
+            if (league.get("realm", "poe2") == "poe2" and normalized != "standard"
+                    and not normalized.startswith(("hc ", "hardcore", "ssf ", "ruthless"))):
+                return name
+    except (TradeError, KeyError, OSError, TypeError, ValueError):
+        pass
+    for league in leagues(max_age, cache_only=cache_only):
+        if league["indexed"] and not league["hardcore"]:
+            return league["name"]
+    raise RuntimeError("poe.ninja lists no league with prices.")
+
+
+def overview_cache_name(league: str, kind: str) -> str:
+    safe = "".join(char if char.isalnum() else "_" for char in f"{league}-{kind}")
+    return f"{safe}.json"
+
+
+def overview(league: str, kind: str, max_age: int = CACHE_SECONDS, stale_ok: bool = True) -> dict[str, Any]:
+    query = urllib.parse.urlencode({"league": league, "type": kind})
+    return _get(f"{BASE_URL}/economy/exchange/current/overview?{query}", overview_cache_name(league, kind), max_age, stale_ok)
+
+
+def details_cache_name(league: str, kind: str, details_id: str) -> str:
+    safe = "".join(char if char.isalnum() else "_" for char in f"{league}-{kind}-{details_id}")
+    return f"details/{safe}.json"
+
+
+def details(league: str, kind: str, details_id: str, max_age: int = CACHE_SECONDS, stale_ok: bool = True) -> dict[str, Any]:
+    """One item's exchange details, including its daily price history for the current league.
+
+    The pair with id "divine" has history: [{timestamp, rate (value in Divine Orbs), volumePrimaryValue}].
+    """
+    query = urllib.parse.urlencode({"league": league, "type": kind, "id": details_id})
+    return _get(f"{BASE_URL}/economy/exchange/current/details?{query}", details_cache_name(league, kind, details_id), max_age, stale_ok)
+
+
+def prices(league: str | None = None, types: list[str] | None = None, max_age: int = CACHE_SECONDS, stale_ok: bool = True) -> dict[str, Any]:
+    """Prices of every item in the given categories, in Divine, Exalted and Chaos Orbs.
+
+    "observed" gives, per category, when the response its prices came from was fetched from
+    poe.ninja (it may come from the cache), and "ratesObserved" the same for the Divine Orb rates;
+    "fetched" is the oldest of those.
+    """
+    league = league or default_league(max_age)
+    rates: dict[str, float] = {}
+    rates_observed: str | None = None
+    observed: dict[str, str] = {}
+    items: dict[str, dict[str, Any]] = {}
+    for kind in types or list(FILTER_TYPES):
+        data = overview(league, kind, max_age, stale_ok)
+        observed[kind] = utc_stamp(fetched_at(overview_cache_name(league, kind)) or time.time())
+        core = data.get("core", {})
+        if not rates and core.get("rates"):
+            rates = {"divine": 1.0, **{key: float(value) for key, value in core["rates"].items()}}
+            rates_observed = observed[kind]
+        names = {item["id"]: item["name"] for item in data.get("items", [])}
+        detail_ids = {item["id"]: item.get("detailsId") for item in data.get("items", [])}
+        for line in data.get("lines", []):
+            name = names.get(line.get("id"))
+            value = line.get("primaryValue")
+            if not name or value is None:
+                continue
+            items[name] = {
+                "name": name,
+                "category": kind,
+                "divine": float(value),
+                "volume": line.get("volumePrimaryValue"),
+            }
+            if detail_ids.get(line.get("id")):
+                items[name]["detailsId"] = detail_ids[line["id"]]
+    items.setdefault("Divine Orb", {"name": "Divine Orb", "category": "Currency", "divine": 1.0, "volume": None})
+    for item in items.values():
+        for unit in ("exalted", "chaos"):
+            if unit in rates:
+                item[unit] = round(item["divine"] * rates[unit], 3)
+    snapshot = {
+        "league": league,
+        "source": "poe.ninja",
+        "rates": {"exalted per divine": rates.get("exalted"), "chaos per divine": rates.get("chaos")},
+        "fetched": min(observed.values(), default=utc_stamp(time.time())),
+        "observed": observed,
+        "ratesObserved": rates_observed,
+        "items": items,
+    }
+    try:  # keep a daily point in the league archive; never let that break a price lookup
+        from . import economy_history
+
+        economy_history.record_prices(snapshot)
+    except Exception:  # noqa: BLE001 - the archive is a side effect
+        pass
+    return snapshot
+
+
+def select(snapshot: dict[str, Any], minimum: float | None = None, maximum: float | None = None, unit: str = "exalted", categories: list[str] | None = None) -> list[dict[str, Any]]:
+    """Items whose price is at least minimum and below maximum (in unit), most valuable first."""
+    if unit not in UNITS:
+        raise ValueError(f"Price unit must be one of {', '.join(UNITS)}.")
+    chosen = []
+    for item in snapshot["items"].values():
+        value = item.get(unit)
+        if value is None or (categories and item["category"] not in categories):
+            continue
+        if minimum is not None and value < minimum:
+            continue
+        if maximum is not None and value >= maximum:
+            continue
+        chosen.append(item)
+    return sorted(chosen, key=lambda item: -item["divine"])

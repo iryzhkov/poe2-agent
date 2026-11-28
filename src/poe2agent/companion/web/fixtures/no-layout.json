@@ -1,0 +1,65 @@
+{
+  "example": true,
+  "note": "Example data: a zone with route steps but no layout notes, so the Field view has no sketch. Not verified game facts.",
+  "state": {
+    "now": 1795600000,
+    "mode": "field",
+    "zoneComplete": false,
+    "area": "G1_11",
+    "zoneName": "Cemetery of the Eternals",
+    "act": "Act I",
+    "areaLevel": 9,
+    "zoneSeconds": 611,
+    "objective": "Collect both key pieces, then open the gate.",
+    "yourNote": null,
+    "tips": ["Each tomb has its own checkpoint just inside the door.", "The gate is where you first came in, so finish with a portal instead of walking back."],
+    "sources": [],
+    "steps": [
+      { "index": 0, "text": "Touch the waypoint near the gate", "kind": "waypoint", "status": "done" },
+      { "index": 1, "text": "Clear the Mausoleum of the Praetor and take the key piece", "kind": "quest", "zone": "G1_12", "status": "current" },
+      { "index": 2, "text": "Clear the Tomb of the Consort and take the second piece", "kind": "quest", "zone": "G1_13", "status": "todo" },
+      { "index": 3, "text": "The roaming pack in the middle is not worth the time", "kind": "skip", "status": "todo" },
+      { "index": 4, "text": "Portal back and open the gate", "kind": "boss", "status": "todo" }
+    ],
+    "layout": null,
+    "nextZones": [
+      { "id": "G1_12", "name": "Mausoleum of the Praetor", "objective": "Boss at the far end, key piece behind it" },
+      { "id": "G1_13", "name": "Tomb of the Consort", "objective": "Boss at the far end" }
+    ],
+    "sideBosses": [
+      { "name": "Example boss A", "zone": "Clearfell", "reward": "example reward", "verdict": "must", "status": "done" },
+      { "name": "Example boss B", "zone": "Cemetery of the Eternals", "reward": "example reward", "verdict": "skip", "status": "here" },
+      { "name": "Example boss C", "zone": "Freythorn", "reward": "example reward", "verdict": "must", "status": "pending" }
+    ],
+    "run": {
+      "id": 7, "character": "ExampleWitch", "class": "Witch", "label": "example run", "level": 5,
+      "seconds": 4212, "actSeconds": 4212, "best": 3541, "deaths": 4, "deathsThisAct": 4, "levelState": "under",
+      "passivePoints": { "earned": 6, "spent": 6, "unspent": 0, "estimate": true },
+      "versusBest": { "zoneBest": 544, "atEntry": 3601, "bestAtEntry": 3410, "entryDelta": 191 },
+      "afkSeconds": 410, "actAfkSeconds": 410,
+      "splits": {
+        "act": "Act I", "current": "G1_11", "baselineRun": 6, "hasBest": true,
+        "zones": [
+          { "area": "G1_1", "name": "The Riverbank", "shortName": "Riverbank", "status": "done", "seconds": 330, "afkSeconds": 0, "atEntry": 0, "best": 268, "bestAtEntry": 0 },
+          { "area": "G1_2", "name": "Clearfell", "shortName": "Clearfell", "status": "done", "seconds": 600, "afkSeconds": 280, "atEntry": 330, "best": 318, "bestAtEntry": 268 },
+          { "area": "G1_3", "name": "Mud Burrow", "shortName": "Mud Burrow", "status": "done", "seconds": 390, "afkSeconds": 0, "atEntry": 930, "best": 402, "bestAtEntry": 610 },
+          { "area": "G1_4", "name": "The Grelwood", "shortName": "Grelwood", "status": "done", "seconds": 500, "afkSeconds": 0, "atEntry": 1500, "best": 270, "bestAtEntry": 1180 },
+          { "area": "G1_5", "name": "The Red Vale", "shortName": "Red Vale", "status": "done", "seconds": 236, "afkSeconds": 0, "atEntry": 2200, "best": 240, "bestAtEntry": 1450 },
+          { "area": "G1_6", "name": "The Grim Tangle", "shortName": "Grim Tangle", "status": "done", "seconds": 380, "afkSeconds": 0, "atEntry": 2700, "best": 330, "bestAtEntry": 1690 },
+          { "area": "G1_11", "name": "Cemetery of the Eternals", "shortName": "Cemetery", "status": "current", "seconds": 611, "afkSeconds": 130, "atEntry": 3601, "best": 544, "bestAtEntry": 3410 },
+          { "area": "G1_8", "name": "Hunting Grounds", "shortName": "Hunting Grounds", "status": "todo", "seconds": null, "afkSeconds": 0, "atEntry": null, "best": 410, "bestAtEntry": 2564 },
+          { "area": "G1_9", "name": "Freythorn", "shortName": "Freythorn", "status": "todo", "seconds": null, "afkSeconds": 0, "atEntry": null, "best": 300, "bestAtEntry": 2974 },
+          { "area": "G1_12", "name": "Ogham Farmlands", "shortName": "Farmlands", "status": "todo", "seconds": null, "afkSeconds": 0, "atEntry": null, "best": 280, "bestAtEntry": 3274 },
+          { "area": "G1_13", "name": "Ogham Village", "shortName": "Ogham Village", "status": "todo", "seconds": null, "afkSeconds": 0, "atEntry": null, "best": 350, "bestAtEntry": 3554 },
+          { "area": "G1_14", "name": "The Manor Ramparts", "shortName": "Ramparts", "status": "todo", "seconds": null, "afkSeconds": 0, "atEntry": null, "best": 260, "bestAtEntry": 3904 },
+          { "area": "G1_15", "name": "Ogham Manor", "shortName": "Manor", "status": "todo", "seconds": null, "afkSeconds": 0, "atEntry": null, "best": 520, "bestAtEntry": 4164 }
+        ]
+      }
+    },
+    "filter": { "filter": "example-campaign", "ok": true, "time": 1795599000 },
+    "filterStage": null,
+    "game": { "lastLine": 1795599100, "running": false },
+    "rewardsToCollect": [],
+    "afk": false, "afkSince": null, "afkReason": null, "controller": false, "zoneAfkSeconds": 130
+  }
+}

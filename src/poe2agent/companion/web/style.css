@@ -1,0 +1,1551 @@
+/* Campaign companion: glanceable from a metre away on an 11-inch iPad Pro in landscape.
+   Black background, very large numbers, no card chrome, colour only where it means a state.
+
+   Sizing: .app is a size container and .scr sets 1em to 1/119.4 of its width or 1/83.4 of its
+   height, whichever is smaller. That is 10px on an 1194 x 834 screen, so every em below reads
+   as tens of pixels on the target device and the whole page scales as one piece elsewhere. */
+
+:root {
+  --bg: #0a0a0a;
+  --panel: #101010;
+  --ink: #fff;
+  --soft: #dedede;
+  --dim: #a8a8a8;
+  --faint: #7d7d7d;
+  --rule: #2a2a2a;
+  --good: #3ddc84;
+  --bad: #ff5a4f;
+  --here: #ffd23f;
+  --way: #4aa8ff;
+  /* Racing colours: a personal best is purple, ahead green, behind red; within ten seconds is
+     neutral when level or ahead and a dim red when slightly behind. Yellow means only "to do here". */
+  --pb: #b46bff;
+  --even: #9a9a9a;
+  --slow: #b85a52;
+  --sat: env(safe-area-inset-top, 0px);
+  --sar: env(safe-area-inset-right, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+  --sal: env(safe-area-inset-left, 0px);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--ink);
+  overscroll-behavior: none;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  font-family: Inter, system-ui, -apple-system, "Helvetica Neue", sans-serif;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.app {
+  position: fixed;
+  inset: 0;
+  container-type: size;
+  container-name: app;
+  background: var(--bg);
+  overflow: hidden;
+}
+
+.scr {
+  position: absolute;
+  inset: 0;
+  font-size: 10px;
+  font-size: min(calc(100cqw / 119.4), calc(100cqh / 83.4));
+  padding: calc(1.2em + var(--sat)) calc(2.8em + var(--sar)) calc(1em + var(--sab)) calc(2.8em + var(--sal));
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+
+.lab {
+  font: 700 1.2em/1 Inter, system-ui, sans-serif;
+  letter-spacing: .15em;
+  text-transform: uppercase;
+  color: var(--faint);
+  white-space: nowrap;
+}
+.sp { flex: 1; }
+.good { color: var(--good); }
+.bad { color: var(--bad); }
+.warn { color: var(--here); }
+.fine { font: 500 1.15em/1 Inter, system-ui, sans-serif; color: var(--faint); white-space: nowrap; }
+
+/* ---------- top bar ---------- */
+/* The bar looks 3em tall. Its box is as tall as the 44 px hit areas of the controls in it, so they lie
+   inside it, and negative margins give the difference back to the layout. */
+.top { font-size: max(1em, 8px); --hit: max(0px, (44px - 3em) / 2); display: flex; flex-wrap: nowrap; align-items: center; gap: 1.2em; height: calc(3em + 2 * var(--hit)); margin: calc(-1 * var(--hit)) 0; flex: none; min-width: 0; }
+/* The tabs keep their size and place; the cluster on the right takes what is left and gives way step
+   by step (c1 to c5, set by app.js fitTop) instead of running into them. */
+.tabs { flex: none; display: flex; align-items: center; gap: .3em; }
+/* Pushed right by an auto margin rather than justify-content, so an overflow shows on the right where
+   fitTop can measure it, never under the tabs. */
+.topr { flex: 1 1 0; min-width: 0; height: 100%; display: flex; align-items: center; gap: 1.2em; overflow: hidden; }
+.topr > * { flex: none; }
+.topr > :first-child { margin-left: auto; }
+.topr > .who, .topr > #afk { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* A chip that is a control keeps its 44 px hit area (::after), so it is not clipped itself; its words are. */
+.topr > .chip.tap { flex: 0 1 auto; min-width: 0; }
+.top.c1 .who { display: none; }
+.top.c2 .auto > span { display: none; }
+.top.c3 .chip.prefs > span { display: none; }
+.top.c4 #points .pts-full { display: none; }
+.top.c5 .link > span { display: none; }
+#points .pts-short { display: none; }
+.top.c4:not(.c7) #points .pts-short { display: inline; }
+/* Shortened, the points chip keeps its whole short text; the AFK chip gives way instead. */
+.top.c4 .topr > #points { flex: none; }
+/* The last two steps, for the narrowest phones: tighter tabs, then the points as bare numbers. */
+.top.c6 { gap: .6em; }
+.top.c6 .tab span { padding: .55em .45em; letter-spacing: .05em; }
+.top.c6 .topr { gap: .7em; }
+#points .pts-bare { display: none; }
+.top.c7 #points .pts-short { display: none; }
+.top.c7 #points .pts-bare { display: inline; }
+.tab {
+  position: relative;
+  font: 700 1.3em/1 Inter, system-ui, sans-serif;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: var(--faint);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+}
+.tab span { padding: .55em .8em; border-radius: .3em; }
+/* Small controls keep their look but get a hit area of at least 44 x 44 px around their centre.
+   .tiny and .mine are 44 px tall in the layout itself, so their hit area stays inside their own row. */
+.auto::after, .tiny::after, .chip.tap::after, .upc::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: max(100%, 44px);
+  height: max(100%, 44px);
+  transform: translate(-50%, -50%);
+}
+.tab.on span { color: #000; background: #fff; }
+.auto {
+  position: relative;
+  font: 600 1.2em/1 Inter, system-ui, sans-serif;
+  letter-spacing: .05em;
+  color: var(--good);
+  display: flex;
+  align-items: center;
+  gap: .55em;
+  white-space: nowrap;
+}
+.auto::before { content: ""; width: .7em; height: .7em; border-radius: 50%; background: currentColor; }
+.auto.manual { color: var(--dim); }
+.who { font: 600 1.2em/1 Inter, system-ui, sans-serif; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.link { font: 600 1.2em/1 Inter, system-ui, sans-serif; color: var(--faint); white-space: nowrap; display: flex; align-items: center; gap: .5em; }
+.link::before { content: ""; width: .6em; height: .6em; border-radius: 50%; background: currentColor; }
+.link.live { color: var(--good); }
+.link.down { color: var(--bad); }
+.link:empty { display: none; }
+.chip {
+  font: 800 1.2em/1 "Inter Tight", Inter, sans-serif;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  padding: .45em .6em;
+  border-radius: .3em;
+  background: var(--here);
+  color: #1c1500;
+  white-space: nowrap;
+}
+
+.chip.calm { background: none; color: var(--here); box-shadow: inset 0 0 0 .14em var(--here); }
+.chip.quiet { background: #2a2a2a; color: var(--ink); }
+/* AFK is a note, not an alarm: the time still counts, so the chip stays quiet. */
+.chip.away { background: none; color: var(--dim); box-shadow: inset 0 0 0 .14em #555; }
+.chip[hidden] { display: none; }
+/* The points chip is a control: a tap opens the build plan. With a plan it also names the next node,
+   so it gives way to the rest of the bar and cuts a long name short instead of pushing things out. */
+.chip.tap { position: relative; display: inline-flex; flex: 0 1 auto; min-width: 0; max-width: 34em; }
+.chip.tap span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.chip.tap[hidden] { display: none; }
+
+/* ---------- views ---------- */
+.view { display: none; flex: 1; min-height: 0; flex-direction: column; }
+.scr[data-view="field"] #field,
+.scr[data-view="items"] #items,
+.scr[data-view="run"] #run,
+.scr.show-searches #searches { display: flex; }
+.scr.show-searches #items { display: none; }
+
+#searches { padding-top: 2.5em; color-scheme: dark; }
+.search-head { display: flex; align-items: center; justify-content: space-between; gap: 2em; padding-bottom: 2em; border-bottom: 1px solid var(--rule); }
+.search-head h1 { margin: 0; font: 800 max(28px, 4.2em)/1.1 "Inter Tight", Inter, sans-serif; }
+.search-head p { margin: .45em 0 0; font-size: max(14px, 1.6em); color: var(--dim); }
+.search-toggle { display: flex; gap: .5em; padding: .45em; border: 1px solid var(--rule); border-radius: .8em; }
+.search-toggle button, .search-mod button { min-height: 44px; min-width: 67px; padding: 0 1em; border-radius: .45em; font-size: 14px; font-weight: 700; }
+.search-toggle button[aria-pressed="true"], .search-mod button[aria-pressed="true"] { color: #191000; background: var(--here); }
+.search-layout { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 2.5em; flex: 1; min-height: 0; padding: 2em 0 1em; }
+.search-goals, .search-editor, .search-preview { min-width: 0; min-height: 0; overflow: auto; }
+.search-goals { padding-right: .4em; }
+.search-goal-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .8em; }
+.search-goal {
+  display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: .3em;
+  min-height: max(54px, 6.1em); padding: .75em 1em; text-align: left;
+  color: var(--soft); background: var(--panel); border: 1px solid var(--rule); border-radius: .65em;
+}
+.search-goal strong { max-width: 100%; overflow-wrap: anywhere; font: 700 max(15px, 1.85em)/1.1 "Inter Tight", Inter, sans-serif; }
+.search-goal span { font-size: 13px; color: var(--dim); }
+.search-goal[aria-pressed="true"] { border-color: var(--here); color: var(--here); background: #211b0a; }
+.search-generic { grid-column: 1 / -1; min-height: max(65px, 7.2em); }
+.search-new { margin-top: 1em; }
+.search-preview {
+  align-self: start; max-height: 100%; padding: 2em; border: 1px solid var(--rule);
+  border-radius: .8em; background: var(--panel);
+}
+.search-preview-head { display: flex; align-items: center; gap: 1em; justify-content: space-between; }
+.search-preview h2 { margin: 0; overflow-wrap: anywhere; font: 800 max(22px, 3em)/1.1 "Inter Tight", Inter, sans-serif; }
+.search-depth-label { color: var(--here); flex: none; font-size: max(14px, 1.55em); font-weight: 700; }
+.search-picked { display: grid; grid-template-columns: auto 1fr; gap: .5em .8em; margin: 1em 0 0; font-size: 14px; }
+.search-picked dt { color: var(--dim); }
+.search-picked dd { margin: 0; }
+.search-code { margin-top: 1.6em; background: #000; padding: 1.25em; border: 1px solid var(--rule); border-radius: .5em; }
+.search-code-label { display: flex; justify-content: space-between; gap: .6em; color: var(--dim); font-size: 13px; }
+.search-code code { display: block; padding-top: .8em; user-select: text; overflow-wrap: anywhere; font-size: max(13px, 1.4em); line-height: 1.45; }
+.search-notes { margin: 1em 0 0; padding-left: 1.25em; color: var(--dim); font-size: 14px; line-height: 1.45; }
+.search-preview-actions { display: flex; flex-wrap: wrap; gap: .8em; margin-top: 1.5em; }
+.search-preview .search-primary { background: var(--here); color: #161000; }
+.search-last-sent { margin: 1em 0 0; color: var(--dim); font-size: 14px; }
+.search-copy:disabled, .search-preview button:disabled { opacity: .4; cursor: default; }
+.search-status, .search-loading { margin: .8em 0 0; color: var(--dim); font-size: 14px; min-height: 1.3em; }
+.search-status.bad, .search-loading.bad { color: var(--bad); }
+.search-retry { align-self: start; margin-top: 1em; }
+.search-editor { display: flex; flex-direction: column; }
+.search-fields { display: grid; grid-template-columns: 1fr 1fr; gap: .9em; }
+.search-fields label, .search-filter label { display: grid; gap: .4em; min-width: 0; font-size: 13px; color: var(--dim); }
+.search-fields input, .search-fields select, .search-filter input {
+  width: 100%; min-height: 44px; padding: 0 .75em; border-radius: .45em; border: 1px solid var(--rule);
+  background: var(--panel); color: var(--ink); font: 500 16px Inter, sans-serif; color-scheme: dark;
+}
+.search-filter { display: flex; align-items: end; gap: 1em; margin: 1.3em 0 .7em; }
+.search-filter label { flex: 1; }
+.search-filter span { padding-bottom: .8em; color: var(--dim); font-size: 13px; white-space: nowrap; }
+.search-mods { overflow: auto; min-height: 80px; }
+.search-mods h3, .search-mods p { margin: .8em 0 .3em; color: var(--dim); font-size: 14px; }
+.search-mod { display: flex; align-items: center; gap: .4em; padding: .35em 0; border-bottom: 1px solid var(--rule); }
+.search-mod span { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 14px; }
+.search-mod button { flex: none; border: 1px solid var(--rule); }
+@media (max-width: 680px) {
+  .search-layout { display: block; overflow: auto; }
+  .search-goals, .search-editor { margin-bottom: 16px; }
+  .search-mods { max-height: 260px; }
+  .search-head { flex-wrap: wrap; }
+}
+
+/* ---------- hero band ---------- */
+.hero {
+  flex: none;
+  display: flex;
+  column-gap: 3.6em;
+  align-items: stretch;
+  padding: 1em 0 1.6em;
+  border-bottom: 2px solid var(--rule);
+}
+.zb, .stat { display: flex; flex-direction: column; justify-content: space-between; }
+.zb { flex: 1; min-width: 0; }
+.stat { flex: none; }
+/* One line of a fixed height whatever it holds (a large under-level badge or none), so the zone name
+   and everything under it stay in place from zone to zone; a hint that does not fit is cut. */
+.labrow { display: flex; flex-wrap: nowrap; align-items: center; gap: .4em 1.2em; height: 3.4em; flex: none; overflow: hidden; white-space: nowrap; }
+.labrow .lvh { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* Guides call this zone good for levels: a green tag, filled when the character is under-levelled. */
+.xp { display: inline-flex; align-items: center; gap: .35em; padding: .25em .5em; border-radius: .3em; font: 800 1.5em/1 "Inter Tight", Inter, sans-serif; letter-spacing: .06em; white-space: nowrap; color: var(--good); box-shadow: inset 0 0 0 .12em var(--good); }
+.xp .ico { width: 1.3em; height: 1.3em; stroke-width: 2; }
+.xp.now { background: var(--good); color: #04200f; }
+.xp.sm { flex: none; font-size: .62em; padding: .2em .4em; }
+/* The level against the zone: an icon and a number, coloured by the state; a short hint after it. */
+.lvl { display: inline-flex; align-items: center; gap: .3em; padding: .2em .5em .2em .35em; border-radius: .3em; font: 800 1.6em/1 "Inter Tight", Inter, sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap; background: #2a2a2a; color: var(--soft); }
+.lvl .ico { width: 1.3em; height: 1.3em; stroke-width: 2.4; }
+.lvl.on { background: var(--good); color: #04200f; }
+.lvl.under { font-size: 2.2em; background: var(--bad); color: #fff; box-shadow: 0 0 0 .14em rgb(255 90 79 / .35); }
+.lvl.over { background: none; color: var(--dim); box-shadow: inset 0 0 0 .1em #555; }
+.lvh { font: 700 1.2em/1 Inter, system-ui, sans-serif; letter-spacing: .1em; text-transform: uppercase; white-space: nowrap; }
+.lvh.bad { color: var(--bad); }
+.lvh.good { color: var(--good); }
+/* Level against the zone is the second thing to read, so the badge is a size above the labels around it. */
+.badge {
+  font: 800 1.5em/1 "Inter Tight", Inter, sans-serif;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+  padding: .3em .55em;
+  border-radius: .3em;
+  white-space: nowrap;
+  background: #2a2a2a;
+  color: var(--soft);
+}
+.badge.on { background: var(--good); color: #04200f; }
+/* Under the zone's level is a warning to act on, so it is larger, white on red, and says by how much. */
+.badge.under { font-size: 1.9em; background: var(--bad); color: #fff; box-shadow: 0 0 0 .18em rgb(255 90 79 / .35); }
+.badge.over { background: var(--here); color: #1c1500; }
+.zone {
+  font: 800 5.6em/1.04 "Inter Tight", Inter, sans-serif;
+  letter-spacing: -.025em;
+  white-space: nowrap;
+  overflow: hidden;
+  margin-top: .08em;
+  margin-bottom: -.12em;
+}
+.zone.wrap { white-space: normal; line-height: 1; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+.stat { text-align: right; align-items: flex-end; }
+.stat .lab { height: 1.84em; display: flex; align-items: center; justify-content: flex-end; gap: .45em; flex: none; }
+/* The comparison with the best run carries the warning colour, so it is set large enough to read as a state. */
+.delta { font: 700 1.25em/1 Inter, system-ui, sans-serif; letter-spacing: .01em; text-transform: none; color: var(--dim); font-variant-numeric: tabular-nums; }
+.delta.good { color: var(--good); }
+.delta.bad { color: var(--bad); }
+.delta.even { color: var(--even); }
+.big[data-timer="delta"].even { color: var(--even); }
+.delta.slow, .big[data-timer="delta"].slow { color: var(--slow); }
+.delta:empty { display: none; }
+/* A state colour arriving or leaving fades over half a second instead of flicking. */
+.delta, .big[data-timer], .badge { transition: color .5s, background-color .5s; }
+.scr.stale .big[data-timer] { color: var(--faint); }
+.big {
+  font: 800 6em/.82 "Inter Tight", Inter, sans-serif;
+  letter-spacing: -.035em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  margin-top: .1em;
+}
+.big.off { color: var(--faint); }
+/* Live timers stay white and close to the size of the current step, so the step row is what the eye lands on. */
+.big[data-timer] { font-size: 3.6em; line-height: .9; letter-spacing: -.02em; }
+.big[data-timer="delta"].good { color: var(--good); }
+.big[data-timer="delta"].bad { color: var(--bad); }
+/* The line under a timer: its AFK share. Every timer gets one as soon as the run has AFK time. */
+.aux {
+  flex: none;
+  height: 1.3em;
+  margin-top: .4em;
+  font: 600 1.2em/1.3 Inter, system-ui, sans-serif;
+  letter-spacing: .04em;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+/* A one-line zone name sits on the timers' baseline; a name on two lines uses the room beside the small line too. */
+.hero:has(.aux) .zb { padding-bottom: 2.04em; }
+.hero:has(.aux) .zb:has(.zone.wrap) { padding-bottom: 0; }
+.scr.away .aux [data-timer] { color: var(--soft); }
+/* With a split bar under it the band needs no rule or padding of its own: the bar closes it. */
+.hero.split { border-bottom: 0; padding-top: .5em; padding-bottom: .9em; }
+.bar + .main, .bar + .cols, .eta + .main, .eta + .cols { padding-top: 1.1em; }
+
+/* ---------- projected finish ---------- */
+.eta { flex: none; height: 2.1em; overflow: hidden; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: flex-end; gap: .3em 1.2em; margin-top: .5em; white-space: nowrap; }
+.eta span { font: 600 1.3em/1.2 Inter, system-ui, sans-serif; color: var(--dim); }
+.eta span.lab { font-size: 1.1em; }
+.eta b { font: 800 1.35em/1 "Inter Tight", Inter, sans-serif; color: var(--ink); font-variant-numeric: tabular-nums; }
+.eta small { font-weight: 700; font-variant-numeric: tabular-nums; }
+.eta .good { color: var(--good); }
+.eta .bad { color: var(--bad); }
+.eta .even { color: var(--even); }
+.eta .slow { color: var(--slow); }
+.eta em { font: 500 1.15em/1.2 Inter, system-ui, sans-serif; font-style: normal; color: var(--faint); white-space: normal; }
+
+/* ---------- act strip ---------- */
+/* Equal segments, one per zone. Finished: neutral grey with a racing-colour edge along the bottom.
+   Current: framed in white. Ahead: dim. The colours are the pace bar's, so the two read alike. */
+.bar { flex: none; display: flex; gap: .3em; height: 2.7em; }
+.seg {
+  position: relative;
+  flex: 1 1 0;
+  min-width: .8em;
+  border-radius: .3em;
+  background: #161616;
+  overflow: hidden;
+}
+.seg.done { background: #3a3a3a; }
+.seg.done::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: .5em; background: transparent; }
+.seg.p-good::before { background: var(--good); }
+.seg.p-even::before { background: var(--even); }
+.seg.p-slow::before { background: var(--slow); }
+.seg.p-bad::before { background: var(--bad); }
+.seg.p-pb::before { background: var(--pb); }
+/* An upgrade in the zone: a small dot in the segment, amber while open, red once missed. */
+/* A permanent upgrade in the zone: the reward's icon, small, amber while still to do, red once
+   missed, green once collected. In the current segment it follows the zone's name. */
+.seg .mk { position: absolute; left: 50%; top: 45%; display: grid; place-items: center; width: max(1.8em, 11px); height: max(1.8em, 11px); transform: translate(-50%, -50%); z-index: 2; color: var(--here); }
+.seg .mk .ico, .spn .mk .ico { width: 100%; height: 100%; stroke-width: 2.4; color: inherit; } /* the status colour, not the reward's */
+.bar.mini .seg.todo { background: #262626; }
+.seg.m-missed .mk { color: var(--bad); }
+.seg.m-done .mk { color: var(--good); }
+.seg.done.m-todo .mk { color: var(--here); }
+.seg.current .sl .mk { position: static; display: inline-grid; transform: none; width: 1.25em; height: 1.25em; margin-left: .45em; vertical-align: -.2em; }
+.bar.mini .seg .mk { width: max(1.5em, 9px); height: max(1.5em, 9px); top: 42%; }
+.snote { display: inline-flex; gap: 1.2em; margin-right: auto; }
+.snote span:has(> b:empty) { display: none; }
+.eta .snote span { color: var(--dim); }
+.snote b { font: 800 1.1em/1 "Inter Tight", Inter, sans-serif; font-variant-numeric: tabular-nums; color: var(--soft); }
+.snote b.good { color: var(--good); }
+.snote b.even { color: var(--even); }
+.snote b.slow { color: var(--slow); }
+.snote b.bad { color: var(--bad); }
+.snote b.pb { color: var(--pb); }
+.seg .sl {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  font: 700 1.35em/1 "Inter Tight", Inter, system-ui, sans-serif;
+  letter-spacing: .02em;
+  white-space: nowrap;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+.seg .sl.off { visibility: hidden; }
+/* The live zone is marked by shape, not by colour: a white caret above it on the black page and a
+   white frame with a black gap inside it. Both stay the same whatever the fill does, so a zone that
+   has run red next to a red finished loss still reads as the current one, at any segment width. */
+.seg.current { background: #000; overflow: visible; min-width: 1.8em; }
+.seg.current::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -.9em;
+  width: 1.9em;
+  height: .8em;
+  margin-left: -.95em;
+  background: #fff;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  pointer-events: none;
+}
+.seg.current::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 .2em #fff, inset 0 0 0 .4em #000;
+  pointer-events: none;
+}
+.seg.current .sl { z-index: 1; color: #fff; text-transform: uppercase; letter-spacing: .08em; font-size: 1.15em; text-shadow: 0 0 .25em #000, 0 0 .25em #000; }
+.seg.current i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; border-radius: inherit; transition: width 1s linear, background-color .6s; }
+.seg.current.timed i { background: rgb(255 210 63 / .45); }
+.seg.current.over i { background: rgb(255 90 79 / .6); }
+.bar.mini { height: max(2em, 13px); gap: .2em; margin-top: .6em; }
+.bar.mini .seg.done::before { height: .3em; }
+.bar.mini .seg { border-radius: .2em; min-width: .4em; }
+.bar.mini .sl { display: none; }
+.bar.mini .seg.current { min-width: .8em; }
+.bar.mini .seg.current::before { display: none; }
+.bar.mini .seg.current::after { box-shadow: inset 0 0 0 .12em #fff, inset 0 0 0 .24em #000; }
+
+/* ---------- field: main ---------- */
+.main {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 50em minmax(0, 1fr);
+  column-gap: 3.2em;
+  padding-top: 1.6em;
+}
+.main.nomap { grid-template-columns: minmax(0, 1fr) 40em; column-gap: 4em; }
+.left {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  margin-left: -1.6em;
+  padding-left: 1.6em;
+}
+.obj { font: 600 1.7em/1.25 Inter, system-ui, sans-serif; color: var(--soft); margin-top: .5em; }
+.empty { font: 500 1.7em/1.35 Inter, system-ui, sans-serif; color: var(--dim); margin-top: .8em; max-width: 30em; }
+
+.mine { display: flex; align-items: center; gap: .8em; min-height: 44px; margin-top: .1em; font: 500 1.5em/1.3 Inter, system-ui, sans-serif; color: var(--soft); cursor: pointer; }
+.mine b { flex: none; font: 700 .78em/1 Inter, system-ui, sans-serif; letter-spacing: .15em; text-transform: uppercase; color: var(--way); }
+.mine span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.steps { list-style: none; margin: .7em 0 0; padding: 0; display: flex; flex-direction: column; flex: none; }
+/* A tap marks a step done, so every row is at least 44 CSS px tall at every density and screen scale. */
+.step {
+  display: grid;
+  grid-template-columns: 3.6em minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 1.1em;
+  flex: none;
+  min-height: max(4.4em, 44px);
+  padding: .4em 0;
+  cursor: pointer;
+}
+.num {
+  justify-self: center;
+  width: 1.75em;
+  height: 1.75em;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font: 800 1.6em/1 "Inter Tight", Inter, sans-serif;
+  font-variant-numeric: tabular-nums;
+  border: .15em solid #fff;
+}
+.st { font: 600 2em/1.15 "Inter Tight", Inter, sans-serif; color: var(--soft); }
+.at { font: 700 1.2em/1 Inter, system-ui, sans-serif; letter-spacing: .12em; color: var(--faint); min-width: 2.2em; text-align: right; }
+.meta { display: none; }
+
+.step.done .num { border-color: #444; color: var(--faint); font-size: 1.3em; }
+.step.done .st { font: 500 1.6em/1.15 Inter, system-ui, sans-serif; color: var(--faint); text-decoration: line-through; text-decoration-thickness: .08em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.step.done .at { color: #555; }
+
+.step.skipped .num { border-color: transparent; color: var(--faint); font-size: 1.5em; }
+.step.skipped .st { font: 500 1.55em/1.2 Inter, system-ui, sans-serif; color: var(--faint); text-decoration: none; }
+.step.skipped .at { color: var(--faint); text-transform: uppercase; }
+.step.skipped.done .st { text-decoration: line-through; }
+
+.step.current {
+  margin: .5em 0 .5em -1.6em;
+  padding: .9em 0 1em 1.6em;
+  box-shadow: inset .6em 0 0 var(--here);
+}
+.step.current .num { background: var(--here); border-color: var(--here); color: #1c1500; font-size: 2em; }
+.step.current .st { font: 800 3.4em/1.04 "Inter Tight", Inter, sans-serif; letter-spacing: -.02em; color: var(--ink); }
+.step.current .meta { display: block; font: 700 1.25em/1 Inter, system-ui, sans-serif; letter-spacing: .14em; text-transform: uppercase; color: var(--here); margin-top: .75em; }
+.step.current .at { display: none; }
+.step.go { cursor: default; }
+/* Consecutive steps at the same compass point are one visit: a bracket down their right-hand side with
+   the compass tag on it once, where each row would otherwise repeat it. The bracket takes no height
+   of its own, so a group whose rows are all hidden takes none either. */
+.grp { position: relative; flex: none; padding-right: 3.72em; overflow: hidden; margin-left: -1.6em; padding-left: 1.6em; }
+.grp > ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.gat {
+  position: absolute;
+  right: 0;
+  top: 1.1em;
+  bottom: 1.1em;
+  width: 3.1em;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font: 700 1.2em/1 Inter, system-ui, sans-serif;
+  letter-spacing: .12em;
+  color: var(--faint);
+}
+.gat::before { content: ""; align-self: stretch; width: .6em; border: .16em solid #555; border-left: 0; border-radius: 0 .4em .4em 0; }
+.grp.now .gat { color: var(--here); }
+.grp.now .gat::before { border-color: #8a7222; }
+.grp.done .gat { color: #555; }
+.grp.done .gat::before { border-color: #333; }
+/* How to find the place the current step is about, from the layout notes. */
+/* The lasting bonus a side objective gives, on its step: shown on every row, done or not. */
+.step .rw { font: 700 1.3em/1.2 Inter, system-ui, sans-serif; color: var(--good); margin-top: .3em; }
+.step.done .rw { opacity: .6; }
+.step .hint { font: 500 1.5em/1.25 Inter, system-ui, sans-serif; color: var(--soft); margin-top: .5em; }
+
+.info { flex: none; display: flex; flex-direction: column; min-width: 0; }
+.tips { margin-top: .9em; }
+.tips p { margin: 0 0 .35em; font: 500 1.45em/1.35 Inter, system-ui, sans-serif; color: var(--dim); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.boss {
+  display: grid;
+  grid-template-columns: 1.9em minmax(0, 1fr) auto;
+  column-gap: 1.2em;
+  row-gap: .45em;
+  align-items: center;
+  padding: .8em 1em;
+  margin-top: 1.2em;
+  min-height: 44px;
+  border-radius: .5em;
+  /* A dark surface: this confirms a task that comes after the current step, so the solid yellow
+     stays with the current step and its marker. Only the status dot carries the colour. */
+  background: #161616;
+  box-shadow: inset 0 0 0 2px #3a3a3a;
+  color: var(--ink);
+}
+/* Name and reward share the first line; the small line of words under them has the full width, so it never wraps. */
+.boss .dot { grid-row: 1 / span 2; width: 1.9em; height: 1.9em; border-radius: 50%; background: var(--here); }
+.boss .n { min-width: 0; font: 800 1.9em/1.05 "Inter Tight", Inter, sans-serif; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.boss .w { grid-column: 2 / -1; min-width: 0; font: 700 1.15em/1 Inter, system-ui, sans-serif; letter-spacing: .12em; text-transform: uppercase; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.boss .r { font: 800 1.6em/1 "Inter Tight", Inter, sans-serif; white-space: nowrap; max-width: 15em; overflow: hidden; text-overflow: ellipsis; color: var(--soft); }
+.boss .r:empty { display: none; }
+.boss.skip { background: none; color: var(--dim); box-shadow: inset 0 0 0 2px var(--rule); }
+.boss.skip .n, .boss.skip .r { color: var(--dim); }
+.boss.skip .dot { background: none; border: .28em solid #444; }
+/* The steps are done and this side boss is still owed: the box is now the thing to do, so it takes
+   the current step's yellow bar and frame. */
+.boss.due { background: #1c1a10; box-shadow: inset .6em 0 0 var(--here), inset 0 0 0 2px var(--here); padding-left: 1.6em; }
+/* What to do must be readable whole, so in a narrow column this line wraps instead of being cut. */
+.boss.due .w { color: var(--here); white-space: normal; line-height: 1.35; }
+.info > .boss.due:first-child { margin-top: 1em; }
+.thens { margin-top: 1.2em; padding-top: 1.1em; border-top: 2px solid var(--rule); }
+/* While the column has room the objective of the next zone may run to a second line; under pressure it is one line. */
+.then { display: flex; align-items: baseline; gap: .9em; font: 500 1.5em/1.3 Inter, system-ui, sans-serif; color: var(--dim); overflow: hidden; }
+.then + .then { margin-top: .35em; }
+.then b { flex: none; font: 700 .8em/1 Inter, system-ui, sans-serif; letter-spacing: .15em; text-transform: uppercase; color: var(--faint); width: 3.6em; }
+.then .tn { flex: none; font: 700 1.2em/1.1 "Inter Tight", Inter, sans-serif; color: var(--ink); white-space: nowrap; }
+.then .to { min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+.main:not([data-d="0"]) .left .then .to { -webkit-line-clamp: 1; line-clamp: 1; }
+
+/* When the list is taller than its column, app.js raises data-d one level at a time:
+   1 keeps one tip, 2 drops the tips, 3 shrinks the type of upcoming steps and keeps them on one line,
+   4 drops finished steps, 5 drops the objective. If the list is still too tall, app.js cuts it from the
+   end and says how many steps are left out; nothing scrolls.
+   No level makes a row shorter than 44 px or the current step smaller. */
+.main:not([data-d="0"]) .tips p + p { display: none; }
+.main:not([data-d="0"]) .tips p { -webkit-line-clamp: 1; line-clamp: 1; }
+.main:not(:is([data-d="0"], [data-d="1"])) .tips { display: none; }
+.main:is([data-d="3"], [data-d="4"], [data-d="5"]) .step.todo { padding: .2em 0; }
+.main:is([data-d="3"], [data-d="4"], [data-d="5"]) .step.todo .st { font-size: 1.75em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.main:is([data-d="3"], [data-d="4"], [data-d="5"]) .step.current { margin-top: .3em; margin-bottom: .3em; }
+.main:is([data-d="4"], [data-d="5"]) .step.done { display: none; }
+.main[data-d="5"] .obj { display: none; }
+.step.cut { display: none; }
+.more { flex: none; padding: .5em 0 .2em 4.1em; font: 700 1.2em/1 Inter, system-ui, sans-serif; letter-spacing: .12em; text-transform: uppercase; color: var(--faint); white-space: nowrap; }
+.more[hidden] { display: none; }
+
+/* No sketch: the list has the width, so it gets bigger type. */
+.main.nomap[data-d="0"] .step.current .st { font-size: 4.2em; }
+.main.nomap[data-d="0"] .step.todo { min-height: 5em; }
+.main.nomap[data-d="0"] .step.todo .st { font-size: 2.5em; }
+.main.nomap[data-d="0"] .step.done .st { font-size: 1.9em; }
+.main.nomap[data-d="0"] .step.skipped .st { font-size: 1.8em; }
+.main.nomap .obj { font-size: 2em; }
+
+/* no layout notes: steps on the left at full width, the rest in a side column */
+.aside { min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.aside .tips { margin-top: 1em; }
+.aside .tips p { font-size: 1.7em; -webkit-line-clamp: 4; line-clamp: 4; margin-bottom: .6em; }
+.aside .boss { margin-top: 1.6em; }
+.aside .thens { margin-top: 1.8em; padding-top: 1.5em; }
+.aside .then { display: block; white-space: normal; }
+.aside .then + .then { margin-top: 1em; }
+.aside .then b { display: block; width: auto; margin-bottom: .6em; }
+.aside .then .tn { display: block; font-size: 1.7em; }
+.aside .then .to { display: block; margin-top: .3em; }
+
+/* ---------- field: glance ---------- */
+/* Icons: line drawings on a 24 unit grid, one stroke weight, coloured by what they stand for. */
+.ico { flex: none; width: 2em; height: 2em; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.ico-passives { color: #f0c75e; }
+.ico-weapon { color: #d0d0d0; }
+.ico-ascendancy { color: var(--here); }
+.ico-spirit { color: #b99bff; }
+.ico-fire { color: #ff7a45; }
+.ico-cold { color: #7dd8ff; }
+.ico-lightning { color: #ffe14d; }
+.ico-life { color: #ff5d73; }
+.ico-mana { color: #5b9cff; }
+.ico-flask { color: #6fe0b0; }
+.ico-charm { color: #e6a3ff; }
+.ico-defences { color: #c9c9c9; }
+.ico-boon { color: #c9a7ff; }
+.ico-gem { color: #74d7c8; }
+/* Anything here besides the main quest: large tiles for permanent upgrades, small ones for gems. */
+.glance { flex: none; margin-bottom: 1.4em; }
+.gts { display: flex; flex-wrap: wrap; gap: .8em; margin-top: .7em; }
+.gt { display: flex; align-items: center; gap: 1.1em; min-height: 44px; padding: .8em 1.4em .8em 1.2em; border-radius: .5em; background: #1c1a10; box-shadow: inset .5em 0 0 var(--here), inset 0 0 0 2px #4a3f1a; text-align: left; }
+.gt .ico { width: 4.6em; height: 4.6em; stroke-width: 1.6; }
+.gtx { display: flex; flex-direction: column; gap: .35em; min-width: 0; }
+.gt b { font: 800 3.6em/1 "Inter Tight", Inter, sans-serif; letter-spacing: -.02em; color: var(--here); white-space: nowrap; }
+.gws { display: inline-flex; align-items: center; gap: .3em; margin-left: .5em; font: 700 .34em/1 Inter, system-ui, sans-serif; letter-spacing: .1em; text-transform: uppercase; color: var(--soft); vertical-align: middle; }
+.gws .ico { width: 1.5em; height: 1.5em; }
+.gtx > span { font: 600 1.4em/1.2 Inter, system-ui, sans-serif; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gx { display: inline-flex; align-items: center; gap: .7em; min-height: 44px; padding: .5em 1em; border-radius: .5em; background: #161616; box-shadow: inset 0 0 0 2px #3a3a3a; }
+.gx .ico { width: 2.4em; height: 2.4em; }
+.gx b { font: 700 1.7em/1.1 "Inter Tight", Inter, sans-serif; color: var(--ink); white-space: nowrap; }
+.gx span { font: 600 1.15em/1 Inter, system-ui, sans-serif; letter-spacing: .1em; text-transform: uppercase; color: var(--dim); white-space: nowrap; }
+/* Nothing besides the main quest: a quiet line where the tiles would be, the exits tile beside it. */
+.gts.quiet { align-items: center; margin-top: 0; }
+.gq { display: flex; align-items: baseline; gap: 1em; flex: 1 1 18em; min-width: 0; }
+.gq b { font: 700 2.4em/1.1 "Inter Tight", Inter, sans-serif; color: var(--dim); white-space: nowrap; }
+.gq span { font: 700 1.2em/1 Inter, system-ui, sans-serif; letter-spacing: .14em; text-transform: uppercase; color: var(--faint); }
+.gq.done { align-items: center; }
+.gq.done b { color: var(--good); }
+.gq .ico { width: 2.4em; height: 2.4em; }
+/* The exits tile: a door, big found/total numerals, one chip per exit. Exits still to find are
+   white with a white outline, found ones green and ticked, optional ones dashed and grey, unsure
+   ones carry a "?" and a dotted outline. All found: the tile turns quiet green. */
+.gexit { display: flex; align-items: center; gap: 1em; min-height: 44px; padding: .7em 1.2em .7em 1em; border-radius: .5em; background: #121a24; box-shadow: inset .5em 0 0 var(--way), inset 0 0 0 2px #24384f; }
+.gexit > .ico { width: 3.6em; height: 3.6em; color: var(--way); stroke-width: 1.6; }
+.gex { display: flex; flex-direction: column; gap: .5em; min-width: 0; }
+.gen { display: flex; align-items: baseline; gap: .7em; }
+.gen b { font: 800 3.2em/1 "Inter Tight", Inter, sans-serif; color: var(--ink); font-variant-numeric: tabular-nums; }
+.ecs { display: flex; flex-wrap: wrap; gap: .4em; }
+.ec { font: 700 1.3em/1 Inter, system-ui, sans-serif; padding: .35em .55em; border-radius: .3em; color: var(--ink); box-shadow: inset 0 0 0 .12em #e6e6e6; white-space: nowrap; }
+.ec.found { color: var(--good); box-shadow: inset 0 0 0 .12em #1f5b3a; }
+.ec.opt { color: var(--faint); box-shadow: none; outline: .12em dashed #555; outline-offset: -.12em; }
+.ec.unsure:not(.opt) { box-shadow: none; outline: .12em dotted #e6e6e6; outline-offset: -.12em; }
+.gexit.all { background: none; box-shadow: inset 0 0 0 2px #1f5b3a; }
+.gexit.all > .ico, .gexit.all .gen b, .gexit.all .gen .lab { color: var(--good); }
+/* Under the glance strip the steps step back: smaller type, and the list closes to the current step. */
+.main.withups .step.current .st { font-size: 2.6em; }
+.main.withups .step.current .num { font-size: 1.6em; }
+/* The row that opens the rest keeps its 44 px hit area (::after) without taking that much height. */
+.tiny.stepx { min-height: 0; align-self: flex-start; margin: .2em 0 .4em 4.7em; }
+
+/* The act's upgrades in one line; a tap opens the list under it. */
+.actline { flex: none; display: flex; align-items: center; gap: 1.2em; margin-bottom: 1em; }
+.actup { flex: 1; min-width: 0; display: flex; align-items: center; gap: .6em; min-height: 44px; padding: .5em 1em; border-radius: .5em; background: #161616; box-shadow: inset 0 0 0 2px #3a3a3a; text-align: left; }
+.actup b { min-width: 0; font: 700 1.6em/1.1 "Inter Tight", Inter, sans-serif; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.actup .lab { margin-right: .4em; }
+.actup b.bad { color: var(--bad); }
+.actup i { margin-left: auto; font: 700 1.4em/1 Inter, system-ui, sans-serif; font-style: normal; color: var(--dim); }
+.actup.on { box-shadow: inset 0 0 0 2px #5a5a5a; }
+.aside .ups { flex: none; margin-bottom: 1em; }
+.aside .info { min-height: 0; }
+/* The next ascendancy trial: the crown, where and how high, whether to go, and the key it needs. */
+.trial { flex: none; display: flex; align-items: flex-start; gap: 1em; margin: -.4em 0 1.2em; padding: .7em 1em; border-radius: .5em; box-shadow: inset 0 0 0 2px #3a3a3a; }
+.trial > .ico { width: 2.6em; height: 2.6em; color: var(--dim); }
+.trial.ready > .ico { color: var(--here); }
+.trial.now { box-shadow: inset .5em 0 0 var(--here), inset 0 0 0 2px #4a3f1a; background: #1c1a10; }
+.trx { min-width: 0; display: flex; flex-direction: column; gap: .35em; }
+.trx > div:first-child { display: flex; align-items: baseline; flex-wrap: wrap; gap: .3em .8em; }
+.trx b { font: 800 1.8em/1.1 "Inter Tight", Inter, sans-serif; color: var(--ink); }
+.trx em { font: 800 1.1em/1 Inter, system-ui, sans-serif; font-style: normal; letter-spacing: .12em; text-transform: uppercase; color: #1c1500; background: var(--here); padding: .25em .45em; border-radius: .25em; }
+.trx span { font: 600 1.25em/1.2 Inter, system-ui, sans-serif; color: var(--dim); }
+.tra { font: 700 1.4em/1.25 Inter, system-ui, sans-serif; color: var(--soft); }
+.trial.ready .tra { color: var(--good); }
+.trk { font: 500 1.3em/1.3 Inter, system-ui, sans-serif; color: var(--dim); }
+
+/* ---------- field: the glance row ---------- */
+/* Read from a metre or two away, mostly out of the corner of the eye: three slots of fixed size in a
+   fixed order (exits, this zone, next trial) that never move or disappear between zones. Colour is
+   the signal and means the same everywhere: yellow is something to do here, green is all clear, red
+   is under level or behind, purple a personal best; grey and calm is "nothing to do". Words in the
+   slots are small and only for when the player actually looks. */
+.grow { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1fr); gap: 1.2em; height: 14.5em; margin-top: 1.1em; }
+.gslot { position: relative; min-width: 0; height: 100%; overflow: hidden; display: flex; flex-direction: column; gap: .6em; padding: 1em 1.2em; border-radius: .6em; background: #111; box-shadow: inset 0 0 0 2px #262626; }
+.gslot > .lab { flex: none; }
+.gslot.quiet .gq { flex: 1; align-items: center; }
+.gslot.quiet .gq b { font-size: 2.6em; color: #6a6a6a; white-space: normal; }
+.gslot.quiet .gq span { color: #555; }
+/* Exits: the number still to find is the big figure, yellow while there are any. */
+.gslot.gexit { background: #111; box-shadow: inset 0 0 0 2px #262626; padding: 1em 1.2em; display: flex; align-items: stretch; }
+.gslot.gexit .gen { align-items: center; gap: .6em; }
+.gslot.gexit .gen > .ico { width: 3.4em; height: 3.4em; color: var(--here); stroke-width: 1.7; }
+.gslot .gen b.gbig, .gbig { font: 800 7em/.8 "Inter Tight", Inter, sans-serif; color: var(--here); font-variant-numeric: tabular-nums; }
+.gto { font: 800 1.6em/1 Inter, system-ui, sans-serif; letter-spacing: .1em; text-transform: uppercase; color: var(--here); align-self: flex-end; margin-bottom: .2em; }
+.gef { margin-left: auto; align-self: flex-end; font: 700 1.4em/1 Inter, system-ui, sans-serif; color: var(--good); white-space: nowrap; }
+.gslot .gen b.gall, .gall { font: 800 2.3em/1.05 "Inter Tight", Inter, sans-serif; color: var(--good); white-space: nowrap; }
+.gslot .ec { white-space: normal; }
+.gslot .gen b.gnone, .gnone { font: 700 2.4em/1.1 "Inter Tight", Inter, sans-serif; color: #6a6a6a; }
+.gslot.gexit.all .gen > .ico { color: var(--good); }
+.gslot.gexit.none .gen > .ico { color: #555; }
+.gslot.gexit:not(.all):not(.none) { background: #1c1a10; box-shadow: inset .5em 0 0 var(--here), inset 0 0 0 2px #4a3f1a; padding-left: 1.6em; }
+.pips { flex: none; display: flex; gap: .5em; }
+.pip { width: 1.5em; height: 1.5em; border-radius: 50%; box-shadow: inset 0 0 0 .22em var(--here); }
+.pip.on { background: var(--good); box-shadow: none; }
+.pip.locked { border-radius: .3em; box-shadow: inset 0 0 0 .2em #555; }
+.gslot .ecs { min-height: 0; overflow: hidden; }
+.ec small { margin-left: .5em; font: 600 .85em/1 Inter, system-ui, sans-serif; color: var(--faint); }
+.ec .ico { width: 1em; height: 1em; margin-right: .3em; vertical-align: -.1em; stroke-width: 2.2; }
+.ec.locked { color: var(--dim); box-shadow: inset 0 0 0 .12em #444; }
+/* This zone: open upgrades fill the slot in yellow with their icons large. */
+.gslot.here:not(.quiet) { background: #1c1a10; box-shadow: inset .5em 0 0 var(--here), inset 0 0 0 2px #4a3f1a; padding-left: 1.6em; }
+.gslot.here .gts { margin-top: 0; flex: 1; min-height: 0; align-content: flex-start; }
+.gslot.here .gt { background: none; box-shadow: none; padding: 0; gap: .9em; }
+.gslot.here .gt > .ico { width: 6.2em; height: 6.2em; stroke-width: 1.5; }
+.gslot.here .gt b { font-size: 4.2em; }
+.gslot.here.done .gq b { color: var(--good); }
+/* Next trial: yellow when the player is next to it, its crown green when ready. */
+.gslot.trial { margin: 0; align-items: stretch; }
+.gslot.trial.now { background: #1c1a10; box-shadow: inset .5em 0 0 var(--here), inset 0 0 0 2px #4a3f1a; padding-left: 1.6em; }
+.trrow { display: flex; align-items: flex-start; gap: 1em; min-height: 0; }
+.trrow > .ico { flex: none; width: 4.4em; height: 4.4em; color: #6a6a6a; stroke-width: 1.6; }
+.gslot.trial.ready .trrow > .ico { color: var(--good); }
+.gslot.trial.now .trrow > .ico { color: var(--here); }
+/* The XP tag keeps its place in zones without one, so the level badge never moves. */
+.xp.off { visibility: hidden; }
+/* A whole-screen cue for peripheral vision: a soft yellow edge while something here is still to do,
+   red while under the zone's level. */
+.scr.cue-todo::after, .scr.cue-under::after { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 5; }
+/* A dark room: the whole background takes the tint instead of an edge (under level over an upgrade). */
+.scr.cue-todo::after, .scr.cue-under::after { display: none; }
+.scr.cue-todo { background: #1a1500; }
+.scr.cue-under { background: #1a0505; }
+.scr { transition: background-color .8s; }
+.grow + .main { padding-top: 1.2em; }
+
+/* ---------- peripheral: sound button, warnings, dimming, pace bar, act card ---------- */
+.chip.prefs { display: inline-flex; align-items: center; gap: .4em; background: none; color: var(--dim); box-shadow: inset 0 0 0 .12em #444; }
+.chip.prefs .ico { width: 1.3em; height: 1.3em; stroke-width: 2; }
+.chip.prefs.ask { color: var(--here); box-shadow: inset 0 0 0 .14em var(--here); }
+.prefpanel { position: absolute; top: 4.6em; right: 2.8em; z-index: 20; width: 30em; display: flex; flex-direction: column; gap: .8em; padding: 1.2em; border-radius: .6em; background: #161616; box-shadow: 0 0 0 2px #3a3a3a, 0 1em 3em #000; font: 500 1.3em/1.35 Inter, system-ui, sans-serif; color: var(--soft); }
+.prefpanel[hidden] { display: none; }
+.prefpanel label { display: flex; align-items: center; gap: .8em; }
+.prefpanel input[type=range] { flex: 1; min-height: 44px; accent-color: var(--here); }
+.prefpanel p { margin: 0; color: var(--dim); font-size: .9em; }
+.prefpanel .btn { align-self: flex-start; font-size: 1em; }
+/* Left a zone with something still to do: a banner across the top and a yellow flash at the edge. */
+.leftbar { position: absolute; left: 50%; top: 5em; z-index: 15; transform: translateX(-50%); width: min(90%, 70em); display: flex; align-items: center; gap: 1.2em; padding: 1em 1.4em; border-radius: .6em; background: #1c1a10; box-shadow: inset .6em 0 0 var(--here), 0 0 0 2px var(--here), 0 1em 3em #000; }
+.leftbar[hidden] { display: none; }
+.leftbar > .ico { width: 3.4em; height: 3.4em; color: var(--here); }
+.leftbar > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .3em; }
+.leftbar b { font: 800 2.6em/1.05 "Inter Tight", Inter, sans-serif; color: var(--here); }
+.leftbar span { font: 600 1.6em/1.25 Inter, system-ui, sans-serif; color: var(--soft); }
+.scr.flash::after { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 6; box-shadow: inset 0 0 0 1.4em rgb(255 210 63 / .85), inset 0 0 8em rgb(255 210 63 / .25); animation: flash 1s ease-in-out 4 alternate; }
+@keyframes flash { from { opacity: 1; } to { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .scr.flash::after { animation: none; } }
+/* Town, hideouts and time away: the page dims to its timers; a tap wakes it for a minute. */
+.scr .view, .scr .top, .scr .pace { transition: opacity 1.2s ease, filter 1.2s ease; }
+/* What stays readable: the timers, and in town the rewards still to collect. */
+.scr.dim .view > *:not(.hero):not(.cols), .scr.dim .top, .scr.dim .hero .zb, .scr.dim .bar, .scr.dim .eta,
+.scr.dim .cols > .col:not(:has(.rews)), .scr.dim .col:has(.rews) > *:not(.labs):not(.rews) { opacity: .08; }
+.scr .view > *, .scr .cols > .col, .scr .col > * { transition: opacity 1.2s ease; }
+.scr.dim .hero .stat { opacity: .55; }
+/* The pace bar: thick, along the bottom edge, filling toward the baseline's act time. */
+.pace { position: absolute; left: 0; right: 0; bottom: 0; height: max(1em, 10px); z-index: 4; background: #161616; }
+.pace[hidden] { display: none; }
+.pace i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; transition: width 1s linear, background-color .6s; background: #555; }
+.pace.good i { background: var(--good); }
+.pace.even i { background: var(--even); }
+.pace.slow i { background: var(--slow); }
+.pace.bad i { background: var(--bad); }
+.pace.pb i { background: var(--pb); }
+/* The end of an act: a large card over the Field view for half a minute, and in the Run view after. */
+.actcard { position: absolute; inset: 0; z-index: 25; display: grid; place-items: center; background: rgb(0 0 0 / .82); }
+.actcard[hidden] { display: none; }
+.acin, .actrun { display: flex; flex-direction: column; gap: 1.2em; padding: 2.4em 3em; border-radius: 1em; background: #121212; box-shadow: 0 0 0 2px #3a3a3a; min-width: 50em; cursor: pointer; }
+.actrun { min-width: 0; margin-top: 1.2em; padding: 1.2em 1.6em; gap: .6em; cursor: default; font-size: .7em; }
+.act1 { display: flex; align-items: baseline; gap: .6em; }
+.act1 b { font: 800 9em/.9 "Inter Tight", Inter, sans-serif; font-variant-numeric: tabular-nums; }
+.acd { font: 800 4em/1 "Inter Tight", Inter, sans-serif; font-variant-numeric: tabular-nums; }
+.acd.good { color: var(--good); }
+.acd.even { color: var(--even); }
+.acd.slow { color: var(--slow); }
+.acd.bad { color: var(--bad); }
+.act2 { display: flex; gap: 2.4em; font: 600 2em/1.2 Inter, system-ui, sans-serif; color: var(--dim); }
+.act2 span { display: inline-flex; align-items: center; gap: .4em; }
+.act2 b { font: 800 1.3em/1 "Inter Tight", Inter, sans-serif; color: var(--ink); }
+.act2 .ico { width: 1.4em; height: 1.4em; }
+.acin p, .actrun p { margin: 0; font: 600 1.7em/1.3 Inter, system-ui, sans-serif; color: var(--soft); }
+.acin em { font: 600 1.2em/1 Inter, system-ui, sans-serif; font-style: normal; color: var(--faint); }
+
+/* ---------- field: permanent upgrades ---------- */
+/* The side column: one row per lasting reward of the act, the reward first in large type, where it is
+   after it in small grey. State is a dot and a word, colour only where it means something: yellow for
+   the one in this zone, red for a missed one, green for done. No boxes; rows are split by a hairline. */
+.main.withups { grid-template-columns: minmax(0, 1fr) 42em; column-gap: 3.6em; }
+.ups { min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.ups .labs { justify-content: flex-start; align-items: center; gap: 1em; min-height: 2.4em; margin-top: -.6em; }
+.ups .labs .lab { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* The Layout button keeps its 44 px hit area (::after) without making the header row that tall. */
+.ups .labs .tiny { min-height: 0; }
+.upn { flex: none; margin-left: auto; font: 800 1.5em/1 "Inter Tight", Inter, sans-serif; color: var(--dim); font-variant-numeric: tabular-nums; }
+.upn:empty { display: none; }
+.upl { list-style: none; margin: .5em 0 0; padding: 0; flex: none; }
+.upr {
+  display: grid;
+  grid-template-columns: 1.4em 2.2em auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: .9em;
+  min-height: max(3.8em, 44px);
+  margin-left: -1.2em;
+  padding: .2em 0 .2em 1.2em;
+  border-top: 1px solid var(--rule);
+  cursor: pointer;
+}
+.upr:first-child { border-top-color: transparent; }
+.upr i { justify-self: center; width: 1.1em; height: 1.1em; border-radius: 50%; border: .18em solid #555; }
+.upr b { font: 800 1.9em/1.1 "Inter Tight", Inter, sans-serif; letter-spacing: -.01em; color: var(--ink); white-space: nowrap; }
+.upr span { min-width: 0; font: 500 1.35em/1.2 Inter, system-ui, sans-serif; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.upr em { font: 700 1.05em/1 Inter, system-ui, sans-serif; font-style: normal; letter-spacing: .12em; text-transform: uppercase; color: var(--faint); white-space: nowrap; }
+.upr.here { background: #1c1a10; box-shadow: inset .5em 0 0 var(--here); border-top-color: transparent; }
+.upr.here + .upr { border-top-color: transparent; }
+.upr.here i { background: var(--here); border-color: var(--here); }
+.upr.here b, .upr.here em { color: var(--here); }
+.upr.here span { color: var(--soft); }
+.upr.missed i { border-color: var(--bad); }
+.upr.missed em { color: var(--bad); }
+.upr.done i { background: var(--good); border-color: var(--good); opacity: .7; }
+.upr .ico { width: 2.1em; height: 2.1em; }
+.upr.done .ico { opacity: .45; }
+.upr.done b { font-weight: 600; color: var(--faint); }
+.upr.done span { color: #5e5e5e; }
+.upr.done em { color: #5e5e5e; }
+.upnone { margin-top: .8em; font: 500 1.5em/1.3 Inter, system-ui, sans-serif; color: var(--dim); }
+/* Earlier acts: what is still missing there, one line of chips per act. */
+.upe { flex: none; display: flex; flex-direction: column; gap: .7em; margin-top: 1em; padding-top: 1em; border-top: 2px solid var(--rule); }
+.upa { display: flex; flex-wrap: wrap; align-items: center; gap: .6em .7em; }
+.upa .lab { flex: none; width: 5.4em; color: var(--bad); }
+.upc {
+  position: relative;
+  font: 700 1.3em/1 "Inter Tight", Inter, sans-serif;
+  color: var(--soft);
+  padding: .45em .6em;
+  border-radius: .35em;
+  background: #1a0f0e;
+  box-shadow: inset 0 0 0 .1em #6b2a26;
+  white-space: nowrap;
+}
+.upc small { margin-left: .45em; font: 500 .85em/1 Inter, system-ui, sans-serif; color: var(--dim); }
+.upf { flex: none; padding-top: 1.1em; white-space: normal; line-height: 1.3; }
+
+/* ---------- field: layout sketch ---------- */
+.map { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+.maph { display: flex; align-items: baseline; justify-content: space-between; gap: 1em; flex: none; }
+.board { flex: 1; min-height: 0; position: relative; margin-top: .9em; border-radius: 1em; background: var(--panel); overflow: hidden; }
+.board svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.mapf { flex: none; display: flex; align-items: center; gap: 1.6em; min-height: max(4.8em, 44px); margin-top: .3em; min-width: 0; }
+.note { flex: 1; min-width: 0; font: 500 1.2em/1.3 Inter, system-ui, sans-serif; color: var(--faint); overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; }
+.note.ask { display: block; white-space: nowrap; text-overflow: ellipsis; }
+.note.ask { font-size: 1.6em; font-weight: 600; color: var(--ink); }
+.lab.on { color: var(--ink); }
+.tiny { position: relative; flex: none; display: inline-flex; align-items: center; min-height: 44px; font: 600 1.2em/1 Inter, system-ui, sans-serif; color: var(--faint); text-decoration: underline; text-decoration-color: #444; text-underline-offset: .3em; white-space: nowrap; }
+.btn.sm { flex: none; padding: .5em .9em; font-size: 1.2em; }
+.board svg.fixing { cursor: crosshair; }
+/* Things the notes name without a place: a quiet legend in the corner, on the board's own colour. */
+.also { position: absolute; left: .8em; bottom: .7em; max-width: calc(100% - 1.6em); display: flex; flex-direction: column; gap: .35em; padding: .55em .8em; border-radius: .5em; background: rgb(16 16 16 / .88); font: 500 1.2em/1.1 Inter, system-ui, sans-serif; color: var(--faint); pointer-events: none; }
+.also span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.also b { font-weight: 700; color: var(--soft); margin-right: .5em; }
+.also i { font: 700 .85em/1 Inter, system-ui, sans-serif; font-style: normal; letter-spacing: .14em; text-transform: uppercase; color: var(--faint); }
+.also b::before { content: ""; display: inline-block; width: .55em; height: .55em; margin-right: .6em; border: .16em solid currentColor; border-radius: 50%; }
+.aside .mapf { margin-top: auto; }
+
+.board text { font-family: "Inter Tight", Inter, system-ui, sans-serif; font-weight: 800; }
+.board .halo { paint-order: stroke; stroke: #101010; stroke-width: 7px; stroke-linejoin: round; }
+/* One marker per place. How soon the place matters sets its weight: yellow and large for the place to
+   go to now, white for the one after it, small and grey for later ones, a dot for a finished one. */
+.mk[data-step] { cursor: pointer; }
+.mk .hit { fill: transparent; }
+.mk .sh { stroke-linejoin: round; }
+.mk .ic { fill: none; stroke-width: 4.5px; stroke-linecap: round; stroke-linejoin: round; }
+.mk-current .sh { fill: var(--here); stroke: #101010; stroke-width: 4px; }
+.mk-current .ic { stroke: #1c1500; }
+.mk-current .core { fill: #1c1500; }
+.mk-current.danger .sh { stroke: var(--bad); }
+.mk-next .sh { fill: #101010; stroke: #fff; stroke-width: 3.5px; }
+.mk-next .ic { stroke: #fff; }
+.mk-next.danger .sh { stroke: var(--bad); }
+.mk-next .core { fill: var(--bad); }
+.mk-later .sh { fill: #101010; stroke: #8c8c8c; stroke-width: 3px; }
+.mk-later.danger .sh { stroke: var(--bad); }
+/* The notes are unsure of this place: its outline is dashed. */
+.mk-next.unsure .sh { stroke-dasharray: 7 6; }
+.mk-later.unsure .sh { stroke-dasharray: 4 4; }
+/* The exit the player placed by hand. */
+.mk .mine { fill: none; stroke: #fff; stroke-width: 3px; stroke-dasharray: 2 8; stroke-linecap: round; }
+.mk-done circle { fill: #4a4a4a; }
+/* The ring round the current marker: it opens out twice when the sketch is redrawn (a new step, a new
+   zone) and then rests as a still halo, so nothing keeps moving at the edge of the player's sight. */
+.pulse { fill: none; stroke: var(--here); stroke-width: 5px; transform-box: fill-box; transform-origin: center; transform: scale(1.45); opacity: .5; animation: pulse 1.6s ease-out 2 backwards; }
+@keyframes pulse {
+  0% { transform: scale(.9); opacity: .9; }
+  60% { transform: scale(1.9); opacity: 0; }
+  61% { transform: scale(1.45); opacity: 0; }
+  100% { transform: scale(1.45); opacity: .5; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pulse { animation: none; }
+}
+
+/* ---------- footer ---------- */
+.foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 3em;
+  height: max(4.6em, 46px);
+  margin-top: 1em;
+  border-top: 2px solid var(--rule);
+  min-width: 0;
+}
+/* A button in the footer needs air above and below it, so the footer grows a little when it holds one. */
+.foot:has(.btn) { height: max(5.6em, 56px); }
+.foot > div { display: flex; align-items: baseline; gap: .8em; white-space: nowrap; flex: none; }
+.foot b { font: 800 2em/1 "Inter Tight", Inter, sans-serif; font-variant-numeric: tabular-nums; }
+.foot b small { font: 600 .6em/1 Inter, system-ui, sans-serif; color: var(--faint); margin-left: .5em; }
+.foot em { font: 600 1.4em/1.2 Inter, system-ui, sans-serif; font-style: normal; color: var(--soft); overflow: hidden; text-overflow: ellipsis; }
+.foot .shrink { flex: 0 1 auto; min-width: 0; overflow: hidden; }
+.foot .shrink em { flex: 0 1 auto; min-width: 5em; }
+/* The build line gives way last: what to do with the build matters more than the filter's name. It is
+   cut short only in a footer that app.js found too long even with the filter at its narrowest. */
+.foot .shrink.first { flex-shrink: 0; }
+.foot.tight .shrink.first { flex-shrink: 1; }
+.foot em.warn { color: var(--here); }
+.foot .nx { flex: none; font: 500 1.3em/1.2 Inter, system-ui, sans-serif; color: var(--dim); }
+.foot .nx::before { content: "·"; margin-right: .7em; }
+.foot .nx[hidden] { display: none; }
+.foot .ex { margin-left: auto; font: 500 1.15em/1 Inter, system-ui, sans-serif; color: var(--faint); font-style: italic; flex: none; }
+.foot .ex + .ex { margin-left: 0; }
+
+.btn {
+  font: 800 1.35em/1 "Inter Tight", Inter, sans-serif;
+  letter-spacing: .09em;
+  text-transform: uppercase;
+  color: var(--ink);
+  border: .15em solid #fff;
+  border-radius: .4em;
+  padding: .85em 1.1em;
+  white-space: nowrap;
+  min-height: 44px;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.btn.bad { color: var(--bad); border-color: var(--bad); }
+.btn.quiet { color: var(--dim); border-color: #444; }
+.foot .btn { padding: .6em .9em; }
+.btns { display: flex; flex-wrap: wrap; gap: 1.2em; }
+
+/* ---------- items (town) ---------- */
+.vendor-search { display: flex; align-items: center; gap: 1.4em; padding-top: 1.6em; }
+.vendor-search .lab { flex: 0 0 10em; }
+.vendor-search code { flex: 1; min-width: 0; overflow-wrap: anywhere; font: 1.25em/1.35 ui-monospace, monospace; color: var(--soft); user-select: text; -webkit-user-select: text; }
+.vendor-search .btn { flex: none; }
+.item-check { display: flex; align-items: center; gap: 1.4em; padding-top: 1.2em; }
+.item-check .lab { flex: 0 0 10em; }
+.item-check .ic-line { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 1em; overflow: hidden; white-space: nowrap; }
+.item-check .btn { flex: none; }
+.item-check .btn[disabled] { opacity: .5; }
+.item-check .hint { font: 500 1.4em/1.3 Inter, system-ui, sans-serif; color: var(--faint); overflow: hidden; text-overflow: ellipsis; }
+.item-check .hint.warn { color: var(--here); }
+.item-check .verdict { font: 800 2em/1.1 "Inter Tight", Inter, sans-serif; }
+.item-check .verdict.equip { color: var(--good); }
+.item-check .verdict.keep { color: var(--way); }
+.item-check .verdict.sell { color: var(--dim); }
+.item-check .reason { font: 500 1.4em/1.3 Inter, system-ui, sans-serif; color: var(--soft); overflow: hidden; text-overflow: ellipsis; }
+.ic { flex: 1; min-height: 0; overflow-y: auto; }
+.ic-title { font: 700 1.8em/1.15 "Inter Tight", Inter, sans-serif; }
+.ic-facts { font: 500 1.3em/1.3 Inter, system-ui, sans-serif; color: var(--faint); margin-top: .3em; }
+.ic ul { list-style: none; margin: .8em 0 0; padding: 0; }
+.ic li { font: 500 1.35em/1.35 Inter, system-ui, sans-serif; color: var(--soft); }
+.ic li.unsup { color: var(--here); }
+.ic li.none { color: var(--faint); }
+.ic-sub { margin-top: 1.4em; font: 700 1.2em/1.2 Inter, system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); }
+.ic-note { margin-top: .8em; font: 500 1.25em/1.35 Inter, system-ui, sans-serif; color: var(--faint); }
+.ic .kv b.up { color: var(--good); }
+.ic .kv b.down { color: var(--bad); }
+.cols { flex: 1; min-height: 0; display: grid; column-gap: 4em; padding-top: 1.8em; }
+.cols.town { grid-template-columns: 30em minmax(0, 1fr) 32em; }
+.cols.report { grid-template-columns: 27em minmax(0, 1fr) 34em; column-gap: 3.6em; }
+.col { min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.col > .lab + * { margin-top: 1.1em; }
+.kv { display: flex; align-items: baseline; justify-content: space-between; gap: 1em; padding: .85em 0; border-bottom: 2px solid var(--rule); white-space: nowrap; }
+.kv:last-of-type { border-bottom: 0; }
+.kv span { font: 600 1.5em/1.2 Inter, system-ui, sans-serif; color: var(--dim); }
+.kv b { font: 800 2.8em/1 "Inter Tight", Inter, sans-serif; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+.kv b small { font: 600 .5em/1 Inter, system-ui, sans-serif; color: var(--faint); margin-left: .6em; letter-spacing: 0; }
+.kv b.txt { font-size: 2em; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.kv.noted { align-items: center; white-space: normal; }
+.kv.noted span { min-width: 0; }
+.kv.noted small { display: block; margin-top: .35em; font: 500 .8em/1.2 Inter, system-ui, sans-serif; color: var(--faint); }
+.kv.noted b { flex: none; }
+.nz { padding: 1.2em 0 1.3em; border-bottom: 2px solid var(--rule); }
+.nz:first-of-type { padding-top: 0; }
+.nz:last-of-type { border-bottom: 0; }
+.nz .n { font: 800 3.6em/1.04 "Inter Tight", Inter, sans-serif; letter-spacing: -.02em; }
+.nz + .nz .n { font-size: 2.6em; color: var(--soft); }
+.nz .o { font: 500 1.6em/1.35 Inter, system-ui, sans-serif; color: var(--dim); margin-top: .5em; }
+.pend { margin-top: auto; padding-top: 1.4em; }
+/* A tap confirms the boss, so each row is a full touch target. The name is never cut; the reward gives way first. */
+.pend .row { display: flex; align-items: center; gap: 1em; min-height: max(4.4em, 44px); white-space: nowrap; border-top: 2px solid var(--rule); cursor: pointer; }
+.pend .labs + .row { border-top: 0; }
+.pend .row b { flex: 0 1 auto; max-width: 62%; font: 700 1.7em/1.1 "Inter Tight", Inter, sans-serif; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.pend .row span { flex: 0 100 auto; font: 500 1.3em/1.2 Inter, system-ui, sans-serif; color: var(--faint); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.pend .row em { flex: 1 1 0; min-width: 0; text-align: right; font: 700 1.4em/1.2 "Inter Tight", Inter, sans-serif; font-style: normal; color: var(--soft); overflow: hidden; text-overflow: ellipsis; }
+.labs { display: flex; align-items: baseline; justify-content: space-between; gap: 1em; flex: none; min-width: 0; }
+.col > .labs + * { margin-top: 1.1em; }
+.labs.gapped { margin-top: 2em; }
+.later {
+  flex: 1;
+  min-height: 12em;
+  margin-top: 1.1em;
+  border: 2px dashed #333;
+  border-radius: 1em;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 2em;
+}
+.later b { font: 800 2.2em/1.1 "Inter Tight", Inter, sans-serif; color: var(--dim); }
+.later span { font: 500 1.4em/1.4 Inter, system-ui, sans-serif; color: var(--faint); margin-top: .8em; max-width: 18em; }
+/* With rewards to collect above it, the placeholder gives them the room. */
+.later.small { flex: 0 1 auto; min-height: 0; padding: 1.2em 1.4em; overflow: hidden; }
+.later.small b { font-size: 1.6em; }
+.later.small span { display: none; }
+.col .btns { margin-top: 1.6em; flex: none; }
+.lab.warn { color: var(--here); }
+.lab.gapped { margin-top: 2em; }
+.rews { flex: none; }
+.rew { padding: .75em 0; border-bottom: 2px solid var(--rule); cursor: pointer; }
+.rew:last-child { border-bottom: 0; }
+.rew b { font: 800 2em/1.1 "Inter Tight", Inter, sans-serif; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+.rew span { display: block; font: 500 1.3em/1.2 Inter, system-ui, sans-serif; color: var(--dim); margin-top: .35em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---------- build plan (town) ---------- */
+/* The plan takes the Item check column and a little more width: its lines are names, not numbers. */
+.cols.town.planned { grid-template-columns: 30em minmax(0, 1fr) 36em; column-gap: 3.6em; }
+.labs .fine { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.plan { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+.ps { flex: none; padding: 1.1em 0 1.2em; }
+.ps:first-child { padding-top: 0; }
+.ps + .ps { border-top: 2px solid var(--rule); }
+.ps[hidden] { display: none; }
+.ps > .lab + *, .ps > .labs + * { margin-top: .8em; }
+.pns { list-style: none; margin: 0; padding: 0; }
+/* A passive to take: a ring for a small node, a large one for a notable; yellow when points are waiting for it. */
+.pn { display: flex; align-items: center; gap: .9em; min-height: 2.9em; white-space: nowrap; }
+.pn i { flex: none; width: 1em; height: 1em; margin: 0 .4em; border-radius: 50%; border: .2em solid #666; }
+.pn .nm { min-width: 0; display: flex; flex-direction: column; }
+.pn b { min-width: 0; overflow: hidden; text-overflow: ellipsis; font: 600 1.7em/1.15 "Inter Tight", Inter, sans-serif; color: var(--dim); }
+.pn > span { flex: none; margin-left: auto; font: 700 1.05em/1 Inter, system-ui, sans-serif; letter-spacing: .12em; text-transform: uppercase; color: var(--faint); }
+/* A row with a word over its name: "Next" on the first passive, "Refund" or "Move to weapon set 1" in a respec. */
+.pn.led { min-height: 4.3em; }
+.pn .k { margin-bottom: .3em; font: 700 1.05em/1.1 Inter, system-ui, sans-serif; letter-spacing: .12em; text-transform: uppercase; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pn.now .k { color: var(--here); }
+.pn.notable { min-height: 3.5em; }
+.pn.notable i { width: 1.8em; height: 1.8em; margin: 0; border-color: var(--soft); }
+.pn.notable b { font: 800 2.2em/1.1 "Inter Tight", Inter, sans-serif; letter-spacing: -.01em; color: var(--ink); }
+.pn.now i { background: var(--here); border-color: var(--here); }
+.pn.now b { color: var(--ink); }
+.pn.now > span { color: var(--here); }
+.pfine { margin-top: .7em; line-height: 1.3; white-space: normal; }
+.pnote { font: 500 1.5em/1.35 Inter, system-ui, sans-serif; color: var(--dim); }
+.pnote.warn { color: var(--here); }
+.pnote.bad, .foot .lab.bad, .foot em.bad { color: var(--bad); }
+.col > .lab + .pnote { margin-top: .9em; }
+.pt { margin: 0; font: 600 1.55em/1.35 Inter, system-ui, sans-serif; color: var(--soft); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+/* A gem or a unique: what to do in small capitals, the name large under it, its level to the right. */
+.pg { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 1em; align-items: baseline; padding: .5em 0; }
+.pg:first-child { padding-top: 0; }
+.pg:last-child { padding-bottom: 0; }
+.pg[hidden], .pmore[hidden] { display: none; }
+/* The row that opens every gem change, and the one that goes back: a full-width touch target. */
+.pmore { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 1em; width: 100%; min-height: max(4.4em, 44px); margin-top: .6em; padding: 0 1em; border-radius: .5em; background: #161616; box-shadow: inset 0 0 0 2px #3a3a3a; font: 700 1.2em/1 Inter, system-ui, sans-serif; letter-spacing: .12em; text-transform: uppercase; color: var(--ink); white-space: nowrap; }
+.pmore em { font-style: normal; color: var(--dim); }
+.pmore em::after { content: " \203A"; }
+.pmore.back { margin-top: 1em; }
+.pmore.back em::after { content: none; }
+.pmore.back em::before { content: "\2039  "; }
+.plan.open { overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.pg .k { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 1.05em/1.1 Inter, system-ui, sans-serif; letter-spacing: .12em; text-transform: uppercase; color: var(--faint); }
+.pg .lv { font: 600 1.15em/1 Inter, system-ui, sans-serif; color: var(--faint); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pg b { grid-column: 1 / -1; margin-top: .3em; font: 800 2em/1.1 "Inter Tight", Inter, sans-serif; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pg b.two { font-size: 1.7em; font-weight: 700; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+.pg .s { grid-column: 1 / -1; margin-top: .25em; font: 500 1.4em/1.3 Inter, system-ui, sans-serif; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---------- run report ---------- */
+.acts .kv b { font-size: 2.6em; }
+.acts .kv span { font: 700 1.8em/1 "Inter Tight", Inter, sans-serif; color: var(--soft); }
+.actrow { border-bottom: 2px solid var(--rule); }
+.actrow:last-child { border-bottom: 0; }
+.actrow .kv { border-bottom: 0; }
+.actrow .kv:has(+ .bar) { padding-bottom: .6em; }
+.loss { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 1.5em; align-items: center; padding: .8em 0; border-bottom: 2px solid var(--rule); }
+.loss:last-of-type { border-bottom: 0; }
+.loss .n { font: 700 2.1em/1.1 "Inter Tight", Inter, sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.loss .s { font: 500 1.3em/1 Inter, system-ui, sans-serif; color: var(--faint); margin-top: .45em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.loss b { font: 800 3em/1 "Inter Tight", Inter, sans-serif; color: var(--bad); font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.sub { margin-top: 1.5em; padding-top: 1.3em; border-top: 2px solid var(--rule); }
+/* ---------- run report: pace by act, splits, upgrades and deaths ---------- */
+.pacts { display: flex; flex-direction: column; }
+.pact { display: block; width: 100%; padding: .9em .8em 1em; margin: 0 -.8em; width: calc(100% + 1.6em); border-radius: .5em; border-bottom: 2px solid var(--rule); text-align: left; }
+.pact.on { background: #161616; box-shadow: inset .35em 0 0 #e6e6e6; }
+.pa1 { display: flex; align-items: baseline; gap: .8em; white-space: nowrap; }
+.pa1 span { flex: 1; min-width: 0; font: 700 1.8em/1 "Inter Tight", Inter, sans-serif; color: var(--soft); }
+.pa1 b { font: 800 2.6em/1 "Inter Tight", Inter, sans-serif; font-variant-numeric: tabular-nums; }
+.pa1 em, .sp em { font: 800 1.9em/1 "Inter Tight", Inter, sans-serif; font-style: normal; font-variant-numeric: tabular-nums; min-width: 3.6em; text-align: right; }
+.pa1 em.none { font: 600 1.2em/1 Inter, system-ui, sans-serif; color: var(--faint); }
+.pa2 { margin-top: .4em; font: 500 1.2em/1.2 Inter, system-ui, sans-serif; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pact.open .pa1 b { color: var(--soft); }
+.good { color: var(--good); }
+.bad { color: var(--bad); }
+.even { color: var(--even); }
+.slow { color: var(--slow); }
+.pb { color: var(--pb); }
+.sps { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.sp { display: grid; grid-template-columns: minmax(0, 1fr) auto 5.2em 2.6em; align-items: center; column-gap: 1em; padding: .45em 0; border-bottom: 1px solid var(--rule); }
+.spn { display: flex; align-items: center; gap: .6em; min-width: 0; font: 600 1.5em/1.2 Inter, system-ui, sans-serif; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.spn > .mk, .spn > i { flex: none; display: grid; place-items: center; width: 1.1em; height: 1.1em; color: var(--here); }
+.sp.m-done .spn .mk { color: var(--good); }
+.sp.m-missed .spn .mk { color: var(--bad); }
+.sp b { font: 700 1.6em/1 "Inter Tight", Inter, sans-serif; font-variant-numeric: tabular-nums; }
+.sp em { font-size: 1.6em; min-width: 0; }
+.sp i.pb { font: 800 1.1em/1 Inter, system-ui, sans-serif; font-style: normal; letter-spacing: .08em; text-align: right; }
+.sp.todo .spn, .sp.todo > b { color: var(--faint); }
+.sp.now { background: #161616; box-shadow: inset .3em 0 0 #fff; padding-left: .6em; }
+.sp.now em { color: #fff; font-size: 1.2em; letter-spacing: .1em; text-transform: uppercase; }
+.uds { display: flex; flex-direction: column; }
+.ud { display: flex; align-items: center; gap: 1.2em; padding: .6em 0; border-bottom: 1px solid var(--rule); white-space: nowrap; }
+.ud span { flex: 1; min-width: 0; font: 700 1.5em/1.2 "Inter Tight", Inter, sans-serif; color: var(--soft); }
+.ud b { display: inline-flex; align-items: center; gap: .3em; font: 700 1.3em/1 Inter, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+.ud b .ico { width: 1.1em; height: 1.1em; }
+.ud b.here { color: var(--here); }
+.ud b.zero { color: var(--faint); }
+.sub.pred .kv b { font-size: 2.4em; }
+.sub.pred .kv b small { font: 800 .55em/1 "Inter Tight", Inter, sans-serif; margin-left: .5em; }
+.sub.pred .kv b small.good { color: var(--good); }
+.sub.pred .kv b small.bad { color: var(--bad); }
+.sub.pred .kv b small.even { color: var(--even); }
+.sub.pred .kv b small.slow { color: var(--slow); }
+.sub.pred p.fine { margin: .6em 0 0; white-space: normal; line-height: 1.35; -webkit-line-clamp: 3; }
+.kv b.good { color: var(--good); }
+.kv b.bad { color: var(--bad); }
+.kv b.even { color: var(--even); }
+.kv b.slow { color: var(--slow); }
+.big.good { color: var(--good); }
+.big.bad { color: var(--bad); }
+.big.even { color: var(--even); }
+.big.slow { color: var(--slow); }
+/* The end-of-act card: what the timing means for the run. */
+.actb { font: 600 1.6em/1 Inter, system-ui, sans-serif; color: var(--faint); margin-top: -.4em; }
+.act3 { display: flex; flex-wrap: wrap; gap: 1em 3em; padding: .8em 0; border-top: 2px solid var(--rule); border-bottom: 2px solid var(--rule); }
+.act3 span { display: inline-flex; align-items: baseline; gap: .5em; }
+.act3 em { font: 700 1.5em/1 Inter, system-ui, sans-serif; font-style: normal; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); }
+.act3 b { font: 800 3.4em/1 "Inter Tight", Inter, sans-serif; font-variant-numeric: tabular-nums; }
+.act3 small { font: 800 2em/1 "Inter Tight", Inter, sans-serif; font-variant-numeric: tabular-nums; }
+.sub p { margin: .8em 0 0; font: 500 1.45em/1.4 Inter, system-ui, sans-serif; color: var(--dim); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+.sub p b { color: var(--soft); font-weight: 600; }
+/* The one list that scrolls: older runs fade out at its lower edge instead of being cut through. */
+.runs { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; margin: .7em -1em 0; padding-bottom: 1.6em; -webkit-mask-image: linear-gradient(#000 calc(100% - 2.6em), transparent); mask-image: linear-gradient(#000 calc(100% - 2.6em), transparent); }
+.rr { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 1em; align-items: center; width: 100%; text-align: left; padding: .8em 1em; border-radius: .5em; }
+.rr.cur { background: #1a1a1a; box-shadow: inset .45em 0 0 #fff; }
+.rr .n { font: 700 1.7em/1.1 "Inter Tight", Inter, sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rr .s { font: 500 1.2em/1 Inter, system-ui, sans-serif; color: var(--faint); margin-top: .4em; white-space: nowrap; }
+.rr b { font: 800 2em/1 "Inter Tight", Inter, sans-serif; font-variant-numeric: tabular-nums; }
+.rr.act b { color: var(--good); }
+
+/* ---------- portrait: secondary, scrolls ---------- */
+@container app (orientation: portrait) {
+  .scr { font-size: calc(100cqw / 83.4); overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  .view { flex: none; }
+  /* Wrapped onto two rows the bar keeps its full height, so the second row never sits on the band below. */
+  /* One row as in landscape (its cluster gives way instead of wrapping), so the page under it never moves. */
+  .top { margin-bottom: 0; }
+  .hero { flex-wrap: wrap; justify-content: space-between; row-gap: 1.6em; }
+  .hero .zb, .hero:has(.aux) .zb { flex: 0 0 100%; padding-bottom: 0; }
+  .hero .stat { text-align: left; align-items: flex-start; }
+  .hero .stat .lab { justify-content: flex-start; }
+  .main, .main.nomap { display: flex; flex-direction: column; row-gap: 2em; }
+  .left, .aside, .col, .ups { overflow: visible; }
+  /* The glance slots stack in the same order on a portrait screen, each a fixed height. */
+  .grow { grid-template-columns: minmax(0, 1fr); grid-template-rows: 16em 13em 10em; height: auto; }
+  .eta { height: 3.9em; align-content: flex-start; }
+  /* On a phone the rows are as tall as a step row (44 px) and their type sits just under the step
+     list's, as on the desktop; the header stays a plain section label with nothing under it. */
+  .ups .labs { min-height: 0; margin-top: 0; }
+  /* The glance column and the side column follow each other closely, and the act summary is one
+     compact line. */
+  .main.withups { row-gap: .8em; }
+  .main.withups .step.current { margin-bottom: 0; padding-bottom: .5em; }
+  .actline { margin-bottom: .6em; }
+  .actup { min-height: 36px; padding: .2em .9em; }
+  .actup b { font-size: 1.4em; }
+  .upl { margin-top: .6em; }
+  .upr { min-height: 44px; }
+  .upr b { font-size: 2.2em; }
+  .upr span { font-size: 1.6em; }
+  .upr em { font-size: 1.15em; }
+  .board { flex: none; aspect-ratio: 640 / 560; }
+  .note { -webkit-line-clamp: 4; line-clamp: 4; }
+  /* Wrapped onto several lines the footer is as tall as what it holds, button or not. */
+  .foot, .foot:has(.btn) { height: auto; flex-wrap: wrap; row-gap: 1em; padding: 1.2em 0 .4em; }
+  .cols.town, .cols.report { display: flex; flex-direction: column; row-gap: 3em; }
+  .runs { flex: none; overflow: visible; -webkit-mask-image: none; mask-image: none; padding-bottom: 0; }
+  .mapf { flex-wrap: wrap; row-gap: 0; padding: .4em 0; }
+  .aside .mapf { margin-top: 1.5em; }
+}
+
+
+/* Keep and Sell share the same palette and touch controls. */
+.search-mode { margin-top: .65em; }
+.search-mode button, .sell-chips .btn { min-height: 44px; }
+.sell-chips button[aria-pressed=true] { border-color: #c3a270; color: #e0c397; background: #332a20; }
+.sell-chips { display: flex; flex-wrap: wrap; gap: .3em; margin-block: .6em; }
+.sell-chips .btn { white-space: normal; text-align: left; font-size: 12px; padding-inline: .65em; }
+.search-toggle[hidden] { display: none; }
+
+/* ---------- the twin tiles, news and the zone flash ---------- */
+/* Two tiles of exactly the same size side by side (stacked on a portrait screen): this zone's
+   permanent upgrade, or push on, and the exits still to find. Each tile is a size container and its
+   main value is sized from the tile, so both values always share one type scale. The twin area keeps
+   a fixed height; when the character is under level a red band takes the top of it and the tiles
+   shorten, so nothing under the twin ever moves. */
+.glance2 { flex: none; display: flex; flex-direction: column; gap: .9em; margin-top: 1em; }
+.twin { flex: none; height: 34cqh; display: grid; grid-template-areas: "band band" "a b"; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); column-gap: 1.2em; }
+.uband { grid-area: band; height: 8cqh; margin-bottom: 1em; display: flex; align-items: center; gap: 1.2em; padding: 0 1.6em; border-radius: .6em; background: var(--bad); color: #fff; overflow: hidden; }
+.uband > .ico { flex: none; width: 5cqh; height: 5cqh; stroke-width: 2; }
+/* The last good levelling zone before a stretch that would leave the character under level. */
+.uband.xpband { background: #1c1a10; color: var(--here); box-shadow: inset 0 0 0 3px var(--here); }
+.uband.xpband span { color: var(--ink); }
+.uband b { font: 800 5.6cqh/1 "Inter Tight", Inter, sans-serif; letter-spacing: -.02em; text-transform: uppercase; white-space: nowrap; }
+.uband span { min-width: 0; font: 700 max(2.2cqh, 12px)/1.1 Inter, system-ui, sans-serif; letter-spacing: .1em; text-transform: uppercase; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.tile { container-type: size; min-width: 0; min-height: 0; display: flex; align-items: center; gap: 1.6em; padding: 0 1.8em; border-radius: .8em; background: #111; box-shadow: inset 0 0 0 2px #262626; overflow: hidden; }
+.tile.tzone { grid-area: a; }
+.tile.texit { grid-area: b; }
+.tile > .ico { flex: none; width: min(36cqh, 18cqw); height: min(36cqh, 18cqw); stroke-width: 1.5; color: #6a6a6a; }
+.tbx { min-width: 0; max-height: 100%; display: flex; flex-direction: column; gap: .45em; overflow: hidden; }
+.tbx > .lab { flex: none; }
+.tbx > b { font: 800 min(28cqh, 10.5cqw)/.92 "Inter Tight", Inter, sans-serif; letter-spacing: -.03em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.tbx > b i { font-style: normal; font-size: .36em; letter-spacing: .08em; vertical-align: .15em; }
+.tbx > span { font: 700 max(1.3em, 11px)/1.15 Inter, system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--soft); }
+.tbx .ecs, .tbx .xch { max-height: 5.4em; overflow: hidden; display: flex; flex-wrap: wrap; gap: .4em; }
+.tbx .ec { font-size: 1.2em; }
+.tbx .gx { min-height: 0; padding: .3em .7em; font-size: .8em; }
+/* Yellow: something to do here. Green: all found. Grey: nothing to do. */
+.tile.todo { background: #1c1a10; box-shadow: inset .7em 0 0 var(--here), inset 0 0 0 3px var(--here); }
+.tile.todo > b, .tile.todo .tbx > b, .tile.todo > .ico { color: var(--here); }
+.tile.calm .tbx > b { color: #7d7d7d; }
+.tile.calm > .ico { color: var(--good); opacity: .6; }
+.tile.clear { box-shadow: inset 0 0 0 3px #1f5b3a; }
+.tile.clear .tbx > b, .tile.clear > .ico { color: var(--good); }
+.tile.none .tbx > b { color: #6a6a6a; }
+.tile.none > .ico { color: #555; }
+/* Only the next trial stays under the twin. */
+.glance2 .grow.solo { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); height: 9em; margin-top: 0; font-size: .72em; overflow: hidden; }
+.glance2 + .detailsbtn { display: none; }
+@container app (orientation: portrait) {
+  .twin { height: 46cqh; grid-template-areas: "band" "a" "b"; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) minmax(0, 1fr); row-gap: 1em; }
+  .uband { height: 6cqh; margin-bottom: 0; }
+  .uband b { font-size: 4.2cqh; }
+  .uband > .ico { width: 4cqh; height: 4cqh; }
+  .uband span { font-size: max(1.7cqh, 12px); }
+}
+/* Motion only for news: the widget that changed pulses once; with reduced motion it only flashes. */
+.news { animation: news .6s ease-out; }
+@keyframes news { 0% { transform: scale(1.05); filter: brightness(1.9); } 100% { transform: none; filter: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .news { animation: newsflash .6s ease-out; }
+  @keyframes newsflash { 0% { filter: brightness(2.2); } 100% { filter: none; } }
+}
+/* A zone change: its name full screen for two seconds; a tap closes it. */
+.zoneflash { position: absolute; inset: 0; z-index: 30; display: grid; place-items: center; background: #000; }
+.zoneflash[hidden] { display: none; }
+.zfin { display: flex; flex-direction: column; align-items: center; gap: 1em; padding: 2em; text-align: center; cursor: pointer; }
+.zfin .lab { font-size: max(1.6em, 12px); }
+.zfin b { font: 800 min(15cqw, 22cqh)/1 "Inter Tight", Inter, sans-serif; letter-spacing: -.03em; }
+
+/* ---------- phones ---------- */
+/* A phone propped up at a distance: the hero takes the top half, then the act dots and the exits,
+   with the pace bar along the bottom. Steps, notes and the act list wait behind a Details button. */
+/* Details on a phone: a slim full-width row of text, not a boxed button. */
+.glance2 + .detailsbtn { width: 100%; min-height: 40px; justify-content: space-between; padding: 0 .2em; border: 0; border-top: 2px solid var(--rule); border-bottom: 2px solid var(--rule); border-radius: 0; text-transform: none; letter-spacing: .02em; font: 700 max(1.3em, 14px)/1 Inter, system-ui, sans-serif; color: var(--soft); }
+.glance2 + .detailsbtn::after { content: "›"; font-size: 1.4em; color: var(--dim); }
+.scr.details .glance2 + .detailsbtn::after { content: "‹"; }
+@container app (orientation: portrait) and (max-width: 600px) {
+  /* The field fills the screen's height: the hero takes the free space, the footer sits at the bottom. */
+  .scr[data-view="field"] #field { flex: 1 0 auto; }
+  .glance2 { flex: 1 0 auto; }
+  .scr:not(.details) .foot { margin-top: auto; }
+  .foot { margin-bottom: max(1.2em, 12px); } /* clear of the pace bar along the bottom edge */
+  .twin { flex: 1 0 auto; height: auto; min-height: 56cqh; }
+  .eta:has(.snote) em { display: none; } /* no room for the note beside the two deltas */
+  /* The band's advice needs up to three short lines beside the level gap. */
+  .uband { gap: .8em; padding: 0 1em; }
+  .uband b { font-size: 3.6cqh; }
+  .uband span { font-size: 11px; letter-spacing: .05em; -webkit-line-clamp: 3; }
+  .tile { flex-direction: column; justify-content: center; gap: .8em; padding: .8em 1em; text-align: center; }
+  .tile > .ico { width: 20cqh; height: 20cqh; }
+  .tbx { align-items: center; max-width: 100%; }
+  .tbx > b { font-size: min(22cqh, 13cqw); }
+  .tbx .ecs, .tbx .xch { justify-content: center; max-height: 2.6em; }
+  .glance2 .grow.solo { grid-template-rows: 15em; height: auto; font-size: 1em; }
+  .scr:not(.details) .glance2 .grow.solo { display: none; }
+  .glance2 + .detailsbtn { display: inline-flex; margin-top: 1em; }
+  .scr:not(.details) .main.withups { display: none; }
+}
+@container app (orientation: landscape) and (max-height: 500px) {
+  /* The twin side by side takes the height left under the timers; the footer sits at the bottom and
+     the next trial waits behind Details. */
+  .scr[data-view="field"] #field { min-height: 0; }
+  .glance2 { flex: 1 1 auto; min-height: 0; }
+  .twin { flex: 1 1 auto; height: auto; min-height: 0; }
+  .uband { height: 11cqh; }
+  .uband b { font-size: 7.5cqh; }
+  .uband > .ico { width: 7cqh; height: 7cqh; }
+  .tile { gap: 1em; padding: 0 1.2em; }
+  .scr:not(.details) .glance2 .grow.solo { display: none; }
+  .glance2 .grow.solo { height: 12em; font-size: .85em; }
+  .glance2 + .detailsbtn { display: inline-flex; margin-top: .8em; }
+  .scr:not(.details) .main.withups { display: none; }
+  .scr:not(.details) .foot { margin-top: auto; }
+  .foot { margin-bottom: max(1.2em, 12px); }
+  .eta { display: none; }
+}
+
+/* ---------- verdicts for peripheral vision ---------- */
+/* Lit means "to do here"; everything clear is quiet, at about 40% luminance and without a border,
+   so a fully clear screen looks nearly off. Yellow is only for things to do in this zone. */
+
+/* Header: the zone name dimmer and smaller, its clocks small and grey, and one pace verdict chip in
+   a fixed place beside the name. */
+.zrow { display: flex; align-items: center; gap: 1.6em; min-width: 0; }
+.zrow .zone { flex: 1 1 auto; min-width: 0; color: #a6a6a6; }
+.pchip { flex: none; padding: .25em .6em; border-radius: .35em; font: 800 2.6em/1.15 "Inter Tight", Inter, sans-serif; letter-spacing: .02em; text-transform: uppercase; white-space: nowrap; font-variant-numeric: tabular-nums; background: #1c1c1c; color: #8a8a8a; transition: background-color .5s, color .5s; }
+.pchip.good { background: var(--good); color: #04200f; }
+.pchip.bad { background: var(--bad); color: #fff; }
+.scr[data-view="field"] .hero .stat .big { font-size: 2.4em; line-height: 1.1; color: #747474; }
+.scr[data-view="field"] .hero .stat .lab { color: #5a5a5a; }
+.scr[data-view="field"] .hero { column-gap: 2.4em; }
+/* Points beside the level chip, neutral, about twice the old size; the level chip neutral while the band says it. */
+.ptchip { display: inline-flex; align-items: center; padding: .2em .55em; border-radius: .3em; font: 800 1.9em/1.15 "Inter Tight", Inter, sans-serif; letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; color: var(--soft); background: #222; cursor: pointer; }
+.lvl.plain { background: #222; color: var(--soft); }
+/* The sound control is a grey speaker; the first load asks for one tap, full screen. */
+.chip.prefs, .chip.prefs.ask { color: #6a6a6a; box-shadow: none; padding-inline: .4em; }
+/* An icon cannot shrink with an ellipsis: the sound control keeps its width, so the bar collapses instead. */
+.topr > .chip.prefs { flex: none; }
+.startover { position: absolute; inset: 0; z-index: 40; display: grid; place-items: center; background: rgb(0 0 0 / .88); }
+.startover[hidden] { display: none; }
+.stin { display: flex; flex-direction: column; align-items: center; gap: 1.2em; padding: 3em 4em; border-radius: 1em; box-shadow: 0 0 0 2px #3a3a3a; text-align: center; cursor: pointer; }
+.stin b { font: 800 6em/1.15 "Inter Tight", Inter, sans-serif; letter-spacing: -.02em; }
+.stin span { font: 600 1.6em/1.3 Inter, system-ui, sans-serif; color: var(--dim); }
+
+/* The levelling band: the verdict largest, the deficit and detail under it, a gauge from the
+   character's level to the level to reach. 3-4 levels short: dark burgundy with red type and a fat
+   left bar; 5 or more: filled red. Farming advice while on level: amber. */
+.uband { height: 9cqh; gap: 1.4em; padding: 0 1.8em 0 2.2em; background: #2a0b0b; color: var(--bad); box-shadow: inset 1.1em 0 0 var(--bad); }
+.uband.severe { background: var(--bad); color: #fff; box-shadow: none; }
+.uband.visit { background: #1a1a1a; color: #9a9a9a; box-shadow: inset 1.1em 0 0 #444; }
+.uband.farm { background: #1c1a10; color: var(--here); box-shadow: inset 1.1em 0 0 var(--here); }
+.ubx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .15em; }
+.uband .ubx b { font: 800 4.6cqh/1.15 "Inter Tight", Inter, sans-serif; letter-spacing: -.02em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.uband .ubx span { display: block; font: 700 max(1.7cqh, 11px)/1.25 Inter, system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: .9; }
+.uband .gauge { flex: none; display: flex; align-items: center; gap: .6em; font: 800 2.6cqh/1.2 "Inter Tight", Inter, sans-serif; font-variant-numeric: tabular-nums; }
+.gauge i { display: block; width: 12cqh; height: 1.1cqh; border-radius: 1cqh; background: rgb(255 255 255 / .18); overflow: hidden; }
+.uband:not(.severe) .gauge i { background: rgb(255 90 79 / .25); }
+.uband.farm .gauge i { background: rgb(255 210 63 / .25); }
+.gauge em { display: block; height: 100%; background: currentColor; }
+.gauge s { display: none; text-decoration: none; }
+/* Islands that can be played in any order: a bracket over the group on the strip, and a group in town. */
+.seg.anyo { box-shadow: inset 0 .3em 0 #5a5a5a; }
+.nz.anyo .n, .nz.anyo + .nz.anyo .n { font-size: 2.8em; color: var(--ink); } /* any order: no first among them */
+.nz.anyo { padding: .7em 0; }
+.nz .n small { font: 700 .45em/1 Inter, system-ui, sans-serif; color: var(--faint); vertical-align: .4em; margin-left: .3em; }
+.nz + .nz:not(.anyo) .n { color: var(--soft); }
+.ohint { margin: 1em 0 0; font: 700 1.6em/1.3 Inter, system-ui, sans-serif; color: var(--soft); }
+
+/* Tiles: quiet unless there is something to do. */
+.tile { background: none; box-shadow: none; }
+.tile > .ico { color: #4a4a4a; }
+.tbx > b { line-height: 1.1; }
+.tbx > b.say { font-size: min(24cqh, 10cqw); color: #666; }
+.tbx > strong { font: 800 min(13cqh, 6.5cqw)/1.15 "Inter Tight", Inter, sans-serif; letter-spacing: -.01em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tbx > span { line-height: 1.25; color: #6a6a6a; }
+.tbx .hint { display: none; font-style: normal; }
+.scr.details .tbx .hint { display: inline; }
+/* An upgrade to collect: solid amber with black type and the reward's own glyph, its figure as large
+   as the tile allows (container units). The one filled tile on the page. */
+.tile.tzone.todo { background: var(--here); color: #000; box-shadow: none; }
+.tile.tzone.todo > .ico { color: #000; stroke-width: 1.8; }
+.tile.tzone.todo .tbx > b { font-size: min(50cqh, 26cqw); color: #000; letter-spacing: -.04em; }
+.tile.tzone.todo .tbx > strong, .tile.tzone.todo .tbx > span { color: #000; }
+.tile.tzone.todo .tbx > span { opacity: .75; }
+.tile.tzone.todo.wordy .tbx > b { font-size: min(20cqh, 8cqw); white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+.tile.tzone.clear .tbx > b.say { color: rgb(61 220 132 / .5); }
+.tile.tzone.clear > .ico { color: rgb(61 220 132 / .45); }
+/* Exits: outline only, never filled. The number to find dominates, scaled to the tile's height, with a
+   door pip per exit beside it. */
+.tile.texit.todo { box-shadow: inset 0 0 0 3px var(--here); }
+.texit .xnum { flex: none; display: flex; align-items: center; gap: 3cqw; }
+.texit .xnum > b { font: 800 82cqh/1.05 "Inter Tight", Inter, sans-serif; letter-spacing: -.05em; color: var(--here); font-variant-numeric: tabular-nums; }
+.tile.texit.wait .xnum > b { color: #666; }
+.texit .pips { display: grid; grid-template-columns: repeat(2, auto); gap: 2.4cqh; align-items: end; }
+.texit .pip { display: grid; place-items: center; width: 12cqh; height: 17cqh; border-radius: 1.6cqh 1.6cqh .4cqh .4cqh; box-shadow: inset 0 0 0 .8cqh var(--here); background: none; }
+.texit .pip.on { background: #2b6e48; box-shadow: none; }
+.texit .pip.locked { box-shadow: inset 0 0 0 .8cqh #5a5a5a; color: #8a8a8a; }
+.texit .pip .ico { width: 70%; height: 70%; stroke-width: 2.4; }
+.texit .pips em { grid-column: 1 / -1; font: 800 7cqh/1.2 "Inter Tight", Inter, sans-serif; font-style: normal; color: var(--dim); }
+.tile.texit.todo .tbx > strong { color: var(--here); }
+.tile.texit.wait .tbx > strong { color: #8a8a8a; }
+.tile.texit.clear .tbx > b.say { color: rgb(61 220 132 / .5); }
+.tile.texit.clear .pip.on { background: rgb(43 110 72 / .6); }
+
+/* The zone-entry takeover: the verdict in its colour, large, then it shrinks away into the tiles. */
+.zoneflash.tone-todo { background: var(--here); color: #000; }
+.zoneflash.tone-bad { background: var(--bad); color: #fff; }
+.zoneflash.tone-calm { background: #161616; color: #c4c4c4; }
+.zfin { max-width: 100%; }
+.zfin .lab { color: inherit; opacity: .7; font-size: max(2.2em, 13px); }
+.zfin b { font: 800 min(17cqw, 26cqh)/1.1 "Inter Tight", Inter, sans-serif; letter-spacing: -.035em; text-transform: uppercase; text-wrap: balance; overflow-wrap: anywhere; }
+.zfin em { font: 800 min(6cqw, 8cqh)/1.15 "Inter Tight", Inter, sans-serif; font-style: normal; text-transform: uppercase; }
+.zoneflash.leaving { animation: zfleave .6s ease-in forwards; }
+@keyframes zfleave { to { transform: translateY(18%) scale(.3); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .zoneflash.leaving { animation: zffade .6s linear forwards; }
+  @keyframes zffade { to { opacity: 0; } }
+}
+
+/* The end-of-act card: a 90% scrim, missed upgrades as red chips naming their zone. */
+.actcard { background: rgb(0 0 0 / .9); }
+.mchips { display: flex; flex-wrap: wrap; gap: .8em; }
+.mchip { display: inline-flex; align-items: center; gap: .6em; padding: .45em .9em; border-radius: .5em; background: #3a0d0b; box-shadow: inset 0 0 0 2px var(--bad); font: 700 1.7em/1.25 Inter, system-ui, sans-serif; color: #ff9a92; }
+.mchip .ico { width: 1.3em; height: 1.3em; color: var(--bad); }
+.mchip b { color: #fff; font-weight: 800; }
+.mchip small { font-size: .8em; }
+
+/* Run view: the lead lines, white times and coloured verdicts; Stop apart from Start, held to act. */
+.runhead .leads { flex: none; display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-end; gap: .3em; }
+.lead { display: flex; align-items: baseline; gap: .7em; white-space: nowrap; }
+.lead span { font: 700 1.4em/1.2 Inter, system-ui, sans-serif; letter-spacing: .1em; text-transform: uppercase; color: var(--dim); }
+.lead b { font: 800 4.2em/1.1 "Inter Tight", Inter, sans-serif; color: #fff; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.lead em { font: 800 2.4em/1.15 "Inter Tight", Inter, sans-serif; font-style: normal; text-transform: uppercase; color: var(--even); font-variant-numeric: tabular-nums; }
+.lead em.good { color: var(--good); }
+.lead em.bad { color: var(--bad); }
+.stoprow { display: flex; justify-content: flex-end; margin-bottom: 1.6em; }
+.btn.hold { position: relative; overflow: hidden; }
+.btn.hold i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: rgb(255 90 79 / .35); }
+.btn.hold.holding i { width: 100%; transition: width 1.2s linear; }
+.btn.hold span { position: relative; }
+.cols.report .btns { flex: none; margin-top: 1em; }
+.cols.report .runs { flex: none; }
+.cols.report .col:last-child { overflow-y: auto; }
+.cols.report .col:last-child > * { flex: none !important; } /* the runs list has an inline flex: 1 */
+/* Unspent points are not a thing to do in the zone: neutral, wherever they show. */
+#points, #points.chip { color: var(--soft); background: #222; box-shadow: none; }
+
+/* Display text that clips (overflow hidden, ellipsis, a fixed height) keeps room for descenders: a
+   line height of at least 1.1, so "Kingsmarch" keeps the tail of its g. */
+/* Inter's line box is about 1.21em tall, so a clipping box needs at least that much line height. */
+.zone { line-height: 1.24; margin-top: -.06em; margin-bottom: -.22em; }
+.zone.wrap { line-height: 1.22; }
+.uband b, .uband .ubx b, .tbx > b, .tbx > strong, .zfin b, .pchip, .ptchip, .lead b, .lead em { line-height: 1.24; }
+.tbx > span, .uband span, .uband .ubx span, .eta span, .snote span { line-height: 1.3; }
+.uband .gauge { overflow: visible; line-height: 1.3; }
+.seg .sl { line-height: 1.3; }
+.tbx > * { flex-shrink: 0; } /* a squeezed line would cut its own glyphs; the tile cuts whole lines instead */
+.eta { height: 2.9em; align-items: center; overflow: visible; } /* only the two split deltas are left in it */
+.ec, .gx b, .actup b, .loss .n, .pend .row b, .nz .n { line-height: 1.25; }
+@container app (orientation: portrait) {
+  .uband { height: 7cqh; }
+  .uband .ubx b { font-size: 3.4cqh; }
+  .uband .ubx span { font-size: max(1.3cqh, 11px); }
+  .uband .gauge { font-size: 2cqh; }
+}
+@container app (orientation: portrait) and (max-width: 600px) {
+  .tile.tzone.todo .tbx > b { font-size: min(38cqh, 30cqw); }
+  .texit .xnum { justify-content: center; }
+  .texit .xnum > b { font-size: 48cqh; }
+  .tile.texit { gap: .2em; }
+  .tbx > b.say { font-size: min(18cqh, 13cqw); }
+  .uband { padding: 0 1em 0 1.6em; }
+  .uband .gauge i { display: none; }
+  .uband .gauge s { display: inline; }
+  .pchip { font-size: 1.9em; }
+}
+@container app (orientation: landscape) and (max-height: 500px) {
+  .uband { height: 13cqh; }
+  .uband .ubx b { font-size: 5cqh; }
+  .uband .ubx span { font-size: max(2.2cqh, 10px); }
+  .uband .gauge { font-size: 3.6cqh; }
+}

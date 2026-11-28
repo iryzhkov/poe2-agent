@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "name": "Example Spark Sorceress",
+  "notes": "Synthetic guide written for the tests; it is not taken from any published guide.",
+  "build": {"className": "Sorceress", "ascendClassName": "Example Ascendancy", "level": "16", "targetVersion": "0_1", "mainSocketGroup": "1", "viewMode": "TREE"},
+  "tree_metadata": {
+    "treeVersion": "0_5",
+    "className": "Sorceress",
+    "classId": "1",
+    "classInternalId": "sorceress",
+    "startNode": "54447",
+    "ascendancies": {"Sorceress1": {"id": "1", "name": "Example Ascendancy"}}
+  },
+  "support_plan": {"Spark": ["Pierce"]},
+  "stages": [
+    {"title": "Level 1", "level": 1, "tree": ["1"], "gems": [{"skill": "Spark", "supports": ["Pierce I"]}]},
+    {"title": "Level 16", "level": 16, "tree": ["1", "2"], "ascendancy": "Example Ascendancy",
+     "weapon_sets": {"1": ["3"]}, "gems": [{"skill": "Spark", "supports": ["Pierce I"]}]}
+  ]
+}

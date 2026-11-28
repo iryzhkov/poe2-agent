@@ -1,0 +1,1002 @@
+act: 1
+title: Act I
+patch: 0.5.5
+contentRevision: 5
+summary: 'Clearfell to Ogham: Red Vale and the Tree of Souls, the Cemetery''s two tombs, then Hunting Grounds, Freythorn and
+  the Ogham chain to Count Geonor.'
+town: G1_town
+townName: Clearfell Encampment
+route:
+- G1_1
+- G1_2
+- G1_4
+- G1_5
+- G1_4
+- G1_6
+- G1_7
+- G1_8
+- G1_7
+- G1_9
+- G1_7
+- G1_11
+- G1_12
+- G1_13_1
+- G1_13_2
+- G1_14
+- G1_15
+sideBosses:
+- id: beira
+  name: Beira of the Rotten Pack
+  zone: G1_2
+  reward: +10% Cold Resistance
+  upgrade: +10% cold res
+  verdict: must
+  reason: Permanent resistance, on the main path north of the zone start.
+  confidence: high
+- id: the-devourer
+  name: The Devourer
+  zone: G1_3
+  reward: Level 1 uncut support gem (Treacherous Ground quest); older sources also list a level 2 uncut skill gem drop
+  gems: [{type: support, level: 1}]
+  verdict: skip
+  reason: Separate side zone for gems; nothing permanent.
+  confidence: high
+- id: brambleghast
+  name: Gerung, the Brambleghast
+  zone: G1_4
+  reward: Uncut skill gem only
+  gems: [{type: skill}]
+  verdict: skip
+  reason: No permanent reward. Exact in-game name differs between sources.
+  confidence: medium
+- id: areagne
+  name: Areagne
+  zone: G1_4
+  reward: Level 1 uncut support gem on the first kill; medium flasks from her hut cauldron
+  gems: [{type: support, level: 1}]
+  verdict: skip
+  reason: Flask upgrade is useful but not permanent; the cauldron reportedly opens without killing her.
+  confidence: medium
+- id: ervig
+  name: Ervig, the Rotted Druid
+  zone: G1_6
+  reward: Uncut support gem only (maxroll says guaranteed; poe2db lists no gem)
+  gems: [{type: support}]
+  verdict: skip
+  reason: No permanent reward. Sources disagree on Rotted vs Rotten, and on whether the gem is guaranteed.
+  confidence: low
+- id: crowbell
+  name: The Crowbell
+  zone: G1_11
+  reward: +2 Passive Skill Points and 2 Weapon Set Passive Skill Points (Book of Specialisation)
+  upgrade: +2 passives
+  passives: 2
+  verdict: must
+  reason: Permanent points; blood trails lead straight to the arena.
+  confidence: high
+- id: king-in-the-mists
+  name: The King in the Mists
+  zone: G1_12
+  reward: +30 Spirit and a level 4 Uncut Spirit Gem (from the Gembloom Skull)
+  upgrade: +30 spirit
+  gems: [{type: spirit, level: 4}]
+  verdict: must
+  reason: First Spirit for a persistent buff or minions; huge permanent value.
+  confidence: high
+- id: unas-lute
+  detect: manual
+  name: Una's Lute
+  zone: G1_13_1
+  reward: +2 Passive Skill Points and 2 Weapon Set Passive Skill Points (Book of Specialisation)
+  upgrade: +2 passives
+  passives: 2
+  verdict: must
+  reason: Quest item in Una's hut on the way through; hand it to Una in town.
+  confidence: high
+- id: candlemass
+  name: Candlemass, the Living Rite
+  zone: G1_15
+  reward: +20 maximum Life
+  upgrade: +20 max life
+  verdict: must
+  reason: On the first manor floor, roughly on the way to the stairs. Older guide said fire res instead.
+  confidence: medium
+# Gem-only side objectives the log cannot see (chests, rare monsters): confirmed by hand.
+- id: clearfell-stash
+  detect: manual
+  name: Abandoned Stash (Clearfell)
+  zone: G1_2
+  reward: Level 1 uncut skill gem
+  gems: [{type: skill, level: 1}]
+  verdict: skip
+  reason: Gem only.
+  confidence: medium
+- id: embattled-trove
+  detect: manual
+  name: Embattled Trove (Tomb of the Consort)
+  zone: G1_9
+  reward: Level 1 uncut support gem from the rare enemy at the Haunted Treasure
+  gems: [{type: support, level: 1}]
+  verdict: skip
+  reason: Gem only.
+  confidence: medium
+- id: dryadic-ritual
+  detect: manual
+  name: Dryadic Ritual (Hunting Grounds)
+  zone: G1_11
+  reward: Level 1 uncut support gem from the rare Treant, first kill only
+  gems: [{type: support, level: 1}]
+  verdict: skip
+  reason: Gem only.
+  confidence: medium
+- id: crop-circle
+  detect: manual
+  name: Crop Circle (Ogham Farmlands)
+  zone: G1_13_1
+  reward: Uncut skill gem from the rare Feral Mutt, first kill only
+  gems: [{type: skill}]
+  verdict: skip
+  reason: Gem only.
+  confidence: medium
+- id: the-gallows
+  detect: manual
+  name: The Gallows (Manor Ramparts)
+  zone: G1_14
+  reward: Level 1 uncut support gem
+  gems: [{type: support, level: 1}]
+  verdict: skip
+  reason: Gem only.
+  confidence: medium
+zones:
+  G1_1:
+    name: The Riverbank
+    aliases: []
+    route: required
+    objective: Kill The Bloated Miller and reach Clearfell Encampment.
+    steps:
+    - text: Talk to the Wounded Man and equip the starter weapon
+      kind: quest
+      at: S
+      atConfidence: high
+    - text: Loot large chests on the way for early gear
+    - text: Kill The Bloated Miller
+      kind: boss
+      at: N
+      atConfidence: high
+    - text: Enter Clearfell Encampment just past the boss
+      kind: zone-exit
+      at: N
+      atConfidence: high
+      zone: G1_town
+    waypoint: false
+    bosses:
+    - The Bloated Miller
+    layout:
+      shape: linear
+      entrance: S
+      exit:
+        direction: N
+        rule: town entrance is directly behind the Miller's arena
+        confidence: high
+      pois:
+      - kind: boss
+        label: The Bloated Miller
+        note: end of the path, before town
+        at: N
+      - kind: exit
+        label: Clearfell Encampment (town)
+        at: N
+        note: directly behind the Miller's arena
+      confidence: medium
+      note: 'Short tutorial path; no layout study needed. Sketch frame: entrance drawn at S; the real zone rotates or mirrors
+        by seed, so read compass points relative to where you enter.'
+    tips:
+    - Do not detour; the path only goes one way.
+    sources:
+    - https://domistae.github.io/poe2-leveling/poe2_act1_guide.html
+    - https://poe2db.tw/us/Act_1
+    - https://web.archive.org/web/20260109134343/https://mobalytics.gg/poe-2/guides/campaign-layout-act-1
+  G1_2:
+    name: Clearfell
+    aliases: []
+    route: required
+    objective: Kill Beira for cold resistance and continue to The Grelwood.
+    steps:
+    - text: Head north and kill Beira of the Rotten Pack
+      kind: sideboss
+      at: N
+      atConfidence: high
+    - text: Skip Mud Burrow unless under-levelled
+      kind: skip
+      at: E
+      atConfidence: medium
+      zone: G1_3
+    - text: Take the waypoint beside the Mud Burrow entrance if passing
+      kind: waypoint
+      at: E
+      atConfidence: medium
+    - text: Cross the bridge to The Grelwood
+      kind: zone-exit
+      at: N
+      atConfidence: high
+      zone: G1_4
+    waypoint: true
+    bosses:
+    - Beira of the Rotten Pack
+    sideBoss: beira
+    layout:
+      shape: open
+      entrance: S
+      exit:
+        direction: N
+        rule: Grelwood exit is at the far end from town, toward the top right
+        confidence: medium
+      pois:
+      - kind: sideboss
+        label: Beira of the Rotten Pack
+        at: N
+      - kind: waypoint
+        label: Waypoint by Mud Burrow entrance
+        at: E
+        note: can swap to W by seed
+      - kind: loot
+        label: Mysterious Campsite (Abandoned Stash)
+        at: W
+        note: opposite side from Mud Burrow
+      - kind: exit
+        label: Mud Burrow entrance
+        at: E
+        note: beside the waypoint; usually E, can be W by seed (swaps with the campsite)
+      confidence: high
+      note: Very static zone. Pre-0.5 guide notes some newer Clearfell variants exist.
+    tips:
+    - Beira is the one detour worth it here.
+    - Ignore the Abandoned Stash unless it is on your path.
+    sources:
+    - https://mobalytics.gg/poe-2/guides/campaign-layout-act-1
+    - https://domistae.github.io/poe2-leveling/poe2_act1_guide.html
+    - https://maxroll.gg/poe2/getting-started/path-of-exile-2-campaign-guide
+    - https://poe2db.tw/us/Act_1
+    - https://web.archive.org/web/20260109134343/https://mobalytics.gg/poe-2/guides/campaign-layout-act-1
+  G1_3:
+    name: Mud Burrow
+    aliases: []
+    route: skip
+    objective: Optional cave with The Devourer.
+    steps:
+    - text: Skip this zone on a speed route
+      kind: skip
+    waypoint: false
+    bosses:
+    - The Devourer
+    layout:
+      shape: corridor
+      confidence: low
+      note: No layout data found; not worth entering.
+    tips:
+    - Rewards are gems and gold only.
+    sources:
+    - https://mobalytics.gg/poe-2/guides/campaign-layout-act-1
+    - https://poe2db.tw/us/Act_1
+    - https://web.archive.org/web/20260109134343/https://mobalytics.gg/poe-2/guides/campaign-layout-act-1
+    - https://domistae.github.io/poe2-leveling/poe2_act1_guide.html
+  G1_4:
+    name: The Grelwood
+    aliases: []
+    route: required
+    objective: Tag the Grim Tangle and Red Vale waypoints, later free the Tree of Souls.
+    steps:
+    - text: Find Una and take the waypoint at the Tree of Souls
+      kind: waypoint
+      at: NW
+      atConfidence: low
+    - text: Enter Grim Tangle, take its waypoint, return
+      kind: zone-exit
+      at: SE
+      atConfidence: low
+      zone: G1_6
+    - text: Follow the river upstream to The Red Vale
+      kind: zone-exit
+      at: E
+      atConfidence: low
+      zone: G1_5
+    - text: 'Return later: activate 3 Runic Seals at the Tree of Souls'
+      kind: quest
+      at: NW
+      atConfidence: low
+    - text: Talk to Una, then go to town and talk to Una again
+      kind: quest
+      at: NW
+      atConfidence: low
+    waypoint: true
+    bosses:
+    - Gerung, the Brambleghast
+    - Areagne
+    layout:
+      shape: branching
+      entrance: S
+      exit:
+        direction: E
+        rule: 'Red Vale: follow the river upstream; it is usually in the same quadrant as the Brambleghast arena'
+        confidence: high
+      pois:
+      - kind: waypoint
+        label: Tree of Souls and waypoint
+        note: roughly opposite the Grim Tangle entrance; which side rotates by seed
+        short: opposite the Grim Tangle
+        at: NW
+      - kind: exit
+        label: Grim Tangle entrance
+        note: roughly opposite the Tree of Souls; which side rotates by seed
+        short: opposite the Tree of Souls
+        at: SE
+      - kind: exit
+        label: Red Vale entrance
+        note: follow the river upstream; same quadrant as the Brambleghast about 87% of runs
+        at: E
+      - kind: sideboss
+        label: Brambleghast arena
+        note: same quadrant as Red Vale exit about 87% of runs
+        at: NE
+      - kind: loot
+        label: Areagne's hut with flask cauldron
+        at: N
+        note: one diamond point; position rotates by seed
+      confidence: high
+      note: 'Four points of interest in a rough diamond around the centre; positions rotate by seed. Sketch frame: entrance
+        drawn at S; the real zone rotates or mirrors by seed, so read compass points relative to where you enter.'
+    tips:
+    - River leads to Red Vale, glowing roots to the Tree, mushrooms to Grim Tangle.
+    - Do Red Vale before the Tree of Souls seals.
+    sources:
+    - https://mobalytics.gg/poe-2/guides/campaign-layout-act-1
+    - https://domistae.github.io/poe2-leveling/poe2_act1_guide.html
+    - https://maxroll.gg/poe2/getting-started/path-of-exile-2-campaign-guide
+    - https://poe2db.tw/us/Act_1
+    - https://web.archive.org/web/20260109134343/https://mobalytics.gg/poe-2/guides/campaign-layout-act-1
+  G1_5:
+    name: The Red Vale
+    aliases: []
+    route: required
+    objective: Activate three Obelisks of Rust and kill The Rust King.
+    steps:
+    - text: Take the waypoint
+      kind: waypoint
+      at: S
+      atConfidence: medium
+    - text: Find and activate 3 Obelisks of Rust
+      kind: quest
+      at: N
+      atConfidence: low
+    - text: Kill The Rust King when he spawns at the last obelisk
+      kind: boss
+      at: N
+      atConfidence: medium
+    - text: Make sure you hold all three Runed Girdles
+      kind: quest
+    - text: Portal to town and talk to Renly for Runed Spikes
+    waypoint: true
+    bosses:
+    - The Rust King
+    layout:
+      shape: ring
+      entrance: S
+      pois:
+      - kind: quest
+        label: Obelisk of Rust x3
+        note: drawn at N; the three sit on a loose loop (often W, N and E), one sometimes beside the central blood river
+        at: N
+      - kind: waypoint
+        label: Waypoint
+        at: S
+        note: near the entrance; guides tag it and return straight to the Grelwood
+      - kind: boss
+        label: The Rust King (last obelisk)
+        at: N
+        note: spawns at whichever obelisk you activate last
+      confidence: low
+      note: 'Roughly circular; obelisks sometimes form a line or triangle. About 8 learnable variants per community research.
+        Sketch frame: entrance drawn at S; the real zone rotates or mirrors by seed, so read compass points relative to where
+        you enter.'
+    tips:
+    - Run a loop along the zone rather than crossing the middle.
+    - Weapon racks here can give a guaranteed tier-2 martial weapon.
+    sources:
+    - https://mobalytics.gg/poe-2/guides/campaign-layout-act-1
+    - https://domistae.github.io/poe2-leveling/poe2_act1_guide.html
+    - https://maxroll.gg/poe2/getting-started/path-of-exile-2-campaign-guide
+    - https://poe2db.tw/us/Act_1
+    - https://web.archive.org/web/20260109134343/https://mobalytics.gg/poe-2/guides/campaign-layout-act-1
+    - https://poe2db.tw/us/Secrets_in_the_Dark
+  G1_6:
+    name: The Grim Tangle
+    aliases: []
+    route: required
+    objective: Pass through to the Cemetery of the Eternals.
+    steps:
+    - text: Take the waypoint
+      kind: waypoint
+      at: S
+      atConfidence: medium
+    - text: Summon Una at the blocking roots to open the path
+      kind: quest
+    - text: Follow the trail of caskets toward the Cemetery
+      # The roots block the way until Una is summoned (the step before).
+      opensAfter: {text: Una clears the roots, step: 1}
+      kind: zone-exit
+      at: N
+      atConfidence: medium
+      zone: G1_7
+    - text: Skip the Rotted Druid unless he is on your path
+      kind: skip
+    waypoint: true
+    bosses:
+    - Ervig, the Rotted Druid
+    layout:
+      shape: linear
+      entrance: S
+      exit:
+        direction: N
+        rule: usually opposite the entrance; the side where the zone opens up leads to the exit
+        confidence: medium
+      pois:
+      - kind: sideboss
+        label: Rotted Druid
+        note: mushroom clusters lead to him
+      - kind: waypoint
+        label: Waypoint
+        at: S
+        note: near the entrance
+      - kind: exit
+        label: Cemetery of the Eternals
+        at: N
+        note: opposite the entrance; follow the caskets
+      confidence: medium
+      note: 'Spawn tends to be at the top with the exit at the bottom, or the reverse. Sketch frame: entrance drawn at S;
+        the real zone rotates or mirrors by seed, so read compass points relative to where you enter.'
+    tips:
+    - Caskets point to the Cemetery; mushrooms point to the Druid.
+    - 'Older trick: respawn at checkpoint to skip Una''s song (may be outdated).'
+    sources:
+    - https://mobalytics.gg/poe-2/guides/campaign-layout-act-1
+    - https://domistae.github.io/poe2-leveling/poe2_act1_guide.html
+    - https://poe2db.tw/us/Act_1
+    - https://web.archive.org/web/20260109134343/https://mobalytics.gg/poe-2/guides/campaign-layout-act-1
+    - https://poe2db.tw/us/The_Mysterious_Shade
+  G1_7:
+    name: Cemetery of the Eternals
+    aliases: []
+    route: required
+    objective: Collect both memorial key pieces and kill Lachlann.
+    steps:
+    - text: Talk to Lachlann the Lost
+      kind: quest
+      at: S
+      atConfidence: low
+    - text: Enter the Mausoleum of the Praetor and kill Draven
+      kind: zone-exit
+      at: NE
+      atConfidence: low
+      zone: G1_8
+    - text: Enter the Tomb of the Consort and kill Asinia
+      kind: zone-exit
+      at: W
+      atConfidence: low
+      zone: G1_9
+    - text: Back at the entrance, open the Memorial Gate next to the waypoint
+      kind: quest
+      at: S
+      atConfidence: high
+    - text: Kill Lachlann of Endless Lament and take his ring
+      kind: boss
+      at: S
+      atConfidence: medium
+    - text: Waypoint to town, give Una the ring, revive the Hooded One
+      kind: quest
+      zone: G1_town
+    - text: Exit to the Hunting Grounds through Lachlann's arena and take its waypoint
+      # The way on is through Lachlann's arena, behind the Memorial Gate.
+      opensAfter: {text: Lachlann, step: 4, boss: Lachlann of Endless Lament}
+      kind: zone-exit
+      at: S
+      atConfidence: medium
+      zone: G1_11
+    waypoint: true
+    bosses:
+    - Lachlann of Endless Lament
+    layout:
+      shape: open
+      entrance: S
+      pois:
+      - kind: boss
+        label: Memorial Gate to Lachlann's arena
+        note: next to the waypoint, close to where you enter (player report 2026-11-25)
+        short: by the waypoint at the entrance
+        at: S
+      - kind: exit
+        label: Mausoleum of the Praetor
+        note: drawn on the boss-arena wall, where one tomb sits about 57% of runs; the two tombs can swap
+        at: NE
+      - kind: exit
+        label: Tomb of the Consort
+        note: drawn on the opposite side wall; tombs favour side walls
+        at: W
+      - kind: loot
+        label: Ancient Ruins sarcophagus
+        note: tends toward the far wall
+        at: N
+      - kind: exit
+        label: Hunting Grounds (through Lachlann's arena)
+        at: S
+        note: past the Memorial Gate by the entrance
+      confidence: low
+      note: 'The two tombs have no firm pattern; check one side wall, then the other. The Memorial Gate and the way on are
+        by the waypoint near the entrance. Sketch frame: entrance drawn at S; the real zone rotates or mirrors by seed.'
+      exit:
+        direction: S
+        confidence: medium
+    tips:
+    - Do Draven first, then reset the zone before Asinia for better loot (optional).
+    - Respawn at checkpoint after opening the gate to skip dialogue (older trick).
+    sources:
+    - https://mobalytics.gg/poe-2/guides/campaign-layout-act-1
+    - https://domistae.github.io/poe2-leveling/poe2_act1_guide.html
+    - https://maxroll.gg/poe2/getting-started/path-of-exile-2-campaign-guide
+    - https://poe2db.tw/us/Act_1
+    - https://web.archive.org/web/20260109134343/https://mobalytics.gg/poe-2/guides/campaign-layout-act-1
+    - https://poe2db.tw/us/The_Mysterious_Shade
+  G1_8:
+    name: Mausoleum of the Praetor
+    aliases: []
+    route: required
+    objective: Kill Draven for his memorial key piece.
+    steps:
+    - text: Find the central wheel tile
+      kind: quest
+      at: C
+      atConfidence: medium
+    - text: Continue in a straight line past it to Draven's arena
+      kind: boss
+      at: NE
+      atConfidence: medium
+    - text: Kill Draven, the Eternal Praetor and loot the key piece
+      kind: boss
+      at: NE
+      atConfidence: medium
+    - text: Portal back to the Cemetery
+    waypoint: true
+    bosses:
+    - Draven, the Eternal Praetor
+    layout:
+      shape: maze
+      entrance: SW
+      exit:
+        rule: draw a line from the entrance through the central wheel tile; Draven is at the far end about 75% of runs, else
+          on the long wall in line with the entrance
+        confidence: medium
+      pois:
+      - kind: boss
+        label: Draven's arena
+        note: in line with the entrance through the central wheel tile about 75% of runs; otherwise on the long wall in line
+          with the entrance
+        short: far end past the wheel tile (75%)
+        at: NE
+      - kind: loot
+        label: Forgotten Riches cache
+        note: behind a sarcophagus near a checkpoint; glowing pillar switch
+        short: behind a sarcophagus by a checkpoint
+      - kind: quest
+        label: Central wheel tile
+        at: C
+      confidence: medium
+      note: 'Grid of about 6x7 tiles; you enter near a corner. Pre-0.5 rule rated high. Sketch frame: entrance drawn at SW;
+        the real zone rotates or mirrors by seed, so read compass points relative to where you enter.'
+    tips:
+    - Look for the ribbed arena edge before the checkpoint appears.
+    sources:
+    - https://mobalytics.gg/poe-2/guides/campaign-layout-act-1
+    - https://domistae.github.io/poe2-leveling/poe2_act1_guide.html
+    - https://poe2db.tw/us/Act_1
+    - https://web.archive.org/web/20260109134343/https://mobalytics.gg/poe-2/guides/campaign-layout-act-1
+  G1_9:
+    name: Tomb of the Consort
+    aliases: []
+    route: required
+    objective: Kill Asinia for her memorial key piece.
+    steps:
+    - text: From spawn, follow the edge of the small alcove; it finds the boss room about 80% of the time
+      at: S
+      atConfidence: medium
+    - text: Kill Asinia, the Praetor's Consort and loot the key piece
+      kind: boss
+      at: N
+      atConfidence: low
+    - text: Portal back to the Cemetery
+    waypoint: true
+    bosses:
+    - Asinia, the Praetor's Consort
+    layout:
+      shape: maze
+      entrance: S
+      exit:
+        rule: boss is usually along the far (top) wall, once seen in the centre
+        confidence: low
+      pois:
+      - kind: loot
+        label: Haunted Treasure
+        note: rare knight, gem only
+      - kind: boss
+        label: Asinia's arena
+        at: N
+        note: usually along the far (top) wall; once seen in the centre
+      confidence: low
+      note: 'Sketch frame: entrance drawn at S; the real zone rotates or mirrors by seed, so read compass points relative
+        to where you enter.'
+    tips:
+    - Go through the centre corridors toward the top wall.
+    sources:
+    - https://mobalytics.gg/poe-2/guides/campaign-layout-act-1
+    - https://domistae.github.io/poe2-leveling/poe2_act1_guide.html
+    - https://poe2db.tw/us/Act_1
+    - https://web.archive.org/web/20260109134343/https://mobalytics.gg/poe-2/guides/campaign-layout-act-1
+  G1_10:
+    name: Root Hollow
+    aliases: []
+    route: skip
+    objective: Not part of the speed route; no guide covers it.
+    steps:
+    - text: No route guidance found; skip
+      kind: skip
+    waypoint: false
+    layout:
+      shape: arena
+      confidence: low
+      note: Game data lists it at area level 15 with The Hooded One's Request quest; no layout source found.
+    sources:
+    - https://poe2db.tw/us/Act_1
+  G1_11:
+    name: Hunting Grounds
+    aliases: []
+    route: required
+    levelling:
+      rating: good
+      reason: Open field with very many monsters; fast to clear with a build that can handle the poison.
+      sources:
+      - https://kotaku.com/path-of-exile-2-how-to-farm-levels-best-zones-1851766968/2
+      - https://gamerant.com/path-exile-2-best-places-farm-xp-poe2/
+    objective: Kill The Crowbell and tag the Freythorn and Ogham Farmlands entrances.
+    steps:
+    - text: Take the waypoint
+      kind: waypoint
+      at: S
+      atConfidence: high
+    - text: Follow the blood trails to The Crowbell and kill it
+      kind: sideboss
+      at: NW
+      atConfidence: low
+    - text: Find Freythorn, take its waypoint, return
+      kind: zone-exit
+      at: NE
+      atConfidence: low
+      zone: G1_12
+    - text: Follow the signpost to Ogham Farmlands, take its waypoint
+      kind: zone-exit
+      at: SE
+      atConfidence: low
+      zone: G1_13_1
+    - text: Waypoint to Freythorn
+      kind: zone-exit
+      zone: G1_12
+    waypoint: true
+    bosses:
+    - The Crowbell
+    sideBoss: crowbell
+    layout:
+      shape: open
+      entrance: S
+      exit:
+        rule: each exit or objective sits near a corner; run the edges, avoid the middle
+        confidence: high
+      pois:
+      - kind: sideboss
+        label: The Crowbell arena
+        note: each objective sits near a corner; which corner varies, blood trails lead here
+        at: NW
+      - kind: exit
+        label: Freythorn entrance
+        note: a corner; which one varies, locusts from the central ritual point to it
+        at: NE
+      - kind: exit
+        label: Ogham Farmlands entrance
+        note: a corner; which one varies, follow the signpost
+        at: SE
+      - kind: quest
+        label: Small ritual
+        at: C
+        note: locust trail to Freythorn
+      - kind: waypoint
+        label: Waypoint
+        at: S
+        note: at the entrance from the Cemetery
+      confidence: high
+      note: 'Sketch frame: entrance drawn at S; the real zone rotates or mirrors by seed, so read compass points relative
+        to where you enter.'
+    tips:
+    - Blood trails lead to The Crowbell; the signpost leads to the Farmlands.
+    - The Crowbell flees at low life and can one-shot with slams.
+    sources:
+    - https://mobalytics.gg/poe-2/guides/campaign-layout-act-1
+    - https://domistae.github.io/poe2-leveling/poe2_act1_guide.html
+    - https://maxroll.gg/poe2/getting-started/path-of-exile-2-campaign-guide
+    - https://poe2db.tw/us/Act_1
+    - https://web.archive.org/web/20260109134343/https://mobalytics.gg/poe-2/guides/campaign-layout-act-1
+    - https://kotaku.com/path-of-exile-2-how-to-farm-levels-best-zones-1851766968/2
+    - https://gamerant.com/path-exile-2-best-places-farm-xp-poe2/
+  G1_12:
+    name: Freythorn
+    aliases: []
+    route: required
+    objective: Activate three small ritual altars and kill The King in the Mists for Spirit.
+    steps:
+    - text: Take the waypoint
+      kind: waypoint
+      at: S
+      atConfidence: medium
+    - text: Follow smoke tendrils from the big altar to each small altar
+      at: C
+      atConfidence: medium
+    - text: Activate all 3 small Ritual Altars
+    - text: Use the big altar and kill The King in the Mists
+      kind: sideboss
+      at: C
+      atConfidence: medium
+    - text: Waypoint to Ogham Farmlands
+      kind: zone-exit
+      at: S
+      atConfidence: medium
+      zone: G1_13_1
+    waypoint: true
+    bosses:
+    - The King in the Mists
+    sideBoss: king-in-the-mists
+    layout:
+      shape: open
+      entrance: S
+      pois:
+      - kind: sideboss
+        label: Big Ritual Altar (boss)
+        note: 0.5 guide calls it central; older guide says often opposite the entrance
+        at: C
+      - kind: quest
+        label: Small Ritual Altar x3
+        note: in a ring around the big altar; follow its smoke tendrils to each
+        short: ring around the big altar
+      - kind: waypoint
+        label: Waypoint
+        at: S
+        note: near the entrance from the Hunting Grounds
+      confidence: low
+      note: 'Old layout was unsolved; 0.5 added smoke tendrils that remove most searching. Sketch frame: entrance drawn at
+        S; the real zone rotates or mirrors by seed, so read compass points relative to where you enter.'
+    tips:
+    - Locusts after each ritual also point to the next closest one.
+    - Ominous Altars charm from Finn is optional and not permanent.
+    sources:
+    - https://mobalytics.gg/poe-2/guides/campaign-layout-act-1
+    - https://domistae.github.io/poe2-leveling/poe2_act1_guide.html
+    - https://maxroll.gg/poe2/getting-started/path-of-exile-2-campaign-guide
+    - https://poe2db.tw/us/Act_1
+    - https://web.archive.org/web/20260109134343/https://mobalytics.gg/poe-2/guides/campaign-layout-act-1
+  G1_13_1:
+    name: Ogham Farmlands
+    aliases: []
+    route: required
+    objective: Grab Una's Lute and continue to Ogham Village.
+    steps:
+    - text: Head away from the entrance toward the far wall
+    - text: Loot Una's Lute Box in her hut near a checkpoint
+      kind: quest
+      at: C
+      atConfidence: medium
+    - text: Continue to the far wall and follow it to the Village exit
+      kind: zone-exit
+      at: N
+      atConfidence: high
+      zone: G1_13_2
+    - text: Give the lute to Una in town later
+    waypoint: true
+    sideBoss: unas-lute
+    layout:
+      shape: open
+      entrance: S
+      exit:
+        direction: N
+        rule: always on the wall opposite the entrance
+        confidence: high
+      pois:
+      - kind: quest
+        label: Una's hut with the Lute Box
+        note: roughly on the way to the far wall
+        at: C
+      - kind: exit
+        label: Ogham Village entrance
+        at: N
+        note: on the wall opposite the entrance; follow the wall if not straight ahead
+      - kind: waypoint
+        label: Waypoint
+        at: S
+        note: near the entrance from the Hunting Grounds
+      confidence: high
+      note: 'Known seeds: enter NE heading SW, or enter SE heading NW. Sketch frame: entrance drawn at S; the real zone rotates
+        or mirrors by seed, so read compass points relative to where you enter.'
+    tips:
+    - The lute hut is roughly on the way; never skip it.
+    sources:
+    - https://mobalytics.gg/poe-2/guides/campaign-layout-act-1
+    - https://domistae.github.io/poe2-leveling/poe2_act1_guide.html
+    - https://maxroll.gg/poe2/getting-started/path-of-exile-2-campaign-guide
+    - https://poe2db.tw/us/Act_1
+    - https://web.archive.org/web/20260109134343/https://mobalytics.gg/poe-2/guides/campaign-layout-act-1
+  G1_13_2:
+    name: Ogham Village
+    aliases: []
+    route: required
+    levelling:
+      rating: good
+      reason: Easy to move through, and the Executioner gives good experience.
+      sources:
+      - https://gamerant.com/path-exile-2-best-places-farm-xp-poe2/
+      - https://www.mmoexp.com/News/best-places-to-farm-xp-in-path-of-exile-2.html
+    objective: Kill The Executioner and free Leitis.
+    steps:
+    - text: Hug the right-hand wall from the entrance going north
+    - text: Grab Renly's Smithing Tools in the smithy (first character)
+      kind: quest
+      at: NE
+      atConfidence: low
+    - text: Kill The Executioner
+      kind: boss
+      at: N
+      atConfidence: high
+    - text: Go upstairs, pull the lever and talk to Leitis
+      kind: quest
+      at: N
+      atConfidence: high
+    - text: Enter The Manor Ramparts
+      kind: zone-exit
+      at: N
+      atConfidence: high
+      zone: G1_14
+    waypoint: true
+    bosses:
+    - The Executioner
+    layout:
+      shape: open
+      entrance: S
+      exit:
+        direction: N
+        rule: Executioner arena is in the northern part
+        confidence: high
+      pois:
+      - kind: boss
+        label: The Executioner
+        at: N
+      - kind: quest
+        label: Smithing Tools room with checkpoint
+        note: often by the north wall on the right-hand-wall route; else just south of the waypoint
+        at: NE
+      confidence: high
+      note: 'Sketch frame: entrance drawn at S; the real zone rotates or mirrors by seed, so read compass points relative
+        to where you enter.'
+    tips:
+    - Stay on the paved cobble road; it runs to the smithing house.
+    sources:
+    - https://mobalytics.gg/poe-2/guides/campaign-layout-act-1
+    - https://domistae.github.io/poe2-leveling/poe2_act1_guide.html
+    - https://maxroll.gg/poe2/getting-started/path-of-exile-2-campaign-guide
+    - https://poe2db.tw/us/Act_1
+    - https://web.archive.org/web/20260109134343/https://mobalytics.gg/poe-2/guides/campaign-layout-act-1
+    - https://gamerant.com/path-exile-2-best-places-farm-xp-poe2/
+    - https://www.mmoexp.com/News/best-places-to-farm-xp-in-path-of-exile-2.html
+  G1_14:
+    name: The Manor Ramparts
+    aliases: []
+    route: required
+    objective: Cross the ramparts to Ogham Manor.
+    steps:
+    - text: Read which way the U-shape opens
+    - text: Follow the U to the manor entrance on the far wall
+      kind: zone-exit
+      at: NE
+      atConfidence: medium
+      zone: G1_15
+    - text: 'Check gear: about level 10 flask and level 11 body armour'
+    waypoint: true
+    layout:
+      shape: corridor
+      entrance: NW
+      exit:
+        direction: NE
+        rule: 'U-shape: exit on the NE wall, or NW when the U is flipped'
+        confidence: high
+      pois:
+      - kind: loot
+        label: Gallows (hanging man)
+        note: NW wall in this seed, SW wall in the flipped seed
+        at: NW
+      - kind: deadend
+        label: Quick dead end to the SW
+        note: only in the flipped seed
+        at: SW
+      - kind: exit
+        label: Ogham Manor entrance
+        at: NE
+        note: NE wall; NW when the U is flipped
+      confidence: high
+      note: 'Sketch frame: entrance drawn at NW; the real zone rotates or mirrors by seed, so read compass points relative
+        to where you enter.'
+    tips:
+    - A quick dead end to the southwest tells you it is the flipped layout.
+    sources:
+    - https://mobalytics.gg/poe-2/guides/campaign-layout-act-1
+    - https://domistae.github.io/poe2-leveling/poe2_act1_guide.html
+    - https://poe2db.tw/us/Act_1
+    - https://web.archive.org/web/20260109134343/https://mobalytics.gg/poe-2/guides/campaign-layout-act-1
+  G1_15:
+    name: Ogham Manor
+    aliases: []
+    route: required
+    objective: Kill Candlemass on the first floor, then descend and kill Count Geonor.
+    steps:
+    - text: 'Floor 1: cross the bridge and kill Candlemass'
+      kind: sideboss
+      at: N
+      atConfidence: medium
+    - text: Take the stairs down; each floor runs the opposite way
+      at: SE
+      atConfidence: medium
+    - text: 'Floor 3: cross the bridge and take the lift down'
+      at: N
+      atConfidence: low
+    - text: Kill Count Geonor (act boss)
+      kind: boss
+      at: N
+      atConfidence: low
+    - text: Portal to town and talk to The Hooded One
+    waypoint: true
+    bosses:
+    - Candlemass, the Living Rite
+    - Count Geonor
+    - Geonor, the Putrid Wolf
+    sideBoss: candlemass
+    layout:
+      shape: multilevel
+      entrance: SW
+      exit:
+        rule: on each floor head opposite to where you entered and cross the bridge
+        confidence: high
+      pois:
+      - kind: sideboss
+        label: Candlemass
+        note: first floor, on the NE or NW wall after the first walkway
+        at: N
+      - kind: exit
+        label: Stairs down
+        note: first floor; each later floor runs the opposite way
+        at: SE
+      - kind: boss
+        label: Count Geonor arena
+        note: third floor, below the bridge; compass is per floor
+        at: N
+      confidence: high
+      note: 'Three floors that alternate direction. Sketch frame: entrance drawn at SW; the real zone rotates or mirrors by
+        seed, so read compass points relative to where you enter.'
+    tips:
+    - Aim for about level 14 and decent cold resistance before Geonor.
+    - His fog phase spawns monsters that refill flasks.
+    sources:
+    - https://mobalytics.gg/poe-2/guides/campaign-layout-act-1
+    - https://domistae.github.io/poe2-leveling/poe2_act1_guide.html
+    - https://maxroll.gg/poe2/getting-started/path-of-exile-2-campaign-guide
+    - https://poe2db.tw/us/Act_1
+    - https://web.archive.org/web/20260109134343/https://mobalytics.gg/poe-2/guides/campaign-layout-act-1

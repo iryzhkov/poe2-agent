@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<!-- "black", not "black-translucent": iPads without a notch report a zero top safe-area inset in
+     standalone mode, so a translucent status bar covered the top bar. An opaque bar lays the page
+     out below it. -->
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Companion">
+<meta name="theme-color" content="#000000">
+<title>PoE2 Companion</title>
+<link rel="manifest" href="/static/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/static/icons/app-180.png">
+<link rel="icon" href="/static/icons/app-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/static/sell.css">
+<link rel="stylesheet" href="/static/keep.css">
+</head>
+<body>
+<!-- The page is drawn inside .app; every size in it is an em that scales with the screen (see style.css). -->
+<div class="app" id="app">
+  <div class="scr" id="scr" data-view="field">
+    <!-- One row at every width: the tabs keep their place on the left; the cluster on the right gives way
+         step by step (app.js fitTop) and never runs into them. -->
+    <nav class="top">
+      <div class="tabs">
+        <button class="tab" data-view="field"><span>Field</span></button>
+        <button class="tab" data-view="items"><span>Items</span></button>
+        <button class="tab" data-view="searches"><span>Searches</span></button>
+        <button class="tab" data-view="run"><span>Run</span></button>
+      </div>
+      <div class="topr">
+        <button class="auto" id="auto" data-action="auto"></button>
+        <span class="chip quiet" id="afk" hidden></span>
+        <button class="chip calm tap" id="points" data-action="plan" hidden><span></span></button>
+        <span class="who" id="who"></span>
+        <button class="chip prefs tap" id="prefs" data-action="prefs"></button>
+        <span class="link" id="link"></span>
+      </div>
+    </nav>
+    <div class="prefpanel" id="prefpanel" hidden></div>
+    <div class="leftbar" id="leftbar" role="status" hidden></div>
+    <div class="actcard" id="actcard" hidden></div>
+    <div class="zoneflash" id="zoneflash" hidden></div>
+    <div class="startover" id="startover" hidden></div>
+    <div class="pace" id="pace" hidden><i></i></div>
+    <section class="view" id="field"></section>
+    <section class="view" id="items"></section>
+    <section class="view" id="run"></section>
+    <section class="view" id="searches" aria-label="Item searches"></section>
+  </div>
+</div>
+<script src="/static/keep.js"></script>
+<script src="/static/searches.js"></script>
+<script src="/static/sell.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>

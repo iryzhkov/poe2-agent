@@ -1,0 +1,1199 @@
+"""MCP server that lets an agent reason about Path of Exile 2 builds."""
+
+from __future__ import annotations
+
+import atexit
+from typing import Any
+
+from mcp.server.mcpserver import MCPServer
+
+from . import build_plan as planner
+from . import compare, economy, filter_store, mechanics, paths, plan_check as checks, tree_growth, versions
+from . import search_goals, vendor
+from .gamedata import GameData
+from .library import ItemLibrary
+from .service import Session
+
+INSTRUCTIONS = """\
+Tools for reasoning about Path of Exile 2 characters and builds.
+
+Where the numbers come from. Build numbers (damage, defences, what-if deltas) come from the
+Path of Building Community PoE2 calculation engine, run headless. They inherit PoB's model and
+its configuration: enemy type, charges, buffs and conditions on the Configuration tab change
+results a lot. Before trusting or comparing numbers, look at config_list(set_only=True) and say
+which assumptions matter. Item bases and modifier pools come from the RePoE export of the game
+files. Gem and skill data come from PoB's copy of the game data.
+
+What PoB does not know. Item lines that PoB cannot parse are listed as unsupportedLines in item
+results; they contribute nothing to the numbers, so call them out. Some skills have mechanics PoB
+does not calculate. skill_mechanics recognises those (currently Ember Fusillade style
+accumulate-and-release skills) and returns a corrected model with its assumptions. If PoB's DPS for
+such a skill differs from skill_mechanics, prefer skill_mechanics and explain why.
+
+Sustain matters as much as damage. PoB shows DPS even when the build cannot pay for the skill.
+Run sustainability for any caster: it gives mana spend against recovery, how long casting lasts,
+Arcane Surge uptime and Sigil of Power stages from the spend rate, and which configured buffs the
+sustain depends on. tree_optimize refuses swaps that make sustain worse.
+
+Suggested workflow. load_build with the user's PoB code, Build Planner JSON, passive ID list,
+build link or file path. Then build_summary. Use list_skills and set_main_skill to pick the skill being
+discussed. For "how do I improve" questions use tree_suggest, tree_optimize, item_whatif and
+gem_whatif, which never change the build. tree_optimize answers "is there a better tree for the
+same points"; tree_node explains a node and what is near it. Use tree_allocate, equip_item, gem_apply and config_set only when the user
+wants the build changed; changes are saved automatically. Use stat_breakdown and mod_sources to
+explain where a number comes from. Use mods_for_base for what can roll on an item.
+
+Data versions. Several versions of PoB and the game data can be installed side by side
+(data_versions). After a patch, data_update installs the new one and keeps the old; refs_check
+shows whether reference builds' numbers moved, and patch_diff shows what changed for the loaded
+build (numbers, nodes lost in the tree conversion, changed uniques and notables it uses) and in
+the game data. Say which version numbers came from when it matters.
+
+Item library. library_uniques, library_unique, affix_tiers and bases_for_class say what items can
+exist, their level requirements and where they first drop (campaign zone or waystone tier, from
+availability_ladder). For gearing questions use rank_uniques_for_slot (every unique valued in the
+build), rank_affixes_for_slot (which affixes matter for a slot), ideal_rare (the best rare that can
+roll) and item_progression (the best rare and uniques at each level from campaign to endgame).
+Pick weights to match the goal, for example {"CombinedDPS": 1, "TotalEHP": 0.5}. Mention lines
+PoB does not calculate and uniques with a restricted source.
+
+Item filters. The filter_* tools manage .filter files in the game's filter folder. Local filters
+are editable; website subscriptions are 'online:NAME' and read-only, so fork one first. Find
+blocks with filter_blocks, change them with filter_edit (all-or-none, backed up, filter_undo
+reverts), and check the effect with filter_simulate. For a filter that changes as the character
+progresses, use a plan: filter_plan_new, filter_plan_edit, then filter_plan_compile and
+filter_plan_timeline to show what is visible at each stage. Filters cannot see character
+level, only the zone's AreaLevel, so stages are tied to zones and acts. Tell the user to
+select the compiled filter in game once and reload it after each compile.
+
+Economy. economy_prices gives today's poe.ninja prices. economy_outlook shows how prices moved
+over a whole archived league on a league-day axis (day 0 is launch day): an item's or category's
+curve in Divine and in Exalted Orbs, its peak day and a class (sell-fast, slow-fade, dip-recover,
+hold, stable; the Divine Orb is the store of value). economy_advice turns that into what to sell
+now, what to convert (Exalted to Divine early in a league), what to hold and what to do with
+crafting materials (essences, omens, catalysts, desecration and sanctification materials) on a
+given league day, with the curve numbers as evidence; pass holdings to judge the player's stash.
+poe.ninja keeps no past leagues, so the tool keeps its own archive (economy_archive: status,
+refresh, snapshot). Always say how many leagues the advice rests on (reference.leaguesUsed) and
+its confidence, and pass on the caveats: with one archived league the shape is low confidence,
+and patch 1.0 (2026-12-11, the first free-to-play league) will likely make farmable items lose
+value faster and chase items rise faster than the archive shows.
+
+Campaign runs. The companion (`poe2 companion`, a tablet page) records campaign runs from the game
+log. companion_state shows what the player sees now; companion_runs and companion_run_report say
+where time went, against one baseline run per act (compact by default; detail="full" for every
+zone). The log cannot prove everything: long silences are unknown gaps, a boss heard is not a boss
+beaten, and the data is only fresh while a companion server runs (observation.serverRunning). Use
+the report to coach: name the biggest losses against the baseline and a concrete change for each.
+companion_overrides lists, resets and exports the player's corrections to the zone notes.
+
+Coach mode. To follow a live run and coach the player as they go, read the companion's event
+journal in a loop. Agents that can run background commands start
+`poe2 runs next-event --since <cursor> --wait 600` in the background; it prints one JSON object
+and exits (0 with events, 2 when the wait ended with none), the agent wakes on its exit, comments
+and starts it again with the returned cursor. Agents with a line monitor can stream
+`poe2 runs follow`; otherwise call companion_next_events with wait_seconds up to 50. Comment in
+one or two sentences per event, built on its hints (they are facts the server worked out, such as
+levels under the zone, time against the baseline, a must-do boss or unspent points). Do a deeper
+analysis with companion_run_report at act_finished, run_finished and after deaths. Stay quiet
+when an event adds nothing useful, and when observation shows the game is not running say so
+once and wait rather than polling quickly. This works the same for any agent and provider.
+
+Output keys. Common offence keys: CombinedDPS (all damage incl. DoT), TotalDPS (hits), FullDPS (all
+skills marked for full DPS), AverageHit, Speed, CritChance. Common defence keys: Life, EnergyShield,
+TotalEHP, <Type>MaximumHitTaken, resistances, Armour, Evasion, BlockChance, DeflectChance.
+build_output(pattern) lists every key PoB produced.
+"""
+
+mcp = MCPServer("poe2", instructions=INSTRUCTIONS)
+_session: Session | None = None
+_gamedata: GameData | None = None
+
+
+def session() -> Session:
+    global _session
+    if _session is None:
+        _session = Session()
+        atexit.register(_session.close)
+    return _session
+
+
+def gamedata() -> GameData:
+    global _gamedata
+    if _gamedata is None:
+        _gamedata = GameData()
+    return _gamedata
+
+
+_library: ItemLibrary | None = None
+
+
+def library() -> ItemLibrary:
+    global _library
+    if _library is None:
+        _library = ItemLibrary(session(), gamedata())
+    return _library
+
+
+# Build ------------------------------------------------------------------------
+
+
+@mcp.tool()
+def load_build(source: str) -> dict[str, Any]:
+    """Load PoB code/XML or Build Planner JSON, pasted or from a file, or a supported build link.
+
+    Planner passives use game string IDs, gems use metadata IDs, and inclusive level intervals
+    become titled PoB stages. A bare JSON list of game or numeric PoB node IDs also works.
+    Replaces the current build and reports any entries that could not be mapped.
+    """
+    return session().load(source)
+
+
+@mcp.tool()
+def new_build() -> dict[str, Any]:
+    """Start an empty level 1 build, for theorycrafting from scratch."""
+    return session().call("new_build")
+
+
+@mcp.tool()
+def build_summary() -> dict[str, Any]:
+    """Character, main skill, and the key offence and defence numbers of the current build."""
+    return session().call("summary")
+
+
+@mcp.tool()
+def build_plan(levels: list[int] | None = None) -> dict[str, Any]:
+    """Plan the loaded build at character levels (defaults to every ten levels).
+
+    Title PoB tree specs, skill sets and item sets with a leading number, Level 12, Lv 30
+    or Act 2 (28) to set stage boundaries, including respecs. Untitled specs use their
+    PoB order and point budget. A lone tree spec without a canonical Level N title uses inferred allocations.
+    Each requested milestone lists changes since the previous milestone and its active totals.
+    """
+    return planner.from_session(session()).report(levels)
+
+
+@mcp.tool()
+def plan_check(levels: list[int] | None = None, preset: str | None = None,
+               gear: str = "auto") -> dict[str, Any]:
+    """Calculate damage, defence, Mana sustain and Spirit at the loaded build's plan stages.
+
+    Defaults to authored stage levels (or milestones for inferred plans) and the enemy preset
+    for each stage's campaign chapter or early maps. Use preset to override all stages,
+    for example act3-boss or maps-t5. Estimated enemy hits are generic and per damage type.
+    Gear "auto" fills sparse sets with a rough campaign baseline. "none" disables that assumption.
+    """
+    return checks.check(session(), levels, preset, gear=gear)
+
+
+@mcp.tool()
+def build_plan_export(name: str | None = None, write: bool = True, gear: str = "auto") -> dict[str, Any]:
+    """Export the loaded build plan as a game .build file, with a backup when replacing it.
+
+    Use write=False to preview the Build JSON. Tree, skill and item stage titles can use
+    Level 12, Lv 30, Act 2 (28) or a leading number. Untitled tree specs use the point budget.
+    Companion checks use a campaign gear estimate for sparse sets. Gear "none" disables the estimate.
+    """
+    return checks.export(session(), name, write=write, gear=gear)
+
+
+@mcp.tool()
+def build_output(pattern: str | None = None, include_weapon_hands: bool = False) -> dict[str, Any]:
+    """Every number PoB calculated for the main skill and character, filtered by a regex on the key names."""
+    return session().output(pattern, include_weapon_hands)
+
+
+@mcp.tool()
+def export_build() -> dict[str, str]:
+    """The current build as a PoB code the user can import into Path of Building."""
+    return {"code": session().export_code()}
+
+
+@mcp.tool()
+def stat_breakdown(stat: str | None = None) -> dict[str, Any]:
+    """PoB's step-by-step breakdown of one output stat. Without a stat, lists the stats that have one."""
+    return session().call("breakdown", stat=stat)
+
+
+@mcp.tool()
+def mod_sources(name: str, mod_type: str | None = None, scope: str = "skill") -> dict[str, Any]:
+    """Every modifier contributing to an internal PoB mod name, with its source.
+
+    name: PoB mod name such as Damage, FireDamage, CritChance, Life, Armour, ElementalResist.
+    mod_type: BASE, INC, MORE or FLAG (all types when omitted).
+    scope: skill (the main skill's view, default), player, or enemy.
+    """
+    return session().call("mod_sources", name=name, type=mod_type, scope=scope)
+
+
+# Skills -----------------------------------------------------------------------
+
+
+@mcp.tool()
+def list_skills() -> dict[str, Any]:
+    """Socket groups with their gems, active skills and skill parts. Shows which one is the main skill."""
+    return session().call("skills")
+
+
+@mcp.tool()
+def set_main_skill(group: int, active_skill: int | None = None, part: int | None = None) -> dict[str, Any]:
+    """Choose which skill PoB calculates: socket group index, active skill index within it, and skill part."""
+    return session().call("set_main_skill", group=group, activeSkill=active_skill, part=part)
+
+
+@mcp.tool()
+def all_skills_dps() -> dict[str, Any]:
+    """Damage numbers for every active skill in the build, one at a time as the main skill."""
+    return session().call("all_skills")
+
+
+@mcp.tool()
+def skill_mechanics(
+    embers_per_cast: int | None = None,
+    max_embers: int | None = None,
+    duration: float | None = None,
+    cast_time: float | None = None,
+    shard_chance_pct: float | None = None,
+    shard_extra_embers: int | None = None,
+    shard_stacking: bool | None = None,
+) -> dict[str, Any]:
+    """Model mechanics PoB does not calculate for the main skill, such as Ember Fusillade volleys.
+
+    Returns full volley damage, time to build a full volley from zero, sustained DPS by volley size,
+    mana cost over the volley cycle, and how that compares with PoB's DPS. Wildshards I/II and Sione's
+    Temper on the skill are detected: their procs add Embers at once, so the result includes the expected,
+    median and 90th percentile casts and seconds to a full volley, and the full distribution.
+    Optional arguments override what was read from PoB (shard_chance_pct is per cast, or per Wildshard
+    stack when shard_stacking is true; shard_extra_embers is Embers added per proc, default 8).
+    """
+    return session().skill_mechanics(
+        embers_per_cast=embers_per_cast,
+        max_embers=max_embers,
+        duration=duration,
+        cast_time=cast_time,
+        shard_chance_pct=shard_chance_pct,
+        shard_extra_embers=shard_extra_embers,
+        shard_stacking=shard_stacking,
+    )
+
+
+@mcp.tool()
+def sustainability(scan_config: bool = True) -> dict[str, Any]:
+    """Can the build keep casting its main skill? Mana, Life and Energy Shield spend per second against
+    regeneration, leech and recoup, seconds and casts until empty, and the casting uptime recovery supports.
+
+    Also models mana-spend mechanics: Arcane Surge support uptime from the spend rate (with the DPS it
+    adds), and Sigil of Power stages over its duration (time to max stages and time-averaged DPS).
+    With scan_config, each enabled buff or condition on the Configuration tab is switched off in turn
+    to show which assumptions the sustain depends on.
+    """
+    return session().sustain(scan_config=scan_config)
+
+
+@mcp.tool()
+def gem_info(name: str, level: int = 20) -> dict[str, Any]:
+    """A skill or support gem: description, skill types, cast time, stats at a level, and support requirements."""
+    return session().call("gem_info", name=name, level=level)
+
+
+@mcp.tool()
+def gem_search(query: str, support: bool | None = None, limit: int = 40) -> dict[str, Any]:
+    """Find gems whose name, description or tags contain the text. support=True for supports only."""
+    return session().call("gem_search", query=query, support=support, limit=limit)
+
+
+@mcp.tool()
+def supports_for(skill: str | None = None) -> dict[str, Any]:
+    """Support gems that can support a skill (by name), or the current main skill when no name is given."""
+    return session().call("supports_for", name=skill)
+
+
+@mcp.tool()
+def support_options(skill: str, level: int | None = None, limit: int = 20, offset: int = 0) -> dict[str, Any]:
+    """List compatible support families by earliest uncut gem drop level, 20 per page by default.
+
+    Level filters regular supports. Offset skips families in ranked order. Lineage names are separate.
+    """
+    return planner.support_options(session(), skill, level, limit=limit, offset=offset)
+
+
+@mcp.tool()
+def gem_whatif(
+    group: int,
+    add: list[str] | None = None,
+    remove: list[str] | None = None,
+    set_levels: list[dict[str, Any]] | None = None,
+    metrics: list[str] | None = None,
+) -> dict[str, Any]:
+    """Try gem changes in a socket group without keeping them, and report what changes.
+
+    add: gem names to add. remove: gem names to remove.
+    set_levels: [{"name": ..., "level": ..., "quality": ..., "enabled": ...}].
+    """
+    return session().call("gem_whatif", group=group, add=add, remove=remove, set=set_levels, metrics=metrics)
+
+
+@mcp.tool()
+def gem_apply(
+    group: int,
+    add: list[str] | None = None,
+    remove: list[str] | None = None,
+    set_levels: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Change the gems in a socket group and keep the change."""
+    return session().call("gem_apply", group=group, add=add, remove=remove, set=set_levels)
+
+
+@mcp.tool()
+def add_socket_group(text: str, make_main: bool = False) -> dict[str, Any]:
+    """Add a socket group from lines like 'Fireball 20/0 1' (name level/quality count), one gem per line."""
+    return session().call("add_socket_group", text=text, makeMain=make_main)
+
+
+@mcp.tool()
+def remove_socket_group(group: int) -> dict[str, Any]:
+    """Remove a socket group by index."""
+    return session().call("remove_socket_group", group=group)
+
+
+# Passive tree -----------------------------------------------------------------
+
+
+@mcp.tool()
+def tree_allocated(notables_only: bool = False) -> dict[str, Any]:
+    """Allocated passive nodes with their stats."""
+    return session().call("tree_allocated", notablesOnly=notables_only)
+
+
+@mcp.tool()
+def tree_search(query: str, node_type: str | None = None, limit: int = 20) -> dict[str, Any]:
+    """Find passive nodes by name or stat text, with optional type filter.
+
+    Hits show stats, path cost, a short region and any unlock note. Use tree_node for full detail.
+    """
+    return session().call("tree_search", query=query, type=node_type, limit=limit)
+
+
+@mcp.tool()
+def tree_suggest(
+    metrics: list[str] | None = None,
+    max_cost: int = 3,
+    node_types: list[str] | None = None,
+    include_ascendancy: bool = False,
+    limit: int = 15,
+) -> dict[str, Any]:
+    """Rank reachable passive nodes by gain per point in the first metric, counting the whole path.
+
+    metrics: PoB output keys, first one ranks (default CombinedDPS, TotalEHP, Life).
+    Use FullDPS to rank by all skills marked for full DPS. max_cost: longest path in points.
+    """
+    return session().call(
+        "tree_suggest",
+        metrics=metrics,
+        maxCost=max_cost,
+        types=node_types,
+        includeAscendancy=include_ascendancy,
+        limit=limit,
+    )
+
+
+@mcp.tool()
+def tree_whatif(add: list[str] | None = None, remove: list[str] | None = None, metrics: list[str] | None = None) -> dict[str, Any]:
+    """Evaluate allocating nodes (with their paths) or removing nodes (with dependants) without keeping it.
+
+    Nodes are given by id or exact name.
+    """
+    return session().call("tree_whatif", add=add, remove=remove, metrics=metrics)
+
+
+@mcp.tool()
+def tree_node(node: str, radius: int = 4) -> dict[str, Any]:
+    """Inspect a passive by exact name, PoB ID or game ID.
+
+    Includes tree coordinates, nearest class starts and sector, named connections, active class
+    variants, attribute choices, jewel radii, anoint recipe, prerequisites and path from the build.
+    The radius argument lists nearby notables, keystones and sockets by graph steps.
+    """
+    return session().call("tree_node", node=node, radius=radius)
+
+
+@mcp.tool()
+def tree_path(to: str, from_node: str | None = None) -> dict[str, Any]:
+    """Find PoB's cheapest route from the allocated tree or an explicit source node.
+
+    Use exact names, PoB IDs or game IDs. Cost counts new allocations, and unlocks
+    require their prerequisite nodes to be allocated in the loaded build.
+    """
+    return session().call("tree_path", to=to, **{"from": from_node})
+
+
+@mcp.tool()
+def tree_grow(
+    targets: list[str | int],
+    base: str | None = None,
+    final: str | list[str | int] | None = None,
+    hold_keystones_until: int | None = None,
+    apply: bool = False,
+) -> dict[str, Any]:
+    """Grow a passive tree toward ordered targets using campaign and ascendancy point budgets.
+
+    Base defaults to the current tree or accepts an exact spec title. Final is an optional
+    spec title or complete list of nodes that limits the routes and defines the eventual respec.
+    Returns a base and staged changes. Apply replaces the tree specs with the completed schedule.
+    """
+    return tree_growth.grow(session(), targets, base, final, hold_keystones_until, apply)
+
+
+@mcp.tool()
+def tree_optimize(
+    metrics: list[str] | None = None,
+    max_loss_pct: float = 0.0,
+    max_respec: int = 12,
+    max_steps: int = 6,
+    max_remove: int = 4,
+    max_cost: int = 5,
+    apply: bool = False,
+) -> dict[str, Any]:
+    """Search for a nearby tree with the same number of points that does better.
+
+    Local search: each step swaps a small removable branch (up to max_remove points) for a reachable
+    path (up to max_cost points), evaluating the swap together in PoB, and keeps the best swap. The first
+    metric is maximised; the other metrics are guarded and may not drop more than max_loss_pct percent
+    below the starting tree. max_respec caps the total points refunded. Returns each move, a respec plan
+    (nodes to remove and add) and before/after numbers. The build is left unchanged unless apply=True.
+    Travel attribute nodes added by a path count as Strength (PoB's default choice) until you pick one.
+    """
+    return session().call(
+        "tree_optimize",
+        metrics=metrics,
+        maxLossPct=max_loss_pct,
+        maxRespec=max_respec,
+        maxSteps=max_steps,
+        maxRemove=max_remove,
+        maxCost=max_cost,
+        apply=apply,
+    )
+
+
+@mcp.tool()
+def tree_allocate(add: list[str] | None = None, remove: list[str] | None = None) -> dict[str, Any]:
+    """Allocate nodes (by id or name, with their paths) or deallocate nodes, and keep the change."""
+    return session().call("tree_alloc", add=add, remove=remove)
+
+
+# Items ------------------------------------------------------------------------
+
+
+@mcp.tool()
+def list_items() -> dict[str, Any]:
+    """Equipped items and jewels with full text and any lines PoB does not understand."""
+    return session().call("items")
+
+
+@mcp.tool()
+def parse_item(text: str) -> dict[str, Any]:
+    """Parse item text (as copied in game with Ctrl+C) and show which lines PoB understands."""
+    return session().call("parse_item", text=text)
+
+
+@mcp.tool()
+def item_whatif(text: str, slot: str | None = None, metrics: list[str] | None = None) -> dict[str, Any]:
+    """Compare the build with an item swapped into a slot (default: the item's natural slot), without keeping it.
+
+    Slots: Weapon 1, Weapon 2, Helmet, Body Armour, Gloves, Boots, Amulet, Ring 1, Ring 2, Belt, and so on.
+    """
+    return session().call("item_whatif", text=text, slot=slot, metrics=metrics)
+
+
+@mcp.tool()
+def equip_item(text: str, slot: str | None = None) -> dict[str, Any]:
+    """Equip an item in a slot and keep the change."""
+    return session().call("equip_item", text=text, slot=slot)
+
+
+@mcp.tool()
+def vendor_regex(level: int, profile: str | None = None, copy: bool = False) -> dict[str, Any]:
+    """Build a quoted PoE2 vendor/stash search for a character's level. Copy only on request.
+
+    profile defaults to vendor.profile in the user's settings (sorceress-campaign unless changed)."""
+    search = vendor.vendor_search(level, profile)
+    result: dict[str, Any] = {"regex": search.regex, "band": search.band}
+    if copy:
+        error = vendor.copy_to_clipboard(search.regex)
+        result["copied"] = error is None
+        if error:
+            result["warning"] = error
+    return result
+
+
+@mcp.tool()
+def trade_targets(enable: list[str] | None = None, disable: list[str] | None = None) -> list[dict]:
+    """List targets or set legacy preferences for manually started bulk studies. This does not enqueue work."""
+    from . import trade_study
+
+    return trade_study.targets(enable, disable)
+
+
+@mcp.tool()
+def trade_study(kind: str, variant: str | None = None, league: str | None = None,
+                budget: int = 400, ttl_hours: float = 24, run: bool = False,
+                bulk_ceiling: float = 10.0) -> dict[str, Any]:
+    """Plan a manual bulk study using legacy target preferences. Set run=true to start it in the background."""
+    from . import trade_study as bulk_trade
+
+    bulk_trade.validate_bulk_ceiling(bulk_ceiling)
+    plans = bulk_trade.plan(kind, variant, budget)
+    result = bulk_trade.describe(plans)
+    if run and plans:
+        return bulk_trade.start_background(kind, variant, league=league, budget=budget,
+                                           ttl_hours=ttl_hours, plans=plans, bulk_ceiling=bulk_ceiling)
+    return result
+
+
+@mcp.tool()
+def sell_tiers(kind: str | None = None, variant: str | None = None,
+               league: str | None = None, history: bool = False) -> dict[str, Any]:
+    """Read saved bulk sell tiers and study progress without making market requests."""
+    from . import trade_study
+
+    return trade_study.sell_tiers(kind, variant, league=league, history=history)
+
+
+@mcp.tool()
+def list_search_goals() -> dict[str, Any]:
+    """List built-in and saved item searches, the selected goal, and the global tier depth."""
+    return search_goals.SearchGoals().listing()
+
+
+@mcp.tool()
+def search_goal_regex(
+    goal: str | None = None, spec: dict[str, Any] | None = None, copy: bool = False,
+) -> dict[str, Any]:
+    """Generate a PoE2 stash/vendor search. Omit goal and spec for the selected goal.
+
+    An ad-hoc spec has item_class, optional base, stats, exclude, item_level (default
+    82), and depth (1–3, otherwise follows the companion). Stats and exclude are lists
+    of mod IDs, group or stat IDs, or friendly keys. Nest a list for alternatives.
+    """
+    result = search_goals.SearchGoals(search_goals.game_data()).compile(goal, spec)
+    if copy:
+        error = vendor.copy_to_clipboard(result["regex"]) if result["regex"] else "No search to copy"
+        result["copied"] = error is None
+        if error:
+            result["warning"] = error
+    return result
+
+
+@mcp.tool()
+def unique_search(query: str, limit: int = 10) -> dict[str, Any]:
+    """Find unique items by name or modifier text, with their full text."""
+    return session().call("unique_search", query=query, limit=limit)
+
+
+@mcp.tool()
+def base_search(query: str, item_class: str | None = None, limit: int = 20) -> list[dict[str, Any]]:
+    """Find item bases by name: class, tags, implicits, base properties and requirements."""
+    return gamedata().find_bases(query, item_class, limit)
+
+
+@mcp.tool()
+def mods_for_base(
+    base: str,
+    item_level: int = 82,
+    kinds: list[str] | None = None,
+    query: str | None = None,
+    include_essence_only: bool = False,
+) -> dict[str, Any]:
+    """Every modifier that can roll on an item base at an item level, grouped into families with tiers.
+
+    kinds defaults to prefix and suffix; corrupted and other generation types can be requested.
+    PoE2's game files do not include roll weights, so this says what can roll, not how often.
+    """
+    return gamedata().mods_for_base(base, item_level, tuple(kinds or ("prefix", "suffix")), query, include_essence_only)
+
+
+@mcp.tool()
+def mod_search(query: str, domain: str | None = "item", limit: int = 30) -> list[dict[str, Any]]:
+    """Find modifiers by text or id, with where they can spawn."""
+    return gamedata().search_mods(query, domain, limit)
+
+
+# Item library --------------------------------------------------------------------
+
+
+@mcp.tool()
+def library_uniques(
+    query: str | None = None, slot: str | None = None, max_level: int | None = None, limit: int = 25
+) -> dict[str, Any]:
+    """Search every unique by name, base or modifier text, optionally for one slot and wearable by a level.
+
+    Each result has its current-variant lines, level requirement, where its base starts dropping,
+    any restricted source (a boss or encounter), and lines PoB does not calculate.
+    """
+    return library().uniques(query, slot, max_level, limit)
+
+
+@mcp.tool()
+def library_unique(name: str, roll: float = 1.0) -> dict[str, Any]:
+    """One unique in full, with availability and item text at a roll (0 worst, 1 best) for item_whatif."""
+    return library().unique(name, roll)
+
+
+@mcp.tool()
+def affix_tiers(
+    base: str,
+    item_level: int = 100,
+    query: str | None = None,
+    kinds: list[str] | None = None,
+    include_essence_only: bool = False,
+) -> dict[str, Any]:
+    """Modifier families on a base with every tier: values, item level, first area it drops in, wear level."""
+    return library().affix_tiers(base, item_level, query, tuple(kinds or ("prefix", "suffix")), include_essence_only)
+
+
+@mcp.tool()
+def bases_for_class(item_class: str, max_level: int | None = None) -> list[dict[str, Any]]:
+    """Every base of an item class (Helmet, Wand, Ring, ...) in drop-level order, with where it starts dropping."""
+    return library().bases_for_class(item_class, max_level)
+
+
+@mcp.tool()
+def availability_ladder() -> dict[str, Any]:
+    """Area levels of each act and the waystone mapping that availability answers are based on."""
+    return library().availability()
+
+
+@mcp.tool()
+def rank_uniques_for_slot(
+    slot: str,
+    max_level: int | None = None,
+    metrics: list[str] | None = None,
+    weights: dict[str, float] | None = None,
+    roll: float = 1.0,
+    limit: int = 15,
+) -> dict[str, Any]:
+    """Value every unique that fits a slot against the item equipped there, best first. Never changes the build.
+
+    weights maps output keys to weights on their percent change, for example
+    {"CombinedDPS": 1, "TotalEHP": 0.5}; the default ranks by the first metric.
+    """
+    return library().rank_uniques(slot, max_level, metrics, weights, roll, limit)
+
+
+@mcp.tool()
+def rank_affixes_for_slot(
+    slot: str,
+    base: str | None = None,
+    item_level: int = 82,
+    character_level: int | None = None,
+    metrics: list[str] | None = None,
+    weights: dict[str, float] | None = None,
+    roll: float = 1.0,
+    limit: int = 20,
+) -> dict[str, Any]:
+    """Value each modifier family's best available tier for a slot, one at a time on a blank base.
+
+    This is a stat-weight table for the slot: which affixes the build gains most from.
+    """
+    return library().rank_affixes(slot, base, item_level, character_level, metrics, weights, roll, limit)
+
+
+@mcp.tool()
+def ideal_rare(
+    slot: str,
+    base: str | None = None,
+    item_level: int = 82,
+    character_level: int | None = None,
+    metrics: list[str] | None = None,
+    weights: dict[str, float] | None = None,
+    roll: float = 1.0,
+    required: list[str] | None = None,
+) -> dict[str, Any]:
+    """Build the best possible rare for a slot (up to 3 prefixes and 3 suffixes) and compare it with the equipped item.
+
+    required names modifier groups or text that must be on the item, such as a resistance.
+    """
+    return library().ideal_rare(slot, base, item_level, character_level, metrics, weights, roll, required=required)
+
+
+@mcp.tool()
+def item_progression(
+    slot: str,
+    base: str | None = None,
+    stages: list[int] | None = None,
+    metrics: list[str] | None = None,
+    weights: dict[str, float] | None = None,
+    roll: float = 0.5,
+) -> dict[str, Any]:
+    """Best rare and top uniques for a slot at each character level from campaign to endgame, with where each drops."""
+    return library().progression(slot, base, stages, metrics, weights, roll)
+
+
+# Data versions, reference builds and patch diffs -----------------------------------
+
+
+def _restart_on_new_version() -> None:
+    """Drop the running PoB and cached data so the next call uses the active version."""
+    global _session, _gamedata, _library
+    if _session is not None:
+        _session.close()
+    _session = _gamedata = _library = None
+
+
+@mcp.tool()
+def data_versions() -> dict[str, Any]:
+    """Installed versions of Path of Building and the game data, and which one is active."""
+    return {"status": versions.status(), "versions": versions.list_versions()}
+
+
+@mcp.tool()
+def data_update(ref: str | None = None, activate: bool = True, check_refs: bool = True) -> dict[str, Any]:
+    """Install the latest PoB (or a branch, tag or commit) and game data as a new version, keeping the old one.
+
+    With check_refs, reference builds are re-measured and compared with the previous version.
+    Takes a minute or more: it fetches PoB and downloads the game data.
+    """
+    result = versions.update(ref, activate=activate)
+    if activate:
+        _restart_on_new_version()
+    if check_refs and not result.get("unchanged") and compare.list_refs():
+        result["refs"] = compare.check_refs(version=result["version"]["id"])
+    return result
+
+
+@mcp.tool()
+def data_use(version: str) -> dict[str, Any]:
+    """Switch the active data version; 'previous' rolls back to the one active before."""
+    result = versions.use(version)
+    _restart_on_new_version()
+    return result
+
+
+@mcp.tool()
+def refs_add(name: str, source: str | None = None) -> dict[str, Any]:
+    """Save a build (default: the loaded build) as a reference build and measure it under the active version."""
+    return compare.add_ref(name, session().build_xml(source), source=source or "loaded build")
+
+
+@mcp.tool()
+def refs_list() -> list[dict[str, Any]]:
+    """Reference builds and the versions each was measured under."""
+    return compare.list_refs()
+
+
+@mcp.tool()
+def refs_check(version: str | None = None, against: str | None = None, threshold_pct: float = 0.5) -> dict[str, Any]:
+    """Re-measure reference builds under a version and report what changed against an earlier version.
+
+    Run this after every update before trusting numbers: a change here means PoB's calculation
+    or the game data changed, not the build.
+    """
+    return compare.check_refs(version, against, threshold_pct)
+
+
+@mcp.tool()
+def patch_diff(
+    from_version: str = "previous",
+    to_version: str | None = None,
+    build: str = "current",
+    include_data: bool = True,
+    threshold_pct: float = 0.5,
+    limit: int = 40,
+) -> dict[str, Any]:
+    """What changed between two data versions: for a build and for the game data.
+
+    build is 'current' (the loaded build), 'none', 'ref:NAME', or a PoB code, link or file. The
+    build section compares the numbers on both sides, then converts the tree to the newer latest
+    tree and lists nodes that did not survive, plus changed uniques and notables the build uses.
+    The data section lists added, removed and changed uniques, gems, notables, keystones,
+    modifiers and bases.
+    """
+    if build == "none":
+        xml = None
+    elif build == "current":
+        xml = session().build_xml() if session().state_file.is_file() else None
+    elif build.startswith("ref:"):
+        xml = compare._ref_files(build[4:])[0].read_text(encoding="utf-8")
+    else:
+        xml = session().build_xml(build)
+    return compare.diff(from_version, to_version, xml, include_data, threshold_pct, limit)
+
+
+# Item filters --------------------------------------------------------------------
+
+
+def _filters() -> filter_store.FilterStore:
+    return filter_store.FilterStore()
+
+
+@mcp.tool()
+def filter_list() -> dict[str, Any]:
+    """Item filters in the game's filter folder: local (editable) and online subscriptions (read-only), plus plans."""
+    result = _filters().list()
+    result["plans"] = [
+        {"name": plan["name"], "output": plan.get("output"), "base": plan.get("base"), "rules": len(plan.get("rules", []))}
+        for plan in filter_store.PlanStore().all()
+    ]
+    return result
+
+
+@mcp.tool()
+def filter_blocks(
+    name: str, query: str | None = None, visibility: str | None = None, offset: int = 0, limit: int = 40
+) -> dict[str, Any]:
+    """Blocks of a filter with their number, line, conditions and style; query searches block text and section comments.
+
+    Online filters are named 'online:NAME'. Block numbers are what filter_edit takes.
+    """
+    return _filters().blocks(name, query, visibility, offset, limit)
+
+
+@mcp.tool()
+def filter_block(name: str, block: int) -> dict[str, Any]:
+    """The full text of one block and the section comments above it."""
+    return _filters().block(name, block)
+
+
+@mcp.tool()
+def filter_fork(source: str, name: str, overwrite: bool = False) -> dict[str, Any]:
+    """Copy a filter (local, or 'online:NAME' for a website subscription) to a new editable local filter."""
+    return _filters().fork(source, name, overwrite)
+
+
+@mcp.tool()
+def filter_create(name: str, template: str = "basic", overwrite: bool = False) -> dict[str, Any]:
+    """Create a new local filter from a template: 'basic' (gold, currency, uniques, rares, rest), 'show-all' or 'blank'."""
+    return _filters().create(name, template, overwrite)
+
+
+@mcp.tool()
+def filter_edit(name: str, operations: list[dict[str, Any]], dry_run: bool = False) -> dict[str, Any]:
+    """Edit a local filter. All operations apply or none do; the old file is backed up so filter_undo can restore it.
+
+    Block numbers refer to the filter before this edit (from filter_blocks). Each operation has 'op':
+    set_visibility {block|blocks|select, visibility: Show|Hide|Minimal};
+    set {block|blocks|select, keyword, values: [...], operator?} adds or replaces a line, e.g.
+    {"op": "set", "block": 12, "keyword": "SetFontSize", "values": [45]};
+    remove_line {block|blocks|select, keyword}; comment {block|blocks|select, text};
+    delete {block|blocks|select}; replace {block, text}; insert {text, at: top|end | before|after: N};
+    move {block, at|before|after}. select is {"query": text, "visibility": ...} and hits every match.
+    dry_run returns the diff without writing. Edits that leave a syntax error are refused.
+    """
+    return _filters().edit(name, operations, dry_run)
+
+
+@mcp.tool()
+def filter_history(name: str) -> list[dict[str, Any]]:
+    """Kept earlier versions of a local filter, newest first."""
+    return _filters().history(name)
+
+
+@mcp.tool()
+def filter_undo(name: str) -> dict[str, Any]:
+    """Restore a local filter to how it was before its most recent change (edit, compile, fork or delete)."""
+    return _filters().undo(name)
+
+
+@mcp.tool()
+def filter_delete(name: str) -> dict[str, Any]:
+    """Delete a local filter; a backup is kept and filter_undo brings it back."""
+    return _filters().delete(name)
+
+
+@mcp.tool()
+def filter_diff(name: str, other: str | None = None) -> dict[str, Any]:
+    """Line diff of a filter against another filter, or against its version before the last change."""
+    return _filters().diff(name, other)
+
+
+@mcp.tool()
+def filter_validate(name: str) -> dict[str, Any]:
+    """Errors and warnings: bad syntax, unknown keywords, and class or base names no item has."""
+    return _filters().validate(name)
+
+
+@mcp.tool()
+def filter_simulate(name: str, items: list[Any], area_level: int | None = None) -> list[dict[str, Any]]:
+    """Whether a filter shows each item and which block decides.
+
+    An item is the text the game copies with Ctrl+C, a base name, or fields such as
+    {"itemClass": "Wands", "rarity": "Rare", "itemLevel": 20} (the base defaults to the best one
+    that drops at the area level) or {"baseType": "Gold", "stackSize": 300}.
+    """
+    return _filters().simulate(name, items, area_level)
+
+
+@mcp.tool()
+def filter_plan_new(
+    name: str,
+    preset: str = "campaign-rush",
+    base: str | None = None,
+    output: str | None = None,
+    classes: list[str] | None = None,
+    gear_windows: list[list[Any]] | None = None,
+    rush_until: Any = "maps",
+    overwrite: bool = False,
+) -> dict[str, Any]:
+    """Start a staged filter plan. Compile it with filter_plan_compile.
+
+    preset 'campaign-rush': until rush_until only gold, currency, uniques, uncut gems and quest
+    items show; during each gear window magic and rare items of the given classes show too; then
+    the base filter decides. classes default to the loaded build's weapon and off-hand classes.
+    gear_windows are [from, to] milestone pairs. preset 'empty' has no rules. base is the filter
+    the rules sit above (a local name or 'online:NAME'), or none to show everything else.
+    """
+    plans = filter_store.PlanStore()
+    if not overwrite and any(plan["name"].lower() == name.lower() for plan in plans.all()):
+        raise ValueError(f"A plan named {name!r} exists; pass overwrite or use filter_plan_edit.")
+    if classes is None and preset == "campaign-rush" and session().state_file.is_file():
+        try:
+            classes = filter_store.build_item_classes(session().call("items")["items"], filter_store.GameItems()) or None
+        except Exception:  # noqa: BLE001 - the build is optional here
+            classes = None
+    return plans.save(filter_store.new_plan(name, preset, base, output, classes, gear_windows, rush_until))
+
+
+@mcp.tool()
+def filter_plan_get(name: str) -> dict[str, Any]:
+    """A plan's rules and milestones, with each rule's resolved area-level range and zone."""
+    plan = filter_store.PlanStore().get(name)
+    compiler = filter_store.PlanCompiler(_filters())
+    plan["resolved"] = [
+        {"rule": entry["rule"]["name"], "from": entry["fromWhere"] or "start", "until": entry["toWhere"] or "end"}
+        for entry in compiler.ranges(plan)
+    ]
+    return plan
+
+
+@mcp.tool()
+def filter_plan_edit(name: str, operations: list[dict[str, Any]]) -> dict[str, Any]:
+    """Change a plan. Rules are checked top to bottom, the first match decides.
+
+    A rule is {name, action: show|hide|minimal, from?, to?, match: {Keyword: values}, style?, continue?, note?, disabled?}.
+    from/to are milestones: an area level, 'act:N', 'maps', 'waystone:N', 'level:N', a zone name
+    or id, or a name in the plan's milestones; 'to' is exclusive. match values are a list (e.g.
+    {"Class": ["Wands"], "Rarity": ["Magic", "Rare"]}), a string with an operator (">= 3"), or
+    {"op": "==", "values": [...]}. style is a preset (currency, highlight, unique, gem, minor,
+    quiet, none) or {Action: values}. Operations: add_rule {rule, at|before|after}, update_rule
+    {name, fields}, remove_rule {name}, move_rule {name, at|before|after}, set {field: base|output|description|league, value},
+    A rule with "price": {"min": 5, "max"?: 50, "unit": exalted|divine|chaos, "categories"?: [...]}
+    shows the items poe.ninja prices in that range (a snapshot taken when the plan is compiled).
+    set_milestone {name, value}.
+    """
+    plans = filter_store.PlanStore()
+    plan = plans.get(name)
+    applied = filter_store.edit_plan(plan, operations)
+    filter_store.PlanCompiler(_filters()).ranges(plan)  # refuse milestones that do not resolve
+    return {"applied": applied, "plan": plans.save(plan)}
+
+
+@mcp.tool()
+def filter_plan_compile(name: str, write: bool = True) -> dict[str, Any]:
+    """Compile a plan into its output .filter in the game folder (the old file is backed up).
+
+    Reports each rule's area-level range and the zone it starts in, errors, and warnings when a
+    hide rule would hide gold, currency, uncut gems or uniques.
+    """
+    return filter_store.PlanCompiler(_filters()).compile(filter_store.PlanStore().get(name), write)
+
+
+@mcp.tool()
+def filter_plan_timeline(
+    name: str, classes: list[str] | None = None, items: list[Any] | None = None, levels: list[int] | None = None
+) -> dict[str, Any]:
+    """What the compiled plan shows and hides at each stage: sample currency, gems and items of the plan's classes.
+
+    Each stage lists what changed from the stage before. items adds extra samples (as for filter_simulate).
+    """
+    plan = filter_store.PlanStore().get(name)
+    return filter_store.PlanCompiler(_filters()).timeline(plan, classes, items, levels)
+
+
+@mcp.tool()
+def economy_prices(
+    league: str | None = None,
+    min_value: float | None = None,
+    max_value: float | None = None,
+    unit: str = "exalted",
+    categories: list[str] | None = None,
+    limit: int = 50,
+) -> dict[str, Any]:
+    """Current poe.ninja prices of currency, fragments, runes, essences, omens, soul cores and similar items.
+
+    league defaults to the current softcore challenge league; unit is exalted, divine or chaos.
+    Filter plan rules can use the same data: a rule with "price": {"min": 5, "unit": "exalted"}
+    shows every such item worth at least that much when the plan is compiled.
+    """
+    snapshot = economy.prices(league)
+    chosen = economy.select(snapshot, min_value, max_value, unit, categories)
+    return {key: value for key, value in snapshot.items() if key != "items"} | {"count": len(chosen), "items": chosen[:limit]}
+
+
+@mcp.tool()
+def economy_outlook(item: str | None = None, category: str | None = None) -> dict[str, Any]:
+    """How prices moved over an archived league, by league day (day 0 is launch day).
+
+    With item: its curve (value / day-3 value, in Divine and Exalted), peak day, class
+    (sell-fast, slow-fade, dip-recover, hold, stable, store-of-value), typical values, and its
+    current value and league day. With category (Currency, Essences, Ritual, Breach, Abyss, ...):
+    the median curve over the category and each member's class. With neither: the Divine-to-Exalted
+    rate over the league and every category's summary. reference says how many leagues were used.
+    """
+    from . import economy_coach
+
+    return economy_coach.outlook(item, category)
+
+
+@mcp.tool()
+def economy_advice(
+    league_day: int | None = None, holdings: dict[str, float] | None = None, categories: list[str] | None = None
+) -> dict[str, Any]:
+    """What to sell now, convert, hold and do with crafting materials on a league day.
+
+    league_day defaults to today in the current league (day 0 is launch day). holdings is an
+    optional {item name: count} to judge one by one, with their value now and expected later.
+    categories limits the sell and hold lists and the crafting groups. Each line carries its
+    evidence (curve ratios from that day on) and a confidence; caveats must be passed on.
+    """
+    from . import economy_coach
+
+    return economy_coach.advise(league_day, holdings, categories)
+
+
+@mcp.tool()
+def economy_archive(action: str = "status", league: str | None = None, categories: list[str] | None = None) -> dict[str, Any]:
+    """The per-league price archive that economy_outlook and economy_advice read.
+
+    status: archived leagues, their days and items. refresh: fetch every item's full daily history
+    for the current league from poe.ninja (about 400 polite requests, several minutes; categories
+    limits it). snapshot: record today's overview prices (13 requests). Every price lookup also
+    records a daily point, so a league is archived even without a refresh.
+    """
+    from . import economy_history
+
+    return economy_history.run_action(action, league, categories)
+
+
+@mcp.tool()
+def filter_plan_delete(name: str) -> dict[str, Any]:
+    """Delete a plan. Its compiled filter stays in the game folder."""
+    return filter_store.PlanStore().delete(name)
+
+
+# Campaign companion runs ---------------------------------------------------------
+
+
+@mcp.tool()
+def companion_runs(limit: int = 20, status: str | None = None) -> dict[str, Any]:
+    """Campaign runs recorded from the game log, newest first: character, level reached, played
+    seconds, deaths, status (active, finished, stopped, abandoned), partial (a practice run started
+    by hand away from The Riverbank) and start_area. limit is 1 to 200; total says how many exist.
+    observation says how fresh the data is: without a running companion server nothing new is read."""
+    from .companion import agent
+
+    return agent.runs(limit, status)
+
+
+@mcp.tool()
+def companion_run_report(run: str = "last", baseline: int | None = None, detail: str = "compact", act: str | None = None) -> dict[str, Any]:
+    """Where the time went in a run ('last', 'current' or an id), against one baseline run per act:
+    the fastest other run that finished the act, full runs before partial ones, or the run given as
+    baseline. compact (default): totals, per-act field/town/AFK/total, the baseline run ids, and the
+    zones that lost the most time with evidence (re-entries, deaths, under-levelled, AFK) and the
+    zone's route advice. full: every zone, split bars, AFK intervals, deaths, unknown gaps, loading
+    and the sum of best (the fastest time per zone over all runs; not a run that happened). act
+    ('2' or 'Act 2') narrows it to one act.
+
+    Limits of what the log shows: silences of 10 minutes or more are unknown gaps, not counted and
+    not known to be breaks; AFK is part of the times; loading screens are inside zone times; a boss
+    heard in the log was met, not necessarily beaten (only player-confirmed bosses count); zone
+    notes are approximate and written for patch 0.5.5. Use it to coach: name the biggest losses
+    against the baseline and a concrete change for each."""
+    from .companion import agent
+
+    return agent.report(run, baseline, detail, act)
+
+
+@mcp.tool()
+def companion_state(detail: str = "compact") -> dict[str, Any]:
+    """What the companion page shows right now: zone, steps, side bosses (open, encountered in the
+    log, or confirmed and collected by the player), level, timers, the baseline comparison and
+    passive points. compact (default) keeps the essentials; full is the page's whole state.
+
+    observation.ageSeconds is the time since the last log line, observation.gameRunning whether the
+    log is still moving, observation.serverRunning whether a companion server is following the log.
+    When serverRunning is false this is the state as last recorded, possibly old. run.identity is
+    'uncertain' after the character walked back onto The Riverbank, until a level-up tells a new
+    character from the same one."""
+    from .companion import agent
+
+    return agent.state(detail)
+
+
+@mcp.tool()
+async def companion_next_events(since: str | int | None = None, wait_seconds: int = 0, min_priority: str = "normal", limit: int = 20) -> dict[str, Any]:
+    """Coach mode: the companion's journal of notable moments in the live run, after the cursor
+    since (left out: from now, with the last few events under recent as context). Kinds:
+    run_started, run_finished, run_abandoned, run_stopped, zone_entered, level_up, death,
+    boss_encountered, act_finished, passives_unspent, behind_baseline, under_levelled,
+    boss_skipped, afk_started, afk_ended. Each event has priority (low, normal, high), a compact
+    snapshot (zone, act, level, run time, delta against the baseline at entry, next step) and
+    hints: short facts worked out by the server to build a comment on. min_priority 'normal'
+    (default) leaves out towns, re-entries, level-ups and AFK; 'high' keeps deaths, act and run
+    ends, skipped must-do bosses and big deltas. Consecutive zone entries are collapsed into the
+    latest (passedThrough lists the others).
+
+    With wait_seconds > 0 (at most 50) the call waits for the next event. Pass the returned
+    cursor (an opaque string such as "3f9a1c0d2b4e6f70:42") back as since next time. If the
+    companion database was replaced, cursorReset is true and the events restart at the new
+    database's current run. timedOut is true when nothing came; observation says whether the game
+    (gameRunning, ageSeconds) and the companion server (serverRunning) are running, so a quiet
+    journal with the game closed is told apart from a quiet zone."""
+    import asyncio
+
+    from .companion import agent
+
+    wait = max(0, min(int(wait_seconds), agent.MCP_MAX_WAIT_SECONDS))
+    return await asyncio.to_thread(agent.next_events, since, wait, min_priority, limit)
+
+
+@mcp.tool()
+def companion_overrides(action: str = "list", area: str | None = None, seed: str | None = None) -> Any:
+    """Corrections the player made on the tablet (exit direction, a note) for a zone, either general
+    or for one instance (seed). action: list; reset (area required; seed for one instance's, '*' for
+    every scope, none for the general one); export (a YAML patch for the zone notes, to review)."""
+    from .companion import agent
+
+    return agent.overrides(action, area, seed)
+
+
+# Configuration -----------------------------------------------------------------
+
+
+@mcp.tool()
+def config_list(query: str | None = None, set_only: bool = False) -> dict[str, Any]:
+    """PoB configuration options (enemy, charges, buffs, conditions) with current values. set_only=True shows only those set."""
+    return session().call("config_list", query=query, setOnly=set_only)
+
+
+@mcp.tool()
+def config_set(values: dict[str, Any]) -> dict[str, Any]:
+    """Set configuration options by var name, for example {"enemyIsBoss": "Pinnacle", "usePowerCharges": true}.
+
+    Use the value "__unset__" to clear an option. Returns the new summary.
+    """
+    return session().call("config_set", values=values)
+
+
+@mcp.tool()
+def known_mechanic_models() -> list[str]:
+    """Skill mechanics this server models beyond PoB."""
+    return mechanics.describe_models()
+
+
+def main() -> None:
+    mcp.run()
+
+
+if __name__ == "__main__":
+    main()

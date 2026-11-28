@@ -1,0 +1,1235 @@
+"""Item filters in the game's filter folder, and staged filters compiled from plans.
+
+The store works on the folder the game loads filters from (paths.filter_dir()). Local filters
+are the *.filter files there and can be edited. Filters subscribed to on the website sit in
+OnlineFilters/ and are read-only here: fork one to get an editable copy. Every write keeps the
+previous file as a backup under the poe2-agent home, so any edit can be undone.
+
+A filter plan describes a filter that changes as the character progresses. The game has no
+condition for character level, but every filter can test AreaLevel, the level of the zone the
+item dropped in, which rises steadily through the campaign. A plan is a list of rules, each with
+an optional from/to milestone (an area level, an act, a zone, the start of maps or a waystone
+tier). Compiling puts the rules, in order, above an optional base filter, so the rules decide
+first and everything they do not cover falls through to the base filter. The result is one
+static .filter file; it needs no reload as the character moves through the campaign.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import datetime as dt
+import difflib
+import json
+import os
+import re
+from functools import cached_property
+from pathlib import Path
+from typing import Any, Callable, Iterable
+
+from . import economy, paths
+from .filters import (
+    ACTIONS,
+    CONDITIONS,
+    RARITIES,
+    VISIBILITIES,
+    Block,
+    Filter,
+    FilterError,
+    FilterItem,
+    Line,
+    evaluate,
+    parse_blocks,
+    validate,
+    write_check,
+)
+from .library import MAX_WAYSTONE_TIER, WAYSTONE_TIER_OFFSET, AreaLadder
+
+ONLINE_DIR = "OnlineFilters"
+MAX_BACKUPS = 40
+MAPS_AREA_LEVEL = WAYSTONE_TIER_OFFSET + 1
+_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 _\-.()']{0,79}$")
+
+STYLE_PRESETS: dict[str, dict[str, str]] = {
+    "currency": {
+        "SetFontSize": "40",
+        "SetTextColor": "255 207 132 255",
+        "SetBorderColor": "255 207 132 255",
+        "SetBackgroundColor": "0 0 0 240",
+        "PlayEffect": "Yellow",
+        "MinimapIcon": "1 Yellow Circle",
+    },
+    "highlight": {
+        "SetFontSize": "40",
+        "SetTextColor": "255 255 255 255",
+        "SetBorderColor": "255 255 255 255",
+        "SetBackgroundColor": "80 0 120 240",
+        "PlayEffect": "Purple",
+        "MinimapIcon": "1 Purple Diamond",
+    },
+    "unique": {
+        "SetFontSize": "42",
+        "SetTextColor": "175 96 37 255",
+        "SetBorderColor": "175 96 37 255",
+        "SetBackgroundColor": "53 13 13 255",
+        "PlayEffect": "Brown",
+        "MinimapIcon": "0 Brown Star",
+    },
+    "gem": {"SetFontSize": "38", "SetTextColor": "20 240 240 255", "SetBorderColor": "20 240 240 255", "PlayEffect": "Cyan Temp"},
+    "minor": {"SetFontSize": "32"},
+    "quiet": {"SetFontSize": "26", "DisableDropSound": ""},
+    "none": {},
+}
+
+
+def _now() -> str:
+    return dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _check_name(name: str) -> str:
+    name = name.strip()
+    if name.lower().endswith(".filter"):
+        name = name[: -len(".filter")]
+    if not _NAME.match(name):
+        raise FilterError(
+            f"Invalid filter name {name!r}: use letters, digits, spaces and _-.()' (at most 80 characters)."
+        )
+    return name
+
+
+class GameItems:
+    """Item classes and bases from the RePoE game data, for validation and sample drops."""
+
+    def __init__(self, repoe_dir: Path | None = None) -> None:
+        self.dir = repoe_dir or paths.repoe_dir()
+
+    @cached_property
+    def _data(self) -> tuple[dict[str, Any], dict[str, Any]]:
+        try:
+            bases = json.loads((self.dir / "base_items.json").read_text(encoding="utf-8"))
+            classes = json.loads((self.dir / "item_classes.json").read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return {}, {}
+        return bases, classes
+
+    @cached_property
+    def class_names(self) -> set[str]:
+        return {info["name"] for info in self._data[1].values() if info.get("name")}
+
+    @cached_property
+    def bases(self) -> list[dict[str, Any]]:
+        bases, classes = self._data
+        out = []
+        for base in bases.values():
+            if base.get("release_state") != "released" or not base.get("name"):
+                continue
+            class_name = (classes.get(base.get("item_class")) or {}).get("name")
+            if not class_name:
+                continue
+            properties = base.get("properties") or {}
+
+            def defence(key: str) -> int:
+                value = properties.get(key)
+                return int(value.get("min") or 0) if isinstance(value, dict) else 0
+
+            out.append(
+                {
+                    "name": base["name"],
+                    "itemClass": class_name,
+                    "dropLevel": base.get("drop_level") or 1,
+                    "width": base.get("inventory_width") or 1,
+                    "height": base.get("inventory_height") or 1,
+                    "armour": defence("armour"),
+                    "evasion": defence("evasion"),
+                    "energyShield": defence("energy_shield"),
+                }
+            )
+        return out
+
+    @cached_property
+    def base_names(self) -> set[str]:
+        return {base["name"] for base in self.bases}
+
+    def best_base(self, item_class: str, area_level: int) -> dict[str, Any] | None:
+        """The highest base of a class that can drop at this area level."""
+        candidates = [
+            base
+            for base in self.bases
+            if base["itemClass"].lower() == item_class.lower() and base["dropLevel"] <= area_level
+        ]
+        return max(candidates, key=lambda base: base["dropLevel"], default=None)
+
+    def best_bases_by_defence(self, item_class: str, area_level: int) -> list[dict[str, Any]]:
+        """The highest base of a class at this area level for each defence mix (armour, evasion, ES, hybrids)."""
+        best: dict[str, dict[str, Any]] = {}
+        for base in self.bases:
+            if base["itemClass"].lower() != item_class.lower() or base["dropLevel"] > area_level:
+                continue
+            mix = defence_mix(base)
+            if mix not in best or base["dropLevel"] > best[mix]["dropLevel"]:
+                best[mix] = base
+        return [best[mix] for mix in sorted(best)]
+
+    def base(self, name: str) -> dict[str, Any] | None:
+        return next((base for base in self.bases if base["name"].lower() == name.lower()), None)
+
+
+def defence_mix(base: dict[str, Any]) -> str:
+    """'armour', 'evasion', 'ES', a hybrid such as 'armour/ES', or '' for bases without defences."""
+    parts = [label for key, label in (("armour", "armour"), ("evasion", "evasion"), ("energyShield", "ES")) if base.get(key)]
+    return "/".join(parts)
+
+
+def base_fields(base: dict[str, Any]) -> dict[str, Any]:
+    """FilterItem fields that come from the base."""
+    return {
+        "drop_level": base["dropLevel"],
+        "width": base["width"],
+        "height": base["height"],
+        "base_armour": base.get("armour", 0),
+        "base_evasion": base.get("evasion", 0),
+        "base_energy_shield": base.get("energyShield", 0),
+    }
+
+
+# Filter store ------------------------------------------------------------------------------
+
+
+class FilterStore:
+    def __init__(self, directory: Path | None = None, game: GameItems | None = None) -> None:
+        self.dir = Path(directory) if directory else paths.filter_dir()
+        self.game = game or GameItems()
+
+    # Finding filters
+
+    def _local(self, name: str) -> Path:
+        return self.dir / f"{_check_name(name)}.filter"
+
+    def _online(self) -> list[tuple[Path, dict[str, str]]]:
+        folder = self.dir / ONLINE_DIR
+        if not folder.is_dir():
+            return []
+        out = []
+        for path in sorted(folder.iterdir()):
+            if path.is_file():
+                head = path.read_text(encoding="utf-8", errors="replace")[:4000]
+                out.append((path, Filter.parse(head).header_info()))
+        return out
+
+    def resolve(self, name: str) -> tuple[Path, str]:
+        """A filter by name: a local file, or 'online:NAME' (also a bare name with no local match)."""
+        wanted = name.strip()
+        online_only = wanted.lower().startswith("online:")
+        if online_only:
+            wanted = wanted[len("online:") :].strip()
+        if not online_only:
+            stem = wanted[: -len(".filter")] if wanted.lower().endswith(".filter") else wanted
+            for path in self.dir.glob("*.filter"):
+                if path.stem.lower() == stem.lower():
+                    return path, "local"
+        for path, info in self._online():
+            if wanted.lower() in (path.name.lower(), info.get("name", "").lower()):
+                return path, "online"
+        raise FileNotFoundError(f"No filter named {name!r}. List filters to see what is there.")
+
+    def load(self, name: str) -> Filter:
+        path, _ = self.resolve(name)
+        return Filter.parse(path.read_text(encoding="utf-8", errors="replace"))
+
+    def list(self) -> dict[str, Any]:
+        plans = {plan.get("output"): plan["name"] for plan in PlanStore().all()}
+        local = []
+        for path in sorted(self.dir.glob("*.filter"), key=lambda item: item.stem.lower()):
+            text = path.read_text(encoding="utf-8", errors="replace")
+            parsed = Filter.parse(text)
+            origin = re.search(r"^# Forked by poe2-agent from (.+?) on ", text, re.M)
+            local.append(
+                {
+                    "name": path.stem,
+                    "blocks": len(parsed.blocks),
+                    "bytes": len(text.encode()),
+                    "modified": dt.datetime.fromtimestamp(path.stat().st_mtime, dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                    "forkedFrom": origin.group(1) if origin else None,
+                    "compiledFromPlan": plans.get(path.stem),
+                    **parsed.header_info(),
+                }
+            )
+        online = [
+            {"name": info.get("name", path.name), "id": path.name, "readOnly": True, **info}
+            for path, info in self._online()
+        ]
+        return {"folder": str(self.dir), "local": local, "online": online}
+
+    # Writing, backups and undo
+
+    def _backup_dir(self, name: str) -> Path:
+        return paths.filter_backups_dir() / _check_name(name)
+
+    def _history(self, name: str) -> list[dict[str, Any]]:
+        try:
+            return json.loads((self._backup_dir(name) / "index.json").read_text(encoding="utf-8"))
+        except (FileNotFoundError, json.JSONDecodeError):
+            return []
+
+    def _save_history(self, name: str, history: list[dict[str, Any]]) -> None:
+        folder = self._backup_dir(name)
+        folder.mkdir(parents=True, exist_ok=True)
+        while len(history) > MAX_BACKUPS:
+            (folder / history.pop(0)["file"]).unlink(missing_ok=True)
+        (folder / "index.json").write_text(json.dumps(history, indent=1), encoding="utf-8")
+
+    def _backup(self, name: str, reason: str) -> None:
+        path = self._local(name)
+        if not path.exists():
+            return
+        folder = self._backup_dir(name)
+        folder.mkdir(parents=True, exist_ok=True)
+        stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%S%f")
+        (folder / f"{stamp}.filter").write_bytes(path.read_bytes())
+        history = self._history(name)
+        history.append({"file": f"{stamp}.filter", "time": _now(), "reason": reason})
+        self._save_history(name, history)
+
+    def write(self, name: str, text: str, reason: str) -> dict[str, Any]:
+        path = self._local(name)
+        self.dir.mkdir(parents=True, exist_ok=True)
+        self._backup(name, f"before: {reason}")
+        temporary = path.with_name(f".{path.name}.tmp")
+        temporary.write_text(text, encoding="utf-8")
+        os.replace(temporary, path)
+        return {"name": path.stem, "path": str(path), "blocks": len(Filter.parse(text).blocks), "reason": reason}
+
+    def history(self, name: str) -> list[dict[str, Any]]:
+        return list(reversed(self._history(name)))
+
+    def undo(self, name: str) -> dict[str, Any]:
+        """Put back the file as it was before the most recent change, and drop that backup."""
+        history = self._history(name)
+        if not history:
+            raise FilterError(f"No earlier version of {name!r} is kept.")
+        entry = history.pop()
+        backup = self._backup_dir(name) / entry["file"]
+        path = self._local(name)
+        temporary = path.with_name(f".{path.name}.tmp")
+        temporary.write_bytes(backup.read_bytes())
+        os.replace(temporary, path)
+        backup.unlink(missing_ok=True)
+        self._save_history(name, history)
+        return {"name": path.stem, "restored": entry, "remainingUndo": len(history)}
+
+    def fork(self, source: str, name: str, overwrite: bool = False) -> dict[str, Any]:
+        """Copy a filter (local or online) to a new local filter that can be edited."""
+        source_path, kind = self.resolve(source)
+        target = self._local(name)
+        if target.exists() and not overwrite:
+            raise FilterError(f"{target.stem!r} already exists; pass overwrite to replace it.")
+        text = source_path.read_text(encoding="utf-8", errors="replace")
+        info = Filter.parse(text).header_info()
+        label = f"online filter {info.get('name', source_path.name)}" if kind == "online" else source_path.stem
+        if kind == "online":
+            # The online header describes the subscription, not this copy.
+            text = re.sub(r"\A(#Online Item Filter\n)?(#\w+:[^\n]*\n)+", "", text)
+        version = info.get("version") or info.get("filterVersion")
+        header = f"# Forked by poe2-agent from {label} on {_now()[:10]}" + (f" (version {version})" if version else "")
+        result = self.write(target.stem, f"{header}\n{text}", f"fork from {label}")
+        return {**result, "forkedFrom": label, "version": version}
+
+    def create(self, name: str, template: str = "basic", overwrite: bool = False) -> dict[str, Any]:
+        target = self._local(name)
+        if target.exists() and not overwrite:
+            raise FilterError(f"{target.stem!r} already exists; pass overwrite to replace it.")
+        templates = {
+            "blank": "# Item filter created by poe2-agent. Items that match no block are shown.\n",
+            "show-all": "# Item filter created by poe2-agent.\n\nShow # everything else\n",
+            "basic": BASIC_TEMPLATE,
+        }
+        if template not in templates:
+            raise FilterError(f"Unknown template {template!r}; use one of {', '.join(templates)}.")
+        return self.write(target.stem, templates[template], f"create from template {template}")
+
+    def delete(self, name: str) -> dict[str, Any]:
+        path, kind = self.resolve(name)
+        if kind != "local":
+            raise FilterError("Online filters are managed on the website; only local filters can be deleted.")
+        self._backup(path.stem, "before: delete")
+        path.unlink()
+        return {"deleted": path.stem, "undo": "undo restores it from the backup"}
+
+    # Reading
+
+    def blocks(
+        self, name: str, query: str | None = None, visibility: str | None = None, offset: int = 0, limit: int = 40
+    ) -> dict[str, Any]:
+        parsed = self.load(name)
+        found = parsed.search(query, visibility)
+        return {
+            "filter": name,
+            "total": len(parsed.blocks),
+            "matching": len(found),
+            "blocks": [block.summary(index) for index, block in found[offset : offset + limit]],
+        }
+
+    def block(self, name: str, index: int, context: bool = True) -> dict[str, Any]:
+        parsed = self.load(name)
+        if not 0 <= index < len(parsed.blocks):
+            raise FilterError(f"Block {index} does not exist; the filter has {len(parsed.blocks)} blocks.")
+        block = parsed.blocks[index]
+        out = block.summary(index)
+        out["text"] = block.text()
+        if context:
+            out["sectionComments"] = [line for line in block.leading if line.strip()][-6:]
+        return out
+
+    def problems(self, parsed: Filter) -> list[dict[str, Any]]:
+        return validate(parsed, self.game.base_names, self.game.class_names)
+
+    def validate(self, name: str) -> dict[str, Any]:
+        problems = self.problems(self.load(name))
+        return {"filter": name, "errors": sum(p["severity"] == "error" for p in problems), "problems": problems[:200]}
+
+    def diff(self, name: str, other: str | None = None, context: int = 2, limit: int = 400) -> dict[str, Any]:
+        """Line diff against another filter, or against the version before the last change."""
+        path, _ = self.resolve(name)
+        new = path.read_text(encoding="utf-8", errors="replace").splitlines()
+        if other:
+            other_path, _ = self.resolve(other)
+            old, label = other_path.read_text(encoding="utf-8", errors="replace").splitlines(), other
+        else:
+            history = self._history(path.stem)
+            if not history:
+                raise FilterError(f"No earlier version of {name!r} to compare with.")
+            old = (self._backup_dir(path.stem) / history[-1]["file"]).read_text(encoding="utf-8").splitlines()
+            label = f"{path.stem} before: {history[-1]['reason']}"
+        lines = list(difflib.unified_diff(old, new, label, path.stem, n=context, lineterm=""))
+        return {"changedLines": sum(1 for l in lines if l[:1] in "+-" and l[:3] not in ("+++", "---")), "diff": lines[:limit], "truncated": len(lines) > limit}
+
+    # Editing
+
+    def edit(self, name: str, operations: list[dict[str, Any]], dry_run: bool = False) -> dict[str, Any]:
+        """Apply edit operations to a local filter, all or none; see apply_operations."""
+        path, kind = self.resolve(name)
+        if kind != "local":
+            raise FilterError("Online filters are read-only here; fork it first.")
+        before = path.read_text(encoding="utf-8", errors="replace")
+        parsed = Filter.parse(before)
+        applied = apply_operations(parsed, operations)
+        after = parsed.render()
+        # Check the text exactly as it will be saved, not the edited objects.
+        problems = write_check(Filter.parse(before), after, self.problems(Filter.parse(after)))
+        diff = list(difflib.unified_diff(before.splitlines(), after.splitlines(), "before", "after", n=1, lineterm=""))
+        result: dict[str, Any] = {"filter": path.stem, "applied": applied, "errors": problems[:50], "diff": diff[:200]}
+        if problems and not dry_run:
+            raise FilterError(f"The edit leaves {len(problems)} error(s) in the filter, first: {problems[0]}")
+        if not dry_run:
+            result["written"] = self.write(path.stem, after, "edit: " + ", ".join(op.get("op", "?") for op in operations))
+        return result
+
+    def simulate(
+        self, name: str, items: list[dict[str, Any] | str], area_level: int | None = None
+    ) -> list[dict[str, Any]]:
+        parsed = self.load(name)
+        return [evaluate(parsed, make_item(item, area_level, self.game)) for item in items]
+
+
+BASIC_TEMPLATE = """\
+# Item filter created by poe2-agent. Blocks are checked from the top; the first match decides.
+
+Show # gold
+\tBaseType == "Gold"
+\tSetFontSize 34
+
+Show # currency
+\tClass == "Stackable Currency"
+\tSetFontSize 40
+\tSetTextColor 255 207 132 255
+\tSetBorderColor 255 207 132 255
+\tPlayEffect Yellow
+\tMinimapIcon 1 Yellow Circle
+
+Show # uniques
+\tRarity Unique
+\tSetFontSize 42
+\tSetBorderColor 175 96 37 255
+\tPlayEffect Brown
+\tMinimapIcon 0 Brown Star
+
+Show # rares
+\tRarity Rare
+\tSetFontSize 36
+
+Show # everything else
+"""
+
+
+def _with_base_defences(item: FilterItem, game: GameItems | None) -> FilterItem:
+    """Copied item text shows the item's own defences, not the base's; filters match the base's.
+
+    A magic item's copied name is '<prefix> <base> <suffix>'. The filter sees the base, and the
+    name's affix parts are the modifier names that HasExplicitMod matches.
+    """
+    if game is None:
+        return item
+    base = game.base(item.base_type)
+    if base is None and item.rarity == "Magic":
+        inside = [name for name in game.base_names if name in item.base_type]
+        if inside:
+            name = max(inside, key=len)
+            prefix, _, suffix = item.base_type.partition(name)
+            affixes = [part.strip() for part in (prefix, suffix) if part.strip()]
+            item = dataclasses.replace(item, base_type=name, explicit_mods=[*item.explicit_mods, *affixes])
+            base = game.base(name)
+    if base is None:
+        return item
+    fields = base_fields(base)
+    return dataclasses.replace(
+        item, **{key: value for key, value in fields.items() if key.startswith("base_") and not getattr(item, key)}
+    )
+
+
+def make_item(spec: dict[str, Any] | str | FilterItem, area_level: int | None = None, game: GameItems | None = None) -> FilterItem:
+    """A FilterItem from item text, a field mapping, or a base name with optional fields."""
+    if isinstance(spec, FilterItem):
+        return spec
+    if isinstance(spec, str):
+        if "Item Class:" in spec:
+            item = FilterItem.from_text(spec, area_level)
+            return _with_base_defences(item, game)
+        spec = {"base_type": spec}
+    fields = {re.sub(r"(?<!^)(?=[A-Z])", "_", key).lower(): value for key, value in spec.items()}
+    fields.setdefault("area_level", area_level)
+    if fields.get("area_level") is not None:
+        fields.setdefault("item_level", fields["area_level"])
+    if "item_class" not in fields and game is not None:
+        base = game.base(fields.get("base_type", ""))
+        if base is None:
+            raise FilterError(f"Unknown base {fields.get('base_type')!r}; give item_class too.")
+        fields["item_class"] = base["itemClass"]
+        for key, value in base_fields(base).items():
+            fields.setdefault(key, value)
+    elif game is not None and fields.get("base_type"):
+        # Class given too: the base still decides BaseArmour, BaseEvasion, BaseEnergyShield and drop level.
+        base = game.base(fields["base_type"])
+        if base is not None:
+            for key, value in base_fields(base).items():
+                fields.setdefault(key, value)
+    if "base_type" not in fields:
+        if game is None or "item_class" not in fields:
+            raise FilterError("An item needs base_type or item_class.")
+        base = game.best_base(fields["item_class"], int(fields.get("area_level") or 1))
+        if base is None:
+            raise FilterError(f"No {fields['item_class']} base drops at area level {fields.get('area_level')}.")
+        fields["base_type"] = base["name"]
+        for key, value in base_fields(base).items():
+            fields.setdefault(key, value)
+    try:
+        return FilterItem(**fields)
+    except TypeError as exc:
+        raise FilterError(f"Bad item fields: {exc}") from exc
+
+
+def _targets(filter_: Filter, originals: list[Block], operation: dict[str, Any]) -> list[Block]:
+    """Blocks an operation applies to; numbers refer to the filter as it was before the edit."""
+    picked: list[Block] = []
+    numbers = operation.get("blocks")
+    if numbers is None and "block" in operation:
+        numbers = [operation["block"]]
+    for number in numbers or []:
+        if not isinstance(number, int) or not 0 <= number < len(originals):
+            raise FilterError(f"Block {number!r} does not exist; the filter has {len(originals)} blocks.")
+        picked.append(originals[number])
+    select = operation.get("select")
+    if select:
+        found = Filter(blocks=originals).search(select.get("query"), select.get("visibility"))
+        picked.extend(block for _, block in found)
+    for block in picked:
+        if block not in filter_.blocks:
+            raise FilterError("An operation refers to a block an earlier operation removed.")
+    return picked
+
+
+def _position(filter_: Filter, originals: list[Block], operation: dict[str, Any]) -> int:
+    if operation.get("at") == "top":
+        return 0
+    if operation.get("at") == "end":
+        return len(filter_.blocks)
+    for key, offset in (("before", 0), ("after", 1)):
+        if key in operation:
+            number = operation[key]
+            if not isinstance(number, int) or not 0 <= number < len(originals) or originals[number] not in filter_.blocks:
+                raise FilterError(f"{key} block {number!r} does not exist.")
+            return filter_.blocks.index(originals[number]) + offset
+    raise FilterError("Say where: at 'top' or 'end', or before/after a block number.")
+
+
+def _place(filter_: Filter, position: int, new: list[Block]) -> None:
+    for block in new:
+        block.leading = [""]
+    if position == 0 and filter_.blocks:
+        # Keep the file's header comments at the very top.
+        new[0].leading, filter_.blocks[0].leading = filter_.blocks[0].leading or [], [""]
+    elif position == 0:
+        new[0].leading = []
+    filter_.blocks[position:position] = new
+
+
+def apply_operations(filter_: Filter, operations: list[dict[str, Any]]) -> list[str]:
+    """Apply edit operations in order. Block numbers always mean the blocks before the edit.
+
+    Operations (each a mapping with 'op'):
+      set_visibility  block(s)/select, visibility: Show, Hide or Minimal
+      set             block(s)/select, keyword, values (list), operator (optional); adds or replaces the line
+      remove_line     block(s)/select, keyword
+      comment         block(s)/select, text: the comment after Show/Hide
+      delete          block(s)/select
+      replace         block, text: new filter text for that block (one or more blocks)
+      insert          text, and at 'top'/'end' or before/after a block number
+      move            block, and at/before/after as for insert
+    """
+    originals = list(filter_.blocks)
+    applied = []
+    for operation in operations:
+        kind = operation.get("op")
+        if kind in ("set_visibility", "set", "remove_line", "comment", "delete"):
+            targets = _targets(filter_, originals, operation)
+            if not targets:
+                raise FilterError(f"{kind} matched no blocks.")
+            for block in targets:
+                if kind == "set_visibility":
+                    visibility = str(operation.get("visibility", "")).capitalize()
+                    if visibility not in VISIBILITIES:
+                        raise FilterError(f"visibility must be one of {', '.join(VISIBILITIES)}.")
+                    block.visibility = visibility
+                    block.touch()
+                elif kind == "set":
+                    keyword = operation.get("keyword")
+                    if not keyword:
+                        raise FilterError("set needs a keyword.")
+                    values = operation.get("values", [])
+                    values = values.split() if isinstance(values, str) else values
+                    block.set(keyword, values, operation.get("operator"))
+                elif kind == "remove_line":
+                    block.remove(operation.get("keyword", ""))
+                elif kind == "comment":
+                    block.comment = operation.get("text") or None
+                    block.touch()
+                else:
+                    index = filter_.blocks.index(block)
+                    follower = filter_.blocks[index + 1] if index + 1 < len(filter_.blocks) else None
+                    if follower is not None and index == 0:
+                        follower.leading = block.leading
+                    filter_.blocks.remove(block)
+            applied.append(f"{kind} on {len(targets)} block(s)")
+        elif kind == "replace":
+            targets = _targets(filter_, originals, operation)
+            if len(targets) != 1:
+                raise FilterError("replace takes exactly one block.")
+            new = parse_blocks(operation.get("text", ""))
+            index = filter_.blocks.index(targets[0])
+            new[0].leading = targets[0].leading
+            for block in new[1:]:
+                block.leading = [""]
+            filter_.blocks[index : index + 1] = new
+            applied.append(f"replace block with {len(new)} block(s)")
+        elif kind == "insert":
+            new = parse_blocks(operation.get("text", ""))
+            _place(filter_, _position(filter_, originals, operation), new)
+            applied.append(f"insert {len(new)} block(s)")
+        elif kind == "move":
+            targets = _targets(filter_, originals, operation)
+            if len(targets) != 1:
+                raise FilterError("move takes exactly one block.")
+            block = targets[0]
+            position = _position(filter_, originals, operation)
+            current = filter_.blocks.index(block)
+            filter_.blocks.remove(block)
+            _place(filter_, position - (1 if current < position else 0), [block])
+            applied.append("move 1 block")
+        else:
+            raise FilterError(f"Unknown operation {kind!r}.")
+    return applied
+
+
+# Filter plans -------------------------------------------------------------------------------
+
+
+class PlanStore:
+    def __init__(self, directory: Path | None = None) -> None:
+        self.dir = directory or paths.filter_plans_dir()
+
+    def _path(self, name: str) -> Path:
+        return self.dir / f"{_check_name(name)}.json"
+
+    def all(self) -> list[dict[str, Any]]:
+        if not self.dir.is_dir():
+            return []
+        out = []
+        for path in sorted(self.dir.glob("*.json")):
+            try:
+                out.append(json.loads(path.read_text(encoding="utf-8")))
+            except json.JSONDecodeError:
+                continue
+        return out
+
+    def get(self, name: str) -> dict[str, Any]:
+        try:
+            return json.loads(self._path(name).read_text(encoding="utf-8"))
+        except FileNotFoundError as exc:
+            raise FileNotFoundError(f"No filter plan named {name!r}.") from exc
+
+    def save(self, plan: dict[str, Any]) -> dict[str, Any]:
+        check_plan(plan)
+        plan["updated"] = _now()
+        self.dir.mkdir(parents=True, exist_ok=True)
+        path = self._path(plan["name"])
+        temporary = path.with_name(f".{path.name}.tmp")
+        temporary.write_text(json.dumps(plan, indent=2), encoding="utf-8")
+        os.replace(temporary, path)
+        return plan
+
+    def delete(self, name: str) -> dict[str, Any]:
+        self._path(name).unlink()
+        return {"deleted": name}
+
+
+RULE_ACTIONS = ("show", "hide", "minimal")
+
+
+def check_plan(plan: dict[str, Any]) -> None:
+    _check_name(plan.get("name", ""))
+    _check_name(plan.get("output") or plan["name"])
+    if plan.get("base") and str(plan["base"]).lower().removesuffix(".filter") == (plan.get("output") or plan["name"]).lower():
+        raise FilterError("A plan cannot use its own output file as its base filter.")
+    names = set()
+    for rule in plan.get("rules", []):
+        name = rule.get("name")
+        if not name:
+            raise FilterError("Every rule needs a name.")
+        if name in names:
+            raise FilterError(f"Two rules are named {name!r}.")
+        names.add(name)
+        if rule.get("action", "show") not in RULE_ACTIONS:
+            raise FilterError(f"Rule {name!r}: action must be one of {', '.join(RULE_ACTIONS)}.")
+        style = rule.get("style")
+        if isinstance(style, str) and style not in STYLE_PRESETS:
+            raise FilterError(f"Rule {name!r}: unknown style {style!r}; presets are {', '.join(STYLE_PRESETS)}.")
+        for key in rule.get("match", {}):
+            if key == "AreaLevel":
+                raise FilterError(f"Rule {name!r}: use from/to for area levels, not a match on AreaLevel.")
+            if key not in CONDITIONS:
+                raise FilterError(f"Rule {name!r}: {key!r} is not a filter condition.")
+        style = rule.get("style")
+        if isinstance(style, dict):
+            for key in style:
+                if key not in ACTIONS:
+                    raise FilterError(f"Rule {name!r}: {key!r} is not a filter action.")
+        price = rule.get("price")
+        if price is not None:
+            if not isinstance(price, dict) or (price.get("min") is None and price.get("max") is None):
+                raise FilterError(f"Rule {name!r}: price needs min and/or max, e.g. {{\"min\": 5, \"unit\": \"exalted\"}}.")
+            if price.get("unit", "exalted") not in economy.UNITS:
+                raise FilterError(f"Rule {name!r}: price unit must be one of {', '.join(economy.UNITS)}.")
+            if "BaseType" in (rule.get("match") or {}):
+                raise FilterError(f"Rule {name!r}: a price rule chooses its own BaseType; remove BaseType from match.")
+
+
+class Milestones:
+    """Turns milestone names into area levels.
+
+    A milestone is an area level (a number), 'act:N' (the first zone of act N), 'maps' (the first
+    waystone), 'waystone:N' (tier N), 'level:N' (a character level, treated as area level N; the
+    game cannot filter on character level), a zone name or id such as 'G2_1', or a name defined
+    in the plan's milestones.
+    """
+
+    def __init__(self, ladder: AreaLadder, named: dict[str, Any] | None = None) -> None:
+        self.ladder = ladder
+        self.named = named or {}
+
+    def level(self, value: Any, seen: tuple[str, ...] = ()) -> int | None:
+        if value is None or value == "":
+            return None
+        if isinstance(value, bool):
+            raise FilterError(f"Milestone {value!r} is not an area level.")
+        if isinstance(value, (int, float)):
+            return int(value)
+        text = str(value).strip()
+        lowered = text.lower()
+        if lowered.isdigit():
+            return int(lowered)
+        if lowered in self.named and lowered not in seen:
+            return self.level(self.named[lowered], seen + (lowered,))
+        if text in self.named and text not in seen:
+            return self.level(self.named[text], seen + (text,))
+        kind, _, number = lowered.partition(":")
+        if kind in ("act",) and number.strip().isdigit():
+            act = int(number)
+            for entry in self.ladder.acts():
+                if entry["act"] == act:
+                    return entry["areaLevels"][0]
+            raise FilterError(f"There is no act {act} in the area data.")
+        if lowered in ("maps", "endgame", "waystones"):
+            return MAPS_AREA_LEVEL
+        if kind in ("waystone", "tier") and number.strip().isdigit():
+            return WAYSTONE_TIER_OFFSET + min(int(number), MAX_WAYSTONE_TIER)
+        if kind in ("level", "clvl", "area") and number.strip().isdigit():
+            return int(number)
+        for area in self.ladder.campaign:
+            if lowered == area.key.lower():
+                return area.level
+        for area in self.ladder.campaign:
+            if lowered in area.name.lower():
+                return area.level
+        raise FilterError(
+            f"Unknown milestone {value!r}: use a number, act:N, maps, waystone:N, level:N, a zone, "
+            "or a name from the plan's milestones."
+        )
+
+    def where(self, level: int | None) -> str | None:
+        return None if level is None else describe_level(self.ladder, level)
+
+
+def describe_level(ladder: AreaLadder, level: int) -> str:
+    where = ladder.where(level)
+    if where["areaLevel"] == level:
+        return where["label"]
+    return f"area level {level} (first zone at or above it: {where['label']})"
+
+
+def _match_line(keyword: str, spec: Any) -> Line:
+    if isinstance(spec, dict):
+        values = spec.get("values", [])
+        return Line(keyword, spec.get("op") or spec.get("operator"), [str(v) for v in (values if isinstance(values, list) else [values])])
+    if isinstance(spec, bool):
+        return Line(keyword, None, ["True" if spec else "False"])
+    if isinstance(spec, (int, float)):
+        return Line(keyword, None, [str(spec)])
+    if isinstance(spec, list):
+        return Line(keyword, None, [str(value) for value in spec])
+    line = Line.parse(f"{keyword} {spec}")
+    line.raw = None
+    return line
+
+
+def _style_lines(style: Any) -> list[Line]:
+    if style is None:
+        style = {}
+    if isinstance(style, str):
+        style = STYLE_PRESETS[style]
+    out = []
+    for keyword, value in style.items():
+        values = value if isinstance(value, list) else str(value).split()
+        out.append(Line(keyword, None, [str(v) for v in values]))
+    return out
+
+
+def rule_block(rule: dict[str, Any], start: int | None, end: int | None) -> Block:
+    action = rule.get("action", "show")
+    block = Block({"show": "Show", "hide": "Hide", "minimal": "Minimal"}[action], comment=f"poe2-agent rule: {rule['name']}")
+    if start is not None:
+        block.lines.append(Line("AreaLevel", ">=", [str(start)]))
+    if end is not None:
+        block.lines.append(Line("AreaLevel", "<=", [str(end - 1)]))
+    for keyword, spec in (rule.get("match") or {}).items():
+        block.lines.append(_match_line(keyword, spec))
+    default_style = "none" if action == "hide" else None
+    block.lines.extend(_style_lines(rule.get("style", default_style)))
+    if rule.get("continue"):
+        block.lines.append(Line("Continue"))
+    return block
+
+
+class PlanCompiler:
+    def __init__(
+        self,
+        store: FilterStore,
+        ladder: AreaLadder | None = None,
+        price_source: Callable[[str | None], dict[str, Any]] | None = None,
+    ) -> None:
+        self.store = store
+        self._ladder = ladder
+        self.price_source = price_source or (lambda league: economy.prices(league))
+        self.price_notes: list[dict[str, Any]] = []
+
+    def _priced(self, rule: dict[str, Any], plan: dict[str, Any], snapshots: dict[Any, Any]) -> dict[str, Any] | None:
+        """A price rule turned into an ordinary rule on the base types in its price range, or None if none are."""
+        price = rule["price"]
+        league = plan.get("league")
+        if league not in snapshots:
+            snapshots[league] = self.price_source(league)
+        snapshot = snapshots[league]
+        unit = price.get("unit", "exalted")
+        chosen = economy.select(snapshot, price.get("min"), price.get("max"), unit, price.get("categories"))
+        known = self.store.game.base_names
+        names = [item["name"] for item in chosen if not known or item["name"] in known]
+        dropped = [item["name"] for item in chosen if known and item["name"] not in known]
+        self.price_notes.append(
+            {
+                "rule": rule["name"],
+                "league": snapshot["league"],
+                "pricesFetched": snapshot["fetched"],
+                "range": f"{price.get('min', 0)} to {price.get('max', 'any')} {unit}",
+                "items": len(names),
+                "top": [f"{item['name']} ({item[unit]:g} {unit})" for item in chosen if item["name"] in names][:10],
+                "notAnItemBase": dropped[:20],
+            }
+        )
+        if not names:
+            return None
+        priced = dict(rule)
+        priced["match"] = {**(rule.get("match") or {}), "BaseType": {"op": "==", "values": names}}
+        return priced
+
+    @cached_property
+    def ladder(self) -> AreaLadder:
+        return self._ladder or AreaLadder.from_pob()
+
+    def ranges(self, plan: dict[str, Any]) -> list[dict[str, Any]]:
+        milestones = Milestones(self.ladder, plan.get("milestones"))
+        out = []
+        for rule in plan.get("rules", []):
+            if rule.get("disabled"):
+                continue
+            start, end = milestones.level(rule.get("from")), milestones.level(rule.get("to"))
+            if start is not None and end is not None and end <= start:
+                raise FilterError(f"Rule {rule['name']!r} ends (area level {end}) before it starts ({start}).")
+            out.append(
+                {
+                    "rule": rule,
+                    "from": start,
+                    "to": end,
+                    "fromWhere": milestones.where(start),
+                    "toWhere": milestones.where(end),
+                }
+            )
+        return out
+
+    def build(self, plan: dict[str, Any]) -> tuple[Filter, list[dict[str, Any]], dict[str, Any]]:
+        check_plan(plan)
+        ranges = self.ranges(plan)
+        base_info: dict[str, Any] = {}
+        header = [
+            f"# Generated by poe2-agent from the filter plan '{plan['name']}' on {_now()[:10]}.",
+            "# Edit the plan and compile again: changes made to this file by hand are lost.",
+        ]
+        if plan.get("base"):
+            base_path, kind = self.store.resolve(plan["base"])
+            base_text = base_path.read_text(encoding="utf-8", errors="replace")
+            if kind == "online":
+                base_text = re.sub(r"\A(#Online Item Filter\n)?(#\w+:[^\n]*\n)+", "", base_text)
+            base = Filter.parse(base_text)
+            info = base.header_info()
+            base_info = {"base": plan["base"], "kind": kind, "version": info.get("version") or info.get("filterVersion")}
+            header.append(f"# Base filter: {plan['base']}" + (f" (version {base_info['version']})" if base_info["version"] else ""))
+        else:
+            base = Filter()
+            header.append("# No base filter: items that match no rule are shown.")
+        blocks = []
+        self.price_notes = []
+        snapshots: dict[Any, Any] = {}
+        for entry in ranges:
+            if entry["rule"].get("price"):
+                priced = self._priced(entry["rule"], plan, snapshots)
+                if priced is None:
+                    continue
+                entry = {**entry, "rule": priced}
+            block = rule_block(entry["rule"], entry["from"], entry["to"])
+            span = f"area level {entry['from'] or 1} to {entry['to'] - 1 if entry['to'] else 'end'}"
+            note = entry["rule"].get("note")
+            block.leading = ["", f"# Rule {entry['rule']['name']}: {span}" + (f". {note}" if note else "")]
+            blocks.append(block)
+        if blocks:
+            blocks[0].leading = header + ["", "# ===== poe2-agent plan rules (checked before the base filter) ====="] + blocks[0].leading[1:]
+        if base.blocks:
+            base.blocks[0].leading = ["", "# ===== base filter ====="] + base.blocks[0].leading
+        elif not blocks:
+            base.trailer = header + base.trailer
+        compiled = Filter(blocks=blocks + base.blocks, trailer=base.trailer)
+        return compiled, ranges, base_info
+
+    def compile(self, plan: dict[str, Any], write: bool = True) -> dict[str, Any]:
+        compiled, ranges, base_info = self.build(plan)
+        output = plan.get("output") or plan["name"]
+        text = compiled.render()
+        # Unknown keywords count as errors unless the base filter already had them.
+        base = self.store.load(plan["base"]) if plan.get("base") else Filter()
+        problems = write_check(base, text, self.store.problems(Filter.parse(text)))
+        report: dict[str, Any] = {
+            "plan": plan["name"],
+            "output": output,
+            **base_info,
+            "rules": [
+                {
+                    "name": entry["rule"]["name"],
+                    "action": entry["rule"].get("action", "show"),
+                    "from": entry["fromWhere"] or "start",
+                    "until": entry["toWhere"] or "end",
+                    "areaLevels": [entry["from"] or 1, (entry["to"] - 1) if entry["to"] else None],
+                }
+                for entry in ranges
+            ],
+            "errors": problems[:50],
+            "warnings": self.safety_warnings(compiled, ranges),
+        }
+        if self.price_notes:
+            report["prices"] = self.price_notes
+            report["pricesNote"] = "Prices are a snapshot from compile time; compile again to refresh them."
+        if problems:
+            raise FilterError(f"The compiled filter has {len(problems)} error(s), first: {problems[0]}")
+        if write:
+            report["written"] = self.store.write(output, text, f"compile plan {plan['name']}")
+            report["inGame"] = (
+                f"Select '{output}' under Options > Game > Item Filter once; after each compile, reload it there."
+            )
+        return report
+
+    def stage_levels(self, ranges: list[dict[str, Any]], extra: Iterable[int] = ()) -> list[int]:
+        levels = {1, *extra}
+        for entry in ranges:
+            for level in (entry["from"], entry["to"]):
+                if level is not None:
+                    levels.add(level)
+        if not ranges:
+            levels.add(MAPS_AREA_LEVEL)
+        return sorted(levels)
+
+    def sample_items(self, area_level: int, classes: Iterable[str], extra: Iterable[Any] = ()) -> list[FilterItem]:
+        game = self.store.game
+        out = [FilterItem("Stackable Currency", "Gold", stack_size=50, item_level=area_level, label="Gold (50)")]
+        for name in (
+            "Scroll of Wisdom",
+            "Orb of Transmutation",
+            "Orb of Augmentation",
+            "Regal Orb",
+            "Exalted Orb",
+            "Chaos Orb",
+            "Divine Orb",
+        ):
+            base = game.base(name)
+            if base and base["dropLevel"] <= area_level:
+                out.append(FilterItem(base["itemClass"], name, item_level=area_level, drop_level=base["dropLevel"]))
+        gem = game.base("Uncut Skill Gem")
+        if gem:
+            out.append(FilterItem(gem["itemClass"], "Uncut Skill Gem", item_level=area_level, label="Uncut Skill Gem"))
+        for item_class in classes:
+            for base in game.best_bases_by_defence(item_class, area_level):
+                mix = defence_mix(base)
+                kind = f"{item_class} [{mix}]" if mix else item_class
+                for rarity in RARITIES:
+                    out.append(
+                        FilterItem(
+                            item_class,
+                            base["name"],
+                            rarity=rarity,
+                            item_level=area_level,
+                            label=f"{rarity} {kind} ({base['name']})",
+                            **base_fields(base),
+                        )
+                    )
+        for spec in extra:
+            out.append(make_item(spec, area_level, game))
+        return out
+
+    @staticmethod
+    def _classes(plan: dict[str, Any]) -> list[str]:
+        classes: list[str] = []
+        for rule in plan.get("rules", []):
+            spec = (rule.get("match") or {}).get("Class")
+            values = spec if isinstance(spec, list) else (spec.get("values", []) if isinstance(spec, dict) else [])
+            for value in values:
+                if value not in classes and value not in ("Stackable Currency", "Quest Items"):
+                    classes.append(value)
+        return classes or ["Body Armours", "Boots"]
+
+    def timeline(
+        self,
+        plan: dict[str, Any],
+        classes: list[str] | None = None,
+        items: list[Any] | None = None,
+        levels: list[int] | None = None,
+    ) -> dict[str, Any]:
+        """What the compiled filter shows and hides at each stage of the plan."""
+        compiled, ranges, _ = self.build(plan)
+        stages = []
+        previous: dict[str, bool] = {}
+        for level in levels or self.stage_levels(ranges):
+            shown, hidden, changes = [], [], []
+            for item in self.sample_items(level, classes or self._classes(plan), items or []):
+                result = evaluate(compiled, item)
+                (shown if result["shown"] else hidden).append(item.name)
+                key = re.sub(r" \(.*\)$", "", item.name)
+                if key in previous and previous[key] != result["shown"]:
+                    changes.append(f"{'now shown' if result['shown'] else 'now hidden'}: {key}")
+                previous[key] = result["shown"]
+            stages.append(
+                {
+                    "areaLevel": level,
+                    "where": describe_level(self.ladder, level),
+                    "changes": changes,
+                    "shown": shown,
+                    "hidden": hidden,
+                }
+            )
+        return {"plan": plan["name"], "note": TIMELINE_NOTE, "stages": stages}
+
+    def safety_warnings(self, compiled: Filter, ranges: list[dict[str, Any]]) -> list[str]:
+        warnings = []
+        probes = [
+            FilterItem("Stackable Currency", "Gold", stack_size=50, label="Gold"),
+            FilterItem("Stackable Currency", "Orb of Augmentation", label="Orb of Augmentation"),
+            FilterItem("Stackable Currency", "Divine Orb", label="Divine Orb"),
+        ]
+        uncut = self.store.game.base("Uncut Skill Gem")
+        if uncut:
+            probes.append(FilterItem(uncut["itemClass"], "Uncut Skill Gem", label="Uncut Skill Gem"))
+        for entry in ranges:
+            if entry["rule"].get("action", "show") != "hide":
+                continue
+            level = entry["from"] or 1
+            for probe in probes + [FilterItem("Rings", "Iron Ring", rarity="Unique", label="a unique")]:
+                probe.area_level = probe.item_level = level
+                if not evaluate(compiled, probe)["shown"]:
+                    warnings.append(
+                        f"Rule {entry['rule']['name']!r} hides {probe.name} at area level {level}; add a show rule above it if that is not intended."
+                    )
+        return warnings
+
+
+TIMELINE_NOTE = (
+    "Sample drops are checked against the compiled filter at the first area level of each stage. "
+    "Area level is the zone's level, not the character's; going back to an earlier zone uses that "
+    "zone's level. Conditions the evaluator does not know are treated as not matching."
+)
+
+
+def campaign_rush_plan(
+    name: str,
+    base: str | None = None,
+    output: str | None = None,
+    classes: list[str] | None = None,
+    gear_windows: list[list[Any]] | None = None,
+    rush_until: Any = "maps",
+) -> dict[str, Any]:
+    """A starting plan for a fast first campaign run.
+
+    Until rush_until, the filter shows only gold, currency, uniques, uncut gems and quest items,
+    and hides everything else. During each gear window it also shows magic and rare items of
+    the build's item classes, so there is a short stop to gear up at the start of each act.
+    After rush_until the base filter decides alone.
+    """
+    classes = classes or ["Wands", "Foci", "Body Armours", "Boots"]
+    windows = gear_windows if gear_windows is not None else [[1, 4], ["act:2", 19], ["act:3", 36], ["act:4", 49]]
+    rules: list[dict[str, Any]] = [
+        {"name": "gold", "action": "show", "to": "rush_end", "match": {"BaseType": {"op": "==", "values": ["Gold"]}}, "style": "minor"},
+        {"name": "currency", "action": "show", "to": "rush_end", "match": {"Class": ["Stackable Currency"]}, "style": "currency"},
+        {"name": "uniques", "action": "show", "to": "rush_end", "match": {"Rarity": ["Unique"]}, "style": "unique"},
+        {"name": "uncut-gems", "action": "show", "to": "rush_end", "match": {"BaseType": ["Uncut"]}, "style": "gem"},
+        {"name": "quest-items", "action": "show", "to": "rush_end", "match": {"Class": ["Quest Items"]}},
+    ]
+    for number, (start, end) in enumerate(windows, start=1):
+        rules.append(
+            {
+                "name": f"gear-window-{number}",
+                "action": "show",
+                "from": start,
+                "to": end,
+                "match": {"Class": list(classes), "Rarity": ["Magic", "Rare"]},
+                "style": "highlight",
+                "note": "magic and rare items of the build's classes",
+            }
+        )
+    rules.append({"name": "rush-hide", "action": "hide", "to": "rush_end", "match": {}, "note": "everything not shown above"})
+    return {
+        "name": _check_name(name),
+        "description": "Fast first campaign run: currency and essentials only, with short gearing windows.",
+        "base": base,
+        "output": _check_name(output or name),
+        "milestones": {"rush_end": rush_until},
+        "rules": rules,
+    }
+
+
+PLAN_PRESETS = ("campaign-rush", "empty")
+
+
+def new_plan(
+    name: str,
+    preset: str = "campaign-rush",
+    base: str | None = None,
+    output: str | None = None,
+    classes: list[str] | None = None,
+    gear_windows: list[list[Any]] | None = None,
+    rush_until: Any = "maps",
+) -> dict[str, Any]:
+    if preset == "campaign-rush":
+        return campaign_rush_plan(name, base, output, classes, gear_windows, rush_until)
+    if preset == "empty":
+        return {"name": _check_name(name), "base": base, "output": _check_name(output or name), "milestones": {}, "rules": []}
+    raise FilterError(f"Unknown plan preset {preset!r}; use one of {', '.join(PLAN_PRESETS)}.")
+
+
+def build_item_classes(items: list[dict[str, Any]], game: GameItems) -> list[str]:
+    """Item classes of the weapons and off-hand a build uses, from its equipped items."""
+    classes: list[str] = []
+    for item in items:
+        if not str(item.get("slot", "")).startswith("Weapon"):
+            continue
+        base = game.base(item.get("base") or "")
+        if base and base["itemClass"] not in classes:
+            classes.append(base["itemClass"])
+    return classes
+
+
+def edit_plan(plan: dict[str, Any], operations: list[dict[str, Any]]) -> list[str]:
+    """Change a plan in place.
+
+    Operations: add_rule (rule, and position: 'top', 'end' or before/after a rule name),
+    update_rule (name, fields), remove_rule (name), move_rule (name, position),
+    set (field: base, output, description; value), set_milestone (name, value; null removes).
+    """
+    rules = plan.setdefault("rules", [])
+    applied = []
+
+    def find(name: str) -> int:
+        for index, rule in enumerate(rules):
+            if rule.get("name") == name:
+                return index
+        raise FilterError(f"No rule named {name!r} in the plan.")
+
+    def position(operation: dict[str, Any]) -> int:
+        if "before" in operation:
+            return find(operation["before"])
+        if "after" in operation:
+            return find(operation["after"]) + 1
+        return 0 if operation.get("at") == "top" else len(rules)
+
+    for operation in operations:
+        kind = operation.get("op")
+        if kind == "add_rule":
+            rules.insert(position(operation), dict(operation["rule"]))
+        elif kind == "update_rule":
+            rule = rules[find(operation["name"])]
+            for key, value in (operation.get("fields") or {}).items():
+                if value is None:
+                    rule.pop(key, None)
+                else:
+                    rule[key] = value
+        elif kind == "remove_rule":
+            rules.pop(find(operation["name"]))
+        elif kind == "move_rule":
+            rule = rules.pop(find(operation["name"]))
+            rules.insert(position(operation), rule)
+        elif kind == "set":
+            field_name = operation.get("field")
+            if field_name not in ("base", "output", "description", "league"):
+                raise FilterError("set changes base, output, description or league.")
+            plan[field_name] = operation.get("value")
+        elif kind == "set_milestone":
+            milestones = plan.setdefault("milestones", {})
+            if operation.get("value") is None:
+                milestones.pop(operation["name"], None)
+            else:
+                milestones[operation["name"]] = operation["value"]
+        else:
+            raise FilterError(f"Unknown plan operation {kind!r}.")
+        applied.append(kind)
+    check_plan(plan)
+    return applied

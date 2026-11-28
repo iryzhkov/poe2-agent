@@ -1,0 +1,203 @@
+# poe2-agent
+
+Tools for Path of Exile 2: a second-screen companion for running the campaign fast, item filters that
+change as you level, vendor and stash searches you paste into the game, and build analysis with Path of
+Building's own engine. Everything runs on your PC; the companion is a web page any device on your home
+network can open.
+
+![The companion on an iPad: the zone's permanent upgrade, its exits and pace against your best run](docs/images/field-upgrade-ipad.webp)
+
+## The companion: a second screen for campaign speed-runs
+
+Run `poe2 companion` on the PC that plays the game. It follows the game's log file and serves a page
+that any device with a browser on the same network can open: an iPad or an old tablet propped up next
+to the monitor, a phone, a spare monitor, a TV, a laptop. It is built to be read from a metre away out
+of the corner of your eye while you play, so it shows one thing per zone, large, in colours that mean
+the same everywhere: amber is something to do in this zone, red is under level or behind, green is
+ahead or all clear, grey is nothing to do.
+
+No account, no overlay on the game and nothing to install on the second screen.
+
+### What it shows
+
+**This zone at a glance.** Whether the zone has a permanent upgrade (passive points, resistances,
+Spirit, life, charm slots, ascendancy) and which, how many exits are still to find, and your pace
+against your best run. The strip under the zone name is the act: one segment per zone, coloured by how
+each went against your baseline, with the upgrade icons on the zones that have one.
+
+| iPad | Phone |
+|---|---|
+| ![An upgrade still to do in Deshar](docs/images/field-upgrade-ipad.webp) | ![The same on a phone](docs/images/field-upgrade-phone.webp) |
+
+**Exits, including locked ones.** The number of exits still to find, with one door per exit: found,
+to find, or locked until an objective is done ("0 open left · 1 locked").
+
+![Jungle Ruins with one exit found and one locked](docs/images/field-exits-locked-ipad.webp)
+
+**Levelling advice.** Under the zone's level, a band says what to do about it from the route ahead:
+farm here, or push on to a zone a few steps away that guides call good for experience ("Farm at
+Keth"), with a gauge from your level to the level to reach. In the last good levelling zone before a
+hard stretch it says so while you are still on level.
+
+| iPad | Phone |
+|---|---|
+| ![Six levels under in Mastodon Badlands: farm at Keth, two zones ahead](docs/images/field-farm-ipad.webp) | ![The same on a phone](docs/images/field-farm-phone.webp) |
+
+**The zone-entry takeover.** On entering a zone the whole screen shows its verdict for a few seconds
+in its colour ("+2 passives", "Farm at Keth", "No upgrade · 1 exit"), then shrinks into the tiles.
+
+![The takeover on entering Deshar](docs/images/zone-takeover-ipad.webp)
+
+**Hub acts.** In Act IV the islands can be done in any order from Kingsmarch. The companion follows the
+order you play them in, suggests the order by area level, and a quick sail to a later island for a
+shop shows as a calm visit instead of an under-level warning.
+
+![A brief visit to Arastas](docs/images/field-visiting-ahead-ipad.webp)
+
+**Town.** The vendor search for your level is ready to copy into the game's shop search, with what
+comes next in the act.
+
+![Kingsmarch with the vendor search and the islands still to do](docs/images/town-vendor-search-ipad.webp)
+
+**End of an act and the run.** A card at the end of each act (its time against your baseline, the run
+so far, the predicted finish and any missed upgrades), and a Run view with the pace by act, each act's
+zone splits, the slowest zones and the projected finish.
+
+| End of an act | Run |
+|---|---|
+| ![The end-of-act card](docs/images/act-card-ipad.webp) | ![The Run view](docs/images/run-summary-ipad.webp) |
+
+![The Run view on a phone](docs/images/run-summary-phone.webp)
+
+**Item searches.** Stash and shop searches by item slot, copied to the PC's clipboard for the game's
+search box.
+
+![The Searches tab](docs/images/searches-ipad.webp)
+
+All screenshots are the page's built-in example data (`?fixture=NAME`); `scripts/readme_shots.py`
+renders them again.
+
+### Open it on your device
+
+1. Start it on the PC: `poe2 companion` (it listens on port 8099 on all interfaces;
+   `--port` changes that).
+2. Find the PC's address on your network (`ipconfig` on Windows, `ip addr` on Linux, System
+   Settings, Network on macOS) and open `http://<pc-ip>:8099` on the other device.
+3. **Add to Home Screen** runs it full screen like an app: on an iPad or iPhone, Share, then Add to
+   Home Screen; on Android, the browser menu, then Add to Home screen or Install.
+4. **Keep awake:** the page keeps the device's screen on while it is open, with the Screen Wake Lock
+   where the browser offers it (it needs HTTPS, for example behind a reverse proxy) and a silent looping
+   video everywhere else.
+5. **Sound:** browsers play nothing before the first tap, so the page asks once, full screen, for a tap
+   to start. After that a speaker in the top bar opens mute and volume.
+
+**Windows firewall:** the first time the companion starts, Windows asks whether Python may accept
+connections. Allow it on **Private networks**. If you dismissed the prompt, allow it from an
+administrator terminal:
+
+```powershell
+netsh advfirewall firewall add rule name="poe2 companion" dir=in action=allow protocol=TCP localport=8099 profile=private
+```
+
+macOS asks once as well; allow incoming connections for Python.
+
+## Quick start
+
+You need [uv](https://docs.astral.sh/uv/) (it brings its own Python) and git.
+
+### Linux
+
+```sh
+git clone https://github.com/iryzhkov/poe2-agent && cd poe2-agent
+uv sync
+uv run poe2 companion
+```
+
+The companion finds the game's log in any Steam library (including the Flatpak Steam); run
+`uv run poe2 doctor` to see what it found. If yours is elsewhere, set `game.client_log` in the
+settings file (see [Settings](#settings)) to the full path of `logs/Client.txt`. Vendor and stash
+searches are copied to the Wayland clipboard and to the game's (Proton) clipboard.
+
+For the build tools (Path of Building headless), also install LuaJIT and the Lua 5.1 build of
+luautf8 (Arch: `pacman -S luajit lua51-luautf8`) and run `uv run poe2 setup`, which downloads Path of
+Building and the game data.
+
+### Windows (preview)
+
+Windows support is in progress: the companion, filters and searches work, and the game is found
+in Steam (any library) or the standalone client, with the Documents folder wherever Windows keeps it
+(OneDrive too). Copying to the clipboard is Linux-only for now.
+
+```powershell
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+git clone https://github.com/iryzhkov/poe2-agent; cd poe2-agent
+uv sync
+uv run poe2 doctor
+uv run poe2 companion
+```
+
+`poe2 doctor` shows the log and game folder it found, the address to open on the tablet and the
+firewall rule to add if the tablet cannot connect. The vendor search shows on the page; copy it from
+there by hand.
+
+### macOS (preview)
+
+The same steps as Linux (`brew install uv` or the uv installer). Finding the game on macOS is best
+effort and not yet checked on a real install; if `poe2 doctor` finds nothing, set `game.client_log`
+and `game.filter_dir` in the settings file. The clipboard is not done yet.
+
+## Settings
+
+One optional file holds everything you might want to change: the game's paths, the league, the
+vendor search profile (including your own profiles), the companion's port and thresholds, the
+default sound, and whether bulk trade studies run. Without the file nothing changes.
+
+```sh
+uv run poe2 settings init       # writes a commented template and prints where
+uv run poe2 settings show       # every value in effect and where it came from
+uv run poe2 settings validate   # names the exact key of anything wrong
+```
+
+The file is `~/.config/poe2-agent/config.toml` on Linux, `%APPDATA%\poe2-agent\config.toml` on
+Windows and `~/Library/Application Support/poe2-agent/config.toml` on macOS. A command-line flag
+wins over a `POE2AGENT_*` environment variable, which wins over the file. Every key is in
+[docs/reference.md](docs/reference.md#settings).
+
+## Features
+
+- **Campaign companion** (above): zone notes as numbered steps, permanent upgrades per zone and act,
+  exits, level against the zone and levelling advice, pace and splits against your best run of the same
+  class, the end-of-act card and the Run report. [Details](docs/reference.md#campaign-companion).
+- **Item filters** (`poe2 filter`): fork a filter from the game's folder, edit blocks safely with undo,
+  simulate what an item would look like, and compile staged plans that change with the area level as
+  you level. [Details](docs/reference.md#item-filters).
+- **Shop search** (`poe2 vendor-regex`): the vendor search string for your level (movement speed,
+  skill levels, charms) within the game's 250-character limit; the companion offers it in town.
+  [Details](docs/reference.md#vendor-and-stash-search).
+- **Stash searches** (`poe2 search`, the Searches tab): searches by item slot and goal for keeping
+  and selling, shortened to fit the game's search box. [Details](docs/reference.md#bulk-keep-and-sell-searches).
+- **Build planning** (`poe2 load`, `tree`, `item`, `gem`, `library`): Path of Building Community's
+  PoE2 engine run headless, for what-if questions about the passive tree, items and gems, levelling
+  plans checked against the campaign, and gear theorycrafting. Also an MCP server, so an AI agent can
+  use the same tools. [Details](docs/reference.md).
+- **Economy coach** (`poe2 economy`): how currency and stackable items moved over an archived league,
+  and what to sell, convert or hold on a given league day. [Details](docs/reference.md#economy-coach).
+
+Every command prints JSON and `poe2 --help` lists them all. The full reference, with every command,
+setting and how each part works, is in [docs/reference.md](docs/reference.md).
+
+## Credits and licence
+
+poe2-agent is released under the [MIT licence](LICENSE).
+
+Path of Building Community (PoE2) provides the calculation engine; it is downloaded by `poe2 setup`
+under its own licence, not bundled. Game data comes from the
+[RePoE PoE2 export](https://github.com/repoe-fork/poe2). Prices come from poe.ninja, and bulk
+price studies use the official trade site only when you switch them on. The companion's zone notes
+are written for this project from public guides, which each zone lists as its sources. No build
+guides are bundled: `poe2 guide` reads guides you supply (see the
+[reference](docs/reference.md#campaign-guides)). [THIRD_PARTY.md](THIRD_PARTY.md) lists every
+third-party source, what is bundled and what is fetched at run time, and their licences.
+
+This project is not affiliated with or endorsed by Grinding Gear Games. Path of Exile is a trademark of
+Grinding Gear Games. Game data, names and text are © Grinding Gear Games.

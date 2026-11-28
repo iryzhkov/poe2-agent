@@ -1,0 +1,841 @@
+"""The companion web server: follows the game log and serves the live page to an iPad.
+
+One process: a background task reads new log lines twice a second and updates the run tracker,
+and connected pages get the new state pushed over Server-Sent Events. Between events it does
+nothing, so it stays out of the game's way.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import json
+import sys
+import time
+from contextlib import asynccontextmanager
+from datetime import datetime, timezone
+from pathlib import Path
+from time import monotonic
+from typing import Any, AsyncIterator
+
+from starlette.applications import Starlette
+from starlette.exceptions import HTTPException
+from starlette.requests import Request
+from starlette.responses import FileResponse, JSONResponse, Response, StreamingResponse
+from starlette.routing import Mount, Route
+from starlette.staticfiles import StaticFiles
+
+from .. import bulk_items, filter_watchdog, item_check, paths, search_goals, settings, study_queue, trade_study, vendor
+from .content import Content
+from .inputwatch import ControllerWatch
+from .journal import Journal
+from .logwatch import LogTailer, is_chat, is_town, line_time, parse_line
+from .stage import FilterStage
+from .tracker import BOSS_STATUSES, PERSISTED_OBSERVATION, Tracker
+from .views import run_report, snapshot
+
+WEB_DIR = Path(__file__).parent / "web"
+POLL_SECONDS = 0.5
+HEARTBEAT_SECONDS = 20
+VENDOR_COPY_INTERVAL = 3
+
+
+def log_path() -> Path:
+    """The game log to follow: POE2AGENT_CLIENT_LOG, game.client_log in the settings, or detected."""
+    return paths.client_log()
+
+
+class Companion:
+    def __init__(
+        self,
+        db_path: Path | None = None,
+        log: Path | None = None,
+        content: Content | None = None,
+        controller: ControllerWatch | None = None,
+        watchdog: filter_watchdog.Watchdog | None = None,
+    ) -> None:
+        self.tracker = Tracker(db_path or paths.home() / "companion.db")
+        # Anything with poll() returning the time of the last controller input (or None). Without
+        # one, AFK comes from the game's own flag alone.
+        self.controller = controller
+        # The stored AFK interval is reconciled after the log backlog is read (catch_up), because
+        # only the backlog says whether the game kept running while the server was stopped.
+        self.content = content or Content()
+        self.tracker.content_revision = self.content.revision
+        self.speakers = self.content.known_speakers()
+        offset = self.tracker._meta("log_offset")
+        self.tailer = LogTailer(log or log_path(), int(offset) if offset else None)
+        inode = self.tracker._meta("log_inode")
+        try:
+            current = self.tailer.path.stat().st_ino
+        except FileNotFoundError:
+            current = None
+        if inode and current is not None and int(inode) != current:
+            self.tailer.offset = 0  # the log was replaced while the server was stopped
+        self.listeners: set[asyncio.Queue[str]] = set()
+        # Notable moments for agents that follow the run; written only when something changes.
+        self.journal = Journal(self.tracker, self.content)
+        self.filter_stage = FilterStage()
+        self._saved: tuple[int, float | None] = (self.tailer.offset or 0, self.tracker.last_line)
+        self._observed = tuple(getattr(self.tracker, key) for key in PERSISTED_OBSERVATION)
+        self._running = self.tracker.is_running()
+        # Refreshes price-based filters when the game starts (POE2AGENT_FILTER_WATCHDOG=0 turns it off).
+        self.watchdog = watchdog if watchdog is not None else filter_watchdog.Watchdog() if filter_watchdog.enabled() else None
+        self._live = True  # False while catch_up reads the backlog
+        self._game_start: float | None = None  # time of a game-start line read live and not yet acted on
+        self._tasks: set[asyncio.Task[Any]] = set()
+        # vendor.auto_copy in the settings; POE2AGENT_VENDOR_AUTO_COPY=0 turns it off as before.
+        self._vendor_auto_copy = bool(settings.get("vendor.auto_copy"))
+        self._vendor_band: tuple[int, int] | None = None
+        self._last_vendor_copy: tuple[str, float] | None = None
+        self._vendor_copy_lock = asyncio.Lock()
+        self.last_search_sent: dict[str, Any] | None = None
+        self.sell_progress: dict[tuple[str, str | None], dict[str, Any]] = {}
+        # Path of Building starts on the first item check, not with the server.
+        self.item_checker = item_check.PobCheck()
+
+    def poll(self, now: float | None = None, inputs: bool = True, live: bool = True) -> bool:
+        """Process new log lines and the controller's idle time; True when the page should update.
+        live is False for the backlog read at startup, whose game starts are history."""
+        changed = False
+        self._live = live
+        self._entered_vendor_zone = False
+        lines = 0
+        self._activity = 0  # lines in this poll that are not player chat
+        db = self.tracker.db
+        for line in self.tailer.read():
+            lines += 1
+            # Each line is applied on its own savepoint inside one transaction that also saves the
+            # log offset below: a line that fails is skipped without undoing the others, and the
+            # saved offset never points past a line whose changes were not stored.
+            if not db.in_transaction:
+                db.execute("begin")
+            db.execute("savepoint line")
+            memory, journal_memory = self.tracker.memory(), self.journal.memory()
+            try:
+                changed = self._apply_line(line) or changed
+            except Exception as exc:  # noqa: BLE001 - one bad line must not stop the log
+                db.execute("rollback to line")
+                self.tracker.restore(memory)  # undo the in-memory part too, such as the line's time
+                self.journal.restore(journal_memory)
+                print(f"companion: skipped a log line: {exc}", flush=True)
+            db.execute("release line")
+        self.tracker.heartbeat(now)  # lets the MCP tools and the CLI tell a live server from stale data
+        if inputs and self.controller is not None:
+            watched = self.tracker.controller
+            changed = self.tracker.note_input(self.controller.poll(), now or time.time()) or changed
+            changed = changed or watched != self.tracker.controller
+            self.journal.check_afk(now or time.time())
+        if self._activity and self.tracker.is_running(now):
+            # Time-based reminders only on new log activity: a quiet log writes nothing to the journal.
+            self.journal.tick(now or time.time())
+        observed = tuple(getattr(self.tracker, key) for key in PERSISTED_OBSERVATION)
+        if observed != self._observed:  # the MCP tools and the CLI read this from the database
+            self.tracker.save_observation()
+            self._observed = observed
+        saved = (self.tailer.offset or 0, self.tracker.last_line)
+        if saved != self._saved:  # nothing is written while the log is quiet
+            self.tracker.set_meta("log_offset", saved[0])
+            if self.tailer.inode is not None:
+                self.tracker.set_meta("log_inode", self.tailer.inode)
+            if saved[1] is not None:
+                self.tracker.set_meta("last_line", saved[1])
+            self._saved = saved
+        if self.tracker.db.in_transaction:
+            self.tracker.commit()
+        running = self.tracker.is_running(now)
+        if running != self._running:  # the game went quiet or came back: the page must know
+            self._running, changed = running, True
+        return changed
+
+    def _apply_line(self, line: str) -> bool:
+        changed = False
+        if is_chat(line, self.speakers):
+            # Player chat is not stored, does not count as play and writes nothing to the journal;
+            # its time only shows that the game is running.
+            when = line_time(line)
+            return self.tracker.note_time(when) if when is not None else False
+        self._activity += 1
+        when = line_time(line)
+        if when is not None:
+            changed = self.tracker.note_time(when)
+        event = parse_line(line, self.speakers)
+        if event is not None and event.kind == "game_start" and self._live:
+            self._game_start = event.time
+        before = self.journal.before(event)
+        handled = False
+        if event is not None:
+            handled = self.tracker.handle(event)
+            changed = handled or changed
+        self.journal.after_line(event, handled, before, when, changed)
+        if self._live and handled and event is not None and event.kind == "zone" and is_town(event.data["area"]):
+            self._entered_vendor_zone = True
+        return changed
+
+    def backfill_rewards(self) -> None:
+        """Once per database: the rewards in the part of the log read before rewards were parsed
+        (up to the saved offset; what comes after is read as usual)."""
+        if self.tracker._meta("rewards_backfill") == "1":
+            return
+        end = self.tailer.offset or 0
+        if end:
+            try:
+                with self.tailer.path.open("rb") as handle:
+                    head = handle.read(end)
+            except OSError:
+                return  # no log to read: try again on the next start
+            self.tracker.backfill_rewards(raw.decode("utf-8", errors="replace") for raw in head.split(b"\n"))
+        self.tracker.set_meta("rewards_backfill", "1")
+        self.tracker.commit()
+
+    def catch_up(self) -> None:
+        """Read everything already in the log, so earlier runs are known on the first start."""
+        self.backfill_rewards()
+        while True:
+            before = self.tailer.offset
+            self.poll(inputs=False, live=False)  # old log lines say nothing about the controller now
+            if self.tailer.offset == before:
+                break
+        self.reconcile_afk()
+
+    def reconcile_afk(self) -> None:
+        """Match the stored AFK interval to the AFK state restored from the last process, once the
+        backlog is read. While the game keeps writing, an AFK interval carries on across a restart
+        (gaps inside the backlog already ended it at the last line before them, in note_time);
+        when the game is quiet it ends where played time does."""
+        tracker = self.tracker
+        open_since = tracker.afk_since()
+        if not tracker.is_running():
+            tracker.close_afk(tracker.cutoff())
+        elif tracker.afk and open_since is None and tracker.last_line:
+            tracker._open_afk(tracker.last_line, "flag" if tracker.afk_flag else "idle")
+        elif not tracker.afk and open_since is not None:
+            tracker.close_afk(tracker.cutoff())
+        tracker.commit()
+
+    def canonical_area(self, area: str) -> str:
+        """The zone id the content uses for an area, so corrections made in an alias zone are found again."""
+        if not area:
+            raise HTTPException(400, "area is required")
+        zone = self.content.zone(area)
+        return zone["id"] if zone else area
+
+    def due_refresh(self, now: float | None = None) -> bool:
+        """Whether a game start read since the last call should refresh the filters now."""
+        start, self._game_start = self._game_start, None
+        if start is None or self.watchdog is None:
+            return False
+        return self.watchdog.should_run(start, now or time.time())
+
+    async def refresh_filters(self) -> dict[str, Any]:
+        """Refresh prices and recompile the price-based filter plans on a worker thread, so the log
+        keeps being followed meanwhile; the outcome is stored and pushed to the page here, on the
+        event loop, where every other database write happens."""
+        watchdog = self.watchdog
+        assert watchdog is not None
+        if not watchdog.running:  # start_refresh_if_due marks it at once, before this task first runs
+            watchdog.started(time.time())
+        try:
+            outcome = await asyncio.to_thread(watchdog.run)
+        except Exception as exc:  # noqa: BLE001 - refresh() reports its own failures; this is a last guard
+            outcome = {"time": None, "trigger": "game start", "compiled": [], "errors": [{"plan": None, "error": str(exc)[:300]}], "ok": False}
+        finally:
+            watchdog.finished()
+        filter_watchdog.record(self.tracker, outcome)
+        compiled = ", ".join(entry["plan"] for entry in outcome.get("compiled") or []) or "none"
+        print(f"companion: filter refresh: compiled {compiled}; errors {len(outcome.get('errors') or [])}", flush=True)
+        self.broadcast()
+        return outcome
+
+    def start_refresh_if_due(self) -> asyncio.Task[Any] | None:
+        if not self.due_refresh() or self.watchdog is None:
+            return None
+        self.watchdog.started(time.time())
+        task = asyncio.create_task(self.refresh_filters())
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+        return task
+
+    async def copy_search(self, regex: str) -> str | None:
+        async with self._vendor_copy_lock:
+            return await asyncio.to_thread(vendor.copy_to_clipboard, regex)
+
+    async def _send_mapping_search(self, result: dict, name: str) -> str | None:
+        error = await asyncio.to_thread(vendor.copy_to_clipboard, result["regex"])
+        if error is None:
+            self.last_search_sent = {"name": name, "depth": result["depth"]}
+            self.broadcast()
+        return error
+
+    async def copy_mapping_search(self, result: dict, name: str) -> str | None:
+        async with self._vendor_copy_lock:
+            return await self._send_mapping_search(result, name)
+
+    def _copy_recently(self, regex: str) -> bool:
+        now = monotonic()
+        if self._last_vendor_copy:
+            previous, when = self._last_vendor_copy
+            if previous == regex and now - when < VENDOR_COPY_INTERVAL:
+                return True
+        self._last_vendor_copy = (regex, now)
+        return False
+
+    async def _auto_copy_mapping_search(self) -> None:
+        try:
+            async with self._vendor_copy_lock:
+                result = await asyncio.to_thread(_search_store().compile)
+                if not self.tracker.mapping() or "hideout" not in (self.tracker.area or "").casefold():
+                    return
+                if not result["regex"]:
+                    print(f"companion: mapping search: {', '.join(result['notes'])}", flush=True)
+                elif not self._copy_recently(result["regex"]):
+                    if error := await self._send_mapping_search(result, result["name"]):
+                        print(f"companion: mapping search: {error}", flush=True)
+        except (OSError, ValueError) as exc:
+            print(f"companion: mapping search: {exc}", flush=True)
+
+    async def copy_vendor_search(self, search: vendor.VendorSearch) -> str | None:
+        return await self.copy_search(search.regex)
+
+    async def _auto_copy_vendor_search(self, search: vendor.VendorSearch) -> None:
+        if error := await self.copy_vendor_search(search):
+            print(f"companion: vendor search: {error}", flush=True)
+
+    def current_vendor_search(self) -> vendor.VendorSearch | None:
+        if self.tracker.mapping():
+            return None
+        run = self.tracker.active_run()
+        if run is not None:
+            return vendor.vendor_search(run["level"] or 1)
+        if is_town(self.tracker.area or ""):
+            return vendor.vendor_search(self.tracker.last_character_level() or 1)
+        return None
+
+    def schedule_vendor_copy(self, town_entry: bool = False) -> None:
+        if not self._vendor_auto_copy:
+            return
+        if self.tracker.mapping():
+            self._vendor_band = None
+            if town_entry and "hideout" in (self.tracker.area or "").casefold():
+                self._track_copy(self._auto_copy_mapping_search())
+            return
+        run = self.tracker.active_run()
+        if run is None:
+            self._vendor_band = None
+            if not town_entry:
+                return
+            search = vendor.vendor_search(self.tracker.last_character_level() or 1)
+        else:
+            search = vendor.vendor_search(run["level"] or 1)
+            key = (run["id"], search.min_level)
+            band_changed = key != self._vendor_band
+            self._vendor_band = key
+            if not (band_changed or town_entry):
+                return
+        if not self._copy_recently(search.regex):
+            self._track_copy(self._auto_copy_vendor_search(search))
+
+    async def check_item(self, text: str) -> dict[str, Any]:
+        """Check copied item text against the companion's searches and the saved build. Both run on
+        worker threads; PoB gets item_check.POB_TIMEOUT seconds, and a slow PoB only adds a note."""
+        vendor_search = self.current_vendor_search()
+        searches = asyncio.to_thread(item_check.collect_searches, _search_store, vendor_search)
+
+        async def pob() -> tuple[dict[str, Any] | None, list[str]]:
+            try:
+                return await asyncio.wait_for(asyncio.to_thread(self.item_checker.run, text), item_check.POB_TIMEOUT), []
+            except (TimeoutError, asyncio.TimeoutError):
+                return None, [f"Path of Building did not answer within {item_check.POB_TIMEOUT:.0f} s. "
+                              "It may still be starting; tap again in a moment."]
+            except Exception as exc:  # noqa: BLE001 - the search part of the check is still useful
+                return None, [f"Path of Building failed: {str(exc)[:200]}"]
+
+        rows, (result, notes) = await asyncio.gather(searches, pob())
+        return item_check.report(text, rows, result, notes)
+
+    def _track_copy(self, copy: Any) -> None:
+        task = asyncio.create_task(copy)
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+
+    def state(self) -> dict[str, Any]:
+        state = snapshot(self.tracker, self.content, filter_stage=self.filter_stage)
+        state["mapping"] = self.tracker.mapping()
+        state["lastSearchSent"] = self.last_search_sent
+        if search := self.current_vendor_search():
+            state["vendorSearch"] = {"regex": search.regex, "band": search.band}
+        # Sound for a device that has not chosen yet; a device's own choice is kept in its browser.
+        current = settings.current()
+        state["prefsDefaults"] = {"on": current.get("companion.sound.enabled"), "volume": current.get("companion.sound.volume")}
+        return state
+
+    def broadcast(self) -> None:
+        if not self.listeners:
+            return  # nobody has the page open: do not build a state nobody reads
+        payload = json.dumps(self.state())
+        for queue in list(self.listeners):
+            while queue.qsize() >= 5:  # a slow tablet gets the newest state, not old ones
+                queue.get_nowait()
+            queue.put_nowait(payload)
+
+    async def watch(self) -> None:
+        while True:
+            try:
+                # New lines arrive a few at a time, so polling on the event loop is cheap and keeps
+                # every database access on one thread.
+                if self.poll():
+                    self.schedule_vendor_copy(town_entry=self._entered_vendor_zone)
+                    self.broadcast()
+                self.start_refresh_if_due()
+            except Exception as exc:  # noqa: BLE001 - keep following the log after a bad line
+                print(f"companion: {exc}", flush=True)
+            await asyncio.sleep(POLL_SECONDS)
+
+
+COMPASS = ("N", "NE", "E", "SE", "S", "SW", "W", "NW", "C")
+
+
+async def _body(request: Request) -> dict[str, Any]:
+    """The JSON object in a request, or a 400 error."""
+    raw = await request.body()
+    if not raw:
+        return {}
+    try:
+        body = json.loads(raw)
+    except ValueError as exc:
+        raise HTTPException(400, "body must be JSON") from exc
+    if not isinstance(body, dict):
+        raise HTTPException(400, "body must be a JSON object")
+    return body
+
+
+def _text(body: dict[str, Any], key: str, limit: int, required: bool = False) -> str | None:
+    value = body.get(key)
+    if value is None:
+        if required:
+            raise HTTPException(400, f"{key} is required")
+        return None
+    if not isinstance(value, str):
+        raise HTTPException(400, f"{key} must be a string")
+    return value[:limit]
+
+
+def _search_store() -> search_goals.SearchGoals:
+    return search_goals.SearchGoals(search_goals.game_data())
+
+
+def _search_options(query: Any) -> dict:
+    store = _search_store()
+    item_class = query.get("item_class")
+    if query.get("guided") == "1":
+        if item_class is None:
+            return {"slots": store.guided_classes()}
+        return store.guided_options(item_class, query.get("defence"))
+    if item_class is None:
+        return {"classes": [{"id": key, "name": label} for key, label in store.classes.items()]}
+    return {
+        "bases": store.bases(item_class),
+        "mods": store.available(item_class, query.get("base") or None, int(query.get("item_level", search_goals.DEFAULT_LEVEL))),
+    }
+
+
+def create_app(companion: Companion | None = None) -> Starlette:
+    companion = companion or Companion(controller=ControllerWatch())
+
+    def write(change: Any) -> Response:
+        """Apply a change to companion data in one transaction: all of it or, on error, none."""
+        journal_memory = companion.journal.memory()
+        try:
+            result = change()
+            companion.journal.after_change()
+            companion.tracker.commit()
+        except Exception:
+            companion.tracker.db.rollback()
+            companion.journal.restore(journal_memory)  # what it remembers must match the database
+            raise
+        companion.schedule_vendor_copy()
+        companion.broadcast()
+        return JSONResponse(result)
+
+    @asynccontextmanager
+    async def lifespan(app: Starlette) -> AsyncIterator[None]:
+        await asyncio.to_thread(companion.catch_up)
+        companion.schedule_vendor_copy()
+        task = asyncio.create_task(companion.watch())
+        queue_task = asyncio.create_task(study_queue.watch())
+        yield
+        for running in (task, queue_task, *companion._tasks):
+            running.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await running
+        if companion.controller is not None and hasattr(companion.controller, "close"):
+            companion.controller.close()  # release the /dev/input files
+        await asyncio.to_thread(companion.item_checker.close)
+        companion.tracker.db.execute("delete from meta where key = 'server_seen'")  # no longer following the log
+        companion.tracker.commit()
+
+    async def index(request: Request) -> Response:
+        return FileResponse(WEB_DIR / "index.html", headers={"Cache-Control": "no-cache"})
+
+    async def state(request: Request) -> Response:
+        return JSONResponse(companion.state())
+
+    async def copy_vendor(request: Request) -> Response:
+        # Require JSON so a cross-origin form cannot trigger a desktop clipboard write.
+        if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/json":
+            return JSONResponse({"error": "Expected application/json"}, status_code=415)
+        search = companion.current_vendor_search()
+        if search is None:
+            return JSONResponse({"error": "Vendor search is available during a run or in town"}, status_code=409)
+        if error := await companion.copy_vendor_search(search):
+            return JSONResponse({"error": error}, status_code=503)
+        return JSONResponse({"copied": True, "band": search.band})
+
+    async def check_item(request: Request) -> Response:
+        """Check the item the player copied with Ctrl+C: {} reads the game's clipboard, and
+        {"text": "..."} checks pasted item text instead (for tests, or when xclip fails). The
+        clipboard is read only here, when the player taps; nothing is sent to the game."""
+        # Require JSON so a cross-origin form cannot trigger a clipboard read.
+        if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/json":
+            return JSONResponse({"error": "Expected application/json"}, status_code=415)
+        body = await _body(request)
+        text = body.get("text")
+        if text is not None:
+            if not isinstance(text, str):
+                return JSONResponse({"error": "text must be a string"}, status_code=400)
+            if len(text) > item_check.TEXT_LIMIT:
+                return JSONResponse({"error": f"Item text is longer than {item_check.TEXT_LIMIT} characters"}, status_code=413)
+        else:
+            try:
+                text = await asyncio.to_thread(vendor.read_game_clipboard)
+            except ValueError as exc:
+                return JSONResponse({"checked": False, "error": str(exc),
+                                     "hint": "Start the game, copy an item with Ctrl+C, then tap again."})
+            text = text[:item_check.TEXT_LIMIT]
+        if not item_check.is_item(text):
+            return JSONResponse({"checked": False, "error": "The clipboard does not hold an item",
+                                 "hint": "Hover an item in the game, press Ctrl+C, then tap again."})
+        return JSONResponse(await companion.check_item(text))
+
+    async def searches(request: Request) -> Response:
+        try:
+            return JSONResponse(await asyncio.to_thread(_search_store().listing))
+        except (OSError, ValueError) as exc:
+            return JSONResponse({"error": str(exc)}, status_code=400)
+
+    async def search_options(request: Request) -> Response:
+        try:
+            return JSONResponse(await asyncio.to_thread(_search_options, request.query_params))
+        except (OSError, ValueError) as exc:
+            return JSONResponse({"error": str(exc)}, status_code=400)
+
+    async def search_action(request: Request) -> Response:
+        if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/json":
+            return JSONResponse({"error": "Expected application/json"}, status_code=415)
+        body = await _body(request)
+        action = request.path_params["action"]
+        goal, spec = body.get("goal"), body.get("spec")
+        if (goal is not None and not isinstance(goal, str)) or (spec is not None and not isinstance(spec, dict)):
+            return JSONResponse({"error": "Invalid search goal or specification"}, status_code=400)
+        try:
+            store = _search_store()
+            if action == "depth":
+                await asyncio.to_thread(store.set_depth, body.get("depth"))
+                return JSONResponse(await asyncio.to_thread(store.listing))
+            if action == "select" and goal:
+                await asyncio.to_thread(store.select, goal)
+                return JSONResponse(await asyncio.to_thread(store.listing))
+            if action == "delete" and goal:
+                return JSONResponse(await asyncio.to_thread(store.delete_goal, goal))
+            guided = body.get("guided")
+            if guided is not None and (not isinstance(guided, dict) or spec is not None):
+                raise ValueError("Use a single guided search specification")
+            if action == "save" and guided is not None:
+                listing = await asyncio.to_thread(store.save_goal, body.get("name"), guided, guided=True, key=goal)
+                return JSONResponse(listing)
+            if action == "save" and spec is not None:
+                return JSONResponse(await asyncio.to_thread(store.save_goal, body.get("name"), spec))
+            if action not in ("preview", "copy"):
+                return JSONResponse({"error": "Unknown or incomplete search action"}, status_code=400)
+            if action == "preview" and "candidates" in body:
+                candidates = body["candidates"]
+                if (guided is not None or spec is not None or goal is not None or
+                        not isinstance(candidates, list) or len(candidates) > 12 or
+                        any(not isinstance(candidate, dict) for candidate in candidates)):
+                    raise ValueError("Choose up to 12 guided previews")
+
+                def fits(candidate):
+                    result = store.compile_guided(candidate, examples=False)
+                    return {"fits": bool(result["regex"]), "length": result["length"]}
+
+                return JSONResponse({"candidates": await asyncio.to_thread(
+                    lambda: [fits(candidate) for candidate in candidates])})
+            if guided is not None:
+                if goal is not None:
+                    raise ValueError("Use a single guided search specification")
+                result = await asyncio.to_thread(store.compile_guided, guided)
+            else:
+                result = await asyncio.to_thread(store.compile, goal, spec, penalties=body.get("penalties"))
+            if action == "copy":
+                if not result["regex"]:
+                    return JSONResponse({"error": "No search to copy", **result}, status_code=400)
+                name = (_text(body, "name", 60) or "").strip() if spec is not None else result["name"]
+                if error := await companion.copy_mapping_search(result, name or result["name"]):
+                    return JSONResponse({"error": error}, status_code=503)
+                result["copied"] = True
+                result["lastSent"] = companion.last_search_sent
+            return JSONResponse(result)
+        except (OSError, ValueError) as exc:
+            return JSONResponse({"error": str(exc)}, status_code=400)
+
+    def sell_view(kind: str | None, include_plan: bool) -> dict:
+        result = trade_study.sell_tiers(kind)
+        if kind:
+            overall = trade_study.sell_tiers(league=result["league"])["progress"]
+            if overall and overall["status"] in ("queued", "running"):
+                result["activeProgress"] = overall
+        result["queue"] = study_queue.queue_status(result.get("activeProgress"))
+        result["verifiedLabels"] = trade_study.read_json(paths.home() / "waystone-labels.json", [])
+        if include_plan and kind:
+            result["plan"] = trade_study.describe(trade_study.plan(kind, explicit=True))
+        return result
+
+    async def sell(request: Request) -> Response:
+        try:
+            if request.method == "GET":
+                kind = request.query_params.get("kind")
+                result = await asyncio.to_thread(sell_view, kind, request.query_params.get("plan") == "true")
+                for target in result["targets"]:
+                    date = target["study"]["date"] if target["study"] else None
+                    target["sentProgress"] = companion.sell_progress.get((target["id"], date))
+                return JSONResponse(result)
+            if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/json":
+                return JSONResponse({"error": "Expected application/json"}, status_code=415)
+            body = await _body(request)
+            action = request.path_params["action"]
+            if action == "queue":
+                operation = body.get("operation")
+                result = await asyncio.to_thread(
+                    study_queue.change_queue, operation, body.get("target"),
+                    body.get("bulkCeilingDivine", trade_study.BULK_CEILING_DIVINE),
+                )
+                return JSONResponse(result, status_code=202 if operation == "add" else 200)
+            if action == "target":
+                key, enabled = body.get("target"), body.get("enabled")
+                if not isinstance(key, str) or type(enabled) is not bool:
+                    raise ValueError("Choose a study target and whether it is enabled")
+                arguments = {"enable" if enabled else "disable": [key]}
+                return JSONResponse(await asyncio.to_thread(trade_study.targets, **arguments))
+            if action == "run":
+                kind = body.get("kind")
+                if kind not in bulk_items.KINDS:
+                    raise ValueError("Choose an item kind")
+                ceiling = body.get("bulkCeilingDivine", trade_study.BULK_CEILING_DIVINE)
+                result = await asyncio.to_thread(trade_study.start_background, kind, bulk_ceiling=ceiling, explicit=True)
+                return JSONResponse(result, status_code=202)
+            if action in ("copy", "reset"):
+                rows = (await asyncio.to_thread(trade_study.sell_tiers))["targets"]
+                target = next((row for row in rows if row["id"] == body.get("target")), None)
+                if not target:
+                    raise ValueError("Choose a sell target")
+                study = target["study"]
+                date = study["date"] if study else None
+                key = (target["id"], date)
+                if action == "reset":
+                    if date != body.get("date"):
+                        return JSONResponse({"error": "Study changed. Refresh the list to reset."}, status_code=409)
+                    async with companion._vendor_copy_lock:
+                        companion.sell_progress.pop(key, None)
+                    return JSONResponse({"sentProgress": None})
+                jackpot, index = body.get("jackpot"), body.get("index")
+                if jackpot is not None:
+                    tier = next((row for row in target["jackpots"] if row["id"] == jackpot), None)
+                    if not tier:
+                        raise ValueError("Choose a jackpot search")
+                    selection = {"jackpot": jackpot}
+                else:
+                    if not study or type(index) is not int or not 0 <= index < len(study["tiers"]):
+                        raise ValueError("Choose a saved sell tier")
+                    if study["date"] != body.get("date"):
+                        return JSONResponse({"error": "Sell tier changed. Refresh the list to copy."}, status_code=409)
+                    tier = study["tiers"][index]
+                    if not tier["regex"]:
+                        raise ValueError("This tier needs individual pricing")
+                    selection = {"index": index, "date": study["date"]}
+                async with companion._vendor_copy_lock:
+                    if error := await asyncio.to_thread(vendor.copy_to_clipboard, tier["regex"]):
+                        return JSONResponse({"error": error}, status_code=503)
+                    # Logged so a paste that shows something else can be traced.
+                    print(f"sell copy: {target['id']} {tier['name']} (game display "
+                          f"{vendor._game_display() or 'not found'}): {tier['regex']}", file=sys.stderr, flush=True)
+                    receipt = {"tier": tier["name"], "regex": tier["regex"], **selection}
+                    receipt["sentAt"] = datetime.now(timezone.utc).isoformat()
+                    progress = companion.sell_progress.setdefault(key, {"sent": {}})
+                    if jackpot is None:
+                        progress["sent"][index] = receipt
+                    progress["latest"] = receipt
+                    return JSONResponse({"copied": True, "sentProgress": progress})
+            return JSONResponse({"error": "Unknown sell action"}, status_code=400)
+        except trade_study.TradeError as exc:
+            return JSONResponse({"error": str(exc)}, status_code=409)
+        except (OSError, ValueError) as exc:
+            return JSONResponse({"error": str(exc)}, status_code=400)
+
+    async def stream(request: Request) -> Response:
+        queue: asyncio.Queue[str] = asyncio.Queue()
+        companion.listeners.add(queue)
+
+        async def events() -> AsyncIterator[str]:
+            try:
+                yield f"data: {json.dumps(companion.state())}\n\n"
+                while True:
+                    try:
+                        payload = await asyncio.wait_for(queue.get(), HEARTBEAT_SECONDS)
+                        yield f"data: {payload}\n\n"
+                    except asyncio.TimeoutError:
+                        yield ": keep-alive\n\n"
+            finally:
+                companion.listeners.discard(queue)
+
+        return StreamingResponse(events(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"})
+
+    async def runs(request: Request) -> Response:
+        return JSONResponse(companion.tracker.runs())
+
+    async def report(request: Request) -> Response:
+        raw = request.query_params.get("baseline")
+        if raw is not None and not raw.isdigit():
+            raise HTTPException(400, "baseline must be a run id")
+        try:
+            return JSONResponse(
+                run_report(companion.tracker, companion.content, int(request.path_params["run_id"]), int(raw) if raw else None)
+            )
+        except KeyError as exc:
+            return JSONResponse({"error": exc.args[0] if exc.args else str(exc)}, status_code=404)
+        except ValueError as exc:
+            return JSONResponse({"error": str(exc)}, status_code=400)
+
+    async def start(request: Request) -> Response:
+        label = _text(await _body(request), "label", 80)
+        # here=True: a run started mid-campaign opens a visit for the zone the player is in.
+        return write(lambda: {"run": companion.tracker.start_run(label=label, here=True)})
+
+    async def stop(request: Request) -> Response:
+        await _body(request)  # an empty body is fine; anything else must be a JSON object
+        return write(lambda: (companion.tracker.stop_run(), {"stopped": True})[1])
+
+    async def label(request: Request) -> Response:
+        label = _text(await _body(request), "label", 80, required=True)
+        run_id = int(request.path_params["run_id"])
+        return write(lambda: (companion.tracker.label_run(run_id, label or ""), {"ok": True})[1])
+
+    async def steps(request: Request) -> Response:
+        """Mark one step by hand: {"area": "G1_2", "step": "1", "done": true}. done false keeps it
+        open whatever the log says, and done null hands it back to the automatic state. The older
+        form {"area": "G1_2", "done": 2} marks the first two steps done and the rest automatic."""
+        body = await _body(request)
+        area = companion.canonical_area(_text(body, "area", 40, required=True) or "")
+        zone = companion.content.zone(area) or {}
+        keys = [str(raw.get("id", index)) if isinstance(raw, dict) else str(index) for index, raw in enumerate(zone.get("steps") or [])]
+        if "step" in body:
+            step = body["step"]
+            if isinstance(step, bool) or not isinstance(step, (int, str)) or str(step) not in keys:
+                raise HTTPException(400, "step must be the id of one of the zone's steps")
+            done = body.get("done")
+            if done is not None and not isinstance(done, bool):
+                raise HTTPException(400, "done must be true, false or null")
+            marks = [(str(step), done)]
+        else:
+            count = body.get("done", 0)
+            if isinstance(count, bool) or not isinstance(count, int) or not 0 <= count <= 100:
+                raise HTTPException(400, "done must be a whole number from 0 to 100")
+            marks = [(key, True if index < count else None) for index, key in enumerate(keys)]
+        run = companion.tracker.active_run()
+        if run is None:
+            return JSONResponse({"error": "no active run"}, status_code=409)
+
+        def change() -> dict[str, Any]:
+            for key, done in marks:
+                companion.tracker.set_step(run["id"], area, key, done)
+            return {"ok": True}
+
+        return write(change)
+
+    async def bosses(request: Request) -> Response:
+        """The player's word on a side boss of the content: {"name": "...", "status": "confirmed"}.
+        status is confirmed (beaten), collected (reward taken) or open (undo)."""
+        body = await _body(request)
+        name = _text(body, "name", 100, required=True) or ""
+        if companion.content.side_boss(name) is None:
+            raise HTTPException(400, "name must be a side boss from the zone notes")
+        status = _text(body, "status", 20, required=True)
+        if status not in BOSS_STATUSES:
+            raise HTTPException(400, f"status must be one of {', '.join(BOSS_STATUSES)}")
+        run = companion.tracker.active_run()
+        if run is None:
+            return JSONResponse({"error": "no active run"}, status_code=409)
+        return write(lambda: (companion.tracker.set_boss(run["id"], name, status or ""), {"ok": True})[1])
+
+    async def notes(request: Request) -> Response:
+        """Corrections from the tablet: {"area": "G1_2", "exitAt": "NE", "note": "..."}; either field may be left out."""
+        body = await _body(request)
+        area = companion.canonical_area(_text(body, "area", 40, required=True) or "")
+        exit_at = _text(body, "exitAt", 10)  # not cut short, so "NEW" is refused rather than read as "NE"
+        if exit_at is not None and exit_at.upper() not in ("", *COMPASS):
+            raise HTTPException(400, "exitAt must be a compass point")
+        note = _text(body, "note", 300)
+        scope = _text(body, "scope", 20) or "general"
+        if scope not in ("general", "instance"):
+            raise HTTPException(400, "scope must be general or instance")
+        seed = companion.tracker.seed if scope == "instance" else None
+        if scope == "instance" and not seed:
+            raise HTTPException(409, "the current zone instance is not known yet")
+        return write(
+            lambda: (companion.tracker.set_override(area, exit_at.upper() if exit_at is not None else None, note, seed), {"ok": True})[1]
+        )
+
+    routes = [
+        Route("/api/notes", notes, methods=["POST"]),
+        Route("/api/steps", steps, methods=["POST"]),
+        Route("/api/bosses", bosses, methods=["POST"]),
+        Route("/", index),
+        Route("/api/state", state),
+        Route("/api/vendor-regex/copy", copy_vendor, methods=["POST"]),
+        Route("/api/item-check", check_item, methods=["POST"]),
+        Route("/api/searches", searches),
+        Route("/api/searches/options", search_options),
+        Route("/api/sell", sell),
+        Route("/api/sell/{action:str}", sell, methods=["POST"]),
+        Route("/api/searches/{action:str}", search_action, methods=["POST"]),
+        Route("/api/stream", stream),
+        Route("/api/runs", runs),
+        Route("/api/runs/start", start, methods=["POST"]),
+        Route("/api/runs/stop", stop, methods=["POST"]),
+        Route("/api/runs/{run_id:int}", report),
+        Route("/api/runs/{run_id:int}/label", label, methods=["POST"]),
+        Mount("/static", RevalidatedStaticFiles(directory=WEB_DIR), name="static"),
+    ]
+    return Starlette(routes=routes, lifespan=lifespan)
+
+
+class RevalidatedStaticFiles(StaticFiles):
+    """Static files that browsers recheck on every load.
+
+    Without Cache-Control, iPad Safari caches by heuristic and keeps serving
+    an old stylesheet or script after a deploy. The ETag keeps rechecks cheap.
+    """
+
+    def file_response(self, *args, **kwargs) -> Response:
+        response = super().file_response(*args, **kwargs)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
+def serve(host: str | None = None, port: int | None = None) -> None:
+    """Serve the page; host and port default to companion.host and companion.port in the settings."""
+    import uvicorn
+
+    current = settings.current()
+    host = host or current.get("companion.host")
+    port = port or current.get("companion.port")
+    uvicorn.run(create_app(), host=host, port=port, log_level="warning", access_log=False)

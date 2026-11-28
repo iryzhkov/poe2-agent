@@ -1,0 +1,161 @@
+"""Which part of a staged item filter is active at the current area level, and what changes next.
+
+The game reports which filter it loaded. If that filter was compiled from a filter plan, the plan's
+rules and milestones say which rules apply at each area level.
+
+Which filter is loaded comes from two places. The settings file names the local filter selected in
+the options and is written when the selection changes. The log names an online filter each time
+the game loads it, which it does at every start while one is selected; a local filter leaves no
+line. So an online filter is taken to be loaded when the log reported it after the last game start
+and after the settings file was last written, and otherwise the settings file's filter is. A
+local filter was last loaded at the later of the game start and the settings change.
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+from typing import Any
+
+from .. import paths
+from ..filter_store import Milestones, PlanStore, describe_level
+from ..library import AreaLadder
+
+
+def selected_filter() -> str | None:
+    """The filter the game last loaded successfully, from its settings file.
+
+    The log only reports reloads of online filters, so the settings file is the reliable source
+    for a local filter selected in the options.
+    """
+    try:
+        config = paths.filter_dir() / "poe2_production_Config.ini"
+        text = config.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    match = re.search(r"^item_filter_loaded_successfully=(.+)$", text, re.MULTILINE)
+    return match.group(1).strip() if match else None
+
+
+def _mtime(path: Path) -> float | None:
+    try:
+        return path.stat().st_mtime
+    except OSError:
+        return None
+
+
+# A compiled filter written within this many seconds of the load is taken to be the loaded one.
+RELOAD_SLACK_SECONDS = 2.0
+
+
+class FilterStage:
+    """Called on every state push, so the settings file and the plans are read again only when
+    their modification times change, and the answer is kept for the same inputs."""
+
+    def __init__(self, use_settings: bool = True) -> None:
+        self._ladder: AreaLadder | None = None
+        self.use_settings = use_settings
+        self._selected: tuple[float | None, str | None] | None = None
+        self._plans: tuple[tuple[Any, ...], list[dict[str, Any]]] | None = None
+        self._answer: tuple[tuple[Any, ...], dict[str, Any] | None] | None = None
+
+    def ladder(self) -> AreaLadder:
+        if self._ladder is None:
+            self._ladder = AreaLadder.from_pob()
+        return self._ladder
+
+    def _selected_filter(self) -> str | None:
+        stamp = _mtime(paths.filter_dir() / "poe2_production_Config.ini")
+        if self._selected is None or self._selected[0] != stamp:
+            self._selected = (stamp, selected_filter())
+        return self._selected[1]
+
+    def _all_plans(self) -> tuple[tuple[Any, ...], list[dict[str, Any]]]:
+        store = PlanStore()
+        files = sorted(store.dir.glob("*.json")) if store.dir.is_dir() else []
+        signature = tuple((path.name, _mtime(path)) for path in files)
+        if self._plans is None or self._plans[0] != signature:
+            self._plans = (signature, store.all())
+        return self._plans
+
+    def loaded(self, last_filter: dict[str, Any] | None, game_start: float | None) -> dict[str, Any] | None:
+        """The filter the game has loaded and when it loaded it, from the settings file and the
+        log's last filter line (see the module notes): {filter, time, source}, where source is
+        "log" or "settings"."""
+        logged = last_filter if last_filter and last_filter.get("ok") is not False and last_filter.get("filter") else None
+        selected, stamp = None, None
+        if self.use_settings:
+            selected = self._selected_filter()
+            stamp = self._selected[0] if self._selected else None
+        log_time = float(logged["time"]) if logged and logged.get("time") else None
+        if logged and (not selected or (log_time is not None and log_time >= (game_start or 0) and log_time > (stamp or 0))):
+            return {"filter": logged["filter"], "time": log_time, "source": "log"}
+        if selected:
+            times = [moment for moment in (stamp, game_start) if moment]
+            return {"filter": selected, "time": max(times) if times else None, "source": "settings"}
+        return None
+
+    def warning(self, loaded: dict[str, Any] | None) -> dict[str, Any] | None:
+        """A warning when the loaded filter is not the output of any filter plan (unplanned), or
+        when its plan was compiled again after the game loaded it (reload). None without plans."""
+        if not loaded:
+            return None
+        try:
+            _, plans = self._all_plans()
+            outputs = {str(plan.get("output") or plan["name"]): plan["name"] for plan in plans}
+        except Exception:  # noqa: BLE001 - a broken plan folder must not break the live page
+            return None
+        if not outputs:
+            return None
+        name = loaded["filter"].removesuffix(".filter")
+        output = next((output for output in outputs if output.lower() == name.lower()), None)
+        if output is None:
+            return {"kind": "unplanned", "filter": name, "source": loaded["source"], "planned": sorted(outputs)}
+        compiled = _mtime(paths.filter_dir() / f"{output}.filter")
+        if compiled and loaded["time"] and compiled > loaded["time"] + RELOAD_SLACK_SECONDS:
+            return {"kind": "reload", "filter": output, "plan": outputs[output], "compiled": compiled, "loaded": loaded["time"]}
+        return None
+
+    def __call__(self, filter_name: str | None, area_level: int, *, selected: bool = False) -> dict[str, Any] | None:
+        """The plan's stage for a filter at an area level. `selected` says the name is already the
+        loaded filter (from loaded()); otherwise the settings file's filter is preferred."""
+        if self.use_settings and not selected:
+            filter_name = self._selected_filter() or filter_name
+        if not filter_name or not area_level:
+            return None
+        try:
+            signature, plans = self._all_plans()
+        except Exception:  # noqa: BLE001 - a broken plan folder must not break the live page
+            return {"filter": filter_name, "plan": None}
+        key = (filter_name, area_level, signature)
+        if self._answer is None or self._answer[0] != key:
+            self._answer = (key, self._compute(filter_name, area_level, plans))
+        return self._answer[1]
+
+    def _compute(self, filter_name: str, area_level: int, plans: list[dict[str, Any]]) -> dict[str, Any] | None:
+        name = filter_name.removesuffix(".filter").lower()
+        try:
+            plan = next((p for p in plans if (p.get("output") or p["name"]).lower() == name), None)
+            if plan is None:
+                return {"filter": filter_name, "plan": None}
+            milestones = Milestones(self.ladder(), plan.get("milestones"))
+            rules = []
+            for rule in plan.get("rules", []):
+                if rule.get("disabled"):
+                    continue
+                rules.append((rule, milestones.level(rule.get("from")), milestones.level(rule.get("to"))))
+        except Exception:  # noqa: BLE001 - a broken plan must not break the live page
+            return {"filter": filter_name, "plan": None}
+        label = lambda rule: rule.get("note") or rule["name"].replace("-", " ")  # noqa: E731
+        active = [label(rule) for rule, start, end in rules if (start or 1) <= area_level and (end is None or area_level < end)]
+        upcoming = sorted({level for _, start, end in rules for level in (start, end) if level is not None and level > area_level})
+        change = None
+        if upcoming:
+            at = upcoming[0]
+            change = {
+                "areaLevel": at,
+                "where": describe_level(self.ladder(), at),
+                "starts": [label(rule) for rule, start, _ in rules if start == at],
+                "ends": [label(rule) for rule, _, end in rules if end == at],
+            }
+        return {"filter": filter_name, "plan": plan["name"], "active": active, "next": change}

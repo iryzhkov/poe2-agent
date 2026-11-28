@@ -1,0 +1,104 @@
+# The three interludes after Act IV, kept as one chapter numbered 5 so it sorts after Act IV (the
+# log reports their zones as P1_* to P3_*). Only names and the permanent rewards are written up so
+# far: no route or layout notes. Zone ids and names are from PoB's WorldAreas for game 0.5.5;
+# rewards from PoB's QuestRewards for 0.5.5, checked against poe2db's quest page.
+act: 5
+title: Interludes
+patch: 0.5.5
+contentRevision: 5
+summary: 'Curse of Holten, The Stolen Barya and Doryani''s Contingency: permanent rewards only, no route notes yet.'
+town: P1_Town
+townName: The Refuge
+# The other two interludes have towns of their own.
+towns:
+  P2_Town: The Khari Bazaar
+  P3_Town: The Glade
+route: []
+sideBosses:
+- id: oswin
+  name: Oswin, the Dread Warden
+  zone: P1_5
+  reward: +2 Passive Skill Points and 2 Weapon Set Passive Skill Points (Warden's Ledger)
+  upgrade: +2 passives
+  passives: 2
+  verdict: must
+  reason: Permanent points.
+  confidence: high
+- id: clearing-the-way
+  detect: manual
+  name: Clearing the Way (Khari Crossing)
+  zone: P2_1
+  reward: +2 Passive Skill Points and 2 Weapon Set Passive Skill Points, from Risu after slaying the worm and the scorpion
+  upgrade: +2 passives
+  passives: 2
+  verdict: must
+  reason: Permanent points.
+  confidence: high
+- id: molten-shrine
+  detect: manual
+  name: Molten Shrine (Molten One's Gift)
+  zone: P2_1
+  reward: +5% maximum Life
+  upgrade: +5% max life
+  verdict: must
+  reason: 'Not a boss: a shrine in the Khari Crossing.'
+  confidence: high
+- id: seven-pillars
+  detect: manual
+  name: Seven Pillars (Qimah)
+  zone: P2_6
+  reward: 'One boon of your choice, changeable later: +5% to all Elemental Resistances, +5 to all Attributes, 3% Movement
+    Speed, 15% Global Defences, 20% Presence Area, 12% Cooldown Recovery, or 5% Experience at a cost'
+  upgrade: pillar boon (pick one)
+  verdict: recommended
+  reason: 'Not a boss: pick the boon at Orbala''s pillar; it can be changed later.'
+  confidence: high
+- id: lythara
+  name: Lythara, the Wayward Spear
+  zone: P3_2
+  reward: +40 Spirit
+  upgrade: +40 spirit
+  verdict: must
+  reason: The largest Spirit reward of the campaign.
+  confidence: high
+- id: abominable-yeti
+  name: The Abominable Yeti
+  zone: P3_4
+  reward: +2 Passive Skill Points and 2 Weapon Set Passive Skill Points
+  upgrade: +2 passives
+  passives: 2
+  verdict: must
+  reason: Permanent points.
+  confidence: high
+# PoB calls this the epilogue reward and poe2db "complete the Interlude": the Hooded One hands over a
+# Book of Specialisation in Kingsmarch once the interludes are done. When exactly is unverified.
+- id: siege-of-oriath
+  detect: manual
+  name: Siege of Oriath (Book of Specialisation)
+  zone: G4_town
+  reward: +2 Passive Skill Points and 2 Weapon Set Passive Skill Points, from the Hooded One in Kingsmarch
+  upgrade: +2 passives
+  passives: 2
+  verdict: must
+  reason: Story reward after the interludes; the log cannot see it, so confirm it when the book is read.
+  confidence: medium
+zones:
+  P1_1: {name: Scorched Farmlands, sources: [PoB WorldAreas 0.5.5]}
+  P1_2: {name: Stones of Serle, sources: [PoB WorldAreas 0.5.5]}
+  P1_3: {name: The Blackwood, sources: [PoB WorldAreas 0.5.5]}
+  P1_4: {name: Holten, sources: [PoB WorldAreas 0.5.5]}
+  P1_5: {name: Wolvenhold, sources: [PoB WorldAreas 0.5.5, https://poe2db.tw/us/Quest]}
+  P1_6: {name: Holten Estate, sources: [PoB WorldAreas 0.5.5]}
+  P2_1: {name: The Khari Crossing, sources: [PoB WorldAreas 0.5.5, https://poe2db.tw/us/Quest]}
+  P2_2: {name: Pools of Khatal, sources: [PoB WorldAreas 0.5.5]}
+  P2_3: {name: Sel Khari Sanctuary, sources: [PoB WorldAreas 0.5.5]}
+  P2_5: {name: The Galai Gates, sources: [PoB WorldAreas 0.5.5]}
+  P2_6: {name: Qimah, sources: [PoB WorldAreas 0.5.5, https://poe2db.tw/us/Quest]}
+  P2_7: {name: Qimah Reservoir, sources: [PoB WorldAreas 0.5.5]}
+  P3_1: {name: Ashen Forest, sources: [PoB WorldAreas 0.5.5]}
+  P3_2: {name: Kriar Village, sources: [PoB WorldAreas 0.5.5, https://poe2db.tw/us/Quest]}
+  P3_3: {name: Glacial Tarn, sources: [PoB WorldAreas 0.5.5]}
+  P3_4: {name: Howling Caves, sources: [PoB WorldAreas 0.5.5, https://poe2db.tw/us/Quest]}
+  P3_5: {name: Kriar Peaks, sources: [PoB WorldAreas 0.5.5]}
+  P3_6: {name: Etched Ravine, sources: [PoB WorldAreas 0.5.5]}
+  P3_7: {name: The Cuachic Vault, sources: [PoB WorldAreas 0.5.5]}

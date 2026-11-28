@@ -1,0 +1,1084 @@
+# poe2-agent reference
+
+The full reference for every part of poe2-agent. For what the project is, the companion's screens
+and a quick start, see the [README](../README.md).
+
+Tooling that lets an agent (or you, from a shell) reason about Path of Exile 2 builds.
+
+It runs the Path of Building Community PoE2 calculation engine headless and exposes it as an
+MCP server and a CLI, together with item and modifier data mined from the game files and models
+for skill mechanics that Path of Building does not calculate.
+
+## What it can do
+
+- Load PoB code, PoB XML, Build Planner JSON or a list of passive IDs. Paste the input,
+  pass a file path or use a supported build link.
+- Report offence and defence as PoB calculates them, every PoB output value, PoB's breakdowns,
+  and the individual modifiers behind a number.
+- Rank reachable passive nodes by gain per point in any output (DPS, EHP, life, maximum hit
+  taken), counting the whole path; evaluate adding or removing nodes without changing the build.
+- Explain any passive node: stats, neighbours, path from the current tree, what removing it also
+  removes, and the notables, keystones and jewel sockets within a few steps.
+- Optimise the tree for the same number of points (`tree optimize`): a local search that swaps
+  small removable branches for reachable paths, keeps the best swap each step, and never lets the
+  guarded metrics or resource sustain get worse. Sockets holding jewels are never removed. Each
+  move lists side effects PoB's DPS may not price, such as a shorter skill duration.
+- Judge sustain (`sustain`): mana, life and energy shield spend per second against regeneration,
+  leech and recoup, how long nonstop casting lasts, and the casting uptime recovery supports.
+  It times Arcane Surge support uptime and Sigil of Power stages from the mana spend rate, and
+  flips each configured buff to show which assumptions sustain depends on.
+- Swap items and gems hypothetically and report every number that changes, including item lines
+  PoB does not understand.
+- Look up gems, which supports fit a skill, uniques, item bases, and every modifier that can roll
+  on a base at an item level with its tiers. (PoE2's game files do not contain roll weights, so
+  this says what can roll, not how often.)
+- Item library (`library`). Search every unique PoB knows (current variant, level requirement,
+  restricted source such as a boss, lines PoB does not calculate), every base of an item class,
+  and every modifier tier on a base. Each tier and base says where it first drops: item level
+  equals area level, mapped to a campaign zone or a waystone tier using PoB's world area data.
+- Gear theorycrafting for the loaded build. `library rank-uniques` values every unique that fits
+  a slot against the equipped item. `library rank-affixes` values each modifier family on a blank
+  base, a stat-weight table for the slot. `library ideal` builds the best rare that can roll (three
+  prefixes, three suffixes, optional required modifiers) and compares it with the equipped item.
+  `library progression` repeats that at character levels from campaign to endgame, with the
+  best uniques wearable at each level. Rankings use weights over output keys, for example
+  `CombinedDPS=1,TotalEHP=0.5`.
+- Data versions for patches (`data`, `refs`, `diff`). `poe2 data update` installs the latest PoB
+  (or a branch, tag or commit) and game data as a new version next to the old one, so a bad PoB
+  release can be rolled back with `poe2 data use previous`. Reference builds (`poe2 refs add`)
+  are re-measured after every update; a change there means PoB or the game data changed, not
+  the build. `poe2 diff` runs two versions side by side: for a build it compares the numbers,
+  converts the tree to the newer latest tree and lists nodes that did not survive, and names the
+  changed uniques and notables the build uses; for the game data it lists added, removed and
+  changed uniques, gems, notables, keystones, modifiers and bases.
+- Model mechanics PoB skips. Ember Fusillade style skills (accumulate Embers, release them as a
+  volley, each Ember dealing more damage than the last) get volley damage, time to build a full
+  volley from zero, and sustained DPS by volley size, next to PoB's own number. Wildshards I/II
+  and Sione's Temper procs are modelled exactly (expected, median and 90th percentile time to a
+  full volley), as is the mana cost averaged over the volley cycle.
+- Change PoB configuration (enemy type, charges, conditions) and the build itself; the current
+  build is saved after every change.
+- Coach the in-game economy (`economy`): how currency, essences, omens, catalysts and other
+  stackable items moved over a whole archived league, and what to sell, convert or hold on a
+  given league day.
+
+Character pages on poe.ninja cannot be imported: poe.ninja blocks automated character fetches.
+Use the page's Path of Building export and paste the code or link instead.
+
+## Install
+
+Requirements: Python 3.11+, uv, git, LuaJIT and the Lua 5.1 build of luautf8
+(Arch: `pacman -S luajit lua51-luautf8`).
+
+```sh
+uv sync
+uv run poe2 setup      # clones PathOfBuilding-PoE2 and downloads RePoE game data
+```
+
+Data lives under the platform's data folder: `~/.local/share/poe2-agent` on Linux,
+`%LOCALAPPDATA%\poe2-agent` on Windows and `~/Library/Application Support/poe2-agent` on macOS
+(override with `paths.data_dir` in the settings or `POE2AGENT_HOME`; point
+`POE2AGENT_POB` at an existing PoB2 checkout or `POE2AGENT_REPOE` at game data to use them
+instead of the installed versions). After a patch, run `poe2 data update` (or `poe2 setup`,
+which does the same once installed). Each version is a PoB git worktree made from the shared
+clone plus its own game data, about 450 MB; `poe2 data prune --keep 3` removes old ones.
+
+## Settings
+
+Everything a user might want to change lives in one TOML file, `config.toml` in the platform's
+config folder:
+
+| OS | Settings file |
+|---|---|
+| Linux | `~/.config/poe2-agent/config.toml` (or under `$XDG_CONFIG_HOME`) |
+| Windows | `%APPDATA%\poe2-agent\config.toml` |
+| macOS | `~/Library/Application Support/poe2-agent/config.toml` |
+
+`POE2AGENT_CONFIG` names another file. The file is optional, and every key in it is optional:
+without it the tool behaves exactly as it did before the file existed.
+
+```sh
+poe2 settings path       # where the settings file and the data folder are
+poe2 settings init       # write a template with every key commented out at its default
+poe2 settings show       # every value in effect and where it came from
+poe2 settings show companion --json
+poe2 settings validate   # exit 1 with one line per problem, each naming its key
+```
+
+Each value is taken from the first of these that sets it: a command-line flag (such as
+`poe2 companion --port` or `poe2 vendor-regex --profile`), the key's `POE2AGENT_*` environment
+variable, the settings file, auto-detection, the built-in default. `settings show` labels each
+value `default`, `file`, `env:NAME` or `auto`. The file is read again when it changes, so the
+companion picks up an edit without a restart; if an edit breaks the file while the companion runs,
+it keeps the last valid settings and prints why once. A command started with an invalid file stops
+with the list of errors, such as
+`companion.port: expected an integer from 1 to 65535, got "80a"`. Unknown keys are errors too, with
+a suggestion for a likely typo.
+
+| Key | Default | Environment | Meaning |
+|---|---|---|---|
+| `game.league` | `"auto"` | | League for prices and trade studies; auto is the current softcore challenge league |
+| `game.client_log` | `"auto"` | `POE2AGENT_CLIENT_LOG` | The game's `logs/Client.txt` |
+| `game.filter_dir` | `"auto"` | `POE2AGENT_FILTER_DIR` | The game's `My Games/Path of Exile 2` folder (item filters) |
+| `game.build_planner_dir` | `"auto"` | | The game's `BuildPlanner` folder; auto is inside `filter_dir` |
+| `paths.data_dir` | `"auto"` | `POE2AGENT_HOME` | Where poe2-agent keeps its data (see Install) |
+| `paths.guides_dir` | `"auto"` | `POE2AGENT_GUIDES_DIR` | Folder of campaign guide JSON files; auto is `guides` under the data folder (see Campaign guides) |
+| `vendor.profile` | `"sorceress-campaign"` | `POE2AGENT_VENDOR_PROFILE` | Vendor search profile for `vendor-regex` and the companion |
+| `vendor.auto_copy` | `true` | `POE2AGENT_VENDOR_AUTO_COPY` | Copy the vendor search on town entry |
+| `companion.host` | `"0.0.0.0"` | | Listen address; `127.0.0.1` keeps the page on this computer |
+| `companion.port` | `8099` | | Port of the page |
+| `companion.under_level_margin` | `3` | | Levels below the zone that count as under-levelled |
+| `companion.projection_factor` | `1.2` | | The projected finish assumes the rest goes this much slower than the baseline run |
+| `companion.afk_idle_seconds` | `180` | | No controller input for this long counts as AFK |
+| `companion.silence_seconds` | `600` | | A log silence this long is an unknown gap: not counted |
+| `companion.sound.enabled` | `true` | | Sound for a device that has not chosen yet |
+| `companion.sound.volume` | `0.5` | | Volume (0 to 1) for a device that has not chosen yet |
+| `filters.watchdog` | `true` | `POE2AGENT_FILTER_WATCHDOG` | Recompile price-based filters when the game starts |
+| `trade.studies` | `"auto"` | `POE2AGENT_TRADE_STUDIES` | Bulk trade studies (see below) |
+| `trade.contact` | `""` | | An email or URL sent in the trade User-Agent; needed with `studies = true` |
+
+The `auto` paths are detected (see [Finding the game](#finding-the-game) below), and `settings show`
+says where each one was found. A device's own sound choice (the speaker button on the page) is kept
+in its browser and wins over `companion.sound`.
+
+### Finding the game
+
+`game.client_log` and `game.filter_dir` set to `"auto"` (the default) are found like this:
+
+- **Steam libraries.** Linux: `~/.local/share/Steam`, `~/.steam/steam`, the Flatpak Steam
+  (`~/.var/app/com.valvesoftware.Steam`) and the Snap Steam. Windows: the Steam folder from the
+  registry (`HKCU\Software\Valve\Steam` `SteamPath`, then the machine-wide `InstallPath`), then
+  `Program Files (x86)\Steam`. macOS: `~/Library/Application Support/Steam`. Every library listed
+  in each Steam's `steamapps/libraryfolders.vdf` is searched too, and the game's folder name comes
+  from its `appmanifest_2694490.acf`.
+- **The standalone client (Windows).** Its uninstall entry in the registry (display name
+  "Path of Exile 2", install location), then `Program Files (x86)\Grinding Gear Games\Path of Exile 2`.
+- **The log** is `logs/Client.txt` in an install. With several installs, the one written most
+  recently is used. With none, the companion waits for the log where the first Steam would put it.
+- **The game's folder** (`My Games/Path of Exile 2`, with the filters, `BuildPlanner` and
+  `poe2_production_Config.ini`): on Windows inside the Documents folder from the Known Folders API,
+  which follows a Documents folder moved to OneDrive or another drive, then `%USERPROFILE%\Documents`.
+  On Linux it is `~/Documents`, then the Proton prefix of each Steam library
+  (`steamapps/compatdata/2694490/pfx/drive_c/users/steamuser/Documents`).
+- **macOS** is best effort, because no real install has been checked yet: Steam's library, the log in
+  `~/Library/Caches/com.GGG.PathOfExile2/Logs`, and `~/Documents`. Set the paths in the settings
+  file if they are elsewhere.
+
+### poe2 doctor
+
+`poe2 doctor` checks everything the tool needs on this computer and prints one line per check, with
+a fix for each problem (`--json` for scripts). It exits 1 when something the companion or the filter
+tools need is missing.
+
+- **settings**: the settings file is valid (or absent, so the defaults apply).
+- **data folder**: exists and is writable.
+- **game install**, **game log**: which installs and which `Client.txt` were found, and how. The
+  check warns when the log is empty or has not been written for a week (probably another install),
+  and fails when there is none or a configured path does not exist.
+- **game folder**, **build planner**: the `My Games/Path of Exile 2` folder, that a file can be
+  written in it, and that it holds `poe2_production_Config.ini`, which shows the game uses it.
+- **companion**: that `companion.port` is free, or already used by a running companion; the
+  addresses to open on a tablet (`http://<address>:8099`); a warning when `companion.host` keeps
+  the page on this computer.
+- **firewall** (Windows): whether a "poe2 companion" inbound rule exists, and the `netsh` line that
+  adds one.
+- **clipboard**: `wl-copy` and `xclip` on Linux; elsewhere, that copying is not supported yet.
+- **path of building**: whether PoB and `luajit` are installed (only the build tools need them).
+- **trade studies**: on or off, and why.
+
+**Trade studies are opt-in.** Bulk price studies send many requests to the official trade site, so a
+new install has them off: `poe2 trade study`, the Sell tab's study buttons and the study queue refuse
+with a message saying how to turn them on (`studies = true` and a `contact` under `[trade]`). With
+the default `"auto"`, an install that already ran studies keeps them on: the data folder holds
+`trade/studies/*.json` or `trade/study-queue.json`, and `settings show` says so
+(`trade.studies = true [auto: earlier studies in ...]`). Saved sell tiers are always readable.
+
+**Vendor profiles.** The shipped profiles are in `src/poe2agent/data/vendor_profiles.yaml`. The
+settings file can add profiles under `[vendor.profiles.NAME]` with the same fields (`bands`,
+`patterns`, optional `gates`), and choose one with `vendor.profile`. A profile with a shipped
+profile's name replaces only the fields it sets, and `extends = "sorceress-campaign"` starts a new
+profile from a shipped one. Each band starts at a character level; numbers in a band are minimum
+values (`movement = 15` matches 15% and more), and text is inserted into the patterns as written.
+Every band is compiled when the file is checked, so a placeholder a band does not set, or a search
+over the game's 250 characters, is reported with the band's key:
+
+```toml
+[vendor]
+profile = "boots-and-charms"
+
+[vendor.profiles.boots-and-charms]
+bands = [
+  { level = 1, movement = 10 },
+  { level = 16, movement = 15 },
+  { level = 33, movement = 20 },
+  { level = 51, movement = 25 },
+]
+patterns = ['^{movement}% inc.*mov', '^(stone|thawing) ch']
+```
+
+## Use from an agent (MCP)
+
+```sh
+claude mcp add --scope user poe2 -- uv run --project /path/to/poe2-agent poe2-mcp
+```
+
+The server's instructions explain where numbers come from and which tools to use for what.
+
+## Use from a shell
+
+```sh
+poe2 load https://pobb.in/XXXXXXXX
+poe2 summary
+poe2 tree suggest --metrics CombinedDPS,TotalEHP --max-cost 3
+poe2 item whatif @ring.txt --slot "Ring 2"
+poe2 gem whatif 1 --add "Controlled Destruction"
+poe2 mechanics
+poe2 sustain
+poe2 tree optimize --metrics CombinedDPS,TotalEHP,Life
+poe2 tree node "Wildsurge Incantation"
+poe2 item mods "Sapphire Ring" --ilvl 82 --grep resist
+poe2 config set enemyIsBoss='"Pinnacle"'
+poe2 library uniques "spell skills" --slot Amulet --max-level 40
+poe2 library tiers "Sorcerous Tiara" --grep "Energy Shield"
+poe2 library rank-uniques Helmet --weights CombinedDPS=1,TotalEHP=0.5
+poe2 library ideal Gloves --require "Cold Resistance"
+poe2 library progression Helmet --stages 20,40,60,75
+poe2 refs add my-build
+poe2 data update
+poe2 diff --build current
+poe2 data use previous
+```
+
+Every command prints JSON. `poe2 --help` lists everything.
+
+Optional estimated affix weights can be fetched with `poe2 data affix-weights update`.
+`poe2 data affix-weights status` reports the fetch time, Last-Modified and matched/unmatched
+CoE tier counts per base class. The third-party cache lives under `POE2AGENT_HOME/affix-weights`,
+separate from RePoE versions; queries never download it automatically. Missing or invalid
+cache data leaves tier queries available without weights.
+
+`library tiers` adds per-tier weights and complete-family totals and percentage shares from
+Craft of Exile. Shares use the full CoE prefix or suffix pool at the requested item level,
+including unmatched tiers, before crafting methods or existing-mod exclusions. Partial
+families have tier weights but no family total. Guided modifier badges use the family share
+at item level 82: common >=5%, uncommon >=1%, rare <1%. Combined base pools omit badges.
+The source date is the CoE Last-Modified date, not a verified game version; estimates may
+differ from the current patch.
+
+Item library assumptions: item level equals the area level an item dropped in; waystone tier N
+is area level 64 + N; an item's level requirement is the higher of its base's requirement and
+80% of its highest modifier level (the rule from the first game, not confirmed for PoE2).
+Levelling stages are valued with the loaded build's final tree and gems unless a levelling
+build is loaded.
+
+## Leveling plans
+
+```sh
+poe2 build plan --levels 10,20,30,40,50,60
+poe2 build export --name "My Leveling Guide" --no-write
+poe2 build export --name "My Leveling Guide"
+```
+
+Start with `poe2 load`. Title your PoB tree specs, skill sets and item sets with a stage level
+such as `Level 12`, `Lvl 12`, `L12`, `Lv 30`, `Act 2 (28)` or `38 - Trial`. Each list has its own milestones.
+A stage starts at its named level. When the next stage drops a passive, gem, support or unique,
+the old entry ends the level before. Untitled tree specs use PoB order and the point budget.
+A single tree spec titled exactly `Level N` sets its own start level. Other single specs infer
+connected allocations using the shortest paths to notables and keystones. The plan lists timing assumptions and entries it could not export.
+A passive that a later tree stage adds for the first time starts as soon as the point budget covers
+it, in path order from the nodes already planned, but never before the previous stage; weapon set
+nodes also wait for weapon set points. So a long gap between stages does not leave the player with
+nothing to take. Removals keep their levels, and so does a node taken again after a respec.
+
+The export writes a `.build` file to the game's `BuildPlanner` folder, next to its item filters,
+and backs up any file it replaces. Use `--no-write` to inspect the game JSON first.
+The equivalent MCP tools are `build_plan` and `build_plan_export`.
+
+### Check a plan against the campaign
+
+Run `poe2 build check` or MCP `plan_check` for the staged PoB calculations. You can
+pass `--levels 14,52,65` to sample specific levels and `--preset act3-boss` to use one
+enemy profile throughout. Enemy hits are generic PoB estimates for the area's level.
+
+A stage with zero or one equipped armour, jewellery or weapon slot uses the rough
+campaign gear estimate below. PoB adds these flat values with Custom Modifiers,
+interpolates between levels, and holds the level 65 values for later levels. It adds
+enough elemental resistance to reach the character's caps after the campaign
+penalty. Missing gem attributes appear as gear needs. Damage and Mana estimates
+assume those attributes can be supplied.
+
+| Level | Added Life | Added Energy Shield | Added Evasion |
+| ---: | ---: | ---: | ---: |
+| 1 | 0 | 0 | 20 |
+| 15 | 75 | 60 | 160 |
+| 30 | 150 | 150 | 320 |
+| 45 | 245 | 260 | 500 |
+| 65 | 360 | 450 | 800 |
+
+Stages with two or more equipped slots use their selected item set. Use `--gear none`
+or MCP `gear="none"` to disable the estimate for checks or exports. A tree titled
+with `full planned tree` or tagged `[defer-ci-eb]` is a display stage for Chaos
+Inoculation and Eldritch Battery if a later playable tree takes those keystones at
+level 65 or higher. Checks and exports defer the keystones to that playable stage.
+
+The export also saves the plan to `<poe2-agent home>/build-plans/last-export.json`, and the campaign
+companion reads it from there (`companion/plan.py`, `buildPlan` in the live state and in
+`companion_state`). For the running character's level it shows the plan's next passives, new gems
+and uniques, the ascendancy points it expects, anything it drops, and the next level at which it
+changes: the whole list in the Items view in town, and in a zone only the points chip ("2 points →
+Arcane Blossom") and one line in the footer. Passives are matched by the node ids the game log
+names, so a node the log saw allocated is not asked for again. With Path of Building installed, the
+next passives are listed in an order the player can take them: next to what is allocated, along the
+shortest path to the nearest notable first. A node the plan gives up is listed
+as a refund with the level the plan took it at (several nodes share a name), and a node it keeps
+but moves to another weapon set is one move, not a refund and a node to take. Gems, uniques,
+weapon set moves and ascendancy timing are the plan's level estimates: the log cannot confirm
+them, so new ones stay listed for four levels. A plan for another base class is not shown, and without an export nothing changes.
+
+### Import a Build Planner file
+
+```sh
+poe2 load "My Leveling Guide.build"
+poe2 load '["spells18", 18845]'
+poe2 load - < guide.json
+```
+
+`load_build` and `poe2 load` accept a pasted Build Planner object or a `.build` or `.json`
+path. The object can contain an `ascendancy` game ID such as `Sorceress1`, `passives` with
+game string IDs, and `skills` with gem metadata IDs and nested `support_skills`. Gem IDs
+are case-insensitive and accept either `Metadata/Items/Gem/` or `Metadata/Items/Gems/`.
+An entry can be an ID alone or an object with `id` and `level_interval`. An interval is
+an inclusive `[min, max]` or a start level through 100. Bare IDs are active at every level.
+Passive entries can specify `weapon_set` 1 or 2.
+
+The importer turns interval changes into `Level N` tree specs and skill sets. A bare array
+accepts game string IDs and PoB numeric IDs. When an ascendancy is absent, the importer
+looks for the class start connected to the supplied passives. If classes share a start,
+the response reports the ambiguity. Set `class` by name on the JSON object to choose.
+The response lists unmapped IDs and inventory entries. Entry-level notes and guide
+metadata such as author and link are outside this import.
+
+### Inspect and grow the passive tree
+
+`tree_search` returns up to 20 hits by default with stats, path cost, a short region,
+and any unlock note. `tree_node` includes group and node coordinates in PoB tree units, the
+closest class starts by graph steps, a sector by angle, and an approximate radial ring
+for nodes on the main tree. They also report named connections, active class variants,
+attribute choices, jewel radius support and sinister status, anoint recipes, ascendancy
+membership, unlock prerequisites, multiple-choice flags and free allocations where applicable.
+
+- `tree_path(to, from_node?)` returns PoB's cheapest route with node IDs and names. Omit the
+  source to route from the allocated tree. An unlock requires the prerequisite in the loaded build.
+- `tree_grow(targets, base?, final?, hold_keystones_until?, apply?)` uses campaign and trial
+  budgets to plan staged changes toward ordered targets. A named PoB spec can supply the base.
+  A final spec or full list limits the routes and lets the plan refund base-only nodes once the
+  final tree fits. Set `apply=true` to replace the tree specs with the completed plan and make
+  its stages available to `build_plan_export`.
+- `support_options(skill, level?, limit?, offset?)` lists PoB-compatible support families
+  by earliest uncut gem drop level, 20 per page by default. A level filters regular supports.
+  Lineage names appear in a separate list.
+
+```sh
+poe2 tree node 'Hidden Forms'
+poe2 tree path 'Touch the Arcane'
+poe2 tree grow 'Touch the Arcane' 'Chaos Inoculation' --hold-keystones-until 65
+poe2 gem support-options 'Ember Fusillade' --level 33
+```
+
+## Item filters
+
+`poe2 filter` manages the `.filter` files in the game's filter folder. It finds the folder in the
+Windows Documents folder or, on Linux, inside the game's Steam Proton prefix;
+`POE2AGENT_FILTER_DIR` overrides it. Filters you subscribed to on the website sit in
+`OnlineFilters/`; they are read-only here and are named `online:NAME`.
+
+```sh
+poe2 filter list                                   # local filters, online subscriptions, plans
+poe2 filter fork online:campaign_energy_wand_staff "My Campaign"
+poe2 filter blocks "My Campaign" --query Wands     # numbered blocks with conditions and style
+poe2 filter edit "My Campaign" '[{"op": "set", "block": 20, "keyword": "SetFontSize", "values": [45]}]'
+poe2 filter simulate "My Campaign" '{"itemClass": "Wands", "rarity": "Rare"}' "Divine Orb" --area-level 20
+poe2 filter diff "My Campaign"                     # against the version before the last change
+poe2 filter undo "My Campaign"
+```
+
+Parsing is lossless, so a fork stays line-for-line comparable with its source; only edited blocks
+are rewritten. An edit applies all of its operations or none, refuses to leave a syntax error,
+and keeps the old file as a backup under the poe2-agent home (the last 40 versions per filter).
+
+A filter plan describes a filter that changes as the character progresses. Filters cannot test
+character level, but they can test `AreaLevel`, the level of the zone an item dropped in, so a
+plan is a list of rules with `from`/`to` milestones: an area level, `act:N`, `maps`,
+`waystone:N`, `level:N`, a zone name or id, or a named milestone. Compiling writes one static
+filter: the rules, in order, above an optional base filter that decides everything else.
+
+```sh
+poe2 filter plan new "League Start" --base online:campaign_energy_wand_staff --windows "1..4,act:2..19"
+poe2 filter plan edit "League Start" '[{"op": "set_milestone", "name": "rush_end", "value": "act:4"}]'
+poe2 filter plan compile "League Start"
+poe2 filter plan timeline "League Start"           # what shows and hides at each stage
+```
+
+The `campaign-rush` preset shows only gold, currency, uniques, uncut gems and quest items until
+`rush_end`, plus magic and rare items of the build's weapon classes during short gear windows
+at the start of each act. Compiling warns when a hide rule would hide gold, currency, uncut gems
+or uniques. Select the compiled filter in the game's options once and reload it after each
+compile.
+
+A rule with a `price` range (for example `{"min": 5, "unit": "exalted"}`) picks its base types
+from poe.ninja prices at compile time, so its filter goes stale as prices move. While `poe2
+companion` runs, it keeps those filters current: when the game starts (the log's `LOG FILE
+OPENING` line, read live, not from the backlog at server start, and at most once in five
+minutes), it fetches prices on a worker thread, reusing cached prices younger than 30 minutes,
+and recompiles every plan that has a price rule. Plans without price rules are left alone. A
+failed fetch or compile is logged and leaves that plan's previous filter in place. The outcome
+(time, plans compiled, league, when the prices were fetched, errors) is stored in `companion.db`
+and shown as `filterRefresh` in the live state and in `poe2 runs state`. The refresh starts
+within half a second of the log opening and usually takes a few seconds; the game reaches its
+login 20 to 50 seconds after the log opens. The game does not log when it reads a local filter,
+so if the old one was already loaded, reload it in the options. `POE2AGENT_FILTER_WATCHDOG=0`
+turns this off.
+
+```sh
+poe2 filter refresh-prices                         # the same refresh on demand
+poe2 filter refresh-prices --max-age 0             # fetch prices again even if cached
+```
+
+## Vendor and stash search
+
+```sh
+poe2 vendor-regex --level 20
+poe2 vendor-regex --level 20 --copy
+```
+
+Paste the entire output, including the quotes, into the in-game search box. The
+same search is available through the `vendor_regex` MCP tool. The default
+`sorceress-campaign` profile raises the minimum rolls as you level.
+
+| Character level | Movement speed | Flat maximum life | Each elemental resistance |
+| --- | ---: | ---: | ---: |
+| 1–15 | 10% | 10 | Any positive roll |
+| 16–32 | 15% | 30 | 15% |
+| 33–50 | 20% | 50 | 20% |
+| 51+ | 25% | 70 | 25% |
+
+All bands look for +levels to all, fire, or lightning spell skills, Spirit,
+cast speed, Intelligence, all attributes, Stone Charm, and Thawing Charm. A
+second quoted term hides wands, staves and other weapon classes starting with S
+or W (except Shields and Sceptres) unless they roll fire, lightning or all-spell
+levels; it reads the item's `Item Class:` line. The 250-character limit
+includes the quotes. The patterns use English item text
+and are tested line by line with Python's case-insensitive regex matching as
+an approximation of the game client.
+
+The companion's Items view shows the current band and search. Its **Copy**
+button writes to the desktop's Wayland clipboard and, when `xclip` is installed,
+to the X clipboard used by the running game. The companion also copies
+when you enter a town or hideout, when it starts with an active run, when a
+run starts, and when the character moves into a different band. It skips
+repeating the same automatic copy within three seconds. In town without an
+active run it uses the last recorded character level, or level 1 if there
+is no record. An active run with no recorded level starts in the first band.
+Set `POE2AGENT_VENDOR_AUTO_COPY=0` in the companion service environment to
+turn off automatic copying. The **Copy** button still works.
+
+### Mapping item searches
+
+Open **Searches** on the companion or use **Items** in a mapping hideout.
+**Generic loot** is selected by default. Choose a goal and tap **Copy to PC**,
+then paste the entire string, including quotes, into the stash or vendor search.
+On hideout entry after the tracker has seen a map or recorded a finished campaign, the companion copies the
+selected goal with the current depth. The same automatic-copy setting applies.
+
+**Top 2** is the default. Switch to **Top 1** to use the best available tier for
+each roll. A custom goal can pin Top 1, 2 or 3. The companion remembers the global
+depth, selected goal and named custom goals in `item-searches.json` under
+`POE2AGENT_HOME`. Open **Custom goal** to select a class, optional base type,
+and the item level to use when looking up rolls. **Require** checks the displayed
+value against the minimum of the selected tiers, including stacked and catalysed
+rolls above the natural maximum. **Exclude** rejects the displayed modifier at any
+tier. The companion displays the last mapping goal and depth sent to the PC.
+
+```sh
+poe2 search --list
+poe2 search boots --copy
+poe2 search wand --json
+poe2 search --class Wand --stat spell-levels --exclude flat-mana --depth 1
+```
+
+MCP exposes `list_search_goals` and `search_goal_regex`. Both interfaces use the
+active RePoE data and work without opening Path of Building. The default item
+level is 82. The limit is 250 characters across all quoted blocks. The preview
+reports any required modifier left out to stay within the limit. Exclusions
+are kept.
+
+Generic loot uses one OR block across classes and rarities. It includes spell
+level thresholds derived from wands, staves and amulets, plus local defences
+and boot movement speed. When
+different classes display the same wording and number, the game search may
+highlight a lower tier on one class because the same roll is a higher tier on
+another. Choose a class-specific goal when crafting for a particular item.
+The patterns use ordinary English item lines. Identical displayed lines,
+including implicits that use the same wording and number, are indistinguishable.
+
+### Bulk keep and sell searches
+
+Keep goals cover T1, T7, T11, corrupted T15 and T16 waystones, eight tablet
+types, jewels, rare rings and rare amulets. Tablet goals include mechanic and
+shared-mod options. Jewellery goals include caster, defence and resistance
+options, with separate Breach and Refined Breach ring bases. The all-rings goal
+includes both Breach bases.
+
+```sh
+poe2 search keep-waystones-15 --penalty exposure --copy
+poe2 search keep-jewels-sapphire --json
+poe2 search learn-item
+poe2 trade targets --enable t16 --disable t1 --disable t7
+poe2 trade study waystones --tier t15 --plan
+poe2 trade study waystones --tier t15
+poe2 trade sell-tiers waystones --tier t15 --history
+poe2 trade refresh --plan
+```
+
+Copy a waystone or tablet in the game and run `learn-item` to see which
+clipboard fragments match. For waystones, the helper records observed property
+labels so the companion can mark them as verified. The default Stormweaver
+search skips Smothering and five pure Abyss penalties. Exposure, Fatigue,
+Hexwarding, Drought, Ignited Ground and Prism (monster elemental resistance)
+can be added independently.
+
+The **Run · good and safe waystones** goal picks maps to run rather than to
+sell. It highlights identified waystones of any tier that have at least one
+good total and none of the mods that hurt an elemental caster: Prism,
+Penetrating, Exposure, Smothering, Mana Siphoning Ground and the pure Abyss
+penalties. Chaos damage mods are allowed. Top 1 uses
+higher summed waystone cutoffs and higher tablet or jewel rolls. Jewel and
+jewellery keep strings highlight any of the shown strong rolls. The search
+preview identifies thresholds omitted to fit the game's 250-character limit.
+
+In companion **Searches → Sell**, choose a kind and tap **Queue study**
+on the target you want priced. The companion works through the queue one
+target at a time, even with the tablet closed. The estimated time includes
+studies ahead of yours and uses the current trade search spacing. Some
+studies take more than an hour. Move waiting targets to the front or
+remove them from the queue. A paused study resumes from its checkpoints
+when the trade limiter allows requests again.
+
+Completed targets show when their filters were prepared. Tap **Refresh**
+when a study is more than 24 hours old to queue a new one. Studies start
+only on request, and saved filters remain available while a refresh runs.
+
+```sh
+poe2 trade queue add tablets-breach
+poe2 trade queue add rings-all
+poe2 trade queue list
+poe2 trade queue remove rings-all
+```
+
+**Study settings** contains the bulk ceiling and the manual whole-kind
+study. Existing target preferences still apply to manual CLI and MCP
+studies. They never populate the queue. A study permits at most 400 planned
+searches per kind.
+`poe2 trade study --budget N` sets a lower search limit.
+`poe2 trade refresh --budget N` caps combined search and fetch calls across
+enabled kinds. The plan allows one search and one fetch per probe, plus up
+to three count-only searches for each potential bulk tier.
+`--ttl-hours` controls cache lifetime (default 24 hours).
+The official league list selects the current softcore challenge league.
+Sell and `poe2 trade sell-tiers` use the cached current league. If the
+league catalog is unavailable, they use the newest saved study's league.
+Pass `--league` to study or read a different league. Resumes and turnover
+comparisons are scoped to one league.
+
+The study searches instant-buyout listings indexed in the last three days.
+From up to ten fetched listings, it starts at the lowest ask with at least
+three listings within 10% of that price. If there is no such cluster, it
+takes the median of the cheapest five. When at least three listings are five
+minutes old, younger listings below the older listings' going price are
+excluded. Requests use at most a third of each announced rate-limit window
+and are spaced at least two seconds apart. Searches are spaced at least 30
+seconds apart, because the site also enforces search limits it does not
+announce. Every HTTP 429 doubles that spacing (up to eight times), and the
+spacing halves again after each six hours without one.
+
+Bulk tiers require at least 20 matching listings and a going price of at most
+10 divine. Set **Bulk ceiling (div)** in Sell or pass `--bulk-ceiling` to set a
+different maximum. Check sparse or expensive matches under **Price individually**
+before using broader stash searches. Process bulk tiers top-down and move the
+highlighted items before copying the next tier.
+
+Copy **Check individually** searches first. They work without a study and
+show a price hint when a fetched listing matches. The tablet searches require
+three mechanic-specific reward mods. The waystone search highlights any
+property in the highest configured bracket. The separate reward families
+compete for affix slots, so all their highest brackets cannot fit on one
+waystone.
+
+The second pass counts buyouts at or below 1×, 1.25×, and 1.5× the going
+price for the market floor and each bulk tier. It converts each cap to
+exalted-orb equivalents so it can count mixed-currency asks in one search.
+Use the highest band under the bulk ceiling with at most 10% of the probe's
+total listings at or below that price. When all eligible bands are more
+crowded, use the going price.
+
+Depth is the search's listing count. Fresh is the number of fetched listings
+younger than five minutes. Turnover per day estimates how many previously
+sampled listings left the same search, including sales, delistings, and
+listings that aged out or moved beyond the returned results. It needs two
+observations from different times. A merged tier shows the metrics from the
+probe that set its price. When turnover is positive, the time-to-sell
+estimate divides the share of listings priced at or below the chosen band by
+daily turnover. It assumes similar turnover across the search and is a rough
+estimate. Loss per item is the average positive gap between
+sampled asks and that price. Prices use poe.ninja exchange rates and studies
+save the samples locally.
+
+### Item check
+
+Hover an item in the game, press Ctrl+C, and tap **Check copied item** in the
+companion's Items view. The companion reads the game's clipboard with `xclip`
+only at that moment. It never reads the clipboard on a timer or on log events,
+and it sends nothing to the game.
+
+The answer has four parts. The first is the parsed item: its class, rarity,
+item level and modifiers, plus the lines Path of Building cannot parse. The
+second lists which companion searches the item lights up: the selected stash
+keep search, the saved guided and custom goals, the saved sell tiers and
+jackpots, and the vendor search for the current level band. Each search is
+evaluated as the game reads it. Quoted terms must all match, each on some line
+and ignoring case, and a term that starts with `!` must match no line. A rolled
+value copied with its range, such as `27(21-28)%`, is also tried without the
+range. The third part is the change to the saved build (`poe2 load`) when the
+item is equipped in its natural slot: DPS, EHP, life, energy shield and
+resistances. Without a saved build this part is skipped with a note. The last
+part is a one-line verdict. **Equip** means DPS or EHP rises by at least 5%
+while the other falls by no more than 3%. **Keep** means a keep search, saved
+goal or sell tier matches. **Sell** covers everything else.
+
+Path of Building runs in the companion process on a worker thread. It starts on
+the first check and is reused, and it reloads the saved build when the file
+changes. It never saves the build. Starting PoB and loading a build can take
+longer than the 45-second limit on the first check. In that case the answer
+carries a note instead of the build change, and the next tap is fast. For
+testing, or when `xclip` fails, POST `{"text": "..."}` with the item text to
+`/api/item-check`. The route accepts JSON only and up to 20,000 characters.
+
+## Economy coach
+
+`poe2 prices` shows today's poe.ninja exchange prices. `poe2 economy` looks at how those prices
+moved over a whole league and turns that into advice on where to store wealth and when to sell,
+use or hold crafting materials.
+
+```sh
+poe2 economy archive                      # archived leagues, days and items
+poe2 economy archive refresh              # full daily history of the current league (~400 requests)
+poe2 economy outlook                      # Divine-to-Exalted rate and every category's curve
+poe2 economy outlook --category Essences
+poe2 economy outlook --item "Hinekora's Lock"
+poe2 economy advice --day 2 --holdings '{"Exalted Orb": 300, "Essence of Horror": 5}'
+poe2 economy advice                       # today's league day in the current league
+```
+
+poe.ninja only keeps the current league, so the tool keeps its own archive: one file per league
+under `<home>/economy/archive/`, with each item's value in Divine Orbs and traded volume per day,
+and the Divine-to-Exalted rate per day. `archive refresh` fetches every item's full history one
+request at a time with a pause in between; every price lookup (`poe2 prices`, filter compiles)
+also adds a daily point, and `archive snapshot` does so on purpose, so a league is archived even
+if it ends before a refresh. A raw history dump named `*-history.json` in `<home>/economy/` is
+imported on first use and kept.
+
+Every point is placed on a league day (day 0 is launch day) and smoothed with a three-day
+median. An item's curve is its value relative to day 3, in Divine Orbs and in Exalted Orbs; a
+category's curve is the median over its items. Items are classed by their Divine curve:
+
+- store-of-value: the Divine Orb;
+- hold: 1.5x or more at the end of the league, peaking on day 30 or later;
+- sell-fast: 0.6x or less by day 14 and still under 0.8x at the end;
+- dip-recover: 0.6x or less by day 14 but back to 0.8x or more at the end;
+- slow-fade: 0.6x or less by day 30 or at the end, without the fast fall;
+- stable: everything else.
+
+Advice for a league day looks forward from that day: sell what is expected to lose a quarter of
+its value within 14 days and not recover, hold what is expected to end at 1.5x or more, convert
+Exalted Orbs to Divine Orbs while the Divine Orb is still gaining on them, and for each group of
+crafting materials (essences, omens, catalysts, desecration and sanctification materials,
+distilled emotions) whether to use or sell them now, use them now and buy later during a dip,
+hold them, or use them as needed. Each line carries the curve numbers it rests on and a
+confidence. Items worth under one Exalted Orb are left out, and thinly traded items are listed
+after liquid ones.
+
+The first archived league is Runes of Aldur (2026-05-30). With one league the confidence is
+always low: it shows a shape, not a rule. Patch 1.0 (2026-12-11) starts the first free-to-play
+league; many more players will likely make farmable items lose value faster and chase items rise
+faster than this archive shows.
+
+## Campaign companion
+
+`poe2 companion` serves a page for a tablet next to the monitor. It follows the game's log file
+(`Client.txt`) and shows, for the zone you are in: what to do there as numbered steps, the act's
+permanent upgrades (see below), your level against the zone's level, and timers for the zone, the
+act and the run. A rough orientation sketch of the zone opens in place of the upgrades with the
+Layout button; the page remembers that choice on the device.
+
+```sh
+poe2 companion                  # listens on port 8099 on all interfaces
+```
+
+Open `http://<this computer>:8099/` on the tablet and add it to the home screen to run it full
+screen. `POE2AGENT_CLIENT_LOG` overrides the log location (default: the Steam install on Linux).
+
+Runs are timed from the log. A run starts when a character enters The Riverbank with no run
+active, or by hand from the page, and ends when that character first enters an endgame map.
+Walking back onto The Riverbank does not end a run by itself: the run is marked uncertain until
+the next level-up shows whether a new character (level 2 or 3, or a level reset) is playing. A run
+started by hand in the middle of the campaign begins in the zone you are in and is marked partial.
+
+Time counts while the log moves. A silence of ten minutes or more (`SILENCE_SECONDS` in
+`tracker.py`) is an unknown gap: the game may have been closed or left idle, the log cannot tell
+which, so the gap is not counted, the live clocks drop back to the last line, and the report lists
+it as uncertain. After a run, the report lists where the time went per act (zones, towns and their
+total, the same figure as the live act clock), per zone against one baseline run, re-entries,
+town trips, deaths and loading screens (which happen inside zone time, not on top of it). The sum
+of best is listed apart: the fastest time per zone over all runs, which no single run played. Runs
+are kept in `companion.db` under the poe2-agent home.
+
+Time away from the game is shown, not hidden. AFK means the game's own AFK flag or, when a gamepad
+is connected, no controller input for three minutes (`AFK_IDLE_SECONDS` in `tracker.py`). AFK time
+still counts in the zone, act and run timers; the page shows it as a small figure under each timer
+("AFK 3:40") and the Run view lists it per act. Only time with the game closed is left out, as
+before. The controller is read from the `/dev/input/event*` devices your user can already read,
+and only the time of the last input is kept, never which button.
+
+Under the timers an act strip shows the act's zones in route order against one baseline run: the
+fastest other run that finished this act, a full run before a partial practice run (its id is
+`run.baselineRun` in the state; the zone figures and the act best come from the same run). Every
+zone is one segment of the same width with no text in it, except the current zone, which is framed
+in white, carries its name and fills as you play (red past its best time). Finished zones are a
+neutral grey with a thin racing-colour edge along the bottom; zones ahead are dim. A zone with a
+permanent upgrade carries the reward's icon, small (passive points, resistances, Spirit, life, mana,
+charm slot, ascendancy and so on): amber while it is still to do, here or ahead, green once
+collected and red once passed by (`ups` on each of `actDots`, from `views.zone_upgrades`). Each
+finished zone's time and delta are in its tooltip; the line under the strip writes out only the
+last finished zone's delta and the current zone's live one. The big "vs best" figure is the live
+delta: the gap when you entered the zone, growing once the zone takes longer than the baseline's.
+Without a finished earlier run the strip has no colour edges.
+
+The Run view shows the run being played (else the last finished one) around its timing. The
+headline is two lines, "Now · 3:00:07 · 7:53 ahead" and "Projected finish · 4:55:05 (11:16 behind)",
+with the times in white and how far ahead or behind coloured. Rows with nothing in them (no loading
+time logged) are left out. Stopping the run sits apart from starting one and takes a press and hold. Under it, by act: the act's time and
+its delta against that act's baseline run (for the act being played, the time gained or lost over
+its finished zones so far), the baseline and the best possible act (the zone records added up), and
+the act's strip with its upgrade icons; a tap on an act shows its zones in the split table next to
+it (time, delta in racing colours, PB for a zone faster than every other run) with its three
+slowest zones against the baseline. The predicted finish of the act and the run (the baseline's
+remaining zones made 20% worse, and at this run's own pace) says which later acts no run finished
+and were counted with the sum of best (`fallbackActs`). Upgrades collected, missed and still to do
+and deaths take one line per act. The report's figures are `pace`, and per act `baseline`, `delta`,
+`bestPossible`, `finished`, `upgrades` and `deaths`, with `record` and `ups` per zone.
+
+The zone notes live in `src/poe2agent/companion/content/act*.yaml`, keyed by the zone ids the log
+uses (for example `G1_2`). They are written for this project from public guides, which each zone
+lists as sources, and are approximate: campaign zones are generated from a seed each time, so the
+sketches show the usual pattern, not the exact map. Each act file records the patch it was
+written for (`patch`, `contentRevision`), and every run stores that revision. Loading refuses a
+key written twice or a zone id claimed twice. Steps that lead into another zone complete by
+themselves when you enter that zone after entering this one; any step can be tapped done or not
+done, and that mark wins over the log.
+
+The page is meant for a tablet a metre or two away, read mostly out of the corner of the eye. Each
+zone has one verdict, decided on the server in one place (`views.zone_verdict`, `verdict` in the
+state) so no part of the page contradicts another: collect (a permanent upgrade here is still to
+do), farm here (the last good levelling zone before a stretch that would leave the character under
+level, no good levelling zone left in the act, or under level in a levelling zone), farm at another
+zone (under level with a levelling zone one to three zones ahead), or push on.
+
+Under the strip two tiles of the same size never move between zones. The left one answers only
+whether there is a permanent upgrade here: still to do is the one filled tile on the page, solid
+amber with black type, the reward's own glyph and its figure as large as the tile allows ("+2" over
+"passives"; a tap marks it done, which Details spells out); collected is a quiet green "Collected";
+none is a dim "No upgrade" with where the next one is ("next upgrade: 2 zones · Keth"). The right
+one, outline only, is the exits: the number still to find as large as the tile's height, with a
+door pip per exit beside it (hollow amber to find, filled dim green found, a padlock while locked;
+at most four, then "+n"). With a locked exit left it reads "0 open left · 1 locked"; "All found"
+turns green only once every known exit is found. Lit means "to do here": everything clear is quiet,
+at about 40% luminance and without a border. Yellow is only for things to do in the zone.
+
+Under level is said once. One or two levels short shows in the level chip ("−2"). From three levels a
+band takes the top of the tile area (the tiles get shorter, nothing below moves): its largest text is
+the levelling verdict ("Farm at Keth"), the deficit second ("−6 levels · 2 zones ahead"), and a
+gauge runs from the character's level to the level to reach ("15 — 21"). Three or four levels short
+is a dark burgundy band with red type and a fat left bar; five or more is filled red; farming advice
+while on level is amber. The band pulses once when the deficit changes. The page's background takes a
+dark tint for peripheral vision: red while three or more levels under, else amber while an upgrade
+here is still to do.
+
+Pace is one chip beside the zone name: "0:35 ahead" (green), "1:10 behind" (red), "On pace" or "No
+baseline" (neutral). The zone, act and run clocks are small and grey; the projected finish is in
+the Run view. Within ten seconds of the baseline is on pace: neutral when level or ahead, a dim red
+when slightly behind (on the strip and the pace bar too). An exit that opens only after an
+objective (`opensAfter: {text, step, boss}` on its step in the act files) is shown locked with what
+opens it and is not counted until that step is done, the boss is heard, or the exit is entered.
+
+Display text that sits in a box that clips keeps room for its descenders ("Kingsmarch" keeps the
+tail of its g). `scripts/check_text_clipping.py` renders the example fixtures at phone and iPad sizes
+with long zone names in the title, the tiles, the band, the takeover and the chips, and reports any
+line of text cut vertically (`uv run --with playwright python scripts/check_text_clipping.py`).
+
+The state still carries `hero` (`views.hero_signal`, the single most important signal) for other
+clients, and `actDots` (each zone's progress and upgrade mark), which the strip uses for its dots.
+Only news moves: the widget that changed (a new
+zone, an upgrade collected, an exit found, the level status) pulses once for 0.6 s, or only flashes with
+reduced motion. A live zone change shows the zone's verdict full screen in its colour for four and a
+half seconds ("+2 passives" amber, "Farm at Keth" red, "No upgrade · 1 exit" grey), which then
+shrinks into the tiles, or only fades with reduced motion; a tap closes it.
+On a phone, portrait or landscape, the page keeps the strip, the two tiles and the pace bar, and the
+next trial, steps, notes and act list wait behind a Details button.
+
+For a tablet the player mostly does not look at, the page also:
+
+- plays short synthesized tones (Web Audio, no sound files): a rising chime on entering a zone with
+  something to do, a bright ding when the log announces an upgrade collected, and a low falling tone
+  when a zone is left with something still to do. The first load asks once, full screen, for the tap
+  that unlocks audio (iPad Safari plays nothing before a user gesture); after that the sound control
+  is a grey speaker in the top bar that opens a panel with mute, volume (kept on the device), and
+  full screen or the Add to Home Screen hint;
+- warns right after leaving a zone that still had an upgrade not done or a counted exit not found
+  (not a zone the route says to skip): a yellow edge flash and a banner "Left Valley of the Titans:
+  +1 charm slot not done", with "It's done" (confirms those upgrades) and OK;
+- dims to its timers in town, in a hideout, while AFK or while the log is quiet, keeping the rewards
+  still to collect readable; a tap wakes it for a minute;
+- draws a thick pace bar along the bottom that fills toward the baseline run's act time, green ahead,
+  neutral or dim red on pace, red behind, purple when the projected act beats the best possible act
+  (the same colours as the strip's edges);
+- shows a large end-of-act card over a 90% scrim after entering a new act (act time against the
+  baseline, the run so far against the baselines of the acts it finished, the predicted finish,
+  upgrades collected, missed upgrades as red chips naming their zone, deaths, slowest zone); it
+  closes after twelve seconds, on the next zone change, or on a tap;
+- keeps the screen on with the Screen Wake Lock API, or a muted looping video where that API is
+  missing, and has a web app manifest so it can run full screen from the home screen.
+
+The zone view is built to be read at a glance while running. Its top answers whether the zone
+holds anything besides the main quest: this zone's permanent upgrades as large tiles with an icon
+for what they give (passive points, ascendancy, Spirit, fire, cold and lightning resistance, life,
+mana, flask recovery, charm slot, defences, a choice of buffs), side objectives worth doing as
+small tiles, or a quiet "Nothing extra here". Under it, the zone's exits the notes name (steps
+that lead into another zone) and how many this run has found, so nothing needs a trip back; an
+optional side zone is listed but not counted, and "?" marks one the notes place with low
+confidence. The step list is cut to the current step and opens on a tap. When the character is
+under the zone's level the level badge turns large and red and says by how much. Zones that at
+least two guides call good for gaining levels carry a `levelling` entry in the act files (rating,
+reason, sources) and a Good XP tag, which says "farm here" while under-levelled and shows on the
+next-zone lines too.
+
+An act played from a hub town says so in its act file: `hub` names the town, and `anyOrder` lists
+the legs that can be played in any order from it (Act IV: Kingsmarch, and the Hooded One's three
+islands, each island's zones in order). There the route follows the run: islands played come first,
+then the one being played, then the rest lowest area level first, so the strip, the next zones, the
+level look-ahead and the projection use the island one would sensibly do next; the islands still to
+do are marked as one group on the strip and listed together in town with the order to take them in
+when it matters ("Do Whakapanu Island (46) before Arastas (52)"). A player may sail to a later
+island for a shop or a waypoint and straight back. A zone at least four levels above the lowest zone
+still to do in the act, for its first three minutes, is a visit ahead (`visitingAhead`): a calm grey
+"Visiting ahead" with the island to go back to instead of an under-level band, a calm takeover, and
+no left-behind warning on leaving it. A zone left within three minutes does not count as played
+(`views.played_zones`), so the route, the islands' upgrades and the projection still count it as
+to do. After three minutes in it the zone is treated as played on, and under level is said as usual.
+
+The companion also looks ahead along the route for levelling. Every act's route in order and each
+zone's fixed area level (`content/area-levels.yaml`, copied from Path of Building's world area data)
+say how far under level the character would be in the zones to come; only the zones the act files
+tag with `levelling` count as good places to gain levels (`views.level_ahead`, as `levelAdvice` in
+the state). The look-ahead runs up to the next levelling zone and never past the first zone of the
+next act, and "under" means the same as everywhere else (more than `UNDER_LEVEL_MARGIN` levels
+below the zone). In a levelling zone, when a zone before the next one would leave the character
+under level, a yellow band says "Last good XP before Deshar · farm to ~25": the level that would
+no longer be under there, capped at the level this zone still gives full experience at (3 + level
+/ 16 over the area). While under level the red band carries the advice instead of "slow down":
+"Good XP in 2 zones: Keth · push on and farm there" when a levelling zone is one to three zones
+ahead in the act, or "No good XP zone before Dreadnought · farm here" when the act has none left.
+On level elsewhere nothing is shown. The next ascendancy trial gets one line: where it is, its area level, the key
+it needs and where that drops, the level the exported build plan takes those points at, and
+whether to go ("ready", or "wait until ~38" when under its level or when the plan's build check
+says danger); it is marked "now" in the trial's act town or the zone with its entrance.
+
+Comparisons prefer runs of the same base class: the baseline is the fastest other run of the same
+base class (a Stormweaver is a Sorceress, from PoB's tree data) that finished the act, else the
+fastest of any class, and the page says which ("vs best Sorceress", or "vs best · Witch"). The sum
+of best and the per-zone records follow the same preference. The strip's edges use racing colours:
+purple for a zone faster than every other run (a personal best), green ahead of the baseline by more
+than ten seconds, yellow within ten seconds, red behind.
+
+Under the strip a projected finish (ETA) for the act and the run adds the baseline run's
+remaining zone times, made 20% worse (`PROJECTION_FACTOR` in `views.py`), to the time played; later
+acts count with their baseline act times. Zones or acts without a baseline time fall back to the
+sum of best, and the line says so. Each ETA is coloured against the baseline's own total, and the
+projection at this run's own pace (its ratio to the baseline over finished zones) follows in small
+type. The level badge and the Good XP tag are an icon with a number or "XP".
+
+The act-wide list of permanent upgrades sits behind a one-line summary ("Act II upgrades: 3 open ·
+1 missed") in the Field view and in town; a tap opens it.
+
+The permanent upgrades list shows the side objectives of the current act that leave a lasting
+reward: passive skill points, Spirit, resistances, maximum life or mana, charm slots, other
+permanent buffs and the ascendancy trials. Each row is the reward in a few words ("+2 passives",
+"+10% cold res"), where it is, and its state: done, here (in the zone you are in, in yellow), still
+open, or missed (red: its zone is behind you). Under the list, earlier acts show only what is still
+missing there. A tap on a row or chip marks it done, a tap on a done row takes that back. The
+rewards come from the act files' `upgrade` lines, with `passives` and `ascendancy` giving the points;
+they were checked against PoB's `QuestRewards` data for game 0.5.5 and poe2db's quest page, and the
+entries the sources disagree on are marked unverified in the act files. An ascendancy trial counts
+as done by itself once the log shows its ascendancy nodes allocated. The interludes have their own
+file (`act5-interludes.yaml`) with their permanent rewards and zone names, but no route notes yet.
+
+The game announces most permanent rewards in its log ("You have received 2 Passive Skill Points.",
+"Hero has received +30 to [Spirit|Spirit].", the Trialmaster's blessing). The companion stores them
+(table `rewards`) with the zone they came in and marks the matching upgrade done by itself: one of
+the same kind in that zone or the one just left, then a choice of buffs there, then the one of that
+kind in the act whose zone was entered last (a quest item handed in in town). The upgrades list says
+"from log" or "by tap"; a tap still overrides. When a run has announced passive points they are
+the count for both the shared tree and the weapon sets, instead of the estimate below; shared
+nodes beyond the shared points are then counted in the weapon sets. A database from before this
+reads the rewards once from the part of the log it had already read.
+
+A side boss's lines in the log only show it was met. Tap it on the page when it is beaten, and tap
+the reward reminder in town when the reward is collected; quest passive points count confirmed
+bosses only. A quest reward of passive points gives as many shared tree points as weapon set points
+("+2 passives" is two of each), as PoB counts them. Altars and quest chains the log cannot see are
+marked `detect: manual`. The unspent
+passive points leave out the build plan's weapon set nodes, nodes allocated twice (one in each
+weapon set) and ascendancy nodes; weapon set points are counted on their own. Quest points from an
+open side boss in an act already left behind count only as far as the allocations need them, and
+the page never shows a negative number of points to spend.
+
+The footer warns when the loaded item filter is not the output of any filter plan (the game had
+another campaign filter selected), and asks for a reload when the loaded plan's filter was compiled
+again after the game loaded it. Corrections
+made on the tablet ("exit was elsewhere", notes) apply to the zone in general or to one instance
+(`scope: instance`); `poe2 runs overrides` lists and resets them and `poe2 companion
+export-overrides` prints the general ones as a YAML patch to review into the act files.
+
+Agents read the same data through the MCP tools `companion_state`, `companion_runs`,
+`companion_run_report` and `companion_overrides`, or `poe2 runs list|report|state|overrides`. They
+read the database the server writes, so their answers include `observation`: how old the last log
+line is and whether a companion server is following the log at all.
+
+The server only reads the log; it never touches the game. Player chat in the log is ignored and
+not stored. It has no login, so expose it only on a trusted home network.
+
+### Coach mode
+
+An agent session can follow a live run and give short feedback as you play. The server appends
+notable moments to a journal in `companion.db` (table `events`, code in `journal.py`), only when
+something changes: runs started, finished, abandoned or stopped; zone entries (campaign zones and
+towns); level-ups; deaths; side bosses met; acts finished; passive points left unspent (two or more
+for two minutes, once each time); falling behind the baseline run at a zone entry; entering a zone
+more than three levels under it; leaving a must-do side boss's zone for a later one without
+meeting it; and AFK starting and ending. Each entry carries a compact snapshot (zone, act, level,
+run and act time, delta against the baseline at entry, next step and zone) and hints: short facts
+the server worked out, such as "7 levels under for this zone", "+1:20 behind your baseline at
+entry (run 4)", "Clearfell cost 0:45 more than baseline", "Beira of the Rotten Pack (+10% Cold
+Resistance) is a must-do here" or "2 unspent passive points".
+
+Entries have a priority. High: deaths, act and run finished, a must-do boss skipped, five minutes
+or more behind. Normal: first entries into campaign zones, runs started, bosses met, unspent
+points, under-levelled and smaller deltas. Low: towns, re-entries, level-ups and AFK. Readers ask
+for `normal` (the default) or `high`, and consecutive zone entries are collapsed into the latest
+(`passedThrough` lists the zones skipped over), so an agent gets one event per zone plus anything
+important.
+
+```sh
+poe2 runs next-event --since 3f9a1c0d2b4e6f70:42 --wait 600   # events after that cursor, or the next one within 10 minutes
+poe2 runs next-event                        # from now; recent events are included as context
+poe2 runs follow --min-priority high        # one JSON line per event until interrupted
+```
+
+`next-event` exits 0 with events and 2 when the wait ended with none. Every result has `cursor`
+(an opaque string, `<journal id>:<event id>`; pass it as `--since` next time), `more` (a page was left for the next call), `timedOut`, and
+`observation` (`gameRunning`, `serverRunning`, `ageSeconds`), so an agent can tell a quiet zone
+from a closed game. The MCP tool `companion_next_events(since, wait_seconds, min_priority, limit)`
+returns the same data and waits up to 50 seconds per call.
+
+The loop works for any agent that can run a command in the background, whatever its provider
+(Claude, Codex or Gemini in T3, for example):
+
+1. Start `poe2 runs next-event --since <cursor> --wait 600` as a background command. Leave out
+   `--since` the first time.
+2. When it exits, comment on each event in one or two sentences built on its hints. At
+   `act_finished`, `run_finished` and deaths, look deeper with `companion_run_report`. Say
+   nothing when an event adds nothing useful.
+3. Start the command again with the returned cursor. If `observation.gameRunning` is false, say
+   once that the game looks closed and keep waiting rather than polling faster.
+
+Claude Code can instead watch `poe2 runs follow` with its Monitor tool, one line per event.
+
+## Campaign guides
+
+`poe2 guide build NAME` turns a levelling guide into a Path of Building file with one tree spec
+and one skill set per stage, filling in the support gems each stage's level allows from the
+active PoB gem data. `--export` also writes it to the game's Build Planner (`--plan-name` names
+the plan). No guides ship with poe2-agent: you write or obtain them yourself and keep them in the
+guides folder, `guides/` under the data folder (for example `~/.local/share/poe2-agent/guides` on
+Linux), or the folder `paths.guides_dir` in the settings or `POE2AGENT_GUIDES_DIR` names.
+`poe2 guide list` prints the folder and the guides in it, and says what to do when it is empty.
+The built `NAME.xml` is written to the same folder unless `--out` names another path.
+
+A guide is one JSON file, `NAME.json`, where `NAME` is the id used on the command line:
+
+```json
+{
+  "schema_version": 1,
+  "name": "Example Spark Sorceress",
+  "notes": "Free text copied into PoB's Notes tab.",
+  "build": {"className": "Sorceress", "ascendClassName": "Stormweaver", "level": "16"},
+  "tree_metadata": {
+    "treeVersion": "0_5", "className": "Sorceress", "classId": "1",
+    "classInternalId": "sorceress", "startNode": "54447",
+    "ascendancies": {"Sorceress1": {"id": "1", "name": "Stormweaver"}}
+  },
+  "support_plan": {"Spark": ["Pierce", "Rapid Casting"]},
+  "stages": [
+    {"title": "Level 16", "level": 16, "tree": ["1", "2"], "ascendancy": "Stormweaver",
+     "weapon_sets": {"1": ["3"]},
+     "gems": [{"skill": "Spark", "supports": ["Pierce I"]}]}
+  ]
+}
+```
+
+- `name` is shown by `guide list` and is the default Build Planner plan name; `notes` is optional.
+- `build` holds the attributes of PoB's `<Build>` element; `className` must match
+  `tree_metadata.className`.
+- `tree_metadata` pins the passive tree identity as PoB's tree data has it: tree version, class
+  ids, the class start node, and the ascendancies by PoB internal id with their tree id and name.
+- `support_plan` maps a skill to support gem families in order of preference. For each stage
+  every tier of a family that the stage's `level` allows is added after the hand-picked
+  `supports` (tier I at level 1, II at 16, III at 33, IV at 45, V at 55). A name that is not a
+  family is taken as a single gem. `"expand": false` on a gem group turns this off.
+- `stages` are written in order. A stage with `tree` becomes a tree spec (passive node ids as
+  strings; `ascendancy` by internal id or name; `weapon_sets` maps a set number to node ids). A
+  stage with `gems` becomes a skill set, one socket group per entry with `skill` (the active gem)
+  and optional `supports`. A gem group may instead give `attributes` and `gem_attributes` to
+  write PoB's `<Skill>` and `<Gem>` attributes verbatim.
+
+Gem names must match the active PoB version's gem data; an unknown name stops the build with the
+name it could not find.
+
+## How it works
+
+`src/poe2agent/lua/bridge.lua` starts PoB the same way PoB's own `HeadlessWrapper.lua` does and
+answers JSON requests on stdin. What-if questions use PoB's own misc calculator, the mechanism
+behind its power report, so they do not modify the build. Build codes, links and compression are
+handled in Python, because the headless PoB has no zlib or network access.
+
+Game data comes from the [RePoE PoE2 export](https://github.com/repoe-fork/poe2). Path of
+Building is not vendored; `poe2 setup` clones it separately under its own licence. What is
+bundled and what is fetched at run time, with each source's licence, is listed in
+[THIRD_PARTY.md](../THIRD_PARTY.md).
+
+## Tests
+
+```sh
+uv run pytest
+```
+
+Integration tests run only when Path of Building and LuaJIT are installed.
