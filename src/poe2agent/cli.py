@@ -441,6 +441,30 @@ def build_parser() -> argparse.ArgumentParser:
     mapping_search.add_argument("--json", action="store_true", help="include tier values, length, and notes")
     mapping_search.add_argument("--penalty", action="append", default=[], help="exclude a situational waystone penalty")
 
+    stash = sub.add_parser("stash", help="stash searches by task: check first, crafting bases, keep, sell bands, trash")
+    stash_sub = stash.add_subparsers(dest="stash_command", required=True)
+    stash_sub.add_parser("flows", help="item classes, variants and tasks, with the league stage and build")
+    stash_check = stash_sub.add_parser("check", help="valuable-as-is searches to run before any other")
+    stash_check.add_argument("--stage", choices=("early", "late"), help="league stage (default: stash.league_stage)")
+    stash_check.add_argument("--copy", type=int, metavar="N", help="copy search N (1 is the first)")
+    stash_check.add_argument("--json", action="store_true", help="print the cards as JSON")
+    stash_plan = stash_sub.add_parser("plan", help="the searches for one item class and task")
+    stash_plan.add_argument("item_class", help="ring, amulet, belt, wand, staff, focus, jewel, tablet or waystone")
+    stash_plan.add_argument("--intent", required=True, choices=("craft", "keep", "sell", "trash"))
+    stash_plan.add_argument("--stage", choices=("early", "late"), help="league stage (default: stash.league_stage)")
+    stash_plan.add_argument("--variant", help="a base (Breach Ring, Sapphire), a tablet type (Breach) or a waystone tier")
+    stash_plan.add_argument("--element", choices=("lightning", "fire", "cold", "chaos", "physical"),
+                            help="wands and staves: one spell element")
+    stash_plan.add_argument("--build", help="build template for keep (default: stash.archetype)")
+    stash_plan.add_argument("--copy", type=int, metavar="N", help="copy search N (1 is the first)")
+    stash_plan.add_argument("--json", action="store_true", help="print the cards as JSON")
+    stash_bands = stash_sub.add_parser("bands", help="sell bands from today's saved trade studies")
+    stash_bands.add_argument("item_class", help="ring, amulet, jewel, tablet or waystone")
+    stash_bands.add_argument("--variant", help="a base, a tablet type or a waystone tier")
+    stash_bands.add_argument("--json", action="store_true")
+    stash_stage = stash_sub.add_parser("stage", help="show or set the league stage (stash.league_stage)")
+    stash_stage.add_argument("stage", nargs="?", choices=("early", "late"))
+
     from .bulk_items import KINDS
     from .trade_study import BULK_CEILING_DIVINE
 
@@ -945,6 +969,87 @@ def _run_search(args: argparse.Namespace, parser: argparse.ArgumentParser) -> in
         parser.error(str(exc))
 
 
+def _print_cards(cards: list[dict], unavailable: list[dict]) -> None:
+    """Cards for people: number, title, what it accepts, then the search on its own line."""
+    for number, card in enumerate(cards, 1):
+        part = f" ({card['partLabel']})" if card.get("partLabel") else ""
+        print(f"{number}. {card['title']}{part}")
+        for line in card.get("accepts", [])[:6]:
+            print(f"   accepts: {line}")
+        if card.get("skips"):
+            print("   skips: " + "; ".join(card["skips"]))
+        for question in card.get("unverified", []):
+            print(f"   unverified: {question['text']}")
+        print(f"   {card['regex']}")
+    for row in unavailable:
+        print(f"- {row['title']}: {row['reason']}")
+
+
+def _run_stash(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
+    from . import search_plan, stash_bands
+
+    def emit(value):
+        print(json.dumps(value, indent=None if args.compact else 2, ensure_ascii=False))
+
+    def copy(cards: list[dict], number: int | None) -> int:
+        if number is None:
+            return 0
+        if not 1 <= number <= len(cards):
+            parser.error(f"--copy takes a search number from 1 to {len(cards)}")
+        if error := vendor.copy_to_clipboard(cards[number - 1]["regex"]):
+            print(error, file=sys.stderr)
+            return 1
+        print(f"Copied search {number}: {cards[number - 1]['title']}", file=sys.stderr)
+        return 0
+
+    try:
+        command = args.stash_command
+        if command == "stage":
+            if args.stage:
+                settings.set_value("stash.league_stage", args.stage)
+            print(settings.get("stash.league_stage"))
+            return 0
+        if command == "bands":
+            result = stash_bands.bands(search_plan.item_class(args.item_class), args.variant)
+            if args.json:
+                emit(result)
+                return 0
+            for group in result["groups"]:
+                if not group["bands"] and not group["individual"]:
+                    continue
+                age = group["freshness"]
+                print(f"{group['name']}: studied {group['studied'] or 'never'}"
+                      + (f" ({age['hours']} h ago, {age['state']})" if age["hours"] is not None else ""))
+                for card in group["individual"]:
+                    print(f"  check individually: {card['title']} {card['hint']}".rstrip())
+                for card in group["bands"]:
+                    print(f"  {card['title']} - {card['name']} - {card['confidence']}")
+                    print(f"    {card['regex']}")
+                if group["note"]:
+                    print(f"  {group['note']}")
+            return 0
+        data = search_goals.game_data()
+        if command == "flows":
+            emit(search_plan.flows(data))
+            return 0
+        if command == "check":
+            result = search_plan.check_first(data, args.stage)
+        else:
+            result = search_plan.plan(data, search_plan.item_class(args.item_class), args.intent, args.stage,
+                                      build=args.build, element=args.element, variant=args.variant)
+        if args.json:
+            emit(result)
+        else:
+            _print_cards(result["cards"], result["unavailable"])
+        return copy(result["cards"], args.copy)
+    except settings.SettingsError as exc:
+        for error in exc.errors:
+            print(error, file=sys.stderr)
+        return 1
+    except (OSError, ValueError) as exc:
+        parser.error(str(exc))
+
+
 def _run_trade(args: argparse.Namespace) -> int:
     from . import bulk_items, study_queue, trade_study
 
@@ -1081,6 +1186,8 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     if args.command == "search":
         return _run_search(args, parser)
+    if args.command == "stash":
+        return _run_stash(args, parser)
     if args.command == "trade":
         return _run_trade(args)
     if args.command == "vendor-regex":

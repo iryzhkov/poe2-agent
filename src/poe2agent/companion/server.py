@@ -25,7 +25,8 @@ from starlette.responses import FileResponse, JSONResponse, Response, StreamingR
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from .. import bulk_items, filter_watchdog, item_check, paths, search_goals, settings, study_queue, trade_study, vendor
+from .. import (bulk_items, filter_watchdog, item_check, paths, search_goals, search_plan, settings, stash_bands,
+               study_queue, trade_study, vendor)
 from .content import Content
 from .inputwatch import ControllerWatch
 from .journal import Journal
@@ -92,6 +93,9 @@ class Companion:
         self._vendor_copy_lock = asyncio.Lock()
         self.last_search_sent: dict[str, Any] | None = None
         self.sell_progress: dict[tuple[str, str | None], dict[str, Any]] = {}
+        # Copy receipts of stash search cards, by card id; a receipt counts only while the card's
+        # search is unchanged.
+        self.stash_receipts: dict[str, dict[str, Any]] = {}
         # Path of Building starts on the first item check, not with the server.
         self.item_checker = item_check.PobCheck()
 
@@ -814,7 +818,106 @@ def create_app(companion: Companion | None = None) -> Starlette:
             lambda: (companion.tracker.set_override(area, exit_at.upper() if exit_at is not None else None, note, seed), {"ok": True})[1]
         )
 
+    def with_receipts(cards: list[dict]) -> list[dict]:
+        for card in cards:
+            receipt = companion.stash_receipts.get(card["id"])
+            card["receipt"] = receipt if receipt and receipt["regex"] == card["regex"] else None
+        return cards
+
+    def stash_flow(body: Any) -> dict[str, Any]:
+        """A plan request: item class, intent and the optional stage, variant and element."""
+        if not isinstance(body, dict):
+            raise ValueError("Choose an item class and what to do")
+        values = {key: body.get(key) for key in ("itemClass", "intent", "stage", "variant", "element")}
+        if any(value is not None and (not isinstance(value, str) or len(value) > 60) for value in values.values()):
+            raise ValueError("Invalid stash search choice")
+        if not values["itemClass"] or not values["intent"]:
+            raise ValueError("Choose an item class and what to do")
+        values["itemClass"] = search_plan.item_class(values["itemClass"])
+        if values["element"] is not None and values["element"] not in search_plan.ELEMENTS:
+            raise ValueError("Choose a spell element")
+        return values
+
+    def stash_plan(flow: dict[str, Any]) -> dict[str, Any]:
+        result = search_plan.plan(search_goals.game_data(), flow["itemClass"], flow["intent"], flow["stage"],
+                                  element=flow["element"], variant=flow["variant"])
+        with_receipts(result["cards"])
+        return result
+
+    async def stash_flows(request: Request) -> Response:
+        try:
+            result = await asyncio.to_thread(search_plan.flows, search_goals.game_data())
+            check = await asyncio.to_thread(search_plan.check_first, search_goals.game_data())
+            result["check"] = with_receipts(check["cards"])
+            result["checkUnavailable"] = check["unavailable"]
+            return JSONResponse(result)
+        except (OSError, ValueError) as exc:
+            return JSONResponse({"error": str(exc)}, status_code=400)
+
+    async def stash_bands_view(request: Request) -> Response:
+        try:
+            item_class = search_plan.item_class(request.query_params.get("class") or "")
+            result = await asyncio.to_thread(stash_bands.bands, item_class, request.query_params.get("variant") or None)
+            for group in result["groups"]:
+                with_receipts(group["bands"])
+                with_receipts([card for card in group["individual"] if card.get("regex")])
+            return JSONResponse(result)
+        except (OSError, ValueError) as exc:
+            return JSONResponse({"error": str(exc)}, status_code=400)
+
+    async def stash_action(request: Request) -> Response:
+        # Require JSON so a cross-origin form cannot trigger a clipboard write or a settings change.
+        if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/json":
+            return JSONResponse({"error": "Expected application/json"}, status_code=415)
+        body = await _body(request)
+        action = request.path_params["action"]
+        try:
+            if action == "plan":
+                return JSONResponse(await asyncio.to_thread(stash_plan, stash_flow(body)))
+            if action == "stage":
+                stage = body.get("stage")
+                if stage not in ("early", "late"):
+                    raise ValueError("Choose early or late")
+                await asyncio.to_thread(settings.set_value, "stash.league_stage", stage)
+                return JSONResponse({"stage": stage})
+            if action != "copy":
+                return JSONResponse({"error": "Unknown stash action"}, status_code=400)
+            card_id = body.get("card")
+            if not isinstance(card_id, str) or not card_id or len(card_id) > 120:
+                raise ValueError("Choose a search card")
+            # The search is recompiled here, never taken from the request, so only the companion's
+            # own searches reach the clipboard.
+            source = body.get("source", "plan")
+            if source == "check":
+                cards = (await asyncio.to_thread(search_plan.check_first, search_goals.game_data()))["cards"]
+            elif source == "band":
+                flow = body.get("band") if isinstance(body.get("band"), dict) else {}
+                item_class = search_plan.item_class(_text(flow, "itemClass", 60) or "")
+                card = await asyncio.to_thread(stash_bands.find, item_class, _text(flow, "variant", 60), card_id)
+                cards = [{**card, "title": card.get("title") or card.get("name")}]
+            elif source == "plan":
+                cards = (await asyncio.to_thread(stash_plan, stash_flow(body.get("flow"))))["cards"]
+            else:
+                raise ValueError("Unknown search source")
+            card = next((card for card in cards if card["id"] == card_id), None)
+            if card is None or not card.get("regex"):
+                return JSONResponse({"error": "That search changed. Refresh to copy the current one."}, status_code=409)
+            async with companion._vendor_copy_lock:
+                if error := await asyncio.to_thread(vendor.copy_to_clipboard, card["regex"]):
+                    return JSONResponse({"error": error, "regex": card["regex"]}, status_code=503)
+                receipt = {"card": card_id, "title": card["title"], "regex": card["regex"],
+                           "sentAt": datetime.now(timezone.utc).isoformat()}
+                companion.stash_receipts[card_id] = receipt
+            return JSONResponse({"copied": True, "receipt": receipt})
+        except settings.SettingsError as exc:
+            return JSONResponse({"error": str(exc)}, status_code=400)
+        except (OSError, ValueError) as exc:
+            return JSONResponse({"error": str(exc)}, status_code=400)
+
     routes = [
+        Route("/api/stash/flows", stash_flows),
+        Route("/api/stash/bands", stash_bands_view),
+        Route("/api/stash/{action:str}", stash_action, methods=["POST"]),
         Route("/api/notes", notes, methods=["POST"]),
         Route("/api/steps", steps, methods=["POST"]),
         Route("/api/chains", chains, methods=["POST"]),

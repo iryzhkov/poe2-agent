@@ -520,6 +520,62 @@ def plan(data, item_class: str, intent: str, stage: str | None = None, *, build:
             "unavailable": unavailable}
 
 
+CLASS_NAMES = {
+    "ring": "Rings", "amulet": "Amulets", "belt": "Belts", "wand": "Wands", "staff": "Staves",
+    "staves": "Staves", "focus": "Foci", "foci": "Foci", "jewel": "Jewels", "tablet": "Tablet",
+    "waystone": "Waystones",
+}
+CLASS_LABELS = {"Tablet": "Tablets"}
+INTENT_LABELS = {"craft": "Find crafting bases", "keep": "Keep for my build", "sell": "Sell",
+                 "trash": "Trash"}
+ELEMENTS = ("lightning", "fire", "cold", "chaos", "physical")
+
+
+def item_class(name: str) -> str:
+    """A stash item class from a friendly name: ring, Rings, staff, tablets."""
+    key = name.strip().casefold()
+    for known in (*stash_rules.CLASSES, "Waystones"):
+        if key in (known.casefold(), CLASS_LABELS.get(known, known).casefold()):
+            return known
+    found = CLASS_NAMES.get(key) or CLASS_NAMES.get(key.removesuffix("s"))
+    if found is None:
+        raise ValueError(f"Unknown item class {name}. Choose one of "
+                         + ", ".join(CLASS_LABELS.get(c, c) for c in (*stash_rules.CLASSES, "Waystones")))
+    return found
+
+
+def intents(item_class_name: str, build: dict | None) -> list[str]:
+    if item_class_name == "Waystones":
+        return ["keep", "sell"]
+    if item_class_name == "Tablet":
+        return ["craft", "keep", "sell", "trash"]
+    return [intent for intent in ("craft", "keep", "sell", "trash") if intent != "keep" or build]
+
+
+def flows(data, stage: str | None = None) -> dict[str, Any]:
+    """What the stash tab offers: the stage, the build template, and per class its variants and
+    intents. Keep for my build is offered only with a build template (stash.archetype)."""
+    stage = stash_rules.stage_name(stage)
+    build = stash_rules.archetype()
+    rules = stash_rules.rules_data()
+    classes = []
+    for name in ("Rings", "Amulets", "Belts", "Wands", "Staves", "Foci", "Jewels", "Tablet", "Waystones"):
+        classes.append({
+            "id": name, "label": CLASS_LABELS.get(name, name), "intents": intents(name, build),
+            "variants": stash_rules.variants(data, name),
+            "variantRequired": name == "Tablet",
+            "elements": list(ELEMENTS) if name in stash_rules.CASTER_WEAPONS else [],
+            "bands": name in ("Rings", "Amulets", "Jewels", "Tablet", "Waystones"),
+        })
+    return {
+        "stage": stage, "stages": [{"id": key, "label": rules["stages"][key]["label"]} for key in stash_rules.STAGES],
+        "build": {"id": build["id"], "label": build["label"], "element": build.get("spell_element")} if build else None,
+        "builds": [{"id": key, "label": value["label"]} for key, value in rules["archetypes"].items()],
+        "intents": [{"id": key, "label": label} for key, label in INTENT_LABELS.items()],
+        "classes": classes, "unverified": stash_rules.unverified(),
+    }
+
+
 def check_first(data, stage: str | None = None) -> dict[str, Any]:
     """The valuable-as-is cards, checked before any other search."""
     stage = stash_rules.stage_name(stage)

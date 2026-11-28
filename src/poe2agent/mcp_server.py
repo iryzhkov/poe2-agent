@@ -553,7 +553,9 @@ def trade_study(kind: str, variant: str | None = None, league: str | None = None
 @mcp.tool()
 def sell_tiers(kind: str | None = None, variant: str | None = None,
                league: str | None = None, history: bool = False) -> dict[str, Any]:
-    """Read saved bulk sell tiers and study progress without making market requests."""
+    """Read saved bulk sell tiers and study progress without making market requests.
+
+    Legacy: stash_bands gives the same tiers as sell bands (lowest band about 0.5 divine)."""
     from . import trade_study
 
     return trade_study.sell_tiers(kind, variant, league=league, history=history)
@@ -571,6 +573,9 @@ def search_goal_regex(
 ) -> dict[str, Any]:
     """Generate a PoE2 stash/vendor search. Omit goal and spec for the selected goal.
 
+    Legacy: stash_search builds task-based searches (crafting bases, keep, sell, trash) from the
+    shared stash rules; use this one for saved custom goals.
+
     An ad-hoc spec has item_class, optional base, stats, exclude, item_level (default
     82), and depth (1–3, otherwise follows the companion). Stats and exclude are lists
     of mod IDs, group or stat IDs, or friendly keys. Nest a list for alternatives.
@@ -582,6 +587,51 @@ def search_goal_regex(
         if error:
             result["warning"] = error
     return result
+
+
+@mcp.tool()
+def stash_search(item_class: str, intent: str, variant: str | None = None, stage: str | None = None,
+                 element: str | None = None, copy_card: int | None = None) -> dict[str, Any]:
+    """Stash searches for one task, from the shared stash rules (data/stash_rules.yaml).
+
+    item_class: ring, amulet, belt, wand, staff, focus, jewel, tablet or waystone. intent: craft
+    (crafting bases), keep (for the build in stash.archetype), sell or trash; "check" returns the
+    valuable-as-is searches to run first (item_class is then ignored). variant: a base such as
+    Breach Ring or Sapphire, a tablet type such as Breach (required for tablets) or a waystone tier.
+    stage: early or late (default: stash.league_stage). element narrows wand and staff spell levels.
+    Each card is one in-game search (at most 250 characters) with what it accepts and skips, and
+    the open questions it depends on. copy_card (1 is the first) copies that card's search; copy
+    only when the user asks."""
+    from . import search_plan
+
+    data = search_goals.game_data()
+    if intent == "check":
+        result = search_plan.check_first(data, stage)
+    else:
+        result = search_plan.plan(data, search_plan.item_class(item_class), intent, stage, element=element,
+                                  variant=variant)
+    if copy_card is not None:
+        cards = result["cards"]
+        if not 1 <= copy_card <= len(cards):
+            raise ValueError(f"copy_card must be from 1 to {len(cards)}")
+        error = vendor.copy_to_clipboard(cards[copy_card - 1]["regex"])
+        result["copied"] = error is None
+        if error:
+            result["warning"] = error
+    return result
+
+
+@mcp.tool()
+def stash_bands(item_class: str, variant: str | None = None) -> dict[str, Any]:
+    """Sell bands from today's saved trade studies, highest price first, without market requests.
+
+    item_class: ring, amulet, jewel, tablet or waystone; variant: a base, tablet type or waystone
+    tier. Each band has a stash search, the price to list at, its sample size and how fresh the
+    study is. The lowest band lists at about 0.5 divine (a whole number of exalted orbs); cheaper
+    tiers are left out. Jackpots and thin probes are listed to price individually."""
+    from . import search_plan, stash_bands as bands
+
+    return bands.bands(search_plan.item_class(item_class), variant)
 
 
 @mcp.tool()

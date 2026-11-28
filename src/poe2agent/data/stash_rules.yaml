@@ -227,6 +227,16 @@ unverified:
     Tablets have no tier line. A "T15 tablet" is taken to be a tablet of item level 80 or higher
     (dropped in a tier 15 map); the item level is configurable as tablets.t15_item_level.
 
+# Sell in bands (stash_bands.py). The lowest band lists at about lowest_band_divine, written as a
+# whole number of the first of floor_currencies the study has a rate for (owner decision
+# 2026-11-28: about 0.5 divine, nothing cheaper is banded). A band's study is fresh for
+# fresh_hours and stale after stale_hours.
+sell:
+  lowest_band_divine: 0.5
+  floor_currencies: [exalted, chaos]
+  fresh_hours: 6
+  stale_hours: 24
+
 tablets:
   t15_item_level: 80
   t15_unverified: t15-tablets

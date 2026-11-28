@@ -568,6 +568,32 @@ reported as unavailable (use the keep searches; what they leave unhighlighted
 is the trash). Waystone and tablet keep searches still come from the bulk keep
 search below.
 
+```sh
+poe2 stash check                                # valuable as is: run these first
+poe2 stash plan ring --intent craft             # crafting bases
+poe2 stash plan staff --intent sell --stage late
+poe2 stash plan ring --intent craft --variant "Breach Ring" --copy 1
+poe2 stash plan tablet --intent craft --variant Breach
+poe2 stash plan amulet --intent keep --build caster-lightning-ci
+poe2 stash bands rings                          # sell bands from today's saved studies
+poe2 stash stage late                           # set stash.league_stage
+```
+
+Sell bands read the saved trade studies only (no market requests). The lowest
+band lists at about 0.5 divine, written as a whole number of exalted orbs at the
+study's exchange rate; cheaper tiers are not banded. Jackpots and probes too
+thin to band are listed to price individually. Each band shows how fresh its
+study is: fresh under 6 hours, aging under 24, stale after.
+
+The companion serves the same cards: `GET /api/stash/flows` (classes, variants,
+tasks, stage, build and the check-first cards), `POST /api/stash/plan`
+`{itemClass, intent, variant?, element?, stage?}`, `GET /api/stash/bands?class=`,
+`POST /api/stash/stage {stage}` and `POST /api/stash/copy {source, card, ...}`,
+which recompiles the card on the server, copies it and keeps a receipt that the
+cards show until their search changes. MCP exposes `stash_search` and
+`stash_bands`; `search_goal_regex` and `sell_tiers` stay for saved custom goals
+and the raw study tiers.
+
 ### Bulk keep and sell searches
 
 Keep goals cover T1, T7, T11, corrupted T15 and T16 waystones, eight tablet
