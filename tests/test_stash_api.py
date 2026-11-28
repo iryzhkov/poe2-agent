@@ -106,6 +106,9 @@ def test_stash_routes(stash_home, content, monkeypatch):
                                                     "card": band["id"]}).json()["copied"]
         assert copied[-1] == band["regex"]
 
+        page = client.get("/").text
+        assert "/static/stash.js" in page and "/static/stash.css" in page and "<span>Stash</span>" in page
+        assert "function openStash" in client.get("/static/stash.js").text
         assert client.post("/api/stash/copy", json={"source": "plan", "flow": flow, "card": "nope"}).status_code == 409
         assert client.post("/api/stash/plan", json={"itemClass": "boots", "intent": "craft"}).status_code == 400
         assert client.post("/api/stash/plan", json={"itemClass": "ring", "intent": "keep"}).status_code == 400

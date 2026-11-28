@@ -9,6 +9,12 @@ const itemSearch = {
   keepCandidateRevision: 0, keepModPage: 0, searchKind: "Gear",
 };
 
+// The Stash tab (stash.js) hosts this panel as "Custom search" in its own container; without it
+// the panel draws into the whole Searches view as before.
+function searchRoot() {
+  return $("stash-custom") || $("searches");
+}
+
 async function searchRequest(action = "", body = null) {
   if (itemSearch.sample) {
     const example = itemSearch.sample;
@@ -37,11 +43,11 @@ async function searchRequest(action = "", body = null) {
 }
 
 function openSearches(sample) {
-  if (itemSearch.listing || itemSearch.busy || $("searches").dataset.ready) return;
-  $("searches").dataset.ready = "true";
+  if (itemSearch.listing || itemSearch.busy || searchRoot().dataset.ready) return;
+  searchRoot().dataset.ready = "true";
   itemSearch.sample = sample || null;
   itemSearch.advanced = !!sample;
-  $("searches").innerHTML = `<p class="search-loading" role="status">Loading searches…</p>`;
+  searchRoot().innerHTML = `<p class="search-loading" role="status">Loading searches…</p>`;
   loadSearches();
 }
 
@@ -55,7 +61,7 @@ async function loadSearches() {
     drawSearches();
     if (itemSearch.advanced) await refreshSearchPreview();
   } catch (error) {
-    $("searches").innerHTML = `<p class="search-loading bad" role="status">${esc(error.message)}</p>
+    searchRoot().innerHTML = `<p class="search-loading bad" role="status">${esc(error.message)}</p>
       <button class="btn search-retry" data-search-action="reload">Retry</button>`;
   }
 }
@@ -144,7 +150,7 @@ function searchKind(goal) {
 function drawSearches() {
   const { goals, selected, depth } = itemSearch.listing;
   const advanced = itemSearch.mode === "keep" && itemSearch.advanced;
-  $("searches").innerHTML = `
+  searchRoot().innerHTML = `
     <header class="search-head">
       <div><h1>Item searches</h1>
         <div class="search-toggle search-mode" role="group" aria-label="Search mode">
@@ -195,7 +201,7 @@ const searchOptions = (entries, chosen) => entries.map(({ id, name }) =>
 
 function drawSearchEditor() {
   const draft = itemSearch.draft;
-  $("searches").innerHTML = `
+  searchRoot().innerHTML = `
     <header class="search-head">
       <div><h1>Custom goal</h1><p>Choose what the item needs and which modifiers block your craft.</p></div>
       <button class="btn" data-search-action="back">Back to goals</button>

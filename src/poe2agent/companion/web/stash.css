@@ -1,0 +1,112 @@
+/* The Stash tab (stash.js): a picker on the left, the search cards on the right. Landscape (iPad at
+   the stash, desktop) shows both columns; portrait and phones stack them and fold the picker into
+   a one-line crumb once a choice is made. Sizes follow style.css: em for layout, max(px, em) for type. */
+
+.stash-head { display: flex; align-items: center; justify-content: space-between; gap: 1.6em; padding-bottom: 1.4em; border-bottom: 1px solid var(--rule); flex: none; }
+.stash-head h1 { margin: 0; font: 800 max(26px, 3.6em)/1.1 "Inter Tight", Inter, sans-serif; }
+.stash-head-r { display: flex; align-items: center; gap: 1.2em; min-width: 0; }
+.stash-build { color: var(--dim); font-size: max(13px, 1.4em); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+
+.stash-body { display: grid; grid-template-columns: minmax(26em, 33em) minmax(0, 1fr); gap: 2.4em; flex: 1; min-height: 0; padding-top: 1.6em; }
+.stash-pick, .stash-cards { min-width: 0; min-height: 0; overflow: auto; padding-bottom: 1.6em; }
+.stash-crumb { display: none; }
+
+.stash-tasks { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .8em; }
+.stash-task {
+  display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: .35em;
+  min-height: max(64px, 7.4em); padding: .9em 1.1em; text-align: left;
+  color: var(--soft); background: var(--panel); border: 1px solid var(--rule); border-radius: .65em;
+}
+.stash-task strong { font: 700 max(15px, 1.8em)/1.1 "Inter Tight", Inter, sans-serif; }
+.stash-task span { color: var(--dim); font-size: max(12px, 1.25em); }
+.stash-task[aria-pressed="true"] { border-color: var(--here); color: var(--here); background: #211b0a; }
+.stash-label { margin: 1.6em 0 .6em; color: var(--dim); font-size: max(12px, 1.3em); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.stash-chips { display: flex; flex-wrap: wrap; gap: .5em; }
+.stash-chips button {
+  min-height: 44px; padding: 0 1em; border-radius: .45em; font-size: max(14px, 1.45em); font-weight: 700;
+  color: var(--soft); border: 1px solid var(--rule); background: var(--panel);
+}
+.stash-chips button[aria-pressed="true"] { color: #191000; background: var(--here); border-color: var(--here); }
+.stash-custom-open { display: block; min-height: 44px; margin-top: 1.8em; color: var(--dim); font-size: max(14px, 1.4em); font-weight: 600; text-decoration: underline; text-underline-offset: .2em; }
+
+.stash-title { margin: 1.4em 0 .4em; font: 800 max(18px, 2.3em)/1.15 "Inter Tight", Inter, sans-serif; }
+.stash-title:first-child, .stash-notice + .stash-title { margin-top: 0; }
+.stash-lead, .stash-empty { margin: 0 0 1em; color: var(--dim); font-size: max(14px, 1.5em); line-height: 1.4; }
+.stash-notice { margin: 0 0 1em; padding: .8em 1em; border-radius: .5em; background: #0f2418; color: var(--good); font-size: max(14px, 1.45em); font-weight: 600; }
+.stash-notice.bad { background: #2a0f0d; color: var(--bad); }
+
+.srule { margin-bottom: 1.2em; padding: 1.4em 1.6em; border: 1px solid var(--rule); border-radius: .8em; background: var(--panel); }
+.srule header { display: flex; align-items: baseline; justify-content: space-between; gap: 1em; }
+.srule h3 { margin: 0; min-width: 0; overflow-wrap: anywhere; font: 800 max(17px, 2.1em)/1.15 "Inter Tight", Inter, sans-serif; }
+.srule-count { flex: none; color: var(--here); font-size: max(13px, 1.35em); font-weight: 700; }
+.srule-why { margin: .5em 0 0; color: var(--soft); font-size: max(14px, 1.45em); line-height: 1.4; }
+.srule-skips { margin: .5em 0 0; color: var(--dim); font-size: max(13px, 1.3em); line-height: 1.4; }
+.srule.done { border-color: #1d3a29; }
+.srule.done h3 { color: var(--dim); }
+.srule.off { opacity: .75; border-style: dashed; }
+.srule.check { border-color: #4a3d12; }
+.scard-accepts { margin: .7em 0 0; padding-left: 1.2em; color: var(--soft); font-size: max(13px, 1.35em); line-height: 1.45; }
+.scard-more, .scard-unverified { margin-top: .4em; color: var(--dim); font-size: max(13px, 1.3em); }
+.scard-more summary, .scard-unverified summary, .scard-code summary { min-height: 32px; display: flex; align-items: center; cursor: pointer; }
+.scard-unverified { color: var(--here); }
+.scard-unverified ul { margin: .3em 0 0; padding-left: 1.2em; color: var(--dim); line-height: 1.45; }
+
+.sparts { margin-top: 1em; display: grid; gap: .6em; }
+.spart { display: flex; align-items: center; gap: 1.2em; padding: .7em .8em .7em 1em; border-radius: .6em; background: #000; border: 1px solid var(--rule); }
+.spart.next { border-color: var(--here); }
+.spart.done { opacity: .72; }
+.spart-main { flex: 1; min-width: 0; }
+.spart-label { display: block; color: var(--soft); font-size: max(13px, 1.35em); font-weight: 700; }
+.scard-code { color: var(--dim); font-size: max(12px, 1.25em); }
+.scard-code summary { gap: .8em; }
+.scard-code summary span { color: var(--faint); }
+.scard-code code { display: block; padding: .5em 0 .2em; user-select: text; -webkit-user-select: text; overflow-wrap: anywhere; color: var(--soft); font-size: max(12px, 1.3em); line-height: 1.45; }
+.scard-act { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: .3em; }
+.scard-copy {
+  /* Sized in its own em (its type), so 3.4em is about 56 px on the iPad. */
+  min-width: max(112px, 6.4em); min-height: max(56px, 3.1em); padding: 0 1em; border-radius: .35em;
+  font: 800 max(16px, 1.8em)/1 "Inter Tight", Inter, sans-serif; letter-spacing: .04em;
+  color: var(--ink); border: .14em solid #fff;
+}
+.scard-copy.next { color: #161000; background: var(--here); border-color: var(--here); }
+.scard-copy:disabled { opacity: .5; cursor: default; }
+.scard-receipt { color: var(--good); font-size: max(13px, 1.3em); font-weight: 700; white-space: nowrap; }
+.spart-more { min-height: 44px; color: var(--here); font-size: max(14px, 1.4em); font-weight: 700; text-align: left; }
+
+.sband { margin-bottom: 1.6em; }
+.sband-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: .4em 1.2em; margin: 0 0 .8em; }
+.sband-head h2 { margin: 0; font: 800 max(17px, 2em)/1.15 "Inter Tight", Inter, sans-serif; }
+.sband-floor { color: var(--dim); font-size: max(13px, 1.3em); }
+.sfresh { font-size: max(13px, 1.3em); font-weight: 700; white-space: nowrap; }
+.srule-skips .sfresh { font-size: inherit; }
+.sfresh::before { content: ""; display: inline-block; width: .7em; height: .7em; margin-right: .45em; border-radius: 50%; background: currentColor; }
+.sfresh.fresh { color: var(--good); }
+.sfresh.aging { color: var(--here); }
+.sfresh.stale, .sfresh.none { color: var(--bad); }
+
+.stash-back { flex: none; padding-bottom: 1em; }
+.stash-back .btn { min-height: 44px; }
+.stash-custom { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+
+@container app (orientation: portrait) {
+  .stash-body { display: block; }
+  .stash-pick, .stash-cards { overflow: visible; }
+  .stash-crumb {
+    display: flex; align-items: center; justify-content: space-between; gap: 1em; width: 100%;
+    min-height: 48px; padding: .6em 1em; margin-bottom: 1em; border: 1px solid var(--rule); border-radius: .6em;
+    background: var(--panel); color: var(--soft); font-size: max(14px, 1.6em); font-weight: 700; text-align: left;
+  }
+  .stash-crumb span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .stash-crumb b { flex: none; color: var(--here); }
+  .stash-pick:not(.folded) .stash-crumb { display: none; }
+  .stash-pick.folded .stash-pick-body { display: none; }
+  .stash-pick-body { margin-bottom: 1.6em; }
+}
+
+@container app (orientation: portrait) and (max-width: 600px) {
+  .stash-head { flex-wrap: wrap; }
+  .stash-head-r { width: 100%; justify-content: space-between; }
+  .spart { flex-wrap: wrap; }
+  .scard-act { width: 100%; flex-direction: row; align-items: center; justify-content: space-between; }
+  .scard-copy { flex: 1; }
+}

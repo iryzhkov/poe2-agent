@@ -21,6 +21,7 @@
 <link rel="stylesheet" href="/static/style.css">
 <link rel="stylesheet" href="/static/sell.css">
 <link rel="stylesheet" href="/static/keep.css">
+<link rel="stylesheet" href="/static/stash.css">
 </head>
 <body>
 <!-- The page is drawn inside .app; every size in it is an em that scales with the screen (see style.css). -->
@@ -32,7 +33,7 @@
       <div class="tabs">
         <button class="tab" data-view="field"><span>Field</span></button>
         <button class="tab" data-view="items"><span>Items</span></button>
-        <button class="tab" data-view="searches"><span>Searches</span></button>
+        <button class="tab" data-view="searches"><span>Stash</span></button>
         <button class="tab" data-view="run"><span>Run</span></button>
       </div>
       <div class="topr">
@@ -53,12 +54,13 @@
     <section class="view" id="field"></section>
     <section class="view" id="items"></section>
     <section class="view" id="run"></section>
-    <section class="view" id="searches" aria-label="Item searches"></section>
+    <section class="view" id="searches" aria-label="Stash searches"></section>
   </div>
 </div>
 <script src="/static/keep.js"></script>
 <script src="/static/searches.js"></script>
 <script src="/static/sell.js"></script>
+<script src="/static/stash.js"></script>
 <script src="/static/app.js"></script>
 </body>
 </html>

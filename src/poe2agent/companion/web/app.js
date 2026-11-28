@@ -1780,7 +1780,7 @@ function render() {
   const searchView = view === "searches" || (view === "items" && state?.mapping);
   $("scr").classList.toggle("show-searches", !!searchView);
   if (searchView) {
-    openSearches(fixture?.searches);
+    openStash();
     if (!fixture) updateLastSearchSent(state?.lastSearchSent);
   }
   for (const tab of document.querySelectorAll(".tab")) tab.classList.toggle("on", tab.dataset.view === view);

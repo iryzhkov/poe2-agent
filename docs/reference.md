@@ -484,9 +484,27 @@ is no record. An active run with no recorded level starts in the first band.
 Set `POE2AGENT_VENDOR_AUTO_COPY=0` in the companion service environment to
 turn off automatic copying. The **Copy** button still works.
 
+### The Stash tab
+
+The companion's **Stash** tab starts from the task, not the item slot. On the
+left: **Check first** (valuable-as-is items: Breach and special bases, amulets
+with +3 to all spell skills, wands and staves with top spell levels, tablet
+jackpots), **Find crafting bases**, **Sort loot** (keep for the build template
+and trash) and **Sell in bands**, then the item class and an optional base,
+tablet type or spell element. On the right, the cards: each rule once with what
+it accepts and skips and any fact not yet confirmed in game, then one row per
+search with a large **Copy** button. A copy leaves a receipt on the row
+("Copied 14:02 ✓") and the next search of the rule is highlighted; on the
+gaming PC itself the browser's clipboard is written too. **Sell in bands**
+lists today's study bands highest first, each with its list price, sample
+size and how old the prices are. The header switches the league stage
+(`stash.league_stage`). On a portrait iPad or a phone the picker folds into a
+one-line crumb once a choice is made. **Custom search** opens the goal editor
+described below, unchanged.
+
 ### Mapping item searches
 
-Open **Searches** on the companion or use **Items** in a mapping hideout.
+Open **Stash → Custom search** on the companion or use **Items** in a mapping hideout.
 **Generic loot** is selected by default. Choose a goal and tap **Copy to PC**,
 then paste the entire string, including quotes, into the stash or vendor search.
 On hideout entry after the tracker has seen a map or recorded a finished campaign, the companion copies the
@@ -629,7 +647,7 @@ higher summed waystone cutoffs and higher tablet or jewel rolls. Jewel and
 jewellery keep strings highlight any of the shown strong rolls. The search
 preview identifies thresholds omitted to fit the game's 250-character limit.
 
-In companion **Searches → Sell**, choose a kind and tap **Queue study**
+In companion **Stash → Custom search → Sell**, choose a kind and tap **Queue study**
 on the target you want priced. The companion works through the queue one
 target at a time, even with the tablet closed. The estimated time includes
 studies ahead of yours and uses the current trade search spacing. Some

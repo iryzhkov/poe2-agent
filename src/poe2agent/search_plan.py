@@ -363,10 +363,8 @@ def _accepts(rule: Rule) -> list[str]:
         accepts.append(f"Item level {rule.scope.min_item_level} or higher")
     for group in rule.groups:
         items = [describe(line) for line in group.lines] + [_plain(pattern) for pattern in group.patterns]
-        if len(rule.groups) > 1 or len(items) > 1:
-            accepts.append(f"{group.label}: " + "; ".join(items) if len(items) > 1 else items[0])
-        else:
-            accepts.extend(items)
+        # One entry per line, so a reader can scan them; with several groups each says its group.
+        accepts.extend(f"{group.label}: {item}" if len(rule.groups) > 1 else item for item in items)
     return accepts
 
 

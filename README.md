@@ -174,8 +174,10 @@ wins over a `POE2AGENT_*` environment variable, which wins over the file. Every 
 - **Shop search** (`poe2 vendor-regex`): the vendor search string for your level (movement speed,
   skill levels, charms) within the game's 250-character limit; the companion offers it in town.
   [Details](docs/reference.md#vendor-and-stash-search).
-- **Stash searches** (`poe2 search`, the Searches tab): searches by item slot and goal for keeping
-  and selling, shortened to fit the game's search box. [Details](docs/reference.md#bulk-keep-and-sell-searches).
+- **Stash searches** (`poe2 stash`, the Stash tab): searches by task (check first, crafting bases,
+  keep and trash, sell in bands at today's study prices) from one set of rules, proven against the
+  game data and split, never cut, to fit the game's search box; the older goal editor stays as
+  Custom search (`poe2 search`). [Details](docs/reference.md#bulk-keep-and-sell-searches).
 - **Build planning** (`poe2 load`, `tree`, `item`, `gem`, `library`): Path of Building Community's
   PoE2 engine run headless, for what-if questions about the passive tree, items and gems, levelling
   plans checked against the campaign, and gear theorycrafting. Also an MCP server, so an AI agent can
