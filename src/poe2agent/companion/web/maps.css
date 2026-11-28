@@ -1,0 +1,127 @@
+/* Mapping mode (maps.js): the map card in a map, the Session and Trade panels in the hideout. The
+   campaign glance's palette and fixed slots: racing colours only for times against the player's own
+   average and for price moves, red for deaths and stale data that needs attention, the rest quiet. */
+
+.mhero { flex: none; display: flex; align-items: flex-end; justify-content: space-between; gap: 3em; padding-bottom: 1.2em; border-bottom: 2px solid var(--rule); }
+.mzb { min-width: 0; display: flex; flex-direction: column; gap: .5em; }
+.mzb .labrow { display: flex; align-items: center; gap: 1em; }
+.mname { font: 800 7.2em/1 "Inter Tight", Inter, sans-serif; letter-spacing: -.03em; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mtag { font: 800 1.2em/1 Inter, system-ui, sans-serif; letter-spacing: .12em; text-transform: uppercase; padding: .35em .6em; border-radius: .3em; color: var(--pb, #b48cff); box-shadow: inset 0 0 0 .12em currentColor; }
+.mtag.unique { color: var(--here); }
+.mstat { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: .4em; }
+.mclock { font: 800 7.2em/.9 "Inter Tight", Inter, sans-serif; font-variant-numeric: tabular-nums; letter-spacing: -.02em; color: var(--ink); }
+.mclock.good { color: var(--good); }
+.mclock.bad { color: var(--bad); }
+.msub { font: 600 1.5em/1 Inter, system-ui, sans-serif; color: var(--dim); }
+
+.mgrid { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); gap: 1.4em; margin-top: 1.6em; }
+.mtile { min-width: 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: center; gap: .6em; padding: 1.4em 2em; border-radius: .8em; background: #111; box-shadow: inset 0 0 0 2px #262626; }
+.mtile > b { font: 800 5.6em/1 "Inter Tight", Inter, sans-serif; letter-spacing: -.02em; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.mtile > b.say, .mtx > b.say { font-size: 3em; line-height: 1.1; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+.mtile > span, .mtx > span { font: 600 1.6em/1.3 Inter, system-ui, sans-serif; color: var(--soft); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.mtile.quiet > b { color: #6a6a6a; }
+.mtile.quiet > span { color: var(--dim); }
+.mtile.dth.bad { box-shadow: inset 0 0 0 2px var(--bad); }
+.mtile.dth.bad > b { color: var(--bad); }
+.mtile.dth:not(.bad) > b { color: #6a6a6a; }
+.mtile.special { flex-direction: row; align-items: center; gap: 1.6em; box-shadow: inset .5em 0 0 var(--pb, #b48cff), inset 0 0 0 2px #2f2640; }
+.mtx { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: .5em; }
+.mschem { flex: none; margin: 0; display: flex; flex-direction: column; align-items: center; gap: .4em; }
+.mschem svg { width: 11em; height: 11em; fill: none; stroke: #5a5a5a; stroke-width: 4; stroke-linecap: round; }
+.mschem .st { fill: var(--soft); stroke: none; }
+.mschem .bo { fill: var(--pb, #b48cff); stroke: none; }
+.mschem figcaption { font: 600 1.2em/1.2 Inter, system-ui, sans-serif; color: var(--dim); text-align: center; max-width: 12em; }
+.mstrip { flex: none; display: flex; align-items: baseline; gap: 1.2em; margin-top: 1.2em; padding-top: 1em; border-top: 2px solid var(--rule); font: 600 1.7em/1.2 Inter, system-ui, sans-serif; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mstrip .lab { font-size: .7em; }
+
+/* The hideout: Session and Trade side by side where both fit, the one in focus bright and the
+   other dimmed; the focus moves with a gentle fade. */
+.hhead .mname { font-size: 5em; }
+.hhead .mstat .lab { text-transform: none; letter-spacing: 0; font-size: 1.6em; color: var(--dim); }
+.hide2 { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 2em; margin-top: 1.6em; }
+.hpanel { min-width: 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 1em; padding: 1.6em 2em; border-radius: .8em; background: #111; box-shadow: inset 0 0 0 2px #262626; transition: opacity .6s ease, box-shadow .6s ease, background-color .6s ease; cursor: pointer; }
+/* The panel in focus: full strength, a bright frame and a lifted background; the other stays readable. */
+.hide2[data-lead="summary"] .hsum, .hide2[data-lead="trade"] .htrade { opacity: 1; background: #161616; box-shadow: inset 0 0 0 2px #6a6a6a; }
+@media (prefers-reduced-motion: reduce) { .hpanel { transition: none; } }
+.hlab { flex: none; display: flex; justify-content: space-between; align-items: baseline; gap: 1em; }
+.hlast .hrow { display: flex; align-items: baseline; gap: .8em; min-width: 0; }
+.hlast .hrow b { font: 800 3.4em/1.05 "Inter Tight", Inter, sans-serif; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.hlast .hrow small { flex: none; font: 700 1.6em/1 Inter, system-ui, sans-serif; color: var(--dim); }
+.hclock { flex: none; margin-left: auto; font: 800 3.4em/1 "Inter Tight", Inter, sans-serif; font-variant-numeric: tabular-nums; color: var(--ink); }
+.hclock.good { color: var(--good); }
+.hclock.bad { color: var(--bad); }
+.hlast.quiet .hrow b { color: #6a6a6a; font-size: 2.4em; }
+.hsub { font: 600 1.5em/1.3 Inter, system-ui, sans-serif; color: var(--dim); }
+.hstats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1em 1.6em; padding: 1em 0; border-top: 2px solid var(--rule); border-bottom: 2px solid var(--rule); }
+.hstat { min-width: 0; display: flex; flex-direction: column; gap: .3em; }
+.hstat span { font: 700 1.2em/1.1 Inter, system-ui, sans-serif; letter-spacing: .1em; text-transform: uppercase; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hstat b { font: 800 2.8em/1 "Inter Tight", Inter, sans-serif; font-variant-numeric: tabular-nums; color: var(--ink); }
+.hstat.bad b { color: var(--bad); }
+.hxp { display: flex; align-items: baseline; gap: .8em; font: 600 1.6em/1.2 Inter, system-ui, sans-serif; color: var(--soft); }
+.hxp b { font: 800 1.6em/1 "Inter Tight", Inter, sans-serif; color: var(--ink); }
+
+.epulse { display: flex; flex-direction: column; margin-bottom: 1em; }
+.erow { display: grid; grid-template-columns: minmax(0, 1fr) auto 6.4em 5.6em; align-items: center; column-gap: 1.2em; min-height: 3.4em; border-bottom: 2px solid var(--rule); }
+.erow[data-pulse] { cursor: pointer; }
+.elab { font: 700 1.6em/1.2 Inter, system-ui, sans-serif; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.erow > b { font: 800 2em/1 "Inter Tight", Inter, sans-serif; font-variant-numeric: tabular-nums; color: var(--ink); white-space: nowrap; }
+.erow.none > b { color: var(--dim); font-size: 1.5em; }
+.chg { font: 800 1.6em/1 "Inter Tight", Inter, sans-serif; font-style: normal; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; color: var(--dim); }
+.chg.good { color: var(--good); }
+.chg.bad { color: var(--bad); }
+.spk { width: 5.6em; height: 1.7em; fill: none; stroke: #7a7a7a; stroke-width: 1.4; stroke-linejoin: round; }
+.emov { display: flex; flex-wrap: wrap; gap: .4em 1.6em; padding: .6em 0 .8em; border-bottom: 2px solid var(--rule); font: 600 1.4em/1.3 Inter, system-ui, sans-serif; color: var(--soft); }
+.emov .chg { font-size: 1em; margin-left: .3em; }
+.eavg { color: var(--dim); }
+.sells { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.srow { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto; column-gap: 1.2em; align-items: baseline; min-height: 44px; padding: .6em 0; border-bottom: 2px solid var(--rule); text-align: left; cursor: pointer; }
+.srow > span { font: 700 1.7em/1.2 Inter, system-ui, sans-serif; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.srow > b { font: 800 1.8em/1 "Inter Tight", Inter, sans-serif; color: var(--good); white-space: nowrap; }
+.srow > small { grid-column: 1 / -1; font: 600 1.3em/1.2 Inter, system-ui, sans-serif; color: var(--dim); }
+.srow > small:empty { display: none; }
+.srow.stale > span, .srow.stale > b { color: var(--dim); }
+.srow.none { cursor: default; }
+.srow.none > span { color: var(--dim); }
+.study { margin-top: auto; padding-top: .8em; font: 600 1.4em/1.3 Inter, system-ui, sans-serif; color: var(--dim); }
+.study.attn { color: var(--here); }
+.tline { display: none; }
+.mrun { display: flex; align-items: baseline; gap: 1.2em; margin-bottom: 1.2em; padding: .8em 1.2em; border-radius: .6em; background: #111; box-shadow: inset 0 0 0 2px #262626; font: 600 1.5em/1.3 Inter, system-ui, sans-serif; color: var(--soft); }
+.mrun .lab { flex: none; font-size: .75em; }
+
+/* Portrait tablet: one slot, the panels cross-fade in it. */
+@container app (orientation: portrait) {
+  .mname { font-size: 6em; }
+  .mclock { font-size: 6em; }
+  .mgrid { grid-template-columns: minmax(0, 1fr); grid-template-rows: repeat(4, 16em); }
+  .hide2 { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; }
+  .hpanel { grid-area: 1 / 1; opacity: 0; pointer-events: none; }
+  .hide2[data-lead="summary"] .hsum, .hide2[data-lead="trade"] .htrade { opacity: 1; pointer-events: auto; }
+}
+
+/* Phone: the panels stack; Trade is one line (the divine rate, bands ready) that opens on a tap. */
+@container app (orientation: portrait) and (max-width: 600px) {
+  .mhero { flex-wrap: wrap; gap: 1em; }
+  .mzb { flex: 0 0 100%; }
+  .mstat { align-items: flex-start; }
+  .mgrid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: 14em 16em; }
+  .mgrid .nts, .mgrid .xpt { grid-column: 1 / -1; }
+  .mgrid { grid-template-rows: 14em 16em 14em; }
+  .mtile > b { font-size: 4.6em; }
+  .hpanel, .hide2 .hpanel { grid-area: auto; opacity: 1; pointer-events: auto; box-shadow: inset 0 0 0 2px #262626; }
+  .hide2 { flex: none; grid-template-rows: auto auto; align-content: start; }
+  .hpanel { overflow: visible; }
+  .htrade:not(.open) { padding-top: .6em; padding-bottom: .6em; }
+  .htrade .tline { display: flex; align-items: center; gap: .8em; min-height: 44px; width: 100%; font: 700 max(1.8em, 12px)/1.2 Inter, system-ui, sans-serif; color: var(--ink); text-align: left; }
+  .htrade .tline .chg { font-size: 1em; }
+  .htrade .tline i { margin-left: auto; font-style: normal; color: var(--dim); }
+  .htrade:not(.open) .tbody { display: none; }
+  .htrade .tbody { display: flex; flex-direction: column; gap: 1em; }
+}
+
+/* A floor for small type, as in style.css: never under 9 px on a phone. */
+.mtile > span, .mtx > span, .hsub, .msub, .mstrip, .elab, .srow > span, .study, .mrun, .emov { font-size: max(1.5em, 10px); }
+.mtag, .hstat span, .srow > small, .mschem figcaption, .mstrip .lab, .mrun .lab, .hhead .mstat .lab { font-size: max(1.2em, 9px); }
+.hlast .hrow small { font-size: max(1.6em, 9px); }
+.chg, .hxp, .srow > b { font-size: max(1.6em, 11px); }
+.erow > b { font-size: max(2em, 12px); }
+.spk { width: max(5.6em, 36px); height: max(1.7em, 11px); }

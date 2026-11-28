@@ -12,6 +12,7 @@ import contextlib
 import hashlib
 import json
 import sys
+import threading
 import time
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
@@ -26,8 +27,10 @@ from starlette.responses import FileResponse, JSONResponse, Response, StreamingR
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
+from .. import economy_snapshots
 from .. import (bulk_items, filter_watchdog, item_check, paths, search_goals, search_plan, settings, stash_bands,
                study_queue, trade_study, vendor)
+from . import trade as trade_panel
 from .content import Content
 from .inputwatch import ControllerWatch
 from .journal import Journal
@@ -506,7 +509,12 @@ def create_app(companion: Companion | None = None) -> Starlette:
         companion.schedule_vendor_copy()
         task = asyncio.create_task(companion.watch())
         queue_task = asyncio.create_task(study_queue.watch())
+        # The hourly poe.ninja snapshots (economy_snapshots; economy.hourly_snapshots, checked on
+        # every tick), on a daemon thread that never raises into the server.
+        snapshots_stop = threading.Event()
+        economy_snapshots.start_thread(snapshots_stop)
         yield
+        snapshots_stop.set()
         for running in (task, queue_task, *companion._tasks):
             running.cancel()
             with contextlib.suppress(asyncio.CancelledError):
@@ -952,7 +960,13 @@ def create_app(companion: Companion | None = None) -> Starlette:
         except (OSError, ValueError) as exc:
             return JSONResponse({"error": str(exc)}, status_code=400)
 
+    async def trade(request: Request) -> Response:
+        """The hideout's Trade panel (companion.trade.panel): the economy pulse, sell bands ready to
+        list and the study status. Read from saved data only; nothing asks a market."""
+        return JSONResponse(await asyncio.to_thread(trade_panel.panel))
+
     routes = [
+        Route("/api/trade", trade),
         Route("/api/stash/flows", stash_flows),
         Route("/api/stash/bands", stash_bands_view),
         Route("/api/stash/{action:str}", stash_action, methods=["POST"]),

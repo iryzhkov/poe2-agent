@@ -98,6 +98,9 @@ create table if not exists events (
   area text, data text not null
 );
 create index if not exists afk_run on afk(run_id);
+-- Every level-up the log shows, any character, inside a run or not (mapping's XP per hour reads them).
+create table if not exists levels (time real not null, character text, class text, level integer not null);
+create index if not exists levels_time on levels(time);
 create index if not exists visits_run on visits(run_id);
 create index if not exists gaps_run on gaps(run_id);
 create index if not exists events_run on events(run_id);
@@ -367,6 +370,15 @@ class Tracker:
             )
             self.entered = when
             self.set_meta("entered", when)
+        elif run is None and open_visit["run_id"] == 0:
+            # The endgame's history (run 0) gets the same unknown gap and resume visit.
+            self.db.execute("insert into gaps (run_id, started, ended) values (0, ?, ?)", (last, when))
+            self.db.execute(
+                "insert into visits (run_id, area, area_level, seed, entered, char_level, reason) values (0, ?, ?, ?, ?, ?, 'resume')",
+                (open_visit["area"], open_visit["area_level"], open_visit["seed"], when, open_visit["char_level"]),
+            )
+            self.entered = when
+            self.set_meta("entered", when)
         return True
 
     # Runs
@@ -506,6 +518,14 @@ class Tracker:
                 "insert into visits (run_id, area, area_level, seed, entered, char_level) values (?, ?, ?, ?, ?, ?)",
                 (run["id"], area, area_level, event.data.get("seed"), when, run["level"]),
             )
+        elif run is None:
+            # Outside a run (mapping after the campaign, hideouts, hubs): the visit is kept under run 0,
+            # the endgame's own history, so maps can be timed and counted (companion.maps).
+            level = self._meta("char_level")
+            self.db.execute(
+                "insert into visits (run_id, area, area_level, seed, entered, char_level) values (0, ?, ?, ?, ?, ?)",
+                (area, area_level, event.data.get("seed"), when, int(level) if level else None),
+            )
         self.area, self.area_level, self.entered, self.seed = area, area_level, when, event.data.get("seed")
         self.set_meta("area", area)
         self.set_meta("area_level", area_level)
@@ -515,9 +535,14 @@ class Tracker:
 
     def _on_level(self, event: Event) -> bool:
         run = self.active_run()
-        if run is None:
-            return False
         name, level = event.data["character"], event.data["level"]
+        self.db.execute("insert into levels (time, character, class, level) values (?, ?, ?, ?)", (event.time, name, event.data["class"], level))
+        if run is None:
+            # Mapping: the character the log last levelled is the one playing (no party filter here).
+            self.set_meta("char", name)
+            self.set_meta("char_class", event.data["class"])
+            self.set_meta("char_level", level)
+            return True
         check = self._identity_check()
         if check and check["run"] == run["id"]:
             other = run["character"] is not None and run["character"] != name
@@ -536,6 +561,9 @@ class Tracker:
             "update runs set character = ?, class = ?, level = ? where id = ?",
             (name, event.data["class"], level, run["id"]),
         )
+        self.set_meta("char", name)
+        self.set_meta("char_class", event.data["class"])
+        self.set_meta("char_level", level)
         return True
 
     def _on_naming(self, event: Event) -> bool:
@@ -563,7 +591,17 @@ class Tracker:
 
     def _on_death(self, event: Event) -> bool:
         run = self.active_run()
-        if run is None or run["character"] not in (None, event.data["character"]):
+        if run is None:
+            # Outside a run the death is the endgame's (run 0) when it is the character playing.
+            if self._meta("char") not in (None, event.data["character"]):
+                return False
+            level = self._meta("char_level")
+            self.db.execute(
+                "insert into deaths (run_id, time, area, char_level) values (0, ?, ?, ?)",
+                (event.time, self.area, int(level) if level else None),
+            )
+            return True
+        if run["character"] not in (None, event.data["character"]):
             return False
         self.db.execute(
             "insert into deaths (run_id, time, area, char_level) values (?, ?, ?, ?)",
@@ -859,10 +897,11 @@ class Tracker:
         return changed
 
     def _open_afk(self, when: float, reason: str) -> None:
-        run = self.active_run()
-        if run is None or self.afk_since() is not None:
+        if self.afk_since() is not None:
             return
-        self.db.execute("insert into afk (run_id, started, reason) values (?, ?, ?)", (run["id"], when, reason))
+        run = self.active_run()
+        # Outside a run AFK still counts, for the endgame (run 0): mapping's XP per hour leaves it out.
+        self.db.execute("insert into afk (run_id, started, reason) values (?, ?, ?)", (run["id"] if run is not None else 0, when, reason))
 
     def close_afk(self, when: float) -> None:
         """End the open AFK interval, if any. It never ends before it started."""

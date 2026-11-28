@@ -1770,6 +1770,9 @@ function predictHtml(proj) {
 // ---------- drawing ----------
 
 function autoView() {
+  // Mapping: the Field view is the map card in a map and the Session and Trade panels in the hideout
+  // (maps.js); the Stash searches stay one tab away.
+  if (mapsActive(state)) return "field";
   return state && state.mode === "items" ? "items" : "field";
 }
 
@@ -1839,9 +1842,10 @@ function render() {
   const linkWords = fixture ? "" : link === "live" ? "Live" : link === "down" ? "Reconnecting…" : "";
   linkEl.innerHTML = linkWords ? `<span>${linkWords}</span>` : "";
   linkEl.title = linkWords;
-  if (view === "field") setHtml("field", fieldHtml());
+  if (view === "field") setHtml("field", mapsActive(state) ? mapsFieldHtml() : fieldHtml());
   else if (view === "items" && !searchView) setHtml("items", itemsHtml());
-  else if (view === "run") setHtml("run", runHtml());
+  else if (view === "run") setHtml("run", mapsRunHtml() + runHtml());
+  $("scr").classList.toggle("mapping", view === "field" && mapsActive(state));
   peripheral();
   tick();
   fit();
@@ -2044,6 +2048,7 @@ function tick() {
       continue;
     }
     if (kind === "zone") text = clock(zone);
+    else if (kind === "mapclock") text = mapTimer(el, kind, drift);
     else if (kind === "delta") {
       text = delta == null ? "–" : signed(delta);
       const pace = paceClass(delta);
@@ -2504,7 +2509,8 @@ function notesHint() {
 // Town, hideouts, AFK and a quiet log dim the page to its timers; a tap wakes it for a minute.
 function dimmed() {
   if (!state || Date.now() < wakeUntil || prefsOpen) return false;
-  return state.mode === "items" || !!state.afk || gameQuiet();
+  // The mapping hideout's Session and Trade panels are read between maps, so they are not dimmed.
+  return (state.mode === "items" && !mapsActive(state)) || !!state.afk || gameQuiet();
 }
 
 function leftHtml() {

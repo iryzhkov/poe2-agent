@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -71,6 +72,25 @@ def is_fresh(cache_name: str, max_age: int) -> bool:
     return cache.exists() and time.time() - cache.stat().st_mtime < max_age
 
 
+def _headers(headers: Any) -> dict[str, str]:
+    """Response headers as a dict with lower-case names (empty when there are none)."""
+    try:
+        return {str(name).lower(): str(value) for name, value in headers.items()} if headers is not None else {}
+    except AttributeError:
+        return {}
+
+
+def _request(url: str, headers: dict[str, str] | None = None) -> tuple[Any, dict[str, str]]:
+    """One GET to poe.ninja: the parsed JSON body and the response headers (lower-case names).
+
+    Network and parse errors are raised as they are (OSError, urllib.error.HTTPError, ValueError);
+    callers decide whether to fall back to a cached copy.
+    """
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json", **(headers or {})})
+    with urllib.request.urlopen(request, timeout=30) as response:
+        return json.loads(response.read()), _headers(getattr(response, "headers", None))
+
+
 def _get(url: str, cache_name: str, max_age: int, stale_ok: bool = True) -> Any:
     """JSON from poe.ninja through the cache. On a failed request, stale_ok returns an expired
     cached copy (price lookups prefer old prices to none); without it the failure is raised, so
@@ -78,10 +98,8 @@ def _get(url: str, cache_name: str, max_age: int, stale_ok: bool = True) -> Any:
     cache = _cache_dir() / cache_name
     if is_fresh(cache_name, max_age):
         return json.loads(cache.read_text(encoding="utf-8"))
-    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
     try:
-        with urllib.request.urlopen(request, timeout=30) as response:
-            data = json.loads(response.read())
+        data, _ = _request(url)
     except (OSError, ValueError) as exc:
         if stale_ok and cache.exists():
             return json.loads(cache.read_text(encoding="utf-8"))  # stale beats nothing
@@ -140,6 +158,30 @@ def overview_cache_name(league: str, kind: str) -> str:
 def overview(league: str, kind: str, max_age: int = CACHE_SECONDS, stale_ok: bool = True) -> dict[str, Any]:
     query = urllib.parse.urlencode({"league": league, "type": kind})
     return _get(f"{BASE_URL}/economy/exchange/current/overview?{query}", overview_cache_name(league, kind), max_age, stale_ok)
+
+
+def overview_fresh(league: str, kind: str, etag: str | None = None) -> tuple[dict[str, Any] | None, dict[str, str]]:
+    """An exchange overview straight from poe.ninja, ignoring the hour-long file cache.
+
+    With etag (from an earlier response's ETag header) the request is conditional: when poe.ninja
+    answers 304 Not Modified the result is (None, headers). New data is also written to the file
+    cache, so other price lookups get it without asking again. Failures raise FetchError and never
+    fall back to a cached copy, so a caller that paces itself sees every failure.
+    """
+    query = urllib.parse.urlencode({"league": league, "type": kind})
+    url = f"{BASE_URL}/economy/exchange/current/overview?{query}"
+    try:
+        data, headers = _request(url, {"If-None-Match": etag} if etag else None)
+    except urllib.error.HTTPError as exc:
+        if exc.code == 304:
+            return None, _headers(exc.headers)
+        raise FetchError(f"Could not fetch prices from poe.ninja: {exc}", exc.code, _retry_after(exc.headers)) from exc
+    except (OSError, ValueError) as exc:
+        raise FetchError(f"Could not fetch prices from poe.ninja: {exc}", getattr(exc, "code", None), _retry_after(getattr(exc, "headers", None))) from exc
+    cache = _cache_dir() / overview_cache_name(league, kind)
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    cache.write_text(json.dumps(data), encoding="utf-8")
+    return data, headers
 
 
 def details_cache_name(league: str, kind: str, details_id: str) -> str:

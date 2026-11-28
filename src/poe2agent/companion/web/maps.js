@@ -1,0 +1,311 @@
+// Mapping mode (companion.maps, companion.trade): after the campaign the Field view is a map card while
+// in a map, and in the hideout a Session panel and a Trade panel. The same colours and fixed slots as
+// the campaign glance: racing colours only for times against the player's own average, red only for
+// deaths and stale data that needs attention, everything else quiet. Shared helpers (esc, clock,
+// signed, icon, post, render, state) come from app.js, which loads after this file.
+"use strict";
+
+const MAP_KINDS = ["map", "hideout", "hub", "sanctum"];
+const TRADE_REFRESH_MS = 120000; // the Trade panel's data is read again at most this often
+const MAP_EVEN = 10; // within this many seconds of the average a map time is level with it
+const UNIT_WORDS = { exalted: "ex", divine: "div" };
+
+let tradeData = null; // GET /api/trade: {pulse, sell, study}
+let tradeAt = 0;
+let tradeLoading = false;
+let hideoutPick = { entered: null, pick: null }; // a tap's choice of panel for this hideout visit
+let hideoutTimer = null;
+let tradeOpen = false; // phone: the one-line Trade panel expanded
+let moversOpen = null; // the pulse row showing its movers
+
+function mapsActive(st) {
+  return !!(st && st.maps && MAP_KINDS.includes(st.maps.kind));
+}
+
+function mapPace(seconds, average) {
+  if (average == null || seconds == null) return "";
+  if (Math.abs(seconds - average) <= MAP_EVEN) return "even";
+  return seconds < average ? "good" : "bad";
+}
+
+// The live map clock for tick(): the map's time so far, coloured against the player's own average.
+function mapTimer(el, kind, drift) {
+  const card = state && state.maps && state.maps.map;
+  if (kind !== "mapclock" || !card) return "";
+  const seconds = card.seconds + drift;
+  const pace = mapPace(seconds, card.average);
+  for (const name of ["good", "bad", "even"]) el.classList.toggle(name, pace === name);
+  return clock(seconds);
+}
+
+function mapsFieldHtml() {
+  const m = state.maps;
+  if (m.kind === "map" && m.map) return mapCardHtml(m);
+  return hideoutHtml(m);
+}
+
+// ---------- in a map ----------
+
+function mapCardHtml(m) {
+  const card = m.map;
+  const tag = card.special ? `<span class="mtag ${esc(card.special)}">${card.special === "pinnacle" ? "Pinnacle" : "Unique map"}</span>` : "";
+  const head = `<header class="mhero"><div class="mzb"><div class="labrow"><span class="lab">${esc(["Map", card.tierWords].filter(Boolean).join(" · "))}</span>${tag}</div><div class="mname">${esc(card.name)}</div></div>`
+    + `<div class="mstat"><div class="lab">This map</div><div class="big mclock" data-timer="mapclock">–</div><div class="msub">${esc(card.average != null ? `avg ${clock(card.average)}` : "no time yet")}</div></div></header>`;
+  const times = card.count ? `avg ${clock(card.average)} · best ${clock(card.best)}` : "first time this league";
+  const record = `<section class="mtile rec"><div class="lab">Run before</div><b>${esc(ordinalWord(card.ordinal))}</b><span>${esc(times)}</span></section>`;
+  const deaths = `<section class="mtile dth${card.deaths ? " bad" : ""}"><div class="lab">Deaths here</div><b>${esc(card.deaths)}</b><span>${esc(card.deaths ? "in this map" : "none")}</span></section>`;
+  const notes = card.special ? specialTileHtml(card) : notesTileHtml(card);
+  const xp = xpTileHtml(m.xp);
+  return `${head}<div class="mgrid">${record}${deaths}${notes}${xp}</div>${sessionStripHtml(m)}`;
+}
+
+function ordinalWord(number) {
+  const n = Number(number) || 1;
+  const suffix = n % 100 >= 11 && n % 100 <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" }[n % 10] || "th");
+  return `${n}${suffix} time`;
+}
+
+function notesTileHtml(card) {
+  const notes = card.notes;
+  if (!notes) return `<section class="mtile nts quiet"><div class="lab">Map notes</div><b class="say">No notes</b><span>no sourced notes for this map yet</span></section>`;
+  const unsure = notes.confidence === "low" ? " · notes unsure" : "";
+  const head = notes.line || notes.note || "";
+  const more = [notes.line ? notes.note : "", notes.juice].filter(Boolean);
+  return `<section class="mtile nts"><div class="lab">Map notes${esc(unsure)}</div>${head ? `<b class="say">${esc(head)}</b>` : ""}${more.map((text) => `<span>${esc(text)}</span>`).join("")}</section>`;
+}
+
+// A pinnacle or unique map: its bosses (game data), the fight note, and a schematic only when the notes
+// document the layout (never for a random-layout map).
+function specialTileHtml(card) {
+  const bosses = (card.bosses || []).slice(0, 3).join(" · ");
+  const words = [card.fight, card.notes && card.notes.note].filter(Boolean)[0] || "";
+  const sketch = card.layout ? layoutSchematic(card.layout) : "";
+  return `<section class="mtile nts special${sketch ? " withmap" : ""}"><div class="mtx"><div class="lab">${esc(card.special === "pinnacle" ? "Pinnacle boss" : "Unique map")}</div><b class="say">${esc(bosses || card.name)}</b>${words ? `<span>${esc(words)}</span>` : ""}</div>${sketch}</section>`;
+}
+
+// The documented layout as a schematic: the shape, where one starts and where the boss is, in the
+// notes' words. It draws no more than they say (no compass bearing they do not give).
+function layoutSchematic(layout) {
+  const shape = layout.shape || "arena";
+  const paths = {
+    linear: `<path d="M10 50 H90" /><circle cx="10" cy="50" r="5" class="st"/><circle cx="90" cy="50" r="7" class="bo"/>`,
+    ring: `<circle cx="50" cy="50" r="34" /><circle cx="50" cy="84" r="5" class="st"/><circle cx="50" cy="16" r="7" class="bo"/>`,
+    arena: `<rect x="14" y="14" width="72" height="72" rx="10" /><circle cx="50" cy="80" r="5" class="st"/><circle cx="50" cy="45" r="7" class="bo"/>`,
+    branching: `<path d="M50 50 L18 18 M50 50 L82 18 M50 50 L18 82 M50 50 L82 82" /><circle cx="50" cy="50" r="5" class="st"/><circle cx="82" cy="18" r="7" class="bo"/>`,
+  };
+  const svg = paths[shape] || paths.arena;
+  const where = [layout.entrance ? `start ${layout.entrance}` : "", layout.boss ? `boss ${layout.boss}` : ""].filter(Boolean).join(" · ");
+  return `<figure class="mschem" title="${esc(layout.note || "")}"><svg viewBox="0 0 100 100" aria-hidden="true">${svg}</svg><figcaption>${esc(where || layout.shape)}</figcaption></figure>`;
+}
+
+function xpTileHtml(xp) {
+  if (!xp || xp.rate == null) {
+    return `<section class="mtile xpt quiet"><div class="lab">Experience</div><b class="say">${xp && xp.level ? `Level ${esc(xp.level)}` : "–"}</b><span>rate after two level-ups</span></section>`;
+  }
+  const next = xp.minutes == null ? "" : xp.minutes < 1 ? "next level any minute" : `next level in ~${xp.minutes < 10 ? xp.minutes.toFixed(0) : Math.round(xp.minutes)} min`;
+  return `<section class="mtile xpt" title="${esc(xp.note || "")}"><div class="lab">Experience · level ${esc(xp.level)}</div><b>${esc(xp.rateWords)}</b><span>${esc(next)}</span></section>`;
+}
+
+// One line under the map card: the session so far.
+function sessionStripHtml(m) {
+  const s = m.session || {};
+  const parts = [
+    `${s.maps || 0} map${s.maps === 1 ? "" : "s"}`,
+    s.perHour != null ? `${s.perHour}/h` : "",
+    s.averageSeconds != null ? `avg ${clock(s.averageSeconds)}` : "",
+    s.deaths ? `${s.deaths} death${s.deaths === 1 ? "" : "s"}` : "",
+  ].filter(Boolean);
+  return `<div class="mstrip"><span class="lab">Session</span><span>${esc(parts.join(" · "))}</span></div>`;
+}
+
+// ---------- in the hideout ----------
+
+function hideoutHtml(m) {
+  loadTrade();
+  return `${hideoutHeadHtml(m)}<div class="hide2" data-lead="${esc(hideoutLead(m))}"><section class="hpanel hsum" data-hpanel="summary">${summaryHtml(m)}</section><section class="hpanel htrade${tradeOpen ? " open" : ""}" data-hpanel="trade">${tradeHtml()}</section></div>`;
+}
+
+function hideoutHeadHtml(m) {
+  const who = m.character && m.character.name ? [m.character.name, m.character.level ? `level ${m.character.level}` : ""].filter(Boolean).join(" · ") : "";
+  const place = { hideout: "Hideout", hub: "Hub", sanctum: "Sanctum" }[m.kind] || "Between maps";
+  return `<header class="mhero hhead"><div class="mzb"><div class="labrow"><span class="lab">Mapping · ${esc(place)}</span></div><div class="mname">${esc(m.place || place)}</div></div><div class="mstat"><div class="lab">${esc(who)}</div></div></header>`;
+}
+
+// Which panel leads: the summary for summarySeconds after entering, then Trade; a tap picks either.
+function hideoutLead(m) {
+  if (hideoutPick.entered === m.entered && hideoutPick.pick) return hideoutPick.pick;
+  const now = (state.now || 0) + (Date.now() - receivedAt) / 1000;
+  const left = (m.summarySeconds ?? 20) - (now - (m.entered || now));
+  if (left > 0) {
+    if (hideoutTimer == null) {
+      hideoutTimer = setTimeout(() => { hideoutTimer = null; applyHideoutLead(); }, left * 1000 + 50);
+    }
+    return "summary";
+  }
+  return "trade";
+}
+
+// The lead is set on the existing element, so the change cross-fades instead of redrawing.
+function applyHideoutLead() {
+  const box = document.querySelector(".hide2");
+  if (box && state && state.maps) box.dataset.lead = hideoutLead(state.maps);
+}
+
+function toggleHideoutLead() {
+  const m = state && state.maps;
+  if (!m) return;
+  const current = hideoutLead(m);
+  hideoutPick = { entered: m.entered, pick: current === "summary" ? "trade" : "summary" };
+  applyHideoutLead();
+}
+
+function summaryHtml(m) {
+  const s = m.session || {};
+  const last = m.lastMap;
+  const lastHtml = last
+    ? `<div class="hlast"><div class="lab">Last map</div><div class="hrow"><b>${esc(last.name)}</b><small>${esc(last.tierWords || "")}</small><span class="hclock ${mapPace(last.seconds, last.average)}">${clock(last.seconds)}</span></div><div class="hsub">${esc([last.average != null ? `avg ${clock(last.average)}` : "first time", last.deaths ? `${last.deaths} death${last.deaths === 1 ? "" : "s"}` : "no deaths"].join(" · "))}</div></div>`
+    : `<div class="hlast quiet"><div class="lab">Last map</div><div class="hrow"><b>None yet this session</b></div></div>`;
+  const stat = (label, value, cls = "") => `<div class="hstat${cls ? " " + cls : ""}"><span>${esc(label)}</span><b>${esc(value)}</b></div>`;
+  const stats = [
+    stat("Maps", String(s.maps || 0)),
+    stat("Per hour", s.perHour != null ? String(s.perHour) : "–"),
+    stat("Average", s.averageSeconds != null ? clock(s.averageSeconds) : "–"),
+    stat("Slowest", s.slowest ? `${clock(s.slowest.seconds)}` : "–"),
+    stat("Deaths per map", s.deathsPerMap != null ? String(s.deathsPerMap) : "–", s.deaths ? "bad" : ""),
+    stat("Hideout between", s.hideoutSeconds != null ? clock(s.hideoutSeconds) : "–"),
+  ].join("");
+  const slowest = s.slowest ? `<div class="hsub">slowest: ${esc(s.slowest.name)}</div>` : "";
+  const xp = m.xp && m.xp.rate != null
+    ? `<div class="hxp" title="${esc(m.xp.note || "")}"><span class="lab">XP</span><b>${esc(m.xp.rateWords)}</b><span>${esc(m.xp.minutes == null ? "" : m.xp.minutes < 1 ? "next level any minute" : `next level ~${Math.round(m.xp.minutes)} min`)}</span></div>`
+    : "";
+  return `<div class="lab hlab">Session</div>${lastHtml}<div class="hstats">${stats}</div>${slowest}${xp}`;
+}
+
+// ---------- the Trade panel ----------
+
+function loadTrade() {
+  if (fixture) {
+    tradeData = fixture.trade || null;
+    return;
+  }
+  if (tradeLoading || Date.now() - tradeAt < TRADE_REFRESH_MS) return;
+  tradeLoading = true;
+  fetch("/api/trade").then((response) => (response.ok ? response.json() : null)).then((data) => {
+    tradeData = data;
+    tradeAt = Date.now();
+  }).catch(() => { tradeAt = Date.now(); }).finally(() => {
+    tradeLoading = false;
+    render();
+  });
+}
+
+function spark(values) {
+  const points = (values || []).map((value, index) => [index, value]).filter(([, value]) => value != null);
+  if (points.length < 2) return `<svg class="spk" viewBox="0 0 48 14" aria-hidden="true"></svg>`;
+  const ys = points.map(([, value]) => value);
+  const low = Math.min(...ys), high = Math.max(...ys), span = high - low || 1;
+  const last = (values.length - 1) || 1;
+  const d = points.map(([index, value], n) => `${n ? "L" : "M"}${(index / last * 46 + 1).toFixed(1)} ${(13 - (value - low) / span * 12).toFixed(1)}`).join(" ");
+  return `<svg class="spk" viewBox="0 0 48 14" aria-hidden="true"><path d="${d}" /></svg>`;
+}
+
+// A price change in racing colours: dearer is green (the item gained against what it is priced in).
+function changeHtml(change) {
+  if (change == null) return `<em class="chg none">–</em>`;
+  const up = change > 0, flat = Math.abs(change) < 0.5;
+  return `<em class="chg ${flat ? "even" : up ? "good" : "bad"}">${flat ? "▬" : up ? "▲" : "▼"}${Math.abs(change).toFixed(Math.abs(change) < 10 ? 1 : 0)}%</em>`;
+}
+
+function num(value) {
+  if (value == null) return "–";
+  const v = Number(value);
+  return v >= 100 ? Math.round(v).toLocaleString("en") : v >= 10 ? v.toFixed(1) : v.toFixed(2);
+}
+
+function pulseRowsHtml(pulse) {
+  const rows = (pulse && pulse.rows) || [];
+  if (!rows.length) return `<div class="erow none"><span>Economy pulse</span><em class="chg none">no data yet</em></div>`;
+  return rows.map((row) => {
+    // Mirror · Lock carries both items as parts; the others are one value.
+    const values = row.parts && row.parts.length
+      ? row.parts.map((part) => ({ label: "", value: part.value, unit: "" }))
+      : [{ label: "", value: row.value, unit: UNIT_WORDS[row.unit] || row.unit || "" }];
+    const value = values.map((v) => (v.value == null ? `${v.label ? v.label + " " : ""}no data` : `${v.label ? v.label + " " : ""}${num(v.value)} ${v.unit || ""}`.trim())).join(" · ");
+    const movers = row.movers && moversOpen === row.key
+      ? `<div class="emov">${[...(row.movers.up || []), ...(row.movers.down || [])].map((m) => `<span>${esc(String(m.name).replace(/^Omen of /, ""))} ${changeHtml(m.changePct)}</span>`).join("")}${row.mean != null ? `<span class="eavg">median ${num(row.value)} · mean ${num(row.mean)} ${esc(UNIT_WORDS[row.unit] || row.unit || "")}</span>` : ""}</div>`
+      : "";
+    const tappable = row.movers ? ` data-pulse="${esc(row.key)}"` : "";
+    const unit = row.parts ? " div" : "";
+    return `<div class="erow${row.value == null ? " none" : ""}"${tappable}><span class="elab">${esc(row.label)}${row.movers ? " ›" : ""}</span><b>${esc(value + unit)}</b>${changeHtml(row.changePct)}${spark(row.sparkline)}</div>${movers}`;
+  }).join("");
+}
+
+function sellRowsHtml(sell) {
+  const bands = (sell && sell.bands) || [];
+  if (!bands.length) return `<div class="srow none"><span>No sell bands yet</span><small>price a class in the Stash tab</small></div>`;
+  return bands.map((band) => {
+    const stale = band.freshness !== "fresh";
+    const age = band.hours != null ? (band.hours < 1 ? "just now" : `${Math.round(band.hours)} h old`) : "";
+    return `<button class="srow${stale ? " stale" : ""}" data-band="${esc(band.id)}" data-class="${esc(band.itemClass)}"><span>${esc(band.label)}</span><b>${esc(band.listAt || "")}</b><small>${esc([band.count != null ? `~${band.count}` : "", stale ? age : ""].filter(Boolean).join(" · "))}</small></button>`;
+  }).join("");
+}
+
+function studyHtml(study) {
+  if (!study) return "";
+  return `<div class="study${study.attention ? " attn" : ""}">${esc(study.words || "")}</div>`;
+}
+
+// Phone: the Trade panel collapses to one line, the divine rate and how many bands are ready.
+function tradeLineHtml(data) {
+  const rows = (data && data.pulse && data.pulse.rows) || [];
+  const divine = rows.find((row) => row.key === "divine");
+  const rate = divine && divine.value != null ? `1 div = ${num(divine.value)} ex` : "Trade";
+  const ready = data && data.sell ? data.sell.ready : 0;
+  return `<button class="tline" data-trade-toggle><span>${esc(rate)}</span>${divine ? changeHtml(divine.changePct) : ""}<span>· ${ready} band${ready === 1 ? "" : "s"} ready</span><i>${tradeOpen ? "▾" : "›"}</i></button>`;
+}
+
+function tradeHtml() {
+  const data = tradeData;
+  if (!data) return `${tradeLineHtml(null)}<div class="tbody"><div class="lab hlab">Trade</div><div class="empty">Reading prices…</div></div>`;
+  return `${tradeLineHtml(data)}<div class="tbody"><div class="lab hlab">Trade</div><div class="epulse">${pulseRowsHtml(data.pulse)}</div><div class="lab hlab">Ready to sell <span class="fine">tap to copy the search</span></div><div class="sells">${sellRowsHtml(data.sell)}</div>${studyHtml(data.study)}</div>`;
+}
+
+async function copyBand(id, itemClass) {
+  await post("/api/stash/copy", { card: id, source: "band", band: { itemClass } }, "Copying the search", true);
+}
+
+// ---------- the Run tab ----------
+
+function mapsRunHtml() {
+  const m = state && state.maps;
+  if (!m) return "";
+  const s = m.session || {};
+  const parts = [
+    `${s.maps || 0} map${s.maps === 1 ? "" : "s"}`,
+    s.perHour != null ? `${s.perHour} per hour` : "",
+    s.averageSeconds != null ? `average ${clock(s.averageSeconds)}` : "",
+    s.slowest ? `slowest ${s.slowest.name} ${clock(s.slowest.seconds)}` : "",
+    s.deathsPerMap != null ? `${s.deathsPerMap} deaths per map` : "",
+    s.hideoutSeconds != null ? `${clock(s.hideoutSeconds)} in the hideout between maps` : "",
+    m.xp && m.xp.rate != null ? `XP ${m.xp.rateWords}` : "",
+  ].filter(Boolean);
+  return `<div class="mrun"><span class="lab">Mapping session</span><span>${esc(parts.join(" · "))}</span></div>`;
+}
+
+document.addEventListener("click", (event) => {
+  const target = event.target instanceof Element ? event.target : null;
+  if (!target || !state || !state.maps) return;
+  const band = target.closest("[data-band]");
+  if (band) return void copyBand(band.dataset.band, band.dataset.class);
+  const toggle = target.closest("[data-trade-toggle]");
+  if (toggle) {
+    tradeOpen = !tradeOpen;
+    return void render();
+  }
+  const pulse = target.closest("[data-pulse]");
+  if (pulse) {
+    moversOpen = moversOpen === pulse.dataset.pulse ? null : pulse.dataset.pulse;
+    return void render();
+  }
+  if (target.closest(".hpanel") && !target.closest("button")) toggleHideoutLead();
+});

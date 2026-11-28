@@ -16,6 +16,7 @@ from typing import Any, Callable
 
 from .. import settings
 from ..filter_watchdog import last as last_filter_refresh
+from . import maps as maps_view
 from . import plan as build_plan_view
 from .content import DEFAULT_ZONE_SECONDS, Content, option_for, pick_words, quest_points, upgrade_kind
 from .logwatch import is_campaign, is_town
@@ -1735,6 +1736,9 @@ def live_state(
         "orderHint": None,
         # Missed upgrades worth a trip back, with its cost (go_back): in town only, never in the field.
         "goBack": [],
+        # Mapping mode after the campaign (companion.maps.mapping_state); None during a run. The
+        # server adds "mapping", whether the tracker reads the play as mapping.
+        "maps": None,
         # The act boss ahead and the defence its notes say matters, against the build check (boss_prep).
         "bossPrep": None,
     }
@@ -1755,6 +1759,10 @@ def live_state(
         state["actDots"] = act_dots(content, area, [], state["upgrades"])
         state["hero"] = hero_signal(state)
         state["verdict"] = zone_verdict(content, area, state)
+        # After the campaign: maps, the session and experience per hour (companion.maps).
+        if tracker.mapping() or maps_view.area_kind(area) in ("map", "hub", "sanctum"):
+            state["maps"] = maps_view.mapping_state(tracker, content, now)
+            state["maps"]["summarySeconds"] = settings.get("companion.hideout_summary_seconds")
         return state
     pieces = tracker.afk_pieces(run["id"], clock, visits)
     if tracker.entered:

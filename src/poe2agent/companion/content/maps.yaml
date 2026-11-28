@@ -1,0 +1,1002 @@
+# Map notes for the PoE2 companion, compiled 2026-11-28 from community sources.
+# poe2wiki.net pages were read through the MediaWiki API (api.php, action=query/parse)
+# because the HTML site sits behind a bot challenge; URLs below are the human page URLs.
+# Source dates: wiki map pages are current (they carry 0.5.x version-history rows), but
+# Guide:Map_Cheat_Sheet is dated 2024-12-11 (0.1), aoeah 3716 is 2024-12-18 (0.1),
+# aoeah 3754 is 2025-01-17 (0.1), aoeah 4353 is 2026-01-28 (0.4, ranked for Abyss / Omen of
+# Light), switchbladegaming claims 0.5.2 but is low quality and internally inconsistent.
+# Layout sketches are kept only for unique and pinnacle maps (fixed or handcrafted layouts), as
+# companion.maps draws a sketch for no random-layout map. Built by hand from the research file.
+
+patch: '0.5'
+sources_checked:
+- https://www.poe2wiki.net/wiki/Guide:Map_Cheat_Sheet
+- https://www.poe2wiki.net/api.php
+- https://poe2db.tw/us/Maps
+- https://poe2db.tw/us/Bazaar
+- https://www.switchbladegaming.com/path-of-exile-2/best-maps-guide/
+- https://www.aoeah.com/news/3716--path-of-exile-2-best-maps-layout--boss--poe-2-map-tier-list
+- https://www.aoeah.com/news/3754--poe-2-breach-map-tier-list--best-maps-for-breach-layout--density-in-path-of-exile-2
+- https://www.aoeah.com/news/4353--poe-2-04-best-omen-of-light-map-tier-list
+- https://pathofexile.com/forum/view-thread/3688760
+maps:
+  MapRustbowl:
+    name: Rustbowl
+    layout: linear
+    juice: top breach tier (S+) in early-access breach list; Abyss tier B (0.4)
+    note: Fairly linear map with wide sides
+    confidence: medium
+    sources:
+    - https://www.poe2wiki.net/wiki/Rustbowl
+    - https://www.aoeah.com/news/3754--poe-2-breach-map-tier-list--best-maps-for-breach-layout--density-in-path-of-exile-2
+    - https://www.aoeah.com/news/4353--poe-2-04-best-omen-of-light-map-tier-list
+  MapBackwash:
+    name: Backwash
+    layout: islands
+    juice: Abyss tier B (0.4)
+    note: Islands joined by bridges, lots of tree obstacles
+    confidence: medium
+    sources:
+    - https://www.poe2wiki.net/wiki/Backwash
+    - https://www.aoeah.com/news/4353--poe-2-04-best-omen-of-light-map-tier-list
+  MapBurialBog:
+    name: Burial Bog
+    layout: linear
+    juice: rated top-tier for Abyss and Breach (switchblade, 0.5); Abyss tier A (0.4)
+    note: Long winding Strand-like path with large obstacles
+    confidence: medium
+    conflict: switchblade calls it a compact circular main path; wiki says long winding
+    sources:
+    - https://www.poe2wiki.net/wiki/Burial_Bog
+    - https://www.switchbladegaming.com/path-of-exile-2/best-maps-guide/
+    - https://www.aoeah.com/news/3716--path-of-exile-2-best-maps-layout--boss--poe-2-map-tier-list
+    - https://www.aoeah.com/news/4353--poe-2-04-best-omen-of-light-map-tier-list
+  MapWetlands:
+    name: Wetlands
+    layout: open
+    juice: S tier in early-access breach list
+    note: Extremely open layout with very few obstacles
+    confidence: high
+    sources:
+    - https://www.poe2wiki.net/wiki/Wetlands
+    - https://www.aoeah.com/news/3716--path-of-exile-2-best-maps-layout--boss--poe-2-map-tier-list
+    - https://www.aoeah.com/news/3754--poe-2-breach-map-tier-list--best-maps-for-breach-layout--density-in-path-of-exile-2
+  MapBloomingField:
+    name: Blooming Field
+    layout: open
+    juice: Ritual cannot spawn in the boss area (poe2db); Abyss tier A (0.4)
+    note: Big square; roots and trees obstruct movement
+    confidence: medium
+    sources:
+    - https://www.poe2wiki.net/wiki/Blooming_Field
+    - https://poe2db.tw/us/Maps
+    - https://www.aoeah.com/news/4353--poe-2-04-best-omen-of-light-map-tier-list
+  MapCrimsonShores:
+    name: Crimson Shores
+    layout: linear
+    juice: Abyss tier A (0.4)
+    note: Linear beach map
+    confidence: medium
+    sources:
+    - https://www.poe2wiki.net/wiki/Crimson_Shores
+    - https://www.aoeah.com/news/3716--path-of-exile-2-best-maps-layout--boss--poe-2-map-tier-list
+    - https://www.aoeah.com/news/4353--poe-2-04-best-omen-of-light-map-tier-list
+  MapCenotes:
+    name: Cenotes
+    layout: open
+    note: Beach-type map with a fairly open layout
+    confidence: low
+    conflict: aoeah 3716 (Dec 2024) lists it as linear
+    sources:
+    - https://www.poe2wiki.net/wiki/Cenotes
+    - https://www.aoeah.com/news/3716--path-of-exile-2-best-maps-layout--boss--poe-2-map-tier-list
+  MapSavanna:
+    name: Savannah
+    layout: open
+    juice: recommended for Ritual (switchblade); S+ in early-access breach list
+    note: Open layout crossed by long brick walls
+    confidence: medium
+    sources:
+    - https://www.poe2wiki.net/wiki/Savannah
+    - https://www.switchbladegaming.com/path-of-exile-2/best-maps-guide/
+    - https://www.aoeah.com/news/3754--poe-2-breach-map-tier-list--best-maps-for-breach-layout--density-in-path-of-exile-2
+  MapFortress:
+    name: Fortress
+    layout: open
+    juice: Abyss tier C, "fan favorite, but inefficient" (0.4)
+    note: Circular with big open areas; large boss arena
+    confidence: medium
+    sources:
+    - https://www.poe2wiki.net/wiki/Fortress_(map)
+    - https://www.poe2wiki.net/wiki/Guide:Map_Cheat_Sheet
+    - https://www.aoeah.com/news/4353--poe-2-04-best-omen-of-light-map-tier-list
+  MapPenitentiary:
+    name: Penitentiary
+    layout: linear
+    juice: Abyss tier S (0.4)
+    note: Some narrow paths, still excellent for Abyss
+    confidence: low
+    sources:
+    - https://www.aoeah.com/news/3716--path-of-exile-2-best-maps-layout--boss--poe-2-map-tier-list
+    - https://www.aoeah.com/news/4353--poe-2-04-best-omen-of-light-map-tier-list
+  MapBloodwood:
+    name: Bloodwood
+    layout: linear
+    juice: Abyss tier D (0.4)
+    note: Long winding corridor; easy to miss rares on the sides
+    confidence: high
+    sources:
+    - https://www.poe2wiki.net/wiki/Bloodwood
+    - https://www.aoeah.com/news/4353--poe-2-04-best-omen-of-light-map-tier-list
+  MapSandspit:
+    name: Sandspit
+    layout: linear
+    juice: good for speed clear and Delirium, poor for Abyss (switchblade)
+    note: Two long parallel stretches, joined fully at the end
+    confidence: medium
+    sources:
+    - https://www.poe2wiki.net/wiki/Sandspit
+    - https://www.switchbladegaming.com/path-of-exile-2/best-maps-guide/
+  MapForge:
+    name: Forge
+    layout: linear
+    juice: Abyss tier D (0.4)
+    note: Long, straight hallways
+    confidence: medium
+    sources:
+    - https://www.poe2wiki.net/wiki/Forge
+    - https://www.aoeah.com/news/4353--poe-2-04-best-omen-of-light-map-tier-list
+  MapSulphuricCaverns:
+    name: Sulphuric Caverns
+    layout: linear
+    note: Linear-ish cave, but you traverse the sides a lot
+    confidence: medium
+    sources:
+    - https://www.poe2wiki.net/wiki/Sulphuric_Caverns
+    - https://www.aoeah.com/news/3716--path-of-exile-2-best-maps-layout--boss--poe-2-map-tier-list
+  MapMire:
+    name: Mire
+    layout: maze
+    juice: Abyss tier D (0.4)
+    note: Thin bridges connecting small islands
+    confidence: medium
+    sources:
+    - https://www.poe2wiki.net/wiki/Mire
+    - https://www.aoeah.com/news/3716--path-of-exile-2-best-maps-layout--boss--poe-2-map-tier-list
+    - https://www.aoeah.com/news/4353--poe-2-04-best-omen-of-light-map-tier-list
+  MapAugury:
+    name: Augury
+    layout: ring
+    boss: rares in locked central chamber
+    juice: Abyss tier D (0.4)
+    note: Activate 3 Stone Altars (sides not at spawn) to open centre
+    confidence: high
+    sources:
+    - https://www.poe2wiki.net/wiki/Augury
+    - https://www.aoeah.com/news/4353--poe-2-04-best-omen-of-light-map-tier-list
+  MapWoodland:
+    name: Woodland
+    layout: circular
+    note: Circular forest with lots of tree obstacles
+    confidence: medium
+    sources:
+    - https://www.poe2wiki.net/wiki/Woodland
+    - https://www.aoeah.com/news/3716--path-of-exile-2-best-maps-layout--boss--poe-2-map-tier-list
+  MapSump:
+    name: Sump
+    layout: circular
+    juice: Abyss tier A (0.4)
+    note: Circular map with lots of narrow passages
+    confidence: medium
+    sources:
+    - https://www.poe2wiki.net/wiki/Sump
+    - https://www.aoeah.com/news/4353--poe-2-04-best-omen-of-light-map-tier-list
+  MapWillow:
+    name: Willow
+    layout: open
+    juice: good for Breach (wiki)
+    note: Mostly open; many tree obstacles
+    confidence: high
+    sources:
+    - https://www.poe2wiki.net/wiki/Willow
+    - https://www.switchbladegaming.com/path-of-exile-2/best-maps-guide/
+  MapHive:
+    name: Hive
+    layout: open
+    boss: boss in a cave at the opposite end
+    juice: Abyss tier B (0.4)
+    note: Large irregular area with walls, obstacles and pits
+    confidence: high
+    sources:
+    - https://www.poe2wiki.net/wiki/Hive
+    - https://www.aoeah.com/news/4353--poe-2-04-best-omen-of-light-map-tier-list
+  MapHeadland:
+    name: Headland
+    layout: linear
+    juice: Abyss tier A (0.4)
+    note: Somewhat narrow and cramped
+    confidence: low
+    sources:
+    - https://www.aoeah.com/news/3716--path-of-exile-2-best-maps-layout--boss--poe-2-map-tier-list
+    - https://www.aoeah.com/news/4353--poe-2-04-best-omen-of-light-map-tier-list
+  MapLoftySummit:
+    name: Lofty Summit
+    layout: linear
+    note: Two parallel corridors; slalom between them for checkpoints
+    confidence: high
+    sources:
+    - https://www.poe2wiki.net/wiki/Lofty_Summit
+    - https://www.switchbladegaming.com/path-of-exile-2/best-maps-guide/
+  MapNecropolis:
+    name: Necropolis
+    layout: maze
+    juice: Abyss tier C (0.4)
+    note: Maze layout (early-access list)
+    confidence: low
+    sources:
+    - https://www.aoeah.com/news/3716--path-of-exile-2-best-maps-layout--boss--poe-2-map-tier-list
+    - https://www.aoeah.com/news/4353--poe-2-04-best-omen-of-light-map-tier-list
+  MapCrypt:
+    name: Crypt
+    layout: linear
+    note: Corridors; switches on pillars open locked sections
+    confidence: medium
+    sources:
+    - https://www.poe2wiki.net/wiki/Crypt
+    - https://www.aoeah.com/news/3716--path-of-exile-2-best-maps-layout--boss--poe-2-map-tier-list
+    - https://www.aoeah.com/news/4353--poe-2-04-best-omen-of-light-map-tier-list
+  MapHiddenGrotto:
+    name: Hidden Grotto
+    layout: circular
+    note: Cave map; narrow and long (0.4 Abyss list)
+    confidence: low
+    conflict: wiki says circular cave, aoeah 4353 says very narrow and long
+    sources:
+    - https://www.poe2wiki.net/wiki/Hidden_Grotto
+    - https://www.aoeah.com/news/4353--poe-2-04-best-omen-of-light-map-tier-list
+  MapSteamingSprings:
+    name: Steaming Springs
+    layout: open
+    note: Open square with lots of obstacles
+    confidence: medium
+    sources:
+    - https://www.poe2wiki.net/wiki/Steaming_Springs
+    - https://www.aoeah.com/news/3716--path-of-exile-2-best-maps-layout--boss--poe-2-map-tier-list
+  MapSeepage:
+    name: Seepage
+    layout: linear
+    juice: bad for Abyss (0.4)
+    note: Indoor temple, long corridors; very long, big map
+    confidence: medium
+    sources:
+    - https://www.poe2wiki.net/wiki/Seepage
+    - https://www.aoeah.com/news/4353--poe-2-04-best-omen-of-light-map-tier-list
+  MapRiverside:
+    name: Riverside
+    layout: linear
+    note: Linear layout
+    confidence: medium
+    sources:
+    - https://www.poe2wiki.net/wiki/Riverside
+    - https://www.aoeah.com/news/3716--path-of-exile-2-best-maps-layout--boss--poe-2-map-tier-list
+  MapRavine:
+    name: Ravine
+    layout: linear
+    juice: Abyss tier A (0.4)
+    note: Long linear map with little to no obstacles
+    confidence: high
+    sources:
+    - https://www.poe2wiki.net/wiki/Ravine
+    - https://www.aoeah.com/news/4353--poe-2-04-best-omen-of-light-map-tier-list
+  MapSpiderWoods:
+    name: Spider Woods
+    layout: open
+    juice: suited to AoE clearing and Breach (switchblade)
+    note: Linear-ish but mostly wide open space
+    confidence: medium
+    sources:
+    - https://www.poe2wiki.net/wiki/Spider_Woods
+    - https://www.switchbladegaming.com/path-of-exile-2/best-maps-guide/
+  MapMarrow:
+    name: Marrow
+    layout: maze
+    juice: Abyss tier D (0.4)
+    note: Cave corridors going in random directions
+    confidence: medium
+    sources:
+    - https://www.poe2wiki.net/wiki/Marrow
+    - https://www.aoeah.com/news/4353--poe-2-04-best-omen-of-light-map-tier-list
+  MapSlick:
+    name: Slick
+    layout: linear
+    note: Long wide corridors; generally linear, large tangents
+    confidence: medium
+    sources:
+    - https://www.poe2wiki.net/wiki/Slick
+  MapVaalCity:
+    name: Vaal City
+    layout: linear
+    boss: boss arena at the end of the city block
+    note: Long interconnected city block leading to Napuatzi
+    confidence: medium
+    sources:
+    - https://www.poe2wiki.net/wiki/Vaal_City
+  MapSteppe:
+    name: Steppe
+    layout: open
+    boss: boss on the far side from spawn
+    juice: good for Breach and Expedition, poor for Ritual (switchblade); Abyss S (0.4)
+    note: Open square; walk straight to boss, then sweep edges
+    confidence: high
+    sources:
+    - https://www.poe2wiki.net/wiki/Steppe
+    - https://www.switchbladegaming.com/path-of-exile-2/best-maps-guide/
+    - https://www.aoeah.com/news/4353--poe-2-04-best-omen-of-light-map-tier-list
+  MapCreek:
+    name: Creek
+    layout: linear
+    juice: speed clearing and Expedition (switchblade); Abyss tier C (0.4)
+    note: Linear with wide sides and large open areas
+    confidence: medium
+    sources:
+    - https://www.poe2wiki.net/wiki/Creek
+    - https://www.switchbladegaming.com/path-of-exile-2/best-maps-guide/
+    - https://www.aoeah.com/news/4353--poe-2-04-best-omen-of-light-map-tier-list
+  MapDecay:
+    name: Decay
+    layout: circular
+    juice: S tier in early-access breach list; Abyss tier A (0.4)
+    note: Circular swamp map with lots of obstacles
+    confidence: medium
+    sources:
+    - https://www.poe2wiki.net/wiki/Decay
+    - https://www.aoeah.com/news/3754--poe-2-breach-map-tier-list--best-maps-for-breach-layout--density-in-path-of-exile-2
+    - https://www.aoeah.com/news/4353--poe-2-04-best-omen-of-light-map-tier-list
+  MapMineshaft:
+    name: Mineshaft
+    layout: maze
+    juice: Abyss tier D (0.4)
+    note: Maze of hallways; boss needs dodging
+    confidence: medium
+    sources:
+    - https://www.poe2wiki.net/wiki/Mineshaft
+    - https://www.switchbladegaming.com/path-of-exile-2/best-maps-guide/
+    - https://www.aoeah.com/news/4353--poe-2-04-best-omen-of-light-map-tier-list
+  MapDeserted:
+    name: Deserted
+    layout: linear
+    juice: Abyss tier S (0.4)
+    note: Long, linear-ish desert map
+    confidence: medium
+    sources:
+    - https://www.poe2wiki.net/wiki/Deserted
+    - https://www.aoeah.com/news/4353--poe-2-04-best-omen-of-light-map-tier-list
+  MapOasis:
+    name: Oasis
+    layout: linear
+    juice: suited to Breach, Abyss and Ritual (switchblade)
+    note: Long linear corridor, minimal backtracking
+    confidence: medium
+    sources:
+    - https://www.poe2wiki.net/wiki/Oasis_(map)
+    - https://www.switchbladegaming.com/path-of-exile-2/best-maps-guide/
+  MapSunTemple:
+    name: Sun Temple
+    layout: linear
+    boss: boss on the third (top) triangle layer
+    juice: Abyss tier D, "very annoying layout" (0.4)
+    note: 3 triangle floors; floor 2 rift needs a movement skill
+    confidence: high
+    sources:
+    - https://www.poe2wiki.net/wiki/Sun_Temple
+    - https://www.aoeah.com/news/4353--poe-2-04-best-omen-of-light-map-tier-list
+  MapChannel:
+    name: Channel
+    layout: maze
+    note: Narrow hallways; a chest turns statues into mobs
+    confidence: medium
+    sources:
+    - https://www.poe2wiki.net/wiki/Channel
+    - https://www.switchbladegaming.com/path-of-exile-2/best-maps-guide/
+    - https://www.aoeah.com/news/4353--poe-2-04-best-omen-of-light-map-tier-list
+  MapVaalFoundry:
+    name: Molten Vault
+    boss: boss toward the top right
+    juice: Ritual cannot spawn in the boss area (poe2db); Abyss tier D (0.4)
+    note: Same layout every time; head top right
+    confidence: medium
+    sources:
+    - https://www.poe2wiki.net/wiki/Molten_Vault_(map)
+    - https://poe2db.tw/us/Maps
+    - https://www.aoeah.com/news/4353--poe-2-04-best-omen-of-light-map-tier-list
+  MapVaalFactory:
+    name: The Assembly
+    boss: boss straight ahead on the far side from spawn
+    note: Deterministic; follow floor line straight to boss
+    confidence: high
+    sources:
+    - https://www.poe2wiki.net/wiki/The_Assembly
+  MapLostTowers:
+    name: Lost Towers
+    juice: Abyss tier D (0.4)
+    note: Tower; completes on Precursor Beacon at area end
+    confidence: medium
+    sources:
+    - https://www.poe2wiki.net/wiki/Lost_Towers
+    - https://www.aoeah.com/news/4353--poe-2-04-best-omen-of-light-map-tier-list
+  MapMesa:
+    name: Mesa
+    layout: ring
+    boss: boss arena opposite the start; beacon behind it
+    note: Two linked rings; click Precursor Beacon behind boss
+    confidence: high
+    sources:
+    - https://www.poe2wiki.net/wiki/Mesa
+  MapBluff:
+    name: Bluff
+    juice: Abyss tier C (0.4)
+    note: Tower; completes on Precursor Beacon at area end
+    confidence: medium
+    sources:
+    - https://www.poe2wiki.net/wiki/Bluff
+    - https://www.aoeah.com/news/4353--poe-2-04-best-omen-of-light-map-tier-list
+  MapAzmerianRanges:
+    name: Azmerian Ranges
+    layout: linear
+    note: Wide, largely linear; hidden forge room in mountain wall
+    confidence: medium
+    sources:
+    - https://www.poe2wiki.net/wiki/Azmerian_Ranges
+  MapEpitaph:
+    name: Epitaph
+    layout: linear
+    boss: boss on a square platform in the centre of the third chamber
+    note: Three chambers with hallways; narrow and cramped
+    confidence: high
+    sources:
+    - https://www.poe2wiki.net/wiki/Epitaph
+    - https://www.aoeah.com/news/4353--poe-2-04-best-omen-of-light-map-tier-list
+  MapAridPlains:
+    name: Arid Plains
+    boss: follow the dried riverbed to the boss
+    note: Follow dry riverbed for all checkpoints and the boss
+    confidence: high
+    sources:
+    - https://www.poe2wiki.net/wiki/Arid_Plains
+  MapPit:
+    name: Pit
+    layout: arena
+    boss: boss in the centre of the map
+    note: Big tiered square; keep going downhill to the boss
+    confidence: high
+    sources:
+    - https://www.poe2wiki.net/wiki/Pit
+  MapOvergrown:
+    name: Overgrown
+    layout: open
+    boss: boss on the far side from spawn
+    juice: Abyss tier A (0.4)
+    note: Open square; walk straight to boss, then sweep edges
+    confidence: high
+    sources:
+    - https://www.poe2wiki.net/wiki/Overgrown
+    - https://www.aoeah.com/news/4353--poe-2-04-best-omen-of-light-map-tier-list
+  MapCaldera:
+    name: Caldera
+    boss: boss on the far side from spawn
+    juice: Abyss tier A (0.4)
+    note: Go straight to boss; 2 edge checkpoints sit slightly inward
+    confidence: high
+    sources:
+    - https://www.poe2wiki.net/wiki/Caldera
+    - https://www.aoeah.com/news/4353--poe-2-04-best-omen-of-light-map-tier-list
+  MapRugosa:
+    name: Rugosa
+    boss: boss on the far side from spawn
+    juice: Abyss tier D, "very annoying layout" (0.4)
+    note: Go straight to boss, then sweep the edge checkpoints
+    confidence: high
+    sources:
+    - https://www.poe2wiki.net/wiki/Rugosa
+    - https://www.aoeah.com/news/4353--poe-2-04-best-omen-of-light-map-tier-list
+  MapFrozenFalls:
+    name: Frozen Falls
+    layout: islands
+    juice: Abyss tier S (0.4)
+    note: Thin bridges between small islands (wiki)
+    confidence: low
+    conflict: wiki layout text is identical to Mire's and may be copy-pasted
+    sources:
+    - https://www.poe2wiki.net/wiki/Frozen_Falls
+    - https://www.aoeah.com/news/4353--poe-2-04-best-omen-of-light-map-tier-list
+  MapRazedFields:
+    name: Razed Fields
+    layout: linear
+    boss: second road leads to the boss arena
+    juice: Abyss tier B, "weird chokepoints & walls" (0.4)
+    note: Road, walled fields, road to boss; checkpoints on roads
+    confidence: high
+    sources:
+    - https://www.poe2wiki.net/wiki/Razed_Fields
+    - https://www.aoeah.com/news/4353--poe-2-04-best-omen-of-light-map-tier-list
+  MapMortuary:
+    name: Mortuary
+    note: Only via Jado reroll; boss offers a transcendent limb
+    confidence: medium
+    sources:
+    - https://www.poe2wiki.net/wiki/Mortuary
+  MapRupture:
+    name: Rupture
+    juice: Abyss tier A (0.4)
+    note: Ranked A for Abyss in 0.4; no layout source
+    confidence: low
+    sources:
+    - https://www.aoeah.com/news/4353--poe-2-04-best-omen-of-light-map-tier-list
+  MapRiverhold:
+    name: Riverhold
+    juice: Abyss tier A (0.4)
+    note: Ranked A for Abyss in 0.4; no layout source
+    confidence: low
+    sources:
+    - https://www.aoeah.com/news/4353--poe-2-04-best-omen-of-light-map-tier-list
+  MapStronghold:
+    name: Stronghold
+    juice: Abyss tier A (0.4)
+    note: Ranked A for Abyss in 0.4; no layout source
+    confidence: low
+    sources:
+    - https://www.aoeah.com/news/4353--poe-2-04-best-omen-of-light-map-tier-list
+  MapSpring_:
+    name: Spring
+    juice: Abyss tier A (0.4)
+    note: Ranked A for Abyss in 0.4; no layout source
+    confidence: low
+    sources:
+    - https://www.aoeah.com/news/4353--poe-2-04-best-omen-of-light-map-tier-list
+  MapSevenWaters:
+    name: Confluence
+    juice: Abyss tier S (0.4)
+    note: Ranked S for Abyss in 0.4; no layout source
+    confidence: low
+    sources:
+    - https://www.aoeah.com/news/4353--poe-2-04-best-omen-of-light-map-tier-list
+  MapExcavation:
+    name: Digsite
+    juice: Abyss tier A (0.4)
+    note: Lots of ledges
+    confidence: low
+    sources:
+    - https://www.aoeah.com/news/4353--poe-2-04-best-omen-of-light-map-tier-list
+  MapFlotsam:
+    name: Flotsam
+    juice: Abyss tier A (0.4)
+    note: Very narrow and long
+    confidence: low
+    sources:
+    - https://www.aoeah.com/news/4353--poe-2-04-best-omen-of-light-map-tier-list
+  MapOrnateChambers:
+    name: Ornate Chambers
+    juice: Abyss tier B (0.4)
+    note: Narrow paths
+    confidence: low
+    sources:
+    - https://www.aoeah.com/news/4353--poe-2-04-best-omen-of-light-map-tier-list
+  MapCliffside:
+    name: Cliffside
+    juice: Abyss tier D (0.4)
+    note: Very annoying layout (0.4 Abyss list)
+    confidence: low
+    sources:
+    - https://www.aoeah.com/news/4353--poe-2-04-best-omen-of-light-map-tier-list
+  MapGrimhaven:
+    name: Grimhaven
+    juice: Abyss tier B (0.4)
+    note: Ranked B for Abyss in 0.4; no layout source
+    confidence: low
+    sources:
+    - https://www.aoeah.com/news/4353--poe-2-04-best-omen-of-light-map-tier-list
+  MapCanyon:
+    name: Canyon
+    juice: Abyss tier B (0.4)
+    note: Ranked B for Abyss in 0.4; no layout source
+    confidence: low
+    sources:
+    - https://www.aoeah.com/news/4353--poe-2-04-best-omen-of-light-map-tier-list
+  MapRockpools:
+    name: Rockpools
+    juice: Abyss tier B (0.4)
+    note: Ranked B for Abyss in 0.4; no layout source
+    confidence: low
+    sources:
+    - https://www.aoeah.com/news/4353--poe-2-04-best-omen-of-light-map-tier-list
+  MapBastille:
+    name: Bastille
+    juice: Abyss tier C (0.4)
+    note: Ranked C for Abyss in 0.4; no layout source
+    confidence: low
+    sources:
+    - https://www.aoeah.com/news/4353--poe-2-04-best-omen-of-light-map-tier-list
+  MapSinkhole:
+    name: Sinkhole
+    juice: Abyss tier D (0.4)
+    note: Ranked D for Abyss in 0.4; no layout source
+    confidence: low
+    sources:
+    - https://www.aoeah.com/news/4353--poe-2-04-best-omen-of-light-map-tier-list
+  MapIceCave:
+    name: Ice Cave
+    juice: Abyss tier D (0.4)
+    note: Ranked D for Abyss in 0.4; no layout source
+    confidence: low
+    sources:
+    - https://www.aoeah.com/news/4353--poe-2-04-best-omen-of-light-map-tier-list
+  MapPrecursorTower: &id001
+    name: Precursor Tower
+    layout: linear
+    boss: elevator at the end of the path goes up to the boss arena
+    bosses:
+    - Precursor Displacer
+    - Precursor Extractor
+    note: Mostly linear; elevator at path end leads to boss
+    confidence: high
+    sources:
+    - https://www.poe2wiki.net/wiki/Precursor_Tower
+  MapPrecursorTowerDesert: *id001
+  MapPrecursorTowerForest: *id001
+  MapPrecursorTowerGrass: *id001
+  MapPrecursorTowerMountain: *id001
+  MapPrecursorTowerSwamp: *id001
+  MapUniqueInitialTower:
+    name: Precursor Tower (initial)
+    layout: ring
+    boss: boss arena opposite the start; tower to activate behind it
+    bosses:
+    - Karash, The Dune Dweller
+    layout_sketch:
+      shape: ring
+      note: two interconnected rings; boss arena on the opposite side from the start
+    note: Same as Mesa; activate tower behind boss to reveal Fortress
+    confidence: high
+    sources:
+    - https://www.poe2wiki.net/wiki/Precursor_Tower_(initial)
+  MapDerelictMansion:
+    name: Derelict Mansion
+    bosses:
+    - Varloch, the Ashen Lord
+    - Avelyne, the Withered Rose
+    layout: arena
+    boss: bosses in the first-floor central courtyard
+    note: Boss courtyard reachable from floor 1; floor 2 optional
+    confidence: high
+    sources:
+    - https://www.poe2wiki.net/wiki/Derelict_Mansion
+  MapCavernCity:
+    name: Sacred Reservoir
+    bosses:
+    - Zahmir, the Blade Sovereign
+    note: Unlock by activating tethers in 3 linked maps; T6+
+    confidence: medium
+    sources:
+    - https://www.poe2wiki.net/wiki/Sacred_Reservoir
+  MapVaalVault:
+    name: Sealed Vault
+    bosses:
+    - Ytzara, Blood Oracle
+    - Maztli, Flesh-Shaper
+    note: Unlock via Vessel of Estazunti in a linked map; T6+
+    confidence: medium
+    sources:
+    - https://www.poe2wiki.net/wiki/Sealed_Vault
+  MapUniqueUntaintedParadise:
+    name: Untainted Paradise
+    note: No item drops, bonus XP; completes when all rares die
+    confidence: high
+    sources:
+    - https://www.poe2wiki.net/wiki/Untainted_Paradise
+    - https://poe2db.tw/us/Maps
+  MapUniqueVault:
+    name: Vaults of Kamasa
+    note: No monsters; open chests, Treasury chest at end completes
+    layout: linear
+    confidence: high
+    sources:
+    - https://www.poe2wiki.net/wiki/Vaults_of_Kamasa
+    - https://poe2db.tw/us/Maps
+  MapUniqueCastaway:
+    name: Castaway
+    bosses:
+    - Torrek of the Drowned Fleet
+    layout: ring
+    boss: boss arena in one of five wrecked ships on the shore perimeter
+    layout_sketch:
+      shape: ring
+      note: circular rocky shore, five wrecks on the perimeter, one is the boss arena; buried treasure on raised
+        area near the centre
+    note: Kill Torrek, carry Satchel Charge to the spirits to finish
+    confidence: high
+    sources:
+    - https://www.poe2wiki.net/wiki/Castaway
+    - https://poe2db.tw/us/Maps
+  MapUniqueMegalith:
+    name: The Ezomyte Megaliths
+    layout: arena
+    boss: central boss arena
+    layout_sketch:
+      shape: arena
+      boss: centre
+      note: diamond-shaped map; six Runed Monoliths on the perimeter start the gauntlet
+    note: Light 6 perimeter monoliths; 8 boss waves + double boss
+    confidence: high
+    sources:
+    - https://www.poe2wiki.net/wiki/The_Ezomyte_Megaliths
+    - https://poe2db.tw/us/Maps
+  MapUniqueLake:
+    name: The Fractured Lake
+    note: Rares mirrored; activate Fragmented Mirror at end to finish
+    confidence: high
+    sources:
+    - https://www.poe2wiki.net/wiki/The_Fractured_Lake
+    - https://poe2db.tw/us/Maps
+  MapUniqueSelenite:
+    name: The Silent Cave
+    note: Small cave, ~3 essence rares; boss absorbs their essences
+    confidence: high
+    sources:
+    - https://www.poe2wiki.net/wiki/The_Silent_Cave
+    - https://poe2db.tw/us/Maps
+  MapUniqueMerchant03_Beach: &id002
+    name: Moment of Zen
+    note: No monsters; Nameless Seer gives a free unique
+    confidence: high
+    sources:
+    - https://www.poe2wiki.net/wiki/Moment_of_Zen
+  MapUniqueMerchant03_Tropical: *id002
+  MapUniqueMerchant03_Raft: *id002
+  Map_HildaCampsite:
+    name: Hilda's Campsite
+    note: Only Hilda; first Great Beast hunt mission
+    confidence: high
+    sources:
+    - https://www.poe2wiki.net/wiki/Hilda%27s_Campsite
+  MapLeaguePortal:
+    name: The Realmgate
+    note: Splinter portal hub; wiki marks the page historical
+    confidence: low
+    sources:
+    - https://www.poe2wiki.net/wiki/The_Realmgate
+  MapVoidReliquary:
+    name: The Reliquary Vault
+    note: Opened with Reliquary Keys; holds foil uniques
+    confidence: medium
+    sources:
+    - https://www.poe2wiki.net/wiki/Reliquary_Vault
+  MapUberBoss_IronCitadel:
+    name: The Iron Citadel
+    bosses:
+    - Count Geonor
+    - Geonor, the Putrid Wolf
+    layout: maze
+    fight: Physical/cold; 75% cold res and 100% increased Freeze buildup
+    note: Drops Ancient Crisis Fragment for Arbiter of Ash
+    confidence: medium
+    conflict: wiki cheat sheet (Dec 2024) says maze, aoeah 3716 says linear
+    sources:
+    - https://www.poe2wiki.net/wiki/The_Iron_Citadel
+    - https://www.poe2wiki.net/wiki/Count_Geonor
+    - https://www.poe2wiki.net/wiki/Guide:Map_Cheat_Sheet
+    - https://www.poe2wiki.net/wiki/The_Burning_Monolith
+  MapUberBoss_CopperCitadel:
+    name: The Copper Citadel
+    bosses:
+    - Jamanra, the Abomination
+    fight: Lightning/physical, weak to cold; new arena at 66% life
+    juice: Ritual cannot spawn in the boss area (poe2db)
+    note: Drops Faded Crisis Fragment for Arbiter of Ash
+    confidence: medium
+    sources:
+    - https://www.poe2wiki.net/wiki/The_Copper_Citadel
+    - https://www.poe2wiki.net/wiki/Jamanra,_the_Abomination
+    - https://www.poe2wiki.net/wiki/The_Burning_Monolith
+    - https://poe2db.tw/us/Maps
+  MapUberBoss_StoneCitadel:
+    name: The Stone Citadel
+    bosses:
+    - Doryani, Royal Thaumaturge
+    - Doryani's Triumph
+    fight: Fire/lightning/cold/physical; floor gems fire beams near you
+    note: Drops Weathered Crisis Fragment for Arbiter of Ash
+    confidence: medium
+    sources:
+    - https://www.poe2wiki.net/wiki/The_Stone_Citadel
+    - https://www.poe2wiki.net/wiki/Doryani,_Royal_Thaumaturge
+    - https://www.poe2wiki.net/wiki/The_Burning_Monolith
+  MapUberBoss_IronCitadel_Quest:
+    name: Western Enigma Chamber
+    bosses:
+    - Count Geonor
+    - Geonor, the Putrid Wolf
+    fight: Same Geonor fight; quest version in the Precursor Fortress
+    note: Fortress quest map; holds a Crisis Fragment key
+    confidence: medium
+    sources:
+    - https://www.poe2wiki.net/wiki/Count_Geonor
+    - https://www.poe2wiki.net/wiki/Precursor_Fortress
+    - https://www.poe2wiki.net/wiki/The_Burning_Monolith
+    - https://poe2db.tw/us/Maps
+  MapUberBoss_StoneCitadel_Quest:
+    name: Eastern Enigma Chamber
+    bosses:
+    - Doryani, Royal Thaumaturge
+    - Doryani's Triumph
+    fight: Same Doryani fight; quest version in the Precursor Fortress
+    note: Fortress quest map; holds a Crisis Fragment key
+    confidence: medium
+    sources:
+    - https://www.poe2wiki.net/wiki/Doryani,_Royal_Thaumaturge
+    - https://www.poe2wiki.net/wiki/Precursor_Fortress
+    - https://www.poe2wiki.net/wiki/The_Burning_Monolith
+    - https://poe2db.tw/us/Maps
+  MapUberBoss_CopperCitadel_Quest:
+    name: The Copper Citadel (quest)
+    bosses:
+    - Jamanra, the Abomination
+    fight: Lightning/physical, weak to cold; new arena at 66% life
+    note: Quest version of the Copper Citadel
+    confidence: low
+    sources:
+    - https://www.poe2wiki.net/wiki/Jamanra,_the_Abomination
+    - https://www.poe2wiki.net/wiki/The_Burning_Monolith
+  MapUberBoss_JadeCitadel:
+    name: The Jade Isles
+    bosses:
+    - Manoki, the Chosen
+    - Manoki, the Fevered
+    - Manoki, the Defiled
+    fight: Manoki is based on Tavakai, the Chieftain
+    juice: Ritual cannot spawn in the boss area (poe2db)
+    note: Unlock via Karui Beacon in a nearby map; needs T6+
+    confidence: medium
+    sources:
+    - https://www.poe2wiki.net/wiki/The_Jade_Isles
+    - https://www.poe2wiki.net/wiki/Manoki,_the_Chosen
+    - https://poe2db.tw/us/Maps
+  MapUberBoss_Monolith:
+    name: The Burning Monolith
+    bosses:
+    - The Arbiter of Ash
+    fight: 75% all ele res; stand inside the flame-seed rings
+    layout_sketch:
+      shape: arena
+      note: gate locked by three Crisis Fragments; boss behind the gate
+    note: Needs 3 Crisis Fragments (one per Citadel boss)
+    confidence: high
+    sources:
+    - https://www.poe2wiki.net/wiki/The_Burning_Monolith
+    - https://www.poe2wiki.net/wiki/The_Arbiter_of_Ash
+  MapUberBoss_Divinity:
+    name: The Origin Tower
+    bosses:
+    - The Arbiter of Divinity
+    fight: 75% ele res; phase 2 needs Divine Power to hit Aspects
+    layout_sketch:
+      shape: linear
+      note: Precursor Reactor room, stairs, elevator to tower top; Origin Core placed at the centre starts the fight
+    note: Forge Spark + Cradle into Origin Core, take it to the top
+    confidence: high
+    sources:
+    - https://www.poe2wiki.net/wiki/The_Origin_Tower
+    - https://www.poe2wiki.net/wiki/The_Arbiter_of_Divinity
+  MapUberBoss_FallenStar:
+    name: Ruins of Kingsmarch
+    bosses:
+    - The Aberration
+    fight: At about half life the arena is covered in spider web
+    note: Expedition hub; Makoru takes you to boss with Triskelion
+    confidence: medium
+    sources:
+    - https://www.poe2wiki.net/wiki/Ruins_of_Kingsmarch
+    - https://www.poe2wiki.net/wiki/The_Aberration
+  MapUberBoss_Delirium:
+    name: The Withered Willow
+    bosses:
+    - The Raven Trickster
+    fight: Chases you charging lightning AoE; big copy fires beams
+    note: Delirium hub; put Raven's Reflection in the broken mirror
+    confidence: medium
+    sources:
+    - https://www.poe2wiki.net/wiki/The_Withered_Hollow
+    - https://www.poe2wiki.net/wiki/The_Raven_Trickster
+  MapUberBoss_Ritual:
+    name: Caer Tarth
+    bosses:
+    - The Bodach
+    fight: Avoid the darkness; follow the Sisters' wisps in phase 1b
+    layout_sketch:
+      shape: ring
+      note: path from portal to a circular central hub; Bodach arena is below, reached via the effigy
+    note: Ritual hub; place 5 effigy pieces to reach the Bodach
+    confidence: medium
+    sources:
+    - https://www.poe2wiki.net/wiki/Caer_Tarth
+    - https://www.poe2wiki.net/wiki/The_Bodach
+  MapMothersoul_Male: &id003
+    name: The Patriarch Halls
+    bosses:
+    - Phyx, Sentinel of the Spark
+    layout_sketch:
+      shape: branching
+      entrance: centre
+      boss: one corner
+      note: railcar tracks cross the map; tracks light up before a car passes
+    fight: Boss drops Origin Spark (key for the Arbiter of Divinity)
+    note: Start in centre, boss in a corner; dodge railcars
+    confidence: high
+    sources:
+    - https://www.poe2wiki.net/wiki/The_Matriarch_Halls
+    - https://www.poe2wiki.net/wiki/Phyx,_Sentinel_of_the_Spark
+  MapMothersoul_Male_Quest: *id003
+  MapMothersoul_Female: &id004
+    name: The Matriarch Halls
+    bosses:
+    - Phya, Sentinel of the Cradle
+    layout_sketch:
+      shape: branching
+      entrance: centre
+      boss: one corner
+      note: railcar tracks cross the map; tracks light up before a car passes
+    fight: Boss drops Origin Cradle (key for the Arbiter of Divinity)
+    note: Start in centre, boss in a corner; dodge railcars
+    confidence: high
+    sources:
+    - https://www.poe2wiki.net/wiki/The_Matriarch_Halls
+    - https://www.poe2wiki.net/wiki/Phya,_Sentinel_of_the_Cradle
+  MapMothersoul_Female_Quest: *id004
+  MapUniqueReactor_04:
+    name: Site of the Chosen
+    layout: linear
+    layout_sketch:
+      shape: linear
+      note: two linear corridors lead to a final room with a locked chamber
+    note: Level 100 Martyr chamber; no combat goal
+    confidence: high
+    sources:
+    - https://www.poe2wiki.net/wiki/Site_of_the_Chosen
+unsourced:
+- MapInferno
+- MapBazaar
+- MapOutlands
+- MapVaalVillage
+- MapKarst
+- MapTerrace
+- MapPlantation
+- MapDeforestation
+- MapSinterRift
+- MapReservoir
+- MapGeode
+- MapChasm
+- MapSwarm
+- MapWaywardIsle
+- MapPort
+- MapOrbalasCrossing
+- MapMonument
+- MapGreenhouse
+- MapSlash
+- MapSanctuary
+- MapPrecipice
+- MapArroyo
+- MapMezzanine
+- MapSnowfall
+- MapTrenches
+- MapSwampTower
+- MapAlpineRidge
+- MapUniqueMerchant01_Chimeral
+- MapUniqueMerchant01_Oasis
+- MapUniqueMerchant01_Sandswept
+- MapUniqueMerchant02_Crimson
+- MapUniqueMerchant02_Farmland
+- MapUniqueMerchant04_PirateShip
+- MapUniqueWildwood
+- MapUniqueFreight_
+- MapUniqueReactor_01
+- MapUniqueReactor_02
+- MapUniqueReactor_03

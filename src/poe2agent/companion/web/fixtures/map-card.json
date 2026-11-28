@@ -1,0 +1,156 @@
+{
+ "example": true,
+ "note": "Synthetic example data: a made-up character, maps and prices.",
+ "state": {
+  "now": 1795517315.0,
+  "mode": "field",
+  "area": "MapRustbowl",
+  "zoneName": "MapRustbowl",
+  "act": "Other",
+  "areaLevel": 80,
+  "zoneSeconds": 190.0,
+  "objective": null,
+  "steps": [],
+  "noNotes": false,
+  "routePosition": null,
+  "exits": null,
+  "levelling": null,
+  "tips": [],
+  "layout": null,
+  "yourNote": null,
+  "yourNoteScope": null,
+  "sources": [],
+  "contentRevision": "0.5.5 r5",
+  "contentVersion": {
+   "notesPatch": "0.5.5",
+   "dataVersion": null,
+   "dataPatch": null,
+   "newer": false,
+   "message": "zone notes are for 0.5.5; no game data installed to compare with"
+  },
+  "game": {
+   "lastLine": 1795517125.0,
+   "running": true,
+   "quietSeconds": 0
+  },
+  "filterStage": null,
+  "filterWarning": null,
+  "rewardsToCollect": [],
+  "nextZones": [],
+  "filter": null,
+  "afk": false,
+  "afkSince": null,
+  "afkReason": null,
+  "controller": false,
+  "zoneAfkSeconds": 0.0,
+  "run": null,
+  "buildPlan": null,
+  "sideBosses": [],
+  "upgrades": null,
+  "nextTrial": null,
+  "zoneComplete": false,
+  "leftBehind": null,
+  "lastAct": null,
+  "levelAdvice": null,
+  "visitingAhead": null,
+  "orderHint": null,
+  "goBack": [],
+  "maps": {
+   "kind": "map",
+   "place": "Rustbowl",
+   "character": {
+    "name": "ExampleSorceress",
+    "class": "Sorceress",
+    "level": 93
+   },
+   "map": {
+    "area": "MapRustbowl",
+    "name": "Rustbowl",
+    "areaLevel": 80,
+    "tier": 16,
+    "tierWords": "T16",
+    "seconds": 190.0,
+    "entered": 1795517125.0,
+    "average": 240,
+    "best": 240,
+    "count": 1,
+    "ordinal": 2,
+    "record": "2nd time \u00b7 avg 4:00 \u00b7 best 4:00",
+    "pace": "good",
+    "deaths": 0,
+    "special": null,
+    "bosses": [],
+    "notes": {
+     "line": "linear",
+     "note": "Fairly linear map with wide sides",
+     "juice": "top breach tier (S+) in early-access breach list; Abyss tier B (0.4)",
+     "confidence": "medium",
+     "sources": [
+      "https://www.poe2wiki.net/wiki/Rustbowl",
+      "https://www.aoeah.com/news/3754--poe-2-breach-map-tier-list--best-maps-for-breach-layout--density-in-path-of-exile-2",
+      "https://www.aoeah.com/news/4353--poe-2-04-best-omen-of-light-map-tier-list"
+     ]
+    },
+    "layout": null,
+    "fight": null
+   },
+   "session": {
+    "maps": 8,
+    "playedSeconds": 2470,
+    "perHour": 11.7,
+    "averageSeconds": 280,
+    "slowest": {
+     "name": "Backwash",
+     "seconds": 330
+    },
+    "deaths": 1,
+    "deathsPerMap": 0.12,
+    "hideoutSeconds": 46
+   },
+   "sessionStart": 1795514845.0,
+   "lastMap": null,
+   "xp": {
+    "level": 93,
+    "rate": 1058524872,
+    "rateWords": "1.06B/h",
+    "needed": 202153736,
+    "minutes": 0.0,
+    "levels": 3,
+    "window": "recent",
+    "source": "https://poe2db.tw/us/Experience",
+    "note": "experience lost on death is not in the log: the rate is net of it"
+   },
+   "entered": 1795517125.0,
+   "summarySeconds": 20
+  },
+  "bossPrep": null,
+  "lastRun": {
+   "id": 1,
+   "character": "ExampleSorceress",
+   "class": "Sorceress",
+   "status": "finished",
+   "ended": 1795514845.0
+  },
+  "campaign": null,
+  "actDots": [],
+  "hero": {
+   "kind": "push",
+   "big": "Push on",
+   "label": "nothing else here",
+   "icon": "onlevel",
+   "tone": "calm"
+  },
+  "verdict": {
+   "kind": "push",
+   "headline": "Push on",
+   "tone": "calm",
+   "upgrade": null,
+   "level": null,
+   "band": false,
+   "severity": "none",
+   "nextUpgrade": null,
+   "visiting": null
+  },
+  "mapping": true
+ }
+}

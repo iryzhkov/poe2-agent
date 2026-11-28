@@ -1,0 +1,163 @@
+{
+ "example": true,
+ "note": "Synthetic example data: a made-up character, maps and prices.",
+ "state": {
+  "now": 1795517200.0,
+  "mode": "field",
+  "area": "MapUberBoss_Ritual",
+  "zoneName": "MapUberBoss_Ritual",
+  "act": "Other",
+  "areaLevel": 82,
+  "zoneSeconds": 75.0,
+  "objective": null,
+  "steps": [],
+  "noNotes": false,
+  "routePosition": null,
+  "exits": null,
+  "levelling": null,
+  "tips": [],
+  "layout": null,
+  "yourNote": null,
+  "yourNoteScope": null,
+  "sources": [],
+  "contentRevision": "0.5.5 r5",
+  "contentVersion": {
+   "notesPatch": "0.5.5",
+   "dataVersion": null,
+   "dataPatch": null,
+   "newer": false,
+   "message": "zone notes are for 0.5.5; no game data installed to compare with"
+  },
+  "game": {
+   "lastLine": 1795517125.0,
+   "running": true,
+   "quietSeconds": 0
+  },
+  "filterStage": null,
+  "filterWarning": null,
+  "rewardsToCollect": [],
+  "nextZones": [],
+  "filter": null,
+  "afk": false,
+  "afkSince": null,
+  "afkReason": null,
+  "controller": false,
+  "zoneAfkSeconds": 0.0,
+  "run": null,
+  "buildPlan": null,
+  "sideBosses": [],
+  "upgrades": null,
+  "nextTrial": null,
+  "zoneComplete": false,
+  "leftBehind": null,
+  "lastAct": null,
+  "levelAdvice": null,
+  "visitingAhead": null,
+  "orderHint": null,
+  "goBack": [],
+  "maps": {
+   "kind": "map",
+   "place": "Caer Tarth",
+   "character": {
+    "name": "ExampleSorceress",
+    "class": "Sorceress",
+    "level": 93
+   },
+   "map": {
+    "area": "MapUberBoss_Ritual",
+    "name": "Caer Tarth",
+    "areaLevel": 82,
+    "tier": 18,
+    "tierWords": "T18",
+    "seconds": 75.0,
+    "entered": 1795517125.0,
+    "average": null,
+    "best": null,
+    "count": 0,
+    "ordinal": 1,
+    "record": "1st time",
+    "pace": null,
+    "deaths": 0,
+    "special": "pinnacle",
+    "bosses": [
+     "The Bodach"
+    ],
+    "notes": {
+     "line": null,
+     "note": "Ritual hub; place 5 effigy pieces to reach the Bodach",
+     "juice": null,
+     "confidence": "medium",
+     "sources": [
+      "https://www.poe2wiki.net/wiki/Caer_Tarth",
+      "https://www.poe2wiki.net/wiki/The_Bodach"
+     ]
+    },
+    "layout": {
+     "shape": "ring",
+     "entrance": null,
+     "boss": null,
+     "note": "path from portal to a circular central hub; Bodach arena is below, reached via the effigy",
+     "confidence": "medium"
+    },
+    "fight": "Avoid the darkness; follow the Sisters' wisps in phase 1b"
+   },
+   "session": {
+    "maps": 8,
+    "playedSeconds": 2355,
+    "perHour": 12.2,
+    "averageSeconds": 280,
+    "slowest": {
+     "name": "Backwash",
+     "seconds": 330
+    },
+    "deaths": 1,
+    "deathsPerMap": 0.12,
+    "hideoutSeconds": 46
+   },
+   "sessionStart": 1795514845.0,
+   "lastMap": null,
+   "xp": {
+    "level": 93,
+    "rate": 1058524872,
+    "rateWords": "1.06B/h",
+    "needed": 202153736,
+    "minutes": 0.8,
+    "levels": 3,
+    "window": "recent",
+    "source": "https://poe2db.tw/us/Experience",
+    "note": "experience lost on death is not in the log: the rate is net of it"
+   },
+   "entered": 1795517125.0,
+   "summarySeconds": 20
+  },
+  "bossPrep": null,
+  "lastRun": {
+   "id": 1,
+   "character": "ExampleSorceress",
+   "class": "Sorceress",
+   "status": "finished",
+   "ended": 1795514845.0
+  },
+  "campaign": null,
+  "actDots": [],
+  "hero": {
+   "kind": "push",
+   "big": "Push on",
+   "label": "nothing else here",
+   "icon": "onlevel",
+   "tone": "calm"
+  },
+  "verdict": {
+   "kind": "push",
+   "headline": "Push on",
+   "tone": "calm",
+   "upgrade": null,
+   "level": null,
+   "band": false,
+   "severity": "none",
+   "nextUpgrade": null,
+   "visiting": null
+  },
+  "mapping": true
+ }
+}

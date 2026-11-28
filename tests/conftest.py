@@ -69,6 +69,8 @@ def scratch_home(tmp_path_factory):
     patch.setenv("POE2AGENT_CLIENT_LOG", str(home / "Client.txt"))
     patch.setenv("POE2AGENT_CONFIG", str(user / "poe2-agent-config.toml"))
     patch.setenv("POE2AGENT_TRADE_STUDIES", "1")
+    # A companion app started by a test never fetches poe.ninja in the background.
+    patch.setenv("POE2AGENT_ECONOMY_HOURLY_SNAPSHOTS", "0")
     for name in ("POE2AGENT_VENDOR_PROFILE",):
         patch.delenv(name, raising=False)
     assert Path.home() == user, "the user's home must be the scratch one"

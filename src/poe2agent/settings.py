@@ -92,11 +92,18 @@ KEYS: tuple[Key, ...] = (
         minimum=10, maximum=86400),
     Key("companion.silence_seconds", 600, "int", "A log silence this long is an unknown gap: not counted, and "
         "the clocks stop at the last line.", minimum=60, maximum=86400),
+    Key("companion.hideout_summary_seconds", 20, "int", "On entering the hideout while mapping, the session "
+        "summary leads for this long, then the Trade panel takes over (a tap switches any time).",
+        minimum=0, maximum=600),
     Key("companion.sound.enabled", True, "bool", "Sound on for a device that has not chosen yet."),
     Key("companion.sound.volume", 0.5, "float", "Volume (0 to 1) for a device that has not chosen yet.",
         minimum=0, maximum=1),
     Key("filters.watchdog", True, "bool", "Recompile price-based filters when the game starts.",
         env="POE2AGENT_FILTER_WATCHDOG"),
+    Key("economy.hourly_snapshots", True, "bool", "While the companion runs, store poe.ninja's exchange prices "
+        "once an hour (one request per category, about 13 an hour, conditional and paced) for the Trade panel's "
+        "economy pulse. On by default because the companion itself is opt-in, the load matches one page view an "
+        "hour, and a missed hour cannot be fetched later.", env="POE2AGENT_ECONOMY_HOURLY_SNAPSHOTS"),
     Key("trade.studies", AUTO, "bool", "Bulk price studies on the official trade site. They send many "
         "requests, so they are opt-in: auto keeps them on only where studies were run before.",
         env="POE2AGENT_TRADE_STUDIES", auto=True),

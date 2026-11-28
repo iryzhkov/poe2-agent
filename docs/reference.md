@@ -134,6 +134,7 @@ a suggestion for a likely typo.
 | `companion.sound.enabled` | `true` | | Sound for a device that has not chosen yet |
 | `companion.sound.volume` | `0.5` | | Volume (0 to 1) for a device that has not chosen yet |
 | `filters.watchdog` | `true` | `POE2AGENT_FILTER_WATCHDOG` | Recompile price-based filters when the game starts |
+| `economy.hourly_snapshots` | `true` | `POE2AGENT_ECONOMY_HOURLY_SNAPSHOTS` | While the companion runs, store poe.ninja prices hourly for the economy pulse (see Hourly price store) |
 | `trade.studies` | `"auto"` | `POE2AGENT_TRADE_STUDIES` | Bulk trade studies (see below) |
 | `trade.contact` | `""` | | An email or URL sent in the trade User-Agent; needed with `studies = true` |
 | `stash.league_stage` | `"early"` | | `early` or `late`: how strict the stash searches are (top two tiers or the top tier; see Stash rules) |
@@ -803,6 +804,55 @@ always low: it shows a shape, not a rule. Patch 1.0 (2026-12-11) starts the firs
 league; many more players will likely make farmable items lose value faster and chase items rise
 faster than this archive shows.
 
+### Hourly price store
+
+poe.ninja recomputes its exchange overviews about once an hour but keeps only daily history, so
+the daily archive above cannot show what moved today. While the companion runs, it also stores
+every hourly overview in `<home>/economy/hourly.db` (SQLite), which the Trade panel's economy
+pulse reads. Nothing is pruned.
+
+```sh
+poe2 economy snapshots                    # rows, first and last fetch, file size and bytes per day
+poe2 economy snapshots run                # one snapshot now
+poe2 economy snapshots backfill           # daily archive points into the store (safe to repeat)
+poe2 economy snapshots backfill --refresh # fetch full daily history first (~400 paced requests)
+poe2 economy snapshots pulse              # the four pulse rows as JSON
+poe2 economy snapshots export --name "Divine Orb" --resolution hourly --out divine.csv
+```
+
+- **What is stored.** One row per item per snapshot: fetch time, the time poe.ninja's CDN built
+  the response (from its `Date` and `Age` headers), league, category, item id and name, value in
+  Exalted Orbs, the Divine-to-Exalted rate at that fetch, traded volume (in Divine Orbs) and the
+  resolution, `hourly` or `daily`. The Divine Orb has its own row worth the rate. All thirteen
+  exchange categories are kept: Currency, Fragments, Runes, Essences, Ritual, SoulCores, Idols,
+  Abyss, Delirium, Breach, Expedition, UncutGems and LineageSupportGems.
+- **Cadence.** A snapshot runs a few minutes after each hour (5 minutes plus up to 4 minutes of
+  random jitter), and never within 50 minutes of the previous one. After a start it runs within
+  two minutes if the last stored fetch is over an hour old.
+- **Politeness.** One request per category per snapshot (13 an hour), one at a time with a
+  second between them, conditional on the last response's ETag and sent with the tool's
+  User-Agent. A category whose content has not changed is not stored again; a check row records
+  that its values still held. After a failure the next try waits 5, 10, 20 and 40 minutes, then an
+  hour; a 429 waits at least 15 minutes, or longer when `Retry-After` asks for it.
+- **Backfill** copies the daily archive (see above) into the same table as `daily` rows dated at
+  midnight UTC, so the pulse has a value from 24 hours ago before a day of hourly data exists.
+- **Setting.** `economy.hourly_snapshots` (default `true`) turns the companion's snapshots on or
+  off, and takes effect without a restart. The companion itself is opt-in, the load is about one
+  page view an hour, and a missed hour cannot be fetched later, so it is on by default.
+  `snapshots run` and `backfill` work regardless of the setting.
+
+The **economy pulse** has four rows, each with its current value, change against the value about
+24 hours earlier, and a 24-point hourly sparkline:
+
+- **Mirror · Lock**: the Mirror of Kalandra and Hinekora's Lock in Divine Orbs.
+- **Divine**: Exalted Orbs per Divine Orb.
+- **Omens**: the median and mean price of every `Omen of ...` in poe.ninja's Ritual category, in
+  Exalted and Divine Orbs, with the three biggest rises and falls over 24 hours.
+- **Desecration**: the same index over the Abyss category (the desecration bones and the Abyssal
+  Gazes).
+
+An item or category without stored data shows `no data`.
+
 ## Campaign companion
 
 `poe2 companion` serves a page for a tablet next to the monitor. It follows the game's log file
@@ -1118,6 +1168,42 @@ The loop works for any agent that can run a command in the background, whatever 
    once that the game looks closed and keep waiting rather than polling faster.
 
 Claude Code can instead watch `poe2 runs follow` with its Monitor tool, one line per event.
+
+### Mapping mode
+
+After the campaign the same page follows the endgame (`companion/maps.py`). The log has the area of
+every map (`MapAugury`, `MapUberBoss_JadeCitadel`, `MapUniqueUntaintedParadise`), the hideout, hubs
+and the Sanctum, plus level-ups, deaths and AFK; it has no map modifiers and no loot, so the page
+never claims either. Outside a run the companion keeps those visits, deaths and AFK under run 0 (the
+endgame's own history) and every level-up in the `levels` table.
+
+- **In a map** the Field view is a map card: the map's name (Path of Building's world area data,
+  else the map notes, else the area id) and tier (area level minus 64, "T16"), its live time
+  coloured against your own average for that map, "2nd time · avg 4:10 · best 3:02", deaths in
+  it, its notes and your experience per hour. A map instance is one map (area and seed) until
+  another map is entered, so portals back to the hideout do not split it and hideout time is not
+  map time. A pinnacle or unique map shows its bosses (game data) and the fight note, and a small
+  schematic only when the notes document its layout; random-layout maps never get one.
+- **Map notes** live in `companion/content/maps.yaml`: one line per map (layout, where the boss
+  usually is, what sources say it is good for juicing with), each entry with the URLs it comes
+  from and a confidence. Maps no source describes are listed under `unsourced` and show "No notes".
+- **In the hideout** the Session panel leads for `companion.hideout_summary_seconds` (20 s) after
+  entering, then the Trade panel takes focus; a tap switches at any time, re-entering the hideout
+  starts again, and with reduced motion the change is instant. Where both fit they sit side by side
+  with the one in focus framed; a portrait tablet cross-fades them in one slot; a phone stacks them
+  with Trade folded into one line ("1 div = 312 ex ▲4% · 3 bands ready ›") that opens on a tap.
+- **Session**: maps since the last pause of 30 minutes or more, maps per hour, average and slowest
+  map, deaths per map, hideout time between maps, and the last map's time against its average. The
+  Run tab shows the same line above the report.
+- **Experience per hour** comes from level-ups: each level's experience (the game's table, from
+  poe2db) over the active time it took, AFK and unknown gaps left out, over the level-ups of the
+  last two hours (else the last three), and "next level in ~X min" at that pace. The log does not
+  show experience lost on death, so the rate is net of it and says so.
+- **Trade panel** (`GET /api/trade`, `companion/trade.py`): the four-row economy pulse from the
+  hourly poe.ninja store (see Hourly price store), the sell bands with a saved price from the Stash tab's bands
+  (`stash_bands.bands`; a tap copies that band's search through `/api/stash/copy`, stale bands show
+  their age in grey) and what the background price study is doing, in amber only when it looks
+  stuck or prices are more than three hours old.
 
 ## Campaign guides
 

@@ -233,6 +233,14 @@ def _add_filter_parser(sub: Any) -> None:
     archive.add_argument("action", nargs="?", default="status", choices=["status", "refresh", "snapshot"])
     archive.add_argument("--league", help="default: the current softcore challenge league")
     archive.add_argument("--categories", help="refresh only these categories (comma-separated)")
+    snapshots = esub.add_parser("snapshots", help="the hourly price store: status, run, backfill, pulse or export")
+    snapshots.add_argument("action", nargs="?", default="status", choices=["status", "run", "backfill", "pulse", "export"])
+    snapshots.add_argument("--league", help="default: the current softcore challenge league")
+    snapshots.add_argument("--refresh", action="store_true", help="backfill: fetch full daily history from poe.ninja first (~400 paced requests)")
+    snapshots.add_argument("--name", help="export: the item, such as 'Divine Orb'")
+    snapshots.add_argument("--category", help="export: only rows of this category")
+    snapshots.add_argument("--resolution", choices=["hourly", "daily"], help="export: only hourly or only daily rows")
+    snapshots.add_argument("--out", type=Path, help="export: the CSV file to write")
 
 
 def _run_filters(args: argparse.Namespace, session: Session) -> Any:
@@ -714,6 +722,11 @@ def _run_economy(args: argparse.Namespace) -> Any:
         if holdings is not None and not isinstance(holdings, dict):
             raise ValueError("--holdings must be a JSON object of item name to count.")
         return economy_coach.advise(args.league_day, holdings, _csv(args.categories))
+    if sub == "snapshots":
+        from . import economy_snapshots
+
+        return economy_snapshots.run_action(args.action, args.league, refresh=args.refresh, name=args.name,
+                                            category=args.category, resolution=args.resolution, out=args.out)
     return economy_history.run_action(args.action, args.league, _csv(args.categories))
 
 
