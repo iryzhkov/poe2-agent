@@ -129,7 +129,7 @@ a suggestion for a likely typo.
 | `companion.port` | `8099` | | Port of the page |
 | `companion.under_level_margin` | `3` | | Levels below the zone that count as under-levelled |
 | `companion.projection_factor` | `1.2` | | The projected finish assumes the rest goes this much slower than the baseline run |
-| `companion.afk_idle_seconds` | `180` | | No controller input for this long counts as AFK |
+| `companion.afk_idle_seconds` | `90` | | No controller input for this long counts as AFK, from the last input |
 | `companion.silence_seconds` | `600` | | A log silence this long is an unknown gap: not counted |
 | `companion.sound.enabled` | `true` | | Sound for a device that has not chosen yet |
 | `companion.sound.volume` | `0.5` | | Volume (0 to 1) for a device that has not chosen yet |

@@ -803,19 +803,19 @@ def test_controller_left_alone_counts_as_afk(tmp_path, content):
     assert tracker.afk is False and tracker.controller is False, "without a controller only the game's flag counts"
 
     pad.last = start + 1010
-    companion.poll(now=start + 1100)
+    companion.poll(now=start + 1060)
     assert tracker.afk is False and tracker.controller is True
-    companion.poll(now=start + 1010 + 185)
+    companion.poll(now=start + 1010 + 95)
     assert tracker.afk is True and tracker.idle is True
-    assert tracker.afk_since() == start + 1010 + 180, "AFK starts three minutes after the last input"
-    state = live_state(tracker, companion.content, now=start + 1010 + 185)
+    assert tracker.afk_since() == start + 1010, "after 90 seconds without input, AFK counts from the last input"
+    state = live_state(tracker, companion.content, now=start + 1010 + 95)
     assert state["afk"] is True and state["afkReason"] == "idle" and state["controller"] is True
 
     pad.last = start + 1400
     companion.poll(now=start + 1401)
     assert tracker.afk is False
     assert tracker.afk_pieces(run_id, until=start + 1500) == [
-        {"start": start + 1190, "end": start + 1400, "seconds": 210, "area": "G1_1", "reason": "idle"}
+        {"start": start + 1010, "end": start + 1400, "seconds": 390, "area": "G1_1", "reason": "idle"}
     ]
 
     # The flag and the idle controller together make one interval, open until both are over.
@@ -823,15 +823,15 @@ def test_controller_left_alone_counts_as_afk(tmp_path, content):
     tracker.handle(parse_line(info(0, ": AFK mode is now ON.")))
     pad.last = start + 1700
     companion.poll(now=start + 1701)
-    assert tracker.afk is True and tracker.idle is False and tracker.afk_since() == start + 1580
+    assert tracker.afk is True and tracker.idle is False and tracker.afk_since() == start + 1400
 
     # A zone change in the log means the player is there, whatever the controller says.
     append(tmp_path, zone(40, "G1_2", 2))
-    companion.poll(now=start + 40 * 60 + 100)
+    companion.poll(now=start + 40 * 60 + 60)
     assert tracker.afk is False and tracker.afk_flag is False
-    companion.poll(now=start + 40 * 60 + 181)
-    assert tracker.afk is True, "three minutes after the zone change with no input"
-    assert tracker.afk_since() == start + 40 * 60 + 180
+    companion.poll(now=start + 40 * 60 + 91)
+    assert tracker.afk is True, "90 seconds after the zone change with no input"
+    assert tracker.afk_since() == start + 40 * 60
 
 
 @pytest.mark.linux_only

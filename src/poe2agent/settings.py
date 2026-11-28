@@ -88,7 +88,7 @@ KEYS: tuple[Key, ...] = (
         "counts as under-levelled.", minimum=0, maximum=20),
     Key("companion.projection_factor", 1.2, "float", "The projected finish assumes the rest of the run goes "
         "this much slower than the baseline run (1.2 is 20% slower).", minimum=0.5, maximum=5),
-    Key("companion.afk_idle_seconds", 180, "int", "No controller input for this long counts as AFK.",
+    Key("companion.afk_idle_seconds", 90, "int", "No controller input for this long counts as AFK.",
         minimum=10, maximum=86400),
     Key("companion.silence_seconds", 600, "int", "A log silence this long is an unknown gap: not counted, and "
         "the clocks stop at the last line.", minimum=60, maximum=86400),

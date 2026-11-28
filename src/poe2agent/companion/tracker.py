@@ -41,7 +41,7 @@ MAP_AREA_LEVEL = 65
 UNDER_LEVEL_MARGIN = 3  # character more than this many levels below the zone counts as under-levelled
 SILENCE_SECONDS = 600  # a log silence this long is an unknown gap: not counted, clocks stop at the last line
 STALE_SECONDS = IDLE_GAP_SECONDS = SILENCE_SECONDS  # older names for the same rule
-AFK_IDLE_SECONDS = 180  # no controller input for this long counts as AFK, like the game's own AFK flag
+AFK_IDLE_SECONDS = 90  # no controller input for this long counts as AFK, like the game's own AFK flag
 HEARTBEAT_SECONDS = 30  # how often a running server says so in the database
 NAMING_SECONDS = 1800  # a name prompt this recent makes the next Riverbank entry a new character
 BOSS_STATUSES = ("confirmed", "collected", "open")
@@ -870,7 +870,9 @@ class Tracker:
     def note_input(self, last_input: float | None, now: float | None = None) -> bool:
         """Called with the time of the last controller input (None when no controller is watched).
         The player is idle once nothing was pressed for AFK_IDLE_SECONDS; a zone change or passive
-        point in the log also counts as the player being there. Returns True when AFK changed."""
+        point in the log also counts as the player being there. The AFK interval then starts at the
+        last input, not when the threshold passed, so the whole time away is counted as AFK.
+        Returns True when AFK changed."""
         now = now or time.time()
         self.controller = last_input is not None
         if last_input is None:
@@ -879,7 +881,7 @@ class Tracker:
             active = max(last_input, self.last_action or 0)
             limit = afk_idle_seconds()
             idle = now - active >= limit
-            since = active + limit if idle else active
+            since = active
         if idle == self.idle:
             return False
         self.idle = idle
