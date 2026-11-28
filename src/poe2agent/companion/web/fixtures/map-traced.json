@@ -1,11 +1,11 @@
 {
  "example": true,
- "note": "Synthetic example data: a made-up character, maps and prices. A map with notes but no traced layout, so the card keeps its plain notes tile.",
+ "note": "Synthetic example data: a made-up character, maps and prices. A map with a traced layout (wide).",
  "state": {
   "now": 1795517315.0,
   "mode": "field",
-  "area": "MapRustbowl",
-  "zoneName": "MapRustbowl",
+  "area": "MapFortress",
+  "zoneName": "MapFortress",
   "act": "Other",
   "areaLevel": 80,
   "zoneSeconds": 190.0,
@@ -57,15 +57,15 @@
   "goBack": [],
   "maps": {
    "kind": "map",
-   "place": "Rustbowl",
+   "place": "Fortress",
    "character": {
     "name": "ExampleSorceress",
     "class": "Sorceress",
     "level": 93
    },
    "map": {
-    "area": "MapRustbowl",
-    "name": "Rustbowl",
+    "area": "MapFortress",
+    "name": "Fortress",
     "areaLevel": 80,
     "tier": 16,
     "tierWords": "T16",
@@ -75,24 +75,31 @@
     "best": 240,
     "count": 1,
     "ordinal": 2,
-    "record": "2nd time \u00b7 avg 4:00 \u00b7 best 4:00",
+    "record": "2nd time · avg 4:00 · best 4:00",
     "pace": "good",
     "deaths": 0,
     "special": null,
     "bosses": [],
     "notes": {
-     "line": "linear",
-     "note": "Fairly linear map with wide sides",
-     "juice": "top breach tier (S+) in early-access breach list; Abyss tier B (0.4)",
+     "line": "open",
+     "note": "Circular with big open areas; large boss arena",
+     "juice": "Abyss tier C, \"fan favorite, but inefficient\" (0.4)",
      "confidence": "medium",
      "sources": [
-      "https://www.poe2wiki.net/wiki/Rustbowl",
-      "https://www.aoeah.com/news/3754--poe-2-breach-map-tier-list--best-maps-for-breach-layout--density-in-path-of-exile-2",
+      "https://www.poe2wiki.net/wiki/Fortress_(map)",
+      "https://www.poe2wiki.net/wiki/Guide:Map_Cheat_Sheet",
       "https://www.aoeah.com/news/4353--poe-2-04-best-omen-of-light-map-tier-list"
      ]
     },
     "layout": null,
-    "trace": null,
+    "trace": {
+     "viewBox": "0 0 200 133",
+     "path": "M64 5 63 14 53 14 29 31 32 35 32 38 29 40 31 43 29 50 16 51 11 55 15 60 9 61 3 65 3 70 10 75 19 72 22 65 28 70 37 65 41 66 42 72 37 77 37 80 43 86 39 91 43 94 43 98 39 100 52 102 53 111 58 115 89 115 91 129 104 129 107 124 117 124 115 116 122 112 131 112 138 107 148 108 148 100 155 91 164 93 169 90 170 72 185 70 188 74 197 67 197 64 189 58 186 60 179 60 179 55 181 52 180 43 170 34 165 34 161 37 153 34 159 29 159 25 153 21 149 22 149 25 152 27 150 31 143 35 138 35 138 27 127 18 117 19 110 14 100 14 95 9 97 3 90 3 85 7 79 7 76 4 73 6ZM86 98 96 104 95 108 87 113 79 107 79 103ZM57 83 67 78 74 85 74 89 71 94 63 95 56 89ZM143 77 154 78 155 87 147 87ZM99 67 105 66 109 71 114 72 123 66 130 67 133 70 134 76 128 80 127 85 144 98 141 100 128 99 122 104 105 104 100 99 100 95 111 94 112 83 98 81 97 78 103 74 99 72ZM48 51 56 52 59 55 69 54 70 59 67 63 75 68 80 66 86 67 86 72 83 75 96 84 89 87 90 96 85 96 77 89 79 81 72 74 64 77 54 72 52 60 48 57ZM159 55 164 49 170 49 176 55 176 59 160 60ZM149 64 143 68 138 68 132 64 119 63 116 58 113 60 111 58 119 52 125 57 126 53 131 52 134 48 142 46 149 51 146 58 149 59ZM48 23 52 22 54 27 69 35 69 43 63 44 61 40 55 47 47 48ZM58 23 65 21 79 9 84 9 90 14 90 22 100 22 107 27 116 26 117 29 106 38 106 48 97 54 95 47 98 44 88 38 89 31 85 26 59 25Z",
+     "caption": "Layout as of 0.1 · PoE forum",
+     "reference": "https://www.pathofexile.com/forum/view-thread/3669497",
+     "fixed": "forum and poe2wiki screenshots show the same round keep with the arrow-shaped east exit and south spur",
+     "patch": "0.1"
+    },
     "fight": null
    },
    "session": {

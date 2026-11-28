@@ -1,0 +1,163 @@
+{
+ "example": true,
+ "note": "Synthetic example data: a made-up character, maps and prices. A unique map with a traced layout (tall).",
+ "state": {
+  "now": 1795517315.0,
+  "mode": "field",
+  "area": "MapUniqueVault",
+  "zoneName": "MapUniqueVault",
+  "act": "Other",
+  "areaLevel": 80,
+  "zoneSeconds": 190.0,
+  "objective": null,
+  "steps": [],
+  "noNotes": false,
+  "routePosition": null,
+  "exits": null,
+  "levelling": null,
+  "tips": [],
+  "layout": null,
+  "yourNote": null,
+  "yourNoteScope": null,
+  "sources": [],
+  "contentRevision": "0.5.5 r5",
+  "contentVersion": {
+   "notesPatch": "0.5.5",
+   "dataVersion": null,
+   "dataPatch": null,
+   "newer": false,
+   "message": "zone notes are for 0.5.5; no game data installed to compare with"
+  },
+  "game": {
+   "lastLine": 1795517125.0,
+   "running": true,
+   "quietSeconds": 0
+  },
+  "filterStage": null,
+  "filterWarning": null,
+  "rewardsToCollect": [],
+  "nextZones": [],
+  "filter": null,
+  "afk": false,
+  "afkSince": null,
+  "afkReason": null,
+  "controller": false,
+  "zoneAfkSeconds": 0.0,
+  "run": null,
+  "buildPlan": null,
+  "sideBosses": [],
+  "upgrades": null,
+  "nextTrial": null,
+  "zoneComplete": false,
+  "leftBehind": null,
+  "lastAct": null,
+  "levelAdvice": null,
+  "visitingAhead": null,
+  "orderHint": null,
+  "goBack": [],
+  "maps": {
+   "kind": "map",
+   "place": "Vaults of Kamasa",
+   "character": {
+    "name": "ExampleSorceress",
+    "class": "Sorceress",
+    "level": 93
+   },
+   "map": {
+    "area": "MapUniqueVault",
+    "name": "Vaults of Kamasa",
+    "areaLevel": 80,
+    "tier": 16,
+    "tierWords": "T16",
+    "seconds": 190.0,
+    "entered": 1795517125.0,
+    "average": 240,
+    "best": 240,
+    "count": 1,
+    "ordinal": 2,
+    "record": "2nd time · avg 4:00 · best 4:00",
+    "pace": "good",
+    "deaths": 0,
+    "special": "unique",
+    "bosses": [],
+    "notes": {
+     "line": "linear",
+     "note": "No monsters; open chests, Treasury chest at end completes",
+     "juice": null,
+     "confidence": "high",
+     "sources": [
+      "https://www.poe2wiki.net/wiki/Vaults_of_Kamasa",
+      "https://poe2db.tw/us/Maps"
+     ]
+    },
+    "layout": null,
+    "trace": {
+     "viewBox": "0 0 200 162",
+     "path": "M196 8 190 4 184 7 181 4 178 6 173 3 168 5 157 17 151 19 140 30 143 32 141 38 135 40 127 39 126 34 96 10 88 16 104 29 96 37 61 10 54 16 70 29 62 37 31 12 25 12 20 16 36 29 26 37 10 24 3 30 36 57 27 64 9 52 3 57 36 85 27 92 10 79 3 85 33 109 38 110 40 116 38 121 35 120 29 125 31 130 25 128 18 136 11 136 4 148 10 154 17 158 41 141 37 136 45 137 50 133 50 130 57 128 64 130 64 134 95 158 102 152 86 140 94 132 130 158 136 153 120 139 130 132 163 158 170 152 155 140 156 138 165 132 181 145 188 139 155 111 165 104 181 117 188 112 155 84 164 77 181 90 188 84 159 60 153 59 150 53 153 47 160 46 165 48 197 22 194 19 196 15 193 13ZM78 116 87 125 79 133 73 128 66 127ZM83 103 98 102 97 106 121 126 111 133 90 115 84 113 82 109ZM43 91 56 97 47 102 44 108 40 107 41 102 35 98ZM101 98 112 89 115 89 115 93 156 126 146 133 107 101 102 101ZM117 76 125 73 132 75 134 80 156 98 146 105 125 88 118 86ZM35 71 45 64 67 82 73 83 73 93 65 95 59 93 57 88ZM156 70 147 78 135 72 148 61 150 62 149 65ZM112 36 120 42 124 42 124 44 117 46 113 53 103 44ZM69 43 80 36 103 55 107 55 107 65 100 68 93 66 92 61ZM35 43 45 36 85 68 89 68 90 71 83 73 79 80 75 80 73 73Z",
+     "caption": "Layout as of 0.1 · PoE forum",
+     "reference": "https://www.pathofexile.com/forum/view-thread/3669497",
+     "fixed": "unique map with a handcrafted layout (a vault of streets with a treasury at the end)",
+     "patch": "0.1"
+    },
+    "fight": null
+   },
+   "session": {
+    "maps": 8,
+    "playedSeconds": 2470,
+    "perHour": 11.7,
+    "averageSeconds": 280,
+    "slowest": {
+     "name": "Backwash",
+     "seconds": 330
+    },
+    "deaths": 1,
+    "deathsPerMap": 0.12,
+    "hideoutSeconds": 46
+   },
+   "sessionStart": 1795514845.0,
+   "lastMap": null,
+   "xp": {
+    "level": 93,
+    "rate": 1058524872,
+    "rateWords": "1.06B/h",
+    "needed": 202153736,
+    "minutes": 0.0,
+    "levels": 3,
+    "window": "recent",
+    "source": "https://poe2db.tw/us/Experience",
+    "note": "experience lost on death is not in the log: the rate is net of it"
+   },
+   "entered": 1795517125.0,
+   "summarySeconds": 20
+  },
+  "bossPrep": null,
+  "lastRun": {
+   "id": 1,
+   "character": "ExampleSorceress",
+   "class": "Sorceress",
+   "status": "finished",
+   "ended": 1795514845.0
+  },
+  "campaign": null,
+  "actDots": [],
+  "hero": {
+   "kind": "push",
+   "big": "Push on",
+   "label": "nothing else here",
+   "icon": "onlevel",
+   "tone": "calm"
+  },
+  "verdict": {
+   "kind": "push",
+   "headline": "Push on",
+   "tone": "calm",
+   "upgrade": null,
+   "level": null,
+   "band": false,
+   "severity": "none",
+   "nextUpgrade": null,
+   "visiting": null
+  },
+  "mapping": true
+ }
+}

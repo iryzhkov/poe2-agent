@@ -58,8 +58,9 @@ Gear Games.
   game imagery © Grinding Gear Games.
 - Bundled: no image and no raster made from one. `src/poe2agent/companion/content/map-layouts.yaml`
   holds this project's own coarse vector redraws of each map's walkable area, made by
-  `scripts/trace_layouts.py` from a screenshot kept outside the repository; every entry names the
-  page it was redrawn from and the patch the screenshot showed.
+  `scripts/trace_layouts.py` from a screenshot kept outside the repository, only for maps whose
+  layout is fixed; every entry names the pages its screenshots come from, why the layout counts as
+  fixed and the patch the screenshots showed.
 - Fetched: nothing at run time.
 
 ## NeverSink's item filters

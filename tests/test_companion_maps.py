@@ -163,43 +163,51 @@ def test_the_map_card_carries_a_traced_layout_only_where_one_exists(tmp_path):
     trace = card["trace"]
     assert trace["caption"] == "Layout as of 0.1 · PoE forum" and trace["patch"] == "0.1"
     assert trace["reference"].startswith("https://") and trace["path"].startswith("M") and trace["viewBox"].startswith("0 0 200 ")
+    assert "same" in trace["fixed"], "the card knows why the layout counts as fixed"
     assert card["layout"] is None, "a traced layout is not a documented sketch"
     companion = companion_for(tmp_path / "willow", after_campaign().enter("MapWillow", 78, seed=32))
     card = live_state(companion.tracker, SHIPPED, now=companion.tracker.entered + 5)["maps"]["map"]
     assert card["trace"] is None, "nobody has traced Willow yet"
 
 
-def test_traced_layouts_need_their_reference_and_closed_outlines(tmp_path):
-    entry = {"viewBox": "0 0 200 94", "path": "M3 46 5 50 3 66Z", "reference": "https://www.poe2wiki.net/wiki/Rustbowl",
+def test_traced_layouts_need_their_references_a_fixed_reason_and_closed_outlines(tmp_path):
+    entry = {"viewBox": "0 0 200 94", "path": "M3 46 5 50 3 66Z", "references": ["https://www.poe2wiki.net/wiki/Augury"],
+             "images": ["https://i.imgur.com/X6X3l03.png"], "fixed": "two screenshots show the same shape",
              "source": "poe2wiki", "captured": "2024-12-17", "patch": "0.1"}
-    assert maps.layouts_problems({"layouts": {"MapRustbowl": entry}}) == []
-    assert maps.layouts_problems({"layouts": {"MapRustbowl": {**entry, "path": "M3 46 5 50Z M1 2 3 4Z"}}}) == [
-        "MapRustbowl: path must be closed M...Z outlines of at most 4000 bytes"], "no spaces between subpaths"
-    no_reference = {key: value for key, value in entry.items() if key != "reference"}
-    assert maps.layouts_problems({"layouts": {"MapRustbowl": no_reference}}) == ["MapRustbowl: needs reference"]
-    assert maps.layouts_problems({"layouts": {"MapRustbowl": {**entry, "reference": "poe2wiki"}}}) == [
-        "MapRustbowl: needs the reference page it was redrawn from (an https URL)"]
-    problems = maps.layouts_problems({"layouts": {"Rustbowl": {**entry, "viewBox": "0 0 200", "path": "M1 2 3 4 L5 6Z", "art": "x"}}})
+    assert maps.layouts_problems({"layouts": {"MapAugury": entry}}) == []
+    assert maps.layouts_problems({"layouts": {"MapAugury": {**entry, "path": "M3 46 5 50Z M1 2 3 4Z"}}}) == [
+        "MapAugury: path must be closed M...Z outlines of at most 4000 bytes"], "no spaces between subpaths"
+    no_fixed = {key: value for key, value in entry.items() if key != "fixed"}
+    assert maps.layouts_problems({"layouts": {"MapAugury": no_fixed}}) == ["MapAugury: needs fixed"], "only fixed layouts, with the reason"
+    for references in ([], ["poe2wiki"], "https://www.poe2wiki.net/wiki/Augury"):
+        assert maps.layouts_problems({"layouts": {"MapAugury": {**entry, "references": references}}}) == [
+            "MapAugury: needs the reference pages it was redrawn from (https URLs)"]
+    assert maps.layouts_problems({"layouts": {"MapAugury": {**entry, "images": ["imgur"]}}}) == [
+        "MapAugury: images must be the https URLs of the reference screenshots"]
+    problems = maps.layouts_problems({"layouts": {"Augury": {**entry, "viewBox": "0 0 200", "path": "M1 2 3 4 L5 6Z", "art": "x"}}})
     assert problems == [
-        "Rustbowl: not a map area id", "Rustbowl: unknown keys ['art']", "Rustbowl: viewBox must be '0 0 width height'",
-        "Rustbowl: path must be closed M...Z outlines of at most 4000 bytes"]
-    assert maps.layouts_problems({"layouts": {"MapRustbowl": {**entry, "path": "M" + " 1" * 2500 + "Z"}}}), "a silhouette, not a pixel copy"
+        "Augury: not a map area id", "Augury: unknown keys ['art']", "Augury: viewBox must be '0 0 width height'",
+        "Augury: path must be closed M...Z outlines of at most 4000 bytes"]
+    assert maps.layouts_problems({"layouts": {"MapAugury": {**entry, "path": "M" + " 1" * 2500 + "Z"}}}), "a silhouette, not a pixel copy"
     path = tmp_path / "map-layouts.yaml"
-    path.write_text("layouts:\n  MapRustbowl:\n    viewBox: 0 0 200 94\n    path: M3 46 5 50 3 66Z\n")
-    with pytest.raises(Exception, match="needs reference"):
+    path.write_text("layouts:\n  MapAugury:\n    viewBox: 0 0 200 94\n    path: M3 46 5 50 3 66Z\n")
+    with pytest.raises(Exception, match="needs fixed"):
         maps.load_layouts(path)
     assert maps.layouts_at(path) == {}, "a bad file never breaks the page"
     assert maps.load_layouts(tmp_path / "missing.yaml") == {}
 
 
-def test_shipped_traced_layouts_are_valid_small_and_name_known_maps():
+def test_shipped_traced_layouts_are_fixed_valid_small_and_name_known_maps():
     layouts = maps.load_layouts(SHIPPED.dir / "map-layouts.yaml")
     notes = maps.load_notes(SHIPPED)["maps"]
     assert len(layouts) >= 6
     for area, entry in layouts.items():
         assert area in notes, f"{area} is a map the notes know"
-        assert entry["reference"].startswith("https://") and entry["patch"] and entry["captured"]
+        assert entry["patch"] and entry["captured"] and entry["fixed"]
+        assert len(entry["images"]) >= 2 or maps.special(area) == "unique", f"{area}: fixed needs two screenshots or a unique map"
         assert len(entry["path"]) <= 2500, f"{area}: a glanceable silhouette stays small"
+    for variable in ("MapRustbowl", "MapRavine", "MapBloodwood", "MapDeserted", "MapPenitentiary", "MapRiverside"):
+        assert variable not in layouts, f"{variable}'s screenshots differ: its layout is not fixed"
 
 
 def test_ready_to_sell_reads_the_stash_bands_fresh_first():

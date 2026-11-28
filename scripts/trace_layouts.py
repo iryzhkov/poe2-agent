@@ -11,7 +11,7 @@ Per-map tuning (crop, outline colour, gap closing, simplification) lives in trac
 this file. Run from the repository root; opencv and numpy are tools for this script only:
 
     uv run --no-project --with opencv-python-headless --with numpy python scripts/trace_layouts.py \\
-        --images ~/.cache/map-layouts/pilot [--write] [--preview DIR] [--only MapRustbowl ...]
+        --images ~/.cache/map-layouts/all [--write] [--preview DIR] [--only MapAugury ...]
 
 --write rewrites src/poe2agent/companion/content/map-layouts.yaml from the config and the traces.
 --preview writes, per map, the reference with the trace drawn over it and the trace alone in the
@@ -37,10 +37,14 @@ OUT = ROOT / "src" / "poe2agent" / "companion" / "content" / "map-layouts.yaml"
 WORK = 800  # the reference is scaled so its longer side is this many pixels before tracing
 WIDTH = 200  # viewBox width; the height follows the traced shape's aspect
 PAD = 3  # viewBox units of margin around the shape
+# Where the game draws its UI over a full-screen screenshot: buffs top left, life and flasks bottom
+# left, skills and mana bottom right (fractions, as for blank).
+HUD = [[0.0, 0.0, 0.16, 0.07], [0.0, 0.8, 0.22, 1.0], [0.78, 0.84, 1.0, 1.0], [0.0, 0.965, 1.0, 1.0]]
 
 DEFAULTS = {
     "crop": [0.0, 0.0, 1.0, 1.0],  # left, top, right, bottom as fractions of the image
     "blank": [],  # [left, top, right, bottom] fractions to ignore (game UI, the player's marker)
+    "hud": True,  # also ignore the game UI's usual corners (HUD below)
     "line_v": 200,  # outline pixels: value at least this
     "line_s": 60,  # and saturation at most this (0-255)
     "line_hue": None,  # or [low, high] OpenCV hue (0-180) for a tinted outline
@@ -94,7 +98,7 @@ def floor_mask(img: np.ndarray, cfg: dict) -> np.ndarray:
     if cfg["floor_v"] is not None:
         line |= (val >= cfg["floor_v"]) & (sat <= cfg["floor_s"])
     line = line.astype(np.uint8) * 255
-    for frac in cfg["blank"]:
+    for frac in cfg["blank"] + (HUD if cfg["hud"] else []):
         bx0, by0, bx1, by1 = _box(frac, w, h)
         line[by0:by1, bx0:bx1] = 0
     if cfg["floor_v"] is not None:
@@ -235,6 +239,10 @@ def write_yaml(config: dict[str, dict], traces: dict[str, dict], path: Path = OU
         "# below. The screenshots themselves are game imagery (Grinding Gear Games) and are not in this",
         "# repository. Each path is a coarse silhouette in the game's isometric view, not a pixel copy.",
         "# Layouts are as of the patch named per entry; a later patch may have changed a map.",
+        "# Only maps whose layout is fixed (the same every run) are here: fixed says why, from two",
+        "# independent screenshots showing the same shape, source text, or a handcrafted unique map.",
+        "# references are the pages the screenshots come from (the traced one first), images the",
+        "# screenshots themselves (the traced one first).",
         "",
         "layouts:",
     ]
@@ -245,8 +253,11 @@ def write_yaml(config: dict[str, dict], traces: dict[str, dict], path: Path = OU
             f"    name: {q(cfg['name'])}",
             f"    viewBox: {q(result['viewBox'])}",
             f"    path: {q(result['path'])}",
-            f"    reference: {q(cfg['reference'])}",
-            f"    image: {q(cfg['image_url'])}",
+            "    references:",
+            *[f"    - {q(url)}" for url in cfg["references"]],
+            "    images:",
+            *[f"    - {q(url)}" for url in cfg["images"]],
+            f"    fixed: {q(cfg['fixed'])}",
             f"    source: {q(cfg['source'])}",
             f"    captured: {q(cfg['captured'])}",
             f"    patch: {q(cfg['patch'])}",

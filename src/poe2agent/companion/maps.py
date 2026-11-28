@@ -211,11 +211,12 @@ def sketch_layout(area: str, entry: dict[str, Any] | None) -> dict[str, Any] | N
 
 
 # Traced layouts: content/map-layouts.yaml, our own simplified vector redraws of community minimap
-# screenshots (scripts/trace_layouts.py). Each entry credits the page it was redrawn from and says
-# which patch the screenshot showed; the screenshots themselves are not shipped.
+# screenshots (scripts/trace_layouts.py), only for maps whose layout is fixed. Each entry credits the
+# pages its screenshots come from, says why the layout counts as fixed and which patch the
+# screenshots showed; the screenshots themselves are not shipped.
 
-LAYOUT_KEYS = {"name", "viewBox", "path", "reference", "image", "source", "captured", "patch"}
-LAYOUT_NEEDS = ("viewBox", "path", "reference", "source", "captured", "patch")
+LAYOUT_KEYS = {"name", "viewBox", "path", "references", "images", "fixed", "source", "captured", "patch"}
+LAYOUT_NEEDS = ("viewBox", "path", "fixed", "source", "captured", "patch")
 LAYOUT_PATH_MAX = 4000  # bytes of path data: a silhouette, not a pixel copy
 _VIEWBOX = re.compile(r"0 0 [1-9]\d{0,3} [1-9]\d{0,3}")
 _PATH = re.compile(r"(M\d+(?:\.\d+)?(?: \d+(?:\.\d+)?)+Z)+")
@@ -238,14 +239,16 @@ def layouts_problems(data: dict[str, Any]) -> list[str]:
         if missing:
             out.append(f"{area}: needs {', '.join(missing)}")
             continue
-        if not entry["reference"].startswith("https://"):
-            out.append(f"{area}: needs the reference page it was redrawn from (an https URL)")
+        references = entry.get("references")
+        if not isinstance(references, list) or not references or not all(isinstance(url, str) and url.startswith("https://") for url in references):
+            out.append(f"{area}: needs the reference pages it was redrawn from (https URLs)")
         if not _VIEWBOX.fullmatch(entry["viewBox"]):
             out.append(f"{area}: viewBox must be '0 0 width height'")
         if len(entry["path"]) > LAYOUT_PATH_MAX or not _PATH.fullmatch(entry["path"]):
             out.append(f"{area}: path must be closed M...Z outlines of at most {LAYOUT_PATH_MAX} bytes")
-        if entry.get("image") is not None and not str(entry["image"]).startswith("https://"):
-            out.append(f"{area}: image must be the https URL of the reference screenshot")
+        images = entry.get("images", [])
+        if not isinstance(images, list) or not all(isinstance(url, str) and url.startswith("https://") for url in images):
+            out.append(f"{area}: images must be the https URLs of the reference screenshots")
     return out
 
 
@@ -279,7 +282,8 @@ def layouts_at(path: Path) -> dict[str, dict[str, Any]]:
 
 def traced_layout(content: Content, area: str) -> dict[str, Any] | None:
     """The map's traced layout for the card: the outline, a caption saying which patch and source it
-    shows, and the reference page. None for a map nobody has traced."""
+    shows, the reference page it was traced from and why the layout counts as fixed. None for a map
+    nobody has traced."""
     entry = layouts_at(content.dir / "map-layouts.yaml").get(area)
     if not entry:
         return None
@@ -287,7 +291,8 @@ def traced_layout(content: Content, area: str) -> dict[str, Any] | None:
         "viewBox": entry["viewBox"],
         "path": entry["path"],
         "caption": f"Layout as of {entry['patch']} · {entry['source']}",
-        "reference": entry["reference"],
+        "reference": entry["references"][0],
+        "fixed": entry["fixed"],
         "patch": entry["patch"],
     }
 

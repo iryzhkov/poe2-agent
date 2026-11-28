@@ -92,7 +92,7 @@ function specialTileHtml(card) {
   const bosses = (card.bosses || []).slice(0, 3).join(" · ");
   const words = [card.fight, card.notes && card.notes.note].filter(Boolean)[0] || "";
   const sketch = card.trace ? layoutTrace(card.trace) : card.layout ? layoutSchematic(card.layout) : "";
-  return `<section class="mtile nts special${sketch ? " withmap" : ""}${card.trace ? " traced" : ""}"><div class="mtx"><div class="lab">${esc(card.special === "pinnacle" ? "Pinnacle boss" : "Unique map")}</div><b class="say">${esc(bosses || card.name)}</b>${words ? `<span>${esc(words)}</span>` : ""}</div>${sketch}</section>`;
+  return `<section class="mtile nts special${sketch ? " withmap" : ""}${card.trace ? " traced" : ""}"><div class="mtx"><div class="lab">${esc(card.special === "pinnacle" ? "Pinnacle boss" : "Unique map")}</div><b class="say">${esc(bosses || words || card.name)}</b>${bosses && words ? `<span>${esc(words)}</span>` : ""}</div>${sketch}</section>`;
 }
 
 // The documented layout as a schematic: the shape, where one starts and where the boss is, in the

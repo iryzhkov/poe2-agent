@@ -1,75 +1,139 @@
-# Per-map tuning for scripts/trace_layouts.py. Each table is a map's area id (as in maps.yaml) with
-# the reference it is redrawn from and the settings that trace it; see DEFAULTS in the script for
-# what each setting means. file is the reference's name in the --images folder (scratch, never
-# committed); image_url is where it was downloaded from and reference the page that credits it.
-
-[MapRustbowl]
-name = "Rustbowl"
-file = "Rustbowl_map.png"
-image_url = "https://www.poe2wiki.net/images/1/11/Rustbowl_map.png"
-reference = "https://www.poe2wiki.net/wiki/Rustbowl"
-source = "poe2wiki"
-captured = "2024-12-17"
-patch = "0.1"
-# A lavender outline over red terrain, with gaps: pick it by hue and close it into a solid shape.
-line_v = 120
-line_s = 40
-line_hue = [100, 160]
-solid = true
-close = 45
-min_hole = 0.06
-smooth = 11
+# Per-map tuning for scripts/trace_layouts.py. Each table is a map's area id (as in maps.yaml).
+#
+# Only maps whose layout is fixed (the same every run) belong here. fixed records why: two
+# independent screenshots that show the same shape (allowing for mirroring or rotation), source text
+# saying so, or a unique map with a handcrafted layout. A map seen in one screenshot only, or in
+# screenshots that differ, is left out.
+#
+# file is the traced screenshot's name in the --images folder (scratch, never committed). images are
+# the screenshots compared, the traced one first, and references the pages they come from. See
+# DEFAULTS in the script for the tracing settings.
 
 [MapAugury]
 name = "Augury"
-file = "X6X3l03.png"
-image_url = "https://i.imgur.com/X6X3l03.png"
-reference = "https://www.pathofexile.com/forum/view-thread/3669497"
+file = "Augury__imgur__X6X3l03.png"
+images = ["https://i.imgur.com/X6X3l03.png", "https://www.poe2wiki.net/images/1/12/Augury_map.png"]
+references = ["https://www.pathofexile.com/forum/view-thread/3669497", "https://www.poe2wiki.net/wiki/Augury"]
+fixed = "forum and poe2wiki screenshots show the same diamond of four lobes around a square hub"
 source = "PoE forum"
 captured = "2024-12/2025-01"
 patch = "0.1"
 floor_v = 35
 epsilon = 2.0
 
+[MapBloomingField]
+name = "Blooming Field"
+file = "Blooming_Field__imgur__GugcQ4S.png"
+images = ["https://i.imgur.com/GugcQ4S.png", "https://www.poe2wiki.net/images/7/72/Blooming_field_map.png"]
+references = ["https://www.pathofexile.com/forum/view-thread/3669497", "https://www.poe2wiki.net/wiki/Blooming_Field"]
+fixed = "forum and poe2wiki screenshots show the same broad square with the same left and lower-right lobes"
+source = "PoE forum"
+captured = "2024-12/2025-01"
+patch = "0.1"
+floor_v = 30
+
+[MapBurialBog]
+name = "Burial Bog"
+file = "Burial_Bog__imgur__stQNeHr.png"
+images = ["https://i.imgur.com/stQNeHr.png", "https://www.poe2wiki.net/images/6/66/Burial_bog.png"]
+references = ["https://www.pathofexile.com/forum/view-thread/3669497", "https://www.poe2wiki.net/wiki/Burial_Bog"]
+fixed = "forum and poe2wiki screenshots show the same ring of swamp around a central void"
+source = "PoE forum"
+captured = "2024-12/2025-01"
+patch = "0.1"
+floor_v = 30
+min_island = 0.03
+
 [MapFortress]
 name = "Fortress"
-file = "CeZ6OGG.png"
-image_url = "https://i.imgur.com/CeZ6OGG.png"
-reference = "https://www.pathofexile.com/forum/view-thread/3669497"
+file = "Fortress__imgur__CeZ6OGG.png"
+images = ["https://i.imgur.com/CeZ6OGG.png", "https://www.poe2wiki.net/images/d/dd/Fortress_map.png"]
+references = ["https://www.pathofexile.com/forum/view-thread/3669497", "https://www.poe2wiki.net/wiki/Fortress_(map)"]
+fixed = "forum and poe2wiki screenshots show the same round keep with the arrow-shaped east exit and south spur"
 source = "PoE forum"
 captured = "2024-12/2025-01"
 patch = "0.1"
 floor_v = 35
 blank = [[0.0, 0.0, 0.25, 0.1], [0.0, 0.78, 0.2, 1.0], [0.0, 0.86, 0.42, 1.0], [0.8, 0.84, 1.0, 1.0]]
 
-[MapSump]
-name = "Sump"
-file = "NJaKAVm.png"
-image_url = "https://i.imgur.com/NJaKAVm.png"
-reference = "https://www.pathofexile.com/forum/view-thread/3669497"
+[MapHiddenGrotto]
+name = "Hidden Grotto"
+file = "Hidden_Grotto__imgur__QqaCYTp.png"
+images = ["https://i.imgur.com/QqaCYTp.png", "https://www.poe2wiki.net/images/5/59/Hidden_grotto_map.png"]
+references = ["https://www.pathofexile.com/forum/view-thread/3669497", "https://www.poe2wiki.net/wiki/Hidden_Grotto"]
+fixed = "forum and poe2wiki screenshots show the same cave loop with the hooked spur at the lower right"
+source = "PoE forum"
+captured = "2024-12/2025-01"
+patch = "0.1"
+floor_v = 30
+
+[MapVaalFoundry]
+name = "Molten Vault"
+file = "Molten_Vault__imgur__TuGBaDl.png"
+images = ["https://i.imgur.com/TuGBaDl.png", "https://www.poe2wiki.net/images/f/f6/Vaal_foundry_map.png"]
+references = ["https://www.pathofexile.com/forum/view-thread/3669497", "https://www.poe2wiki.net/wiki/Molten_Vault_(map)"]
+fixed = "forum and poe2wiki screenshots show the same clusters of square rooms and long ramp (mirrored); maps.yaml notes 'same layout every time'"
 source = "PoE forum"
 captured = "2024-12/2025-01"
 patch = "0.1"
 floor_v = 35
 
-[MapNecropolis]
-name = "Necropolis"
-file = "ZVDZIf2.png"
-image_url = "https://i.imgur.com/ZVDZIf2.png"
-reference = "https://www.pathofexile.com/forum/view-thread/3669497"
+[MapVaalFactory]
+name = "The Assembly"
+file = "The_Assembly__imgur__yEFQOwN.png"
+images = ["https://i.imgur.com/yEFQOwN.png", "https://www.poe2wiki.net/images/7/78/Vaal_factory_map.png"]
+references = ["https://www.pathofexile.com/forum/view-thread/3669497", "https://www.poe2wiki.net/wiki/The_Assembly"]
+fixed = "forum and poe2wiki screenshots show the same diamond grid with one large rectangular hall (mirrored); poe2wiki calls the map deterministic"
 source = "PoE forum"
 captured = "2024-12/2025-01"
 patch = "0.1"
 floor_v = 35
+
+[MapWoodland]
+name = "Woodland"
+file = "Woodland__imgur__bmyghwn.png"
+images = ["https://i.imgur.com/bmyghwn.png", "https://www.poe2wiki.net/images/6/6d/Woodland.png"]
+references = ["https://www.pathofexile.com/forum/view-thread/3669497", "https://www.poe2wiki.net/wiki/Woodland"]
+fixed = "forum and poe2wiki screenshots show the same ring of woodland around a large central void"
+source = "PoE forum"
+captured = "2024-12/2025-01"
+patch = "0.1"
+# Lit forest floor behind the minimap and gaps in the outline: close the outline into a solid shape.
+line_v = 130
+line_s = 70
+solid = true
+close = 31
+min_hole = 0.01
+
+[MapUniqueUntaintedParadise]
+name = "Untainted Paradise"
+file = "Untainted_Paradise__imgur__oQQq5UW.png"
+images = ["https://i.imgur.com/oQQq5UW.png", "https://www.poe2wiki.net/images/4/40/Untainted_paradise_map.png"]
+references = ["https://www.pathofexile.com/forum/view-thread/3669497", "https://www.poe2wiki.net/wiki/Untainted_Paradise"]
+fixed = "unique map with a handcrafted layout; forum and poe2wiki screenshots show the same walled garden"
+source = "PoE forum"
+captured = "2024-12/2025-01"
+patch = "0.1"
+# Sand behind the translucent minimap: close the outline (the garden's straight walls and the
+# rooms inside) into a solid shape.
+line_v = 130
+line_s = 70
+solid = true
+close = 55
+# The party's life bars above the neck, and the life globe's frame.
+blank = [[0.44, 0.08, 0.6, 0.32], [0.0, 0.74, 0.3, 1.0]]
+min_hole = 0.01
 
 [MapUniqueVault]
 name = "Vaults of Kamasa"
-file = "eRcErqO.png"
-image_url = "https://i.imgur.com/eRcErqO.png"
-reference = "https://www.pathofexile.com/forum/view-thread/3669497"
+file = "Vaults_of_Kamasa__imgur__eRcErqO.png"
+images = ["https://i.imgur.com/eRcErqO.png"]
+references = ["https://www.pathofexile.com/forum/view-thread/3669497", "https://www.poe2wiki.net/wiki/Vaults_of_Kamasa"]
+fixed = "unique map with a handcrafted layout (a vault of streets with a treasury at the end)"
 source = "PoE forum"
 captured = "2024-12/2025-01"
 patch = "0.1"
+hud = false
 # The smoky game art behind it is as bright as the floor tint, so floor is what the outline
 # encloses, less the darker or tinted blocks between the streets.
 close = 3
