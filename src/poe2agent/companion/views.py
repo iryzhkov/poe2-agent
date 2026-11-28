@@ -981,6 +981,7 @@ def zone_verdict(content: Content, area: str | None, state: dict[str, Any]) -> d
         level, band, severity = None, False, "none"
     items = (state.get("upgrades") or {}).get("items") or []
     here = [item for item in items if item.get("here") and item["status"] != "done"]
+    several = zone_upgrade_count([item for item in items if item.get("here")])
     route = [content.canonical(zone_id) for zone_id in (content.act(area) or {}).get("route") or []] if area else []
     key = content.canonical(area) if area else ""
     next_upgrade = None
@@ -1001,7 +1002,7 @@ def zone_verdict(content: Content, area: str | None, state: dict[str, Any]) -> d
     exits = state.get("exits") or {}
     to_find = max((exits.get("total") or 0) - (exits.get("found") or 0), 0)
     if here:
-        kind, headline, tone = "collect", here[0]["upgrade"], "todo"
+        kind, headline, tone = "collect", several["words"] if several else here[0]["upgrade"], "todo"
     elif visiting:
         kind, headline, tone = "visit", "Visiting ahead", "calm"
     elif level is not None and level["kind"] in ("farm-here", "farm-at") and band:
@@ -1010,7 +1011,7 @@ def zone_verdict(content: Content, area: str | None, state: dict[str, Any]) -> d
         kind, headline, tone = "push", f"No upgrade · {to_find} exit{'s' if to_find != 1 else ''}", "calm"
     else:
         kind, headline, tone = "push", "Push on", "calm"
-    return {
+    out = {
         "kind": kind,
         "headline": headline,
         "tone": tone,
@@ -1021,6 +1022,33 @@ def zone_verdict(content: Content, area: str | None, state: dict[str, Any]) -> d
         "nextUpgrade": next_upgrade,
         "visiting": visiting,
     }
+    # A zone with more than one permanent upgrade (the Halls of the Dead: three totem tests and
+    # Yama) says how many are left and each one's state, for the tile, the takeover and the strip.
+    if several:
+        out["several"] = several
+    return out
+
+
+def zone_upgrade_count(items: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """A zone's permanent upgrades (permanent_upgrades items) counted, when it has more than one:
+    total, left (still to do), words ("3 upgrades" while none is done, "2 of 3 left" after) and each
+    one's name, upgrade, kind and status (todo, done or missed). None for a zone with one upgrade or
+    none, which reads as before."""
+    if len(items) < 2:
+        return None
+    marks = [
+        {
+            "name": item["name"],
+            "upgrade": item.get("upgrade"),
+            "kind": item.get("kind"),
+            "status": item["status"] if item["status"] in ("done", "missed") else "todo",
+        }
+        for item in items
+    ]
+    total = len(marks)
+    left = sum(1 for mark in marks if mark["status"] == "todo")
+    words = f"{total} upgrades" if left == total else f"{left} of {total} left"
+    return {"total": total, "left": left, "words": words, "items": marks}
 
 
 def act_dots(content: Content, area: str, visits: list[Any], upgrades: dict[str, Any] | None) -> list[dict[str, Any]]:

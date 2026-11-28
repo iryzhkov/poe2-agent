@@ -186,7 +186,14 @@ function upgradeMark(ups) {
   const status = ups.some((u) => u.status === "todo") ? "todo" : ups.some((u) => u.status === "missed") ? "missed" : "done";
   const shown = ups.find((u) => u.status === status) || ups[0];
   const words = { todo: "to do", missed: "missed", done: "collected" };
-  return { status, html: `<b class="mk">${icon(shown.kind || "boon")}</b>`, tip: ups.map((u) => ` · ${u.upgrade} ${words[u.status]}`).join("") };
+  const tip = ups.map((u) => ` · ${u.upgrade} ${words[u.status]}`).join("");
+  // A zone with several upgrades shows their count in the glyph's place, in the same status colour:
+  // how many in all, or left/all once some are done.
+  if (ups.length > 1) {
+    const left = ups.filter((u) => u.status === "todo").length;
+    return { status, html: `<b class="mk mkn">${left && left < ups.length ? `${left}/${ups.length}` : ups.length}</b>`, tip };
+  }
+  return { status, html: `<b class="mk">${icon(shown.kind || "boon")}</b>`, tip };
 }
 
 // marks maps an area id to its upgrades (zone_upgrades: kind, upgrade, status) when the zones do not
@@ -1034,6 +1041,17 @@ function upgradeParts(words) {
 function zoneTileHtml(st) {
   const ups = ((st.upgrades && st.upgrades.items) || []).filter((item) => item.here);
   const open = ups.filter((item) => item.status !== "done");
+  // Several upgrades in this zone (the Halls of the Dead's three totem tests and Yama): how many are
+  // left as the figure, and a row of their glyphs, one per upgrade, each tapped on its own.
+  if (open.length && ups.length > 1) {
+    const all = open.length === ups.length;
+    const chips = ups.map((item) => {
+      const status = item.status === "done" ? "done" : item.status === "missed" ? "missed" : "todo";
+      const words = `${item.upgrade} · ${shortBoss(item.name)}${status === "done" ? " · collected, tap to undo" : " · tap when done"}`;
+      return `<button class="uchip ${status}" data-boss="${esc(item.name)}" data-to="${status === "done" ? "open" : "confirmed"}" title="${esc(words)}" aria-label="${esc(words)}">${icon(item.kind || "boon")}</button>`;
+    }).join("");
+    return `<section class="tile tzone todo several" data-news="here">${icon(open[0].kind || "boon")}<div class="tbx"><b>${all ? ups.length : `${open.length} of ${ups.length}`}</b><strong>${all ? "upgrades here" : "left here"}</strong><div class="uchips">${chips}</div></div></section>`;
+  }
   if (open.length) {
     const first = open[0];
     const parts = upgradeParts(first.upgrade);
@@ -1507,7 +1525,7 @@ function itemsHtml() {
   // A finished item check takes the right-hand column until it is closed.
   const right = itemCheck && itemCheck.checked
     ? itemCheckHtml(itemCheck)
-    : `${collect}${planned || `<div class="lab${collect ? " gapped" : ""}">Item check</div><div class="later${collect ? " small" : ""}"><b>Copy an item</b><span>Press Ctrl+C on an item in the game, then tap Check copied item.</span></div>`}`;
+    : `${collect}${planned || `<div class="lab${collect ? " gapped" : ""}">Checked item</div><div class="later${collect ? " small" : ""}"><b>Nothing checked yet</b><span>The verdict on a checked item shows here.</span></div>`}`;
   return `${heroHtml(st)}${vendor}${itemCheckBarHtml()}<div class="cols town${planOf(st) ? " planned" : ""}"><div class="col">${summary}</div><div class="col">${middle}</div><div class="col">${right}</div></div>${footHtml(st, true)}`;
 }
 
@@ -1579,7 +1597,7 @@ function runHtml() {
   const stopButton = active ? `<button class="btn bad hold" data-hold="stop" title="Press and hold to stop the run"><i></i><span>Hold to stop run</span></button>` : "";
   const buttons = `<div class="btns"><button class="btn" data-action="start">Start a new run</button>${report && !fixture ? `<button class="btn quiet" data-action="label">Rename</button>` : ""}</div>`;
   const list = (runs || []).length
-    ? `<div class="runs">${runs.map((r) => `<button class="rr${r.id === reportId ? " cur" : ""}${r.status === "active" ? " act" : ""}" data-run="${esc(r.id)}"><div style="min-width:0"><div class="n">${esc(runTitle(r))}</div><div class="s">${esc([r.status === "active" ? "running now" : day(r.started), r.class, `${r.deaths ?? 0} deaths`].filter(Boolean).join(" · "))}</div></div><b>${clock(r.seconds)}</b></button>`).join("")}</div>`
+    ? `<div class="runs">${runs.map((r) => `<button class="rr${r.id === reportId ? " cur" : ""}${r.status === "active" ? " act" : ""}" data-run="${esc(r.id)}"><div style="min-width:0"><div class="n">${esc(runTitle(r))}</div><div class="s">${esc([r.status === "active" ? "running now" : day(r.started), r.class, plural(r.deaths ?? 0, "death")].filter(Boolean).join(" · "))}</div></div><b>${clock(r.seconds)}</b></button>`).join("")}</div>`
     : `<div class="empty">No runs recorded yet.</div>`;
   const foot = fixture || saving ? `<footer class="foot">${saveHtml()}${fixture ? `<div class="ex">example data</div>` : ""}</footer>` : "";
 
@@ -1754,8 +1772,9 @@ function render() {
   const todo = view === "field" && !!verdict && verdict.kind === "collect";
   $("scr").classList.toggle("cue-under", under);
   $("scr").classList.toggle("cue-todo", todo && !under);
-  // Points sit beside the level chip in the Field view, and in the top bar elsewhere.
-  if (view === "field") $("points").hidden = true;
+  // Points sit beside the level chip wherever the zone header shows (Field, and Items in town), and
+  // in the top bar elsewhere, never in both.
+  if (view === "field" || (view === "items" && !searchView)) $("points").hidden = true;
   const linkEl = $("link");
   linkEl.className = "link " + link;
   const linkWords = fixture ? "" : link === "live" ? "Live" : link === "down" ? "Reconnecting…" : "";
@@ -1794,6 +1813,16 @@ function fitTop() {
 }
 
 // Shrinks one-line headings until they fit, then loosens the step list if it is taller than its column.
+// [box, its rows] for fit(): boxes that clip their lists at the bottom.
+const CUT_ROWS = [
+  [".main .aside", ".then, .tips p"],
+  [".main .left", ".step, .more, .then"],
+  [".plan", ".pn, .pg"],
+  [".gslot", ".trk, .tra"],
+  [".sps", ".sp"],
+  [".cols .col", ".kv, .pend .row, .rew, .nz, .pact"],
+];
+
 function fit() {
   fitTop();
   for (const el of document.querySelectorAll("[data-fit]")) {
@@ -1830,6 +1859,18 @@ function fit() {
     for (const part of parts) part.hidden = false;
     while (parts.length > 1 && note.scrollHeight > note.clientHeight + 1) parts.pop().hidden = true;
   }
+  // A list in a box that clips (the zones after this one, the split table, a town column, the steps)
+  // shows whole rows only: a row the box would cut through is hidden but keeps its place, so nothing
+  // under or beside it moves.
+  for (const [box, rows] of CUT_ROWS) {
+    for (const el of document.querySelectorAll(box)) {
+      const list = [...el.querySelectorAll(rows)];
+      for (const row of list) row.style.visibility = "";
+      if (!el.offsetParent || getComputedStyle(el).overflowY !== "hidden") continue;
+      const bottom = el.getBoundingClientRect().bottom;
+      for (const row of list) if (row.getBoundingClientRect().bottom > bottom + 1) row.style.visibility = "hidden";
+    }
+  }
   // The footer is one line. When something in it is cut short, the filter's next change gives way; the
   // line about the build is cut short itself only when the footer is still too long without that.
   for (const foot of document.querySelectorAll(".foot")) {
@@ -1841,6 +1882,13 @@ function fit() {
       change.hidden = [...foot.querySelectorAll(".shrink")].some((part) => part.scrollWidth > part.clientWidth + 1);
     }
     if (foot.scrollWidth > foot.clientWidth + 1) foot.classList.add("tight");
+    // A part squeezed narrower than its own label says nothing readable: it is left out whole (the
+    // filter after a warning about the filter, on a narrow footer) instead of showing a sliver.
+    for (const part of foot.querySelectorAll(".shrink")) {
+      part.style.display = "";
+      const label = part.querySelector(".lab");
+      if (label && part.clientWidth < label.offsetWidth) part.style.display = "none";
+    }
   }
   // The build plan never scrolls, and its sections are in order of how soon they matter. When it is
   // taller than its column, the sections after the new gems are left out, last first; then the list of
@@ -2108,7 +2156,7 @@ async function act(action) {
     render();
   } else if (action === "zone-ok") {
     zoneFlashUntil = 0;
-    render();
+    zoneFlashLeave();
   } else if (action === "start-ok") {
     startShown = true;
     render();
@@ -2299,8 +2347,13 @@ function autoDone(st) {
 
 // Motion only for news: the widget that changed pulses once (NEWS_MS), nothing else moves.
 const NEWS_MS = 600;
-const ZONE_FLASH_MS = 4500; // the verdict takeover after a zone change
-const ZONE_SHRINK_MS = 600; // its last part, shrinking toward the tiles
+const ZONE_FLASH_MS = 4000; // the verdict takeover after a zone change, before it leaves
+const ZONE_ENTER_MS = 220; // its entry: a fade and a slight scale-up
+const ZONE_LEAVE_MS = 500; // its exit: the colour block moves into its tile
+const ZONE_FADE_MS = 150; // entry and exit with reduced motion: a cross-fade only
+const ZONE_EASE = "cubic-bezier(.2, .8, .2, 1)";
+let zoneFlashShown = false; // the takeover is on screen (entering, holding or leaving)
+let zoneFlashLeaving = false;
 const news = {}; // data-news key -> until (ms)
 let zoneFlashUntil = 0; // the full-screen zone name after a live zone change
 
@@ -2406,7 +2459,7 @@ function actCardBody(last) {
     timing.push(`<span><em>Predicted finish</em><b class="${paceClass(eta)}">${clock(proj.run.eta)}</b>${eta != null ? `<small class="${paceClass(eta)}">${signed(eta)}</small>` : ""}</span>`);
   }
   const base = last.baseline != null ? `<div class="actb">baseline ${clock(last.baseline)}</div>` : "";
-  return `<div class="lab">${esc(last.title)} done</div><div class="act1"><b>${clock(last.seconds)}</b>${vs}</div>${base}${timing.length ? `<div class="act3">${timing.join("")}</div>` : ""}<div class="act2"><span>${icon("passives")}<b>${ups}</b> upgrades</span><span><b class="${last.deaths ? "bad" : ""}">${last.deaths}</b> deaths</span></div>${missed}${slow}`;
+  return `<div class="lab">${esc(last.title)} done</div><div class="act1"><b>${clock(last.seconds)}</b>${vs}</div>${base}${timing.length ? `<div class="act3">${timing.join("")}</div>` : ""}<div class="act2"><span>${icon("passives")}<b>${ups}</b> upgrades</span><span><b class="${last.deaths ? "bad" : ""}">${last.deaths}</b> ${last.deaths === 1 ? "death" : "deaths"}</span></div>${missed}${slow}`;
 }
 
 function actCardHtml() {
@@ -2448,18 +2501,132 @@ function paceTick(drift) {
 
 // The zone-entry takeover: on a live zone change the zone's verdict fills the screen in its colour
 // ("+2 passives" amber, "Farm at Keth" red, "No upgrade · 1 exit" grey) for a few seconds, then
-// shrinks into the tiles. With reduced motion it only fades. A tap closes it.
+// moves into the tile that keeps saying it. A tap closes it the same way. Only transform and opacity
+// animate, so nothing under it is laid out again, and the page under it never moves.
 function zoneFlashHtml() {
   const box = $("zoneflash");
+  if (zoneFlashLeaving) return; // the exit runs to its end on its own
   const left = zoneFlashUntil - Date.now();
   const on = !!state && left > 0;
-  box.hidden = !on;
-  if (!on) return;
+  if (!on) {
+    if (zoneFlashShown) zoneFlashLeave();
+    return;
+  }
   const verdict = state.verdict || { headline: state.zoneName || "", tone: "calm" };
-  box.className = `zoneflash tone-${verdict.tone || "calm"}${left <= ZONE_SHRINK_MS ? " leaving" : ""}`;
+  box.className = `zoneflash tone-${verdict.tone || "calm"}`;
   const level = verdict.level && verdict.kind === "collect" && verdict.band ? `<em>${esc(verdict.level.words)}</em>` : "";
-  setHtml("zoneflash", `<div class="zfin" data-action="zone-ok"><span class="lab">${esc(state.zoneName || "")}</span><b data-fit-flash>${esc(verdict.headline)}</b>${level}</div>`);
-  setTimeout(render, Math.max(left > ZONE_SHRINK_MS ? left - ZONE_SHRINK_MS : left, 0) + 30);
+  // Several upgrades here: their glyphs in a row under the count, each in its state.
+  const several = verdict.kind === "collect" && verdict.several
+    ? `<span class="zchips">${verdict.several.items.map((item) => `<i class="zchip ${esc(item.status)}">${icon(item.kind || "boon")}</i>`).join("")}</span>`
+    : "";
+  setHtml("zoneflash", `<div class="zfbg"></div><div class="zfin" data-action="zone-ok">${verdict.headline === state.zoneName ? "" : `<span class="lab">${esc(state.zoneName || "")}</span>`}<b data-fit-flash>${esc(verdict.headline)}</b>${several}${level}</div>`);
+  if (!zoneFlashShown) {
+    zoneFlashShown = true;
+    box.hidden = false;
+    const frames = reducedMotion()
+      ? [{ opacity: 0 }, { opacity: 1 }]
+      : [{ opacity: 0, transform: "scale(.96)" }, { opacity: 1, transform: "none" }];
+    box.style.willChange = "transform, opacity";
+    box.animate(frames, { duration: reducedMotion() ? ZONE_FADE_MS : ZONE_ENTER_MS, easing: "ease-out" })
+      .finished.then(() => { box.style.willChange = ""; }, () => {});
+  }
+  clearTimeout(zoneFlashHtml.timer);
+  zoneFlashHtml.timer = setTimeout(render, left + 30);
+}
+
+function reducedMotion() {
+  return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+}
+
+// The tile the verdict lands in: the upgrade tile for an upgrade here, the levelling band for farming,
+// the exits tile for "No upgrade · N exits"; none (a fade only) for push on and visiting ahead, or
+// when that tile is not on screen.
+function zoneFlashTarget() {
+  const verdict = state && state.verdict;
+  if (!verdict || currentView() !== "field") return null;
+  const field = $("field");
+  let target = null;
+  if (verdict.kind === "collect") target = field.querySelector(".tile.tzone");
+  else if (verdict.kind === "farm-here" || verdict.kind === "farm-at") target = field.querySelector(".uband") || field.querySelector(".tile.tzone");
+  else if (verdict.kind === "push" && /exit/i.test(verdict.headline || "")) target = field.querySelector(".tile.texit");
+  if (!target) return null;
+  const rect = target.getBoundingClientRect();
+  const onScreen = rect.width > 0 && rect.height > 0 && rect.top >= 0 && rect.bottom <= innerHeight && rect.left >= 0 && rect.right <= innerWidth;
+  return onScreen ? { el: target, rect } : null;
+}
+
+// The exit: the words fade, and the colour block moves and scales into its tile's exact box while it
+// cross-fades into the tile under it (FLIP: measured once in a frame, then only transformed). Without
+// a tile the whole takeover fades. With reduced motion it is a short cross-fade only.
+function zoneFlashLeave() {
+  const box = $("zoneflash");
+  if (!zoneFlashShown || zoneFlashLeaving) {
+    if (!zoneFlashShown) box.hidden = true;
+    return;
+  }
+  zoneFlashLeaving = true;
+  box.classList.add("leaving");
+  const done = (target) => {
+    box.hidden = true;
+    box.classList.remove("leaving");
+    // The exit's last frames are held (fill: forwards) until the box is hidden; drop them so the next
+    // takeover starts from its own first frame.
+    for (const animation of box.getAnimations({ subtree: true })) animation.cancel();
+    for (const el of box.querySelectorAll("*")) el.style.willChange = "";
+    box.style.willChange = "";
+    zoneFlashShown = false;
+    zoneFlashLeaving = false;
+    if (target) {
+      target.classList.remove("arrive");
+      void target.offsetWidth; // restart the pulse if it ran before
+      target.classList.add("arrive");
+      setTimeout(() => target.classList.remove("arrive"), 500);
+    }
+    render();
+  };
+  requestAnimationFrame(() => {
+    if (reducedMotion()) {
+      box.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ZONE_FADE_MS, easing: "linear", fill: "forwards" })
+        .finished.then(() => done(null), () => done(null));
+      return;
+    }
+    const bg = box.querySelector(".zfbg");
+    const words = box.querySelector(".zfin");
+    const found = zoneFlashTarget();
+    const from = box.getBoundingClientRect();
+    if (words) {
+      // The words ride along toward the tile's centre, shrinking, and are gone before the block lands.
+      let end = "scale(.94)";
+      if (found) {
+        const w = words.getBoundingClientRect(), to = found.rect;
+        const k = Math.min(to.width / w.width, to.height / w.height, 1);
+        end = `translate(${to.left + to.width / 2 - (w.left + w.width / 2)}px, ${to.top + to.height / 2 - (w.top + w.height / 2)}px) scale(${k})`;
+      }
+      words.style.willChange = "transform, opacity";
+      words.animate([
+        { opacity: 1, transform: "none", easing: ZONE_EASE },
+        { opacity: 0, transform: end, offset: 0.6 },
+        { opacity: 0, transform: end },
+      ], { duration: ZONE_LEAVE_MS, fill: "forwards" });
+    }
+    if (!found || !bg) {
+      box.style.willChange = "opacity";
+      box.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ZONE_LEAVE_MS * 0.9, easing: ZONE_EASE, fill: "forwards" })
+        .finished.then(() => done(null), () => done(null));
+      return;
+    }
+    const to = found.rect;
+    const sx = to.width / from.width, sy = to.height / from.height;
+    const move = `translate(${to.left - from.left}px, ${to.top - from.top}px) scale(${sx}, ${sy})`;
+    bg.style.willChange = "transform, opacity";
+    // Two thirds of the time to travel (eased), the last third to cross-fade into the tile.
+    bg.animate([
+      { transform: "none", opacity: 1, easing: ZONE_EASE },
+      { transform: move, opacity: 1, offset: 0.65, easing: "ease-out" },
+      { transform: move, opacity: 0 },
+    ], { duration: ZONE_LEAVE_MS, fill: "forwards" })
+      .finished.then(() => done(found.el), () => done(found.el));
+  });
 }
 
 function peripheral() {

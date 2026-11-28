@@ -80,14 +80,35 @@ sideBosses:
   verdict: recommended
   reason: 'Not a boss: altar on the Eye of Hinekora branch. Needs Matiki freed first.'
   confidence: high
-- id: hinekora-tests
+# The three Hinekora totem tests are separate entries: each gives its own tattoo, announced in the
+# log as its own reward ("+5% to Fire Resistance", "+5 to Strength"), so the reward matcher ticks
+# them one by one (a resistance or attribute reward in this zone matches the next open test).
+- id: tawhoa-test
   detect: manual
-  name: Tawhoa's, Tasalio's and Ngamahu's Tests
+  name: Tawhoa's Test (Hinekora totem)
   zone: G4_4_2
-  reward: 'Three tattoos: each +5% Fire, Cold or Lightning Resistance, or +5 to an attribute'
-  upgrade: +15% res or attributes
+  reward: 'A tattoo: +5% Fire, Cold or Lightning Resistance, or +5 to an attribute'
+  upgrade: +5% res or attribute
   verdict: recommended
-  reason: Up to +15% elemental resistance in total, on the way to Yama.
+  reason: One of three totem tests on the way to Yama, up to +15% elemental resistance in total.
+  confidence: high
+- id: tasalio-test
+  detect: manual
+  name: Tasalio's Test (Hinekora totem)
+  zone: G4_4_2
+  reward: 'A tattoo: +5% Fire, Cold or Lightning Resistance, or +5 to an attribute'
+  upgrade: +5% res or attribute
+  verdict: recommended
+  reason: One of three totem tests on the way to Yama, up to +15% elemental resistance in total.
+  confidence: high
+- id: ngamahu-test
+  detect: manual
+  name: Ngamahu's Test (Hinekora totem)
+  zone: G4_4_2
+  reward: 'A tattoo: +5% Fire, Cold or Lightning Resistance, or +5 to an attribute'
+  upgrade: +5% res or attribute
+  verdict: recommended
+  reason: One of three totem tests on the way to Yama, up to +15% elemental resistance in total.
   confidence: high
 - id: yama
   detect: manual
@@ -523,7 +544,7 @@ zones:
     waypoint: true
     bosses:
     - Yama, the White
-    sideBoss: hinekora-tests
+    sideBoss: tawhoa-test
     layout:
       shape: ring
       entrance: S

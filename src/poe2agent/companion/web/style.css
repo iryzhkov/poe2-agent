@@ -11,10 +11,12 @@
   --ink: #fff;
   --soft: #dedede;
   --dim: #a8a8a8;
-  --faint: #7d7d7d;
+  --faint: #838383; /* the dimmest grey that still reads (4.5:1) on the darkest panels */
   --rule: #2a2a2a;
   --good: #3ddc84;
   --bad: #ff5a4f;
+  /* Red as a filled surface under white type: a little deeper than --bad so the type reads (4.7:1). */
+  --bad-fill: #d8352b;
   --here: #ffd23f;
   --way: #4aa8ff;
   /* Racing colours: a personal best is purple, ahead green, behind red; within ten seconds is
@@ -140,7 +142,7 @@ button {
 .tab span { padding: .55em .8em; border-radius: .3em; }
 /* Small controls keep their look but get a hit area of at least 44 x 44 px around their centre.
    .tiny and .mine are 44 px tall in the layout itself, so their hit area stays inside their own row. */
-.auto::after, .tiny::after, .chip.tap::after, .upc::after {
+.auto::after, .tiny::after, .chip.tap::after, .upc::after, .ptchip::after {
   content: "";
   position: absolute;
   left: 50%;
@@ -287,7 +289,7 @@ button {
 .lvl { display: inline-flex; align-items: center; gap: .3em; padding: .2em .5em .2em .35em; border-radius: .3em; font: 800 1.6em/1 "Inter Tight", Inter, sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap; background: #2a2a2a; color: var(--soft); }
 .lvl .ico { width: 1.3em; height: 1.3em; stroke-width: 2.4; }
 .lvl.on { background: var(--good); color: #04200f; }
-.lvl.under { font-size: 2.2em; background: var(--bad); color: #fff; box-shadow: 0 0 0 .14em rgb(255 90 79 / .35); }
+.lvl.under { font-size: 2.2em; background: var(--bad-fill); color: #fff; box-shadow: 0 0 0 .14em rgb(255 90 79 / .35); }
 .lvl.over { background: none; color: var(--dim); box-shadow: inset 0 0 0 .1em #555; }
 .lvh { font: 700 1.2em/1 Inter, system-ui, sans-serif; letter-spacing: .1em; text-transform: uppercase; white-space: nowrap; }
 .lvh.bad { color: var(--bad); }
@@ -622,7 +624,7 @@ button {
 
 /* No sketch: the list has the width, so it gets bigger type. */
 .main.nomap[data-d="0"] .step.current .st { font-size: 4.2em; }
-.main.nomap[data-d="0"] .step.todo { min-height: 5em; }
+.main.nomap[data-d="0"] .step.todo { min-height: max(5em, 44px); }
 .main.nomap[data-d="0"] .step.todo .st { font-size: 2.5em; }
 .main.nomap[data-d="0"] .step.done .st { font-size: 1.9em; }
 .main.nomap[data-d="0"] .step.skipped .st { font-size: 1.8em; }
@@ -820,7 +822,9 @@ button {
 .pace.bad i { background: var(--bad); }
 .pace.pb i { background: var(--pb); }
 /* The end of an act: a large card over the Field view for half a minute, and in the Run view after. */
-.actcard { position: absolute; inset: 0; z-index: 25; display: grid; place-items: center; background: rgb(0 0 0 / .82); }
+/* Padded like the page, so a card with many missed rewards wraps them instead of running into the
+   screen's edges. */
+.actcard { position: absolute; inset: 0; z-index: 25; display: grid; place-items: center; padding: 2em calc(2.8em + var(--sar)) 2em calc(2.8em + var(--sal)); background: rgb(0 0 0 / .82); }
 .actcard[hidden] { display: none; }
 .acin, .actrun { display: flex; flex-direction: column; gap: 1.2em; padding: 2.4em 3em; border-radius: 1em; background: #121212; box-shadow: 0 0 0 2px #3a3a3a; min-width: 50em; cursor: pointer; }
 .actrun { min-width: 0; margin-top: 1.2em; padding: 1.2em 1.6em; gap: .6em; cursor: default; font-size: .7em; }
@@ -1396,12 +1400,12 @@ button {
 .zrow .zone { flex: 1 1 auto; min-width: 0; color: #a6a6a6; }
 .pchip { flex: none; padding: .25em .6em; border-radius: .35em; font: 800 2.6em/1.15 "Inter Tight", Inter, sans-serif; letter-spacing: .02em; text-transform: uppercase; white-space: nowrap; font-variant-numeric: tabular-nums; background: #1c1c1c; color: #8a8a8a; transition: background-color .5s, color .5s; }
 .pchip.good { background: var(--good); color: #04200f; }
-.pchip.bad { background: var(--bad); color: #fff; }
-.scr[data-view="field"] .hero .stat .big { font-size: 2.4em; line-height: 1.1; color: #747474; }
-.scr[data-view="field"] .hero .stat .lab { color: #5a5a5a; }
+.pchip.bad { background: var(--bad-fill); color: #fff; }
+.scr[data-view="field"] .hero .stat .big { font-size: 2.4em; line-height: 1.1; color: #8a8a8a; }
+.scr[data-view="field"] .hero .stat .lab { color: var(--faint); }
 .scr[data-view="field"] .hero { column-gap: 2.4em; }
 /* Points beside the level chip, neutral, about twice the old size; the level chip neutral while the band says it. */
-.ptchip { display: inline-flex; align-items: center; padding: .2em .55em; border-radius: .3em; font: 800 1.9em/1.15 "Inter Tight", Inter, sans-serif; letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; color: var(--soft); background: #222; cursor: pointer; }
+.ptchip { position: relative; display: inline-flex; align-items: center; padding: .2em .55em; border-radius: .3em; font: 800 1.9em/1.15 "Inter Tight", Inter, sans-serif; letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; color: var(--soft); background: #222; cursor: pointer; }
 .lvl.plain { background: #222; color: var(--soft); }
 /* The sound control is a grey speaker; the first load asks for one tap, full screen. */
 .chip.prefs, .chip.prefs.ask { color: #6a6a6a; box-shadow: none; padding-inline: .4em; }
@@ -1417,7 +1421,7 @@ button {
    character's level to the level to reach. 3-4 levels short: dark burgundy with red type and a fat
    left bar; 5 or more: filled red. Farming advice while on level: amber. */
 .uband { height: 9cqh; gap: 1.4em; padding: 0 1.8em 0 2.2em; background: #2a0b0b; color: var(--bad); box-shadow: inset 1.1em 0 0 var(--bad); }
-.uband.severe { background: var(--bad); color: #fff; box-shadow: none; }
+.uband.severe { background: var(--bad-fill); color: #fff; box-shadow: none; }
 .uband.visit { background: #1a1a1a; color: #9a9a9a; box-shadow: inset 1.1em 0 0 #444; }
 .uband.farm { background: #1c1a10; color: var(--here); box-shadow: inset 1.1em 0 0 var(--here); }
 .ubx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .15em; }
@@ -1443,7 +1447,7 @@ button {
 .tbx > b { line-height: 1.1; }
 .tbx > b.say { font-size: min(24cqh, 10cqw); color: #666; }
 .tbx > strong { font: 800 min(13cqh, 6.5cqw)/1.15 "Inter Tight", Inter, sans-serif; letter-spacing: -.01em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tbx > span { line-height: 1.25; color: #6a6a6a; }
+.tbx > span { line-height: 1.25; color: #858585; }
 .tbx .hint { display: none; font-style: normal; }
 .scr.details .tbx .hint { display: inline; }
 /* An upgrade to collect: solid amber with black type and the reward's own glyph, its figure as large
@@ -1473,20 +1477,27 @@ button {
 .tile.texit.clear .tbx > b.say { color: rgb(61 220 132 / .5); }
 .tile.texit.clear .pip.on { background: rgb(43 110 72 / .6); }
 
-/* The zone-entry takeover: the verdict in its colour, large, then it shrinks away into the tiles. */
-.zoneflash.tone-todo { background: var(--here); color: #000; }
-.zoneflash.tone-bad { background: var(--bad); color: #fff; }
-.zoneflash.tone-calm { background: #161616; color: #c4c4c4; }
+/* The zone-entry takeover: the verdict in its colour, large, then its colour block moves into the
+   tile that keeps saying it (app.js zoneFlashLeave). The block is its own layer under the words, so
+   it can be moved and scaled (transform and opacity only) while the words fade. */
+.zoneflash { background: none; }
+.zfbg { position: absolute; inset: 0; transform-origin: 0 0; background: #161616; }
+.zfin { position: relative; }
+.zoneflash.tone-todo { color: #000; }
+.zoneflash.tone-todo .zfbg { background: var(--here); }
+.zoneflash.tone-bad { color: #fff; }
+.zoneflash.tone-bad .zfbg { background: var(--bad-fill); }
+.zoneflash.tone-calm { color: #c4c4c4; }
 .zfin { max-width: 100%; }
 .zfin .lab { color: inherit; opacity: .7; font-size: max(2.2em, 13px); }
 .zfin b { font: 800 min(17cqw, 26cqh)/1.1 "Inter Tight", Inter, sans-serif; letter-spacing: -.035em; text-transform: uppercase; text-wrap: balance; overflow-wrap: anywhere; }
 .zfin em { font: 800 min(6cqw, 8cqh)/1.15 "Inter Tight", Inter, sans-serif; font-style: normal; text-transform: uppercase; }
-.zoneflash.leaving { animation: zfleave .6s ease-in forwards; }
-@keyframes zfleave { to { transform: translateY(18%) scale(.3); opacity: 0; } }
-@media (prefers-reduced-motion: reduce) {
-  .zoneflash.leaving { animation: zffade .6s linear forwards; }
-  @keyframes zffade { to { opacity: 0; } }
-}
+/* Taps go to the page again as soon as the takeover starts to leave. */
+.zoneflash.leaving { pointer-events: none; }
+/* The tile the verdict lands in pulses once, slightly. */
+.arrive { animation: arrive .42s ease-out; }
+@keyframes arrive { 0% { transform: scale(1); } 35% { transform: scale(1.018); } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .arrive { animation: none; } }
 
 /* The end-of-act card: a 90% scrim, missed upgrades as red chips naming their zone. */
 .actcard { background: rgb(0 0 0 / .9); }
@@ -1550,4 +1561,152 @@ button {
   .uband .ubx b { font-size: 5cqh; }
   .uband .ubx span { font-size: max(2.2cqh, 10px); }
   .uband .gauge { font-size: 3.6cqh; }
+}
+
+/* ---------- a floor for small type ---------- */
+/* The page scales as one piece, so on a phone (1em is under 5 px there) the labels, notes and
+   buttons drawn at 1.2em to 1.7em came out at 4 to 8 px: unreadable at any distance. Each keeps its
+   own size where that is larger and never goes under 9 px; on a tablet or a desktop nothing here
+   changes, because their sizes are already above it. These come last so they win over the rules
+   above at the same specificity. */
+.lab { font-size: max(1.2em, 9px); }
+.fine { font-size: max(1.15em, 9px); }
+.btn { font-size: max(1.35em, 9px); }
+.btn.sm { font-size: max(1.2em, 9px); }
+.glance2 + .detailsbtn { font-size: max(1.3em, 14px); } /* a small button, but its own larger size */
+.aux { font-size: max(1.2em, 9px); }
+.foot .ex { font-size: max(1.15em, 9px); }
+.foot b small { font-size: max(.6em, 9px); }
+.foot em { font-size: max(1.4em, 9px); }
+.foot .nx { font-size: max(1.3em, 9px); }
+.seg.current .sl { font-size: max(1.15em, 9px); }
+.eta span { font-size: max(1.3em, 9px); }
+.eta span.lab { font-size: max(1.1em, 9px); }
+.snote b { font-size: max(1.1em, 9px); }
+.lvl { font-size: max(1.6em, 9px); }
+.xp { font-size: max(1.5em, 9px); }
+.kv span { font-size: max(1.5em, 9px); }
+.kv b small { font-size: max(.5em, 9px); }
+.sub.pred .kv b small { font-size: max(.55em, 9px); }
+.nz .o { font-size: max(1.6em, 9px); }
+.nz .n small { font-size: max(.45em, 9px); }
+.empty { font-size: max(1.7em, 9px); }
+.later span { font-size: max(1.4em, 9px); }
+.later b { font-size: max(2.2em, 9px); }
+.item-check .hint, .item-check .reason { font-size: max(1.4em, 9px); }
+.actup b { font-size: max(1.6em, 9px); }
+.actup i { font-size: max(1.4em, 9px); }
+.trx span { font-size: max(1.25em, 9px); }
+.trx em { font-size: max(1.1em, 9px); }
+.mchip { font-size: max(1.7em, 9px); }
+.mchip small { font-size: max(.8em, 9px); }
+.act2 { font-size: max(2em, 9px); }
+.act3 em { font-size: max(1.5em, 9px); }
+.act3 small { font-size: max(2em, 9px); }
+.actb { font-size: max(1.6em, 9px); }
+.acin p, .actrun p { font-size: max(1.7em, 9px); }
+.acin em { font-size: max(1.2em, 9px); }
+.then { font-size: max(1.5em, 9px); }
+.then b { font-size: max(.8em, 9px); }
+.pend .row b { font-size: max(1.7em, 9px); }
+.pend .row span { font-size: max(1.3em, 9px); }
+.pend .row em { font-size: max(1.4em, 9px); }
+.rew span { font-size: max(1.3em, 9px); }
+.leftbar span { font-size: max(1.6em, 9px); }
+.obj { font-size: max(1.7em, 9px); }
+.st { font-size: max(2em, 9px); }
+.tips p { font-size: max(1.45em, 9px); }
+.boss .n { font-size: max(1.9em, 9px); }
+.boss .w { font-size: max(1.15em, 9px); }
+.boss .r { font-size: max(1.6em, 9px); }
+.note { font-size: max(1.2em, 9px); }
+.mine { font-size: max(1.5em, 9px); }
+.mine b { font-size: max(.78em, 9px); }
+.also { font-size: max(1em, 9px); }
+.also i { font-size: max(.85em, 9px); }
+.ohint { font-size: max(1.6em, 9px); }
+.pn b { font-size: max(1.7em, 9px); }
+.pn > span, .pn .k, .pg .k { font-size: max(1.05em, 9px); }
+.pg .lv { font-size: max(1.15em, 9px); }
+.pg b.two { font-size: max(1.7em, 9px); }
+.pg .s { font-size: max(1.4em, 9px); }
+.pt { font-size: max(1.55em, 9px); }
+.pa1 span { font-size: max(1.8em, 9px); }
+.pa1 em, .sp em { font-size: max(1.9em, 9px); }
+.pa1 em.none { font-size: max(1.2em, 9px); }
+.pa2 { font-size: max(1.2em, 9px); }
+.sp > b { font-size: max(1.6em, 9px); }
+.sp em { font-size: max(1.6em, 9px); }
+.sp i.pb { font-size: max(1.1em, 9px); }
+.sp.now em { font-size: max(1.2em, 9px); }
+.ud span { font-size: max(1.5em, 9px); }
+.ud b { font-size: max(1.3em, 9px); }
+.sub p { font-size: max(1.45em, 9px); }
+.rr .n { font-size: max(1.7em, 9px); }
+.rr .s { font-size: max(1.2em, 9px); }
+.lead span { font-size: max(1.4em, 9px); }
+.xp.sm { font-size: max(.62em, 9px); }
+.then .tn { font-size: max(1.2em, 9px); }
+.tra { font-size: max(1.4em, 9px); }
+.trk { font-size: max(1.3em, 9px); }
+.at, .gat { font-size: max(1.2em, 9px); }
+.step .hint { font-size: max(1.5em, 9px); }
+.step .rw { font-size: max(1.3em, 9px); }
+.tiny { font-size: max(1.2em, 9px); }
+.aside .tips p { font-size: max(1.7em, 9px); }
+.later.small b { font-size: max(1.6em, 9px); }
+.kv span small { font-size: max(.8em, 9px); }
+.more { font-size: max(1.2em, 9px); }
+.spn { font-size: max(1.5em, 9px); }
+.step.current .meta { font-size: max(1.25em, 9px); }
+.step.done .st { font-size: max(1.6em, 9px); }
+.main.nomap[data-d="0"] .step.done .st { font-size: max(1.9em, 9px); }
+.num { font-size: max(1.6em, 9px); }
+.step.done .num { font-size: max(1.3em, 9px); }
+.step.skipped .num { font-size: max(1.5em, 9px); }
+.main.withups .step.current .num { font-size: max(1.6em, 9px); }
+.step.current .num { font-size: max(2em, 9px); }
+.kv.noted small { font-size: max(.8em, 9px); }
+.step.skipped .st { font-size: max(1.55em, 9px); }
+.main.nomap[data-d="0"] .step.skipped .st { font-size: max(1.8em, 9px); }
+.main:is([data-d="3"], [data-d="4"], [data-d="5"]) .step.todo .st { font-size: max(1.75em, 9px); }
+/* A footer part's label keeps its width; only the words after it are cut short. */
+.foot .shrink > .lab { flex: none; }
+/* ---------- several upgrades in one zone ---------- */
+/* The upgrade tile's row of glyphs, one per upgrade here, each a button of its own: to do is a black
+   ring on the amber, collected a dark chip with a green glyph, missed a red one. */
+.uchips { display: flex; flex-wrap: wrap; gap: .5em; margin-top: .3em; }
+.uchip { display: grid; place-items: center; width: max(3.4em, 32px); height: max(3.4em, 32px); border-radius: .6em; color: #000; box-shadow: inset 0 0 0 .18em #000; }
+.uchip .ico, .zchip .ico { color: inherit; } /* the chip's state colour, not the reward's */
+.uchip .ico { width: 62%; height: 62%; stroke-width: 2.2; }
+.uchip.done { background: rgb(0 0 0 / .78); box-shadow: none; color: var(--good); }
+.uchip.missed { background: var(--bad-fill); box-shadow: none; color: #fff; }
+/* The same glyphs on the zone-entry takeover, larger and not tappable. */
+.zchips { display: flex; gap: min(1.6cqw, 2.4cqh); margin-top: .4em; }
+.zchip { display: grid; place-items: center; width: min(13cqw, 11cqh); height: min(13cqw, 11cqh); border-radius: .25em; box-shadow: inset 0 0 0 .3em currentColor; font-size: min(3cqw, 2.6cqh); }
+.zchip .ico { width: 60%; height: 60%; stroke-width: 2.2; }
+.zchip.done { opacity: .35; }
+.zchip.missed { background: var(--bad-fill); color: #fff; box-shadow: none; }
+/* A strip segment whose zone has several upgrades: their count in the glyph's place (3, or 2/3
+   left), in the glyph's status colour. */
+.mk.mkn { width: auto; height: auto; font: 800 max(1.3em, 9px)/1 "Inter Tight", Inter, sans-serif; font-variant-numeric: tabular-nums; letter-spacing: 0; white-space: nowrap; }
+.seg.current .sl .mk.mkn { width: auto; height: auto; vertical-align: 0; font-size: 1em; }
+.spn .mk.mkn { width: auto; min-width: 1.1em; font-size: .85em; }
+/* One-line notes that clip keep room for their descenders. */
+.labs .fine, .boss .w { line-height: 1.25; }
+/* Rows that are tapped keep a touch-sized height on a phone too. */
+.rew, .rr { min-height: 44px; }
+/* A section label in a narrow column is cut short with an ellipsis rather than run past it. */
+.labs .lab { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* White type on the filled red band at full strength (4.7:1). */
+.uband.severe .ubx span { opacity: 1; }
+/* A portrait screen scrolls as a whole, so the runs column does not scroll on its own (it scrolled
+   sideways by the runs list's bleed). */
+@container app (orientation: portrait) {
+  .cols.report .col:last-child { overflow: visible; }
+  /* Under the title on a portrait screen the run's two lead lines start at the left edge like
+     everything else, instead of sitting right-aligned in the middle of the screen. */
+  .runhead .leads { align-items: flex-start; }
+  /* Air between the last column's box (the checked-item placeholder) and the footer's rule. */
+  .cols.town, .cols.report { padding-bottom: 1.6em; }
 }
