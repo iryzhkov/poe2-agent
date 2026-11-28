@@ -39,7 +39,7 @@ zones:
   G2_1: {name: Vastiri Outskirts}
 """
 
-ITEM_KEYS = {"name", "upgrade", "kind", "reward", "zone", "zoneName", "here", "status", "progress", "manual", "auto", "verdict", "confidence"}
+ITEM_KEYS = {"name", "upgrade", "kind", "reward", "zone", "zoneName", "here", "status", "progress", "manual", "auto", "verdict", "confidence", "options", "pick", "choice"}
 
 
 def two_acts(tmp_path: Path) -> Content:

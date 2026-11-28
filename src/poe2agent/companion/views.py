@@ -17,9 +17,9 @@ from typing import Any, Callable
 from .. import settings
 from ..filter_watchdog import last as last_filter_refresh
 from . import plan as build_plan_view
-from .content import Content, quest_points, upgrade_kind
+from .content import Content, option_for, pick_words, quest_points, upgrade_kind
 from .logwatch import is_campaign, is_town
-from .tracker import UNDER_LEVEL_MARGIN, Tracker, act_of, boss_status
+from .tracker import UNDER_LEVEL_MARGIN, Tracker, act_of, boss_status, is_map
 
 INFERENCE_LIMITS = (
     "Times come from the game log. A silence of 10 minutes or more is an unknown gap: not counted, and not known to be a break.",
@@ -258,10 +258,15 @@ def run_splits(
     return out
 
 
-def act_seconds(tracker: Tracker, run_id: int, act: str, visits: list[Any] | None = None) -> float | None:
+def act_seconds(tracker: Tracker, run_id: int, act: str, visits: list[Any] | None = None, until: float | None = None) -> float | None:
     """The played time a run spent in an act it finished (zones and towns of the act, measured the
-    same way as the live act clock). None when the run did not finish the act or a visit is open."""
+    same way as the live act clock). None when the run did not finish the act or a visit is open.
+    With until (the moment the log showed the act's last boss beaten) the act counts as finished
+    then, and only the time up to that moment counts."""
     all_visits = visits if visits is not None else tracker.visits(run_id)
+    if until is not None:
+        upto = [v for v in all_visits if act_of(v["area"]) == act and v["entered"] < until]
+        return sum(max(min(v["left"] if v["left"] is not None else until, until) - v["entered"], 0.0) for v in upto) if upto else None
     mine = [v for v in all_visits if act_of(v["area"]) == act]
     if not mine or any(v["left"] is None for v in mine):
         return None
@@ -376,10 +381,30 @@ def zone_records(tracker: Tracker, content: Content, run: Any) -> dict[str, floa
 # The live page
 
 
-IMPLIED_KINDS = {None, "quest", "boss"}  # step kinds that count as done once a later step is done
+# Step kinds that count as done once a later step is done. Not a drop: walking out of the zone says
+# nothing about whether the item dropped (the Chapel Key is not needed to leave the prison).
+IMPLIED_KINDS = {None, "quest", "boss"}
 
 
-def route_steps(tracker: Tracker, content: Content, zone: dict[str, Any], run_id: int | None, visits: list[Any] | None = None) -> list[dict[str, Any]]:
+def drop_done(content: Content, drop: dict[str, Any], seen: dict[str, Any], reached: set[str]) -> bool:
+    """Whether the log shows a drop objective's item was found (content DROP_DONE_KEYS): the upgrade
+    it is for collected or confirmed, the boss it opens heard or confirmed, or the zone it leads to
+    entered. The pickup itself is never in the log."""
+    when = drop.get("doneWhen") or {}
+    if when.get("upgrade"):
+        boss = content.side_boss(when["upgrade"]) or {}
+        if boss_progress(boss, seen.get(when["upgrade"])) in ("confirmed", "collected"):
+            return True
+    if when.get("boss"):
+        row = seen.get(when["boss"]) or {}
+        if row.get("first_seen") or row.get("confirmed") or row.get("collected"):
+            return True
+    return bool(when.get("zone")) and content.canonical(when["zone"]) in reached
+
+
+def route_steps(
+    tracker: Tracker, content: Content, zone: dict[str, Any], run_id: int | None, visits: list[Any] | None = None, seen: dict[str, Any] | None = None
+) -> list[dict[str, Any]]:
     """The zone's ordered steps with progress.
 
     A step is text, or a mapping with text, at (a compass point on the layout sketch), kind, zone
@@ -415,6 +440,9 @@ def route_steps(tracker: Tracker, content: Content, zone: dict[str, Any], run_id
         key = str(step.get("id", index))
         target = content.canonical(step["zone"]) if step.get("zone") else None
         auto = bool(target and target != zone_id and target in reached) or (step.get("kind") == "waypoint" and from_town)
+        if isinstance(step.get("drop"), dict) and run_id is not None:
+            # A drop objective is done once the log shows what the item opened (drop_done).
+            auto = auto or drop_done(content, step["drop"], seen if seen is not None else seen_with_rewards(tracker, content, run_id, visits), reached)
         mark = marks.get(key)
         done = mark if mark is not None else (auto or index < legacy)
         steps.append({**step, "index": index, "id": key, "status": "done" if done else "todo", "auto": auto, "marked": mark})
@@ -434,10 +462,37 @@ def route_steps(tracker: Tracker, content: Content, zone: dict[str, Any], run_id
         ):
             step["status"], step["implied"] = "done", True
     after = [step for step in steps if step["status"] == "todo" and step["index"] > furthest]
+    for step in steps:
+        gate = (step.get("drop") or {}).get("doneWhen") or {}
+        if step["status"] == "todo" and step["marked"] is None and isinstance(gate.get("step"), int):
+            # Only a step really done (by the log or a tap) counts, not one implied by leaving.
+            if any(other["index"] == gate["step"] and other["status"] == "done" and not other.get("implied") for other in steps):
+                step["status"], step["auto"] = "done", True
+    after = [step for step in steps if step["status"] == "todo" and step["index"] > furthest]
     current = after or [step for step in steps if step["status"] == "todo"]
     if current:
         current[0]["status"] = "current"
     return steps
+
+
+def open_drop(steps: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """The zone's first drop objective still to do (route_steps), for the glance and the takeover:
+    {item, from, neededFor, count, optional, step (its index), words ("Kill for Chapel Key"), long
+    ("Kill until: Chapel Key drops")}. None when there is none."""
+    for step in steps:
+        drop = step.get("drop")
+        if isinstance(drop, dict) and step["status"] != "done":
+            return {
+                "item": drop["item"],
+                "from": drop.get("from"),
+                "neededFor": drop.get("neededFor"),
+                "count": drop.get("count"),
+                "optional": bool(step.get("optional")),
+                "step": step["id"],
+                "words": f"Kill for {drop['item']}",
+                "long": f"Kill until: {drop['item']} drops",
+            }
+    return None
 
 
 POI_SHORT = 40
@@ -591,6 +646,7 @@ def boss_progress(boss: dict[str, Any], row: dict[str, Any] | None) -> str:
 
 _ASCENDANCY_NODE = re.compile(r"^ascendancy", re.IGNORECASE)
 JUST_LEFT_SECONDS = 120  # a reward this soon after entering a zone may belong to the zone just left
+TOGETHER_SECONDS = 10  # lines announced this soon after a matched reward, in the same zone, come with it
 
 
 def reward_matches(content: Content, rewards: list[dict[str, Any]], visits: list[Any]) -> dict[str, dict[str, Any]]:
@@ -601,9 +657,20 @@ def reward_matches(content: Content, rewards: list[dict[str, Any]], visits: list
     zone it came in, or in the zone just left when it came within JUST_LEFT_SECONDS of entering
     the next one (how: zone); then a choice of buffs (kind boon) there; then, in the act of that
     zone, the one of its kind whose zone the run entered last before the reward (how: act), such as
-    a quest item handed in in town. Weapon set points come with the passive points and match nothing."""
+    a quest item handed in in town. Weapon set points come with the passive points and match nothing.
+
+    A choice upgrade (content options) is matched by its options' words instead, in its zone or its
+    act, and the row says which option was picked (choice, choiceLabel). A pick given up (a "has lost"
+    line) leaves the choice open until the next pick; the upgrade stays collected. A line that matches
+    nothing within TOGETHER_SECONDS of a matched reward in the same zone goes with it (with). A reward
+    of kind other that matches nothing is listed under UNRECOGNISED ({rewards: [...]})."""
     upgrades = [(act, boss) for act in content.acts for boss in act.get("sideBosses") or [] if boss.get("upgrade")]
     out: dict[str, dict[str, Any]] = {}
+    last: dict[str, Any] | None = None  # the reward matched last, for the lines that come with it
+
+    def zone_of(boss: dict[str, Any]) -> str:
+        return content.canonical(boss.get("zone") or "")
+
     for reward in rewards:
         if reward["kind"] == "weaponSet":
             continue
@@ -613,25 +680,65 @@ def reward_matches(content: Content, rewards: list[dict[str, Any]], visits: list
         recent = [here]
         if len(before) >= 2 and when - before[-1]["entered"] <= JUST_LEFT_SECONDS:
             recent.append(content.canonical(before[-2]["area"]))
-        free = [(act, boss) for act, boss in upgrades if boss["name"] not in out]
-
-        def zone_of(boss: dict[str, Any]) -> str:
-            return content.canonical(boss.get("zone") or "")
-
-        found, how = None, "zone"
-        for kinds in ((reward["kind"],), ("boon",)):
-            found = next((boss for _act, boss in free if upgrade_kind(boss) in kinds and zone_of(boss) in recent), None)
-            if found:
+        act_doc = content.act(here) or {}
+        text = str(reward.get("text") or "")
+        # A choice upgrade's options, in this zone or this act: (boss, option), this zone first.
+        picks = [(boss, option) for act, boss in upgrades if (option := option_for(boss, text)) and (zone_of(boss) in recent or act is act_doc)]
+        picks.sort(key=lambda pair: zone_of(pair[0]) not in recent)
+        if reward.get("lost"):
+            # A pick given up (swapped at the altar): the upgrade stays collected, its choice is open
+            # until the next "has received" line says what replaced it.
+            for boss, option in picks:
+                row = out.get(boss["name"])
+                if row is not None and row.get("choice") == option["id"]:
+                    out[boss["name"]] = {**row, "choice": None, "changed": True}
+                    break
+            continue
+        found, how, choice = None, "zone", None
+        # The same pick again (Rakiata's three lines), a pick that replaces one given up, then a
+        # choice upgrade not matched yet.
+        for wanted in (
+            lambda boss, option: (out.get(boss["name"]) or {}).get("choice") == option["id"],
+            lambda boss, option: boss["name"] in out and (out.get(boss["name"]) or {}).get("choice") is None,
+            lambda boss, option: boss["name"] not in out,
+        ):
+            pair = next(((boss, option) for boss, option in picks if wanted(boss, option)), None)
+            if pair is not None:
+                found, choice = pair[0], pair[1]
+                how = "zone" if zone_of(found) in recent else "act"
                 break
+        if found is not None and choice is not None and found["name"] in out:
+            previous = out[found["name"]]
+            out[found["name"]] = {**previous, "choice": choice["id"], "choiceLabel": choice["label"]}
+            last = out[found["name"]]
+            continue
+        # Otherwise by kind, among the upgrades that are not a choice (a choice is matched by its
+        # options' words alone).
+        free = [(act, boss) for act, boss in upgrades if boss["name"] not in out and not boss.get("options")]
         if found is None:
-            act_doc = content.act(here) or {}
+            for kinds in ((reward["kind"],), ("boon",)):
+                found = next((boss for _act, boss in free if upgrade_kind(boss) in kinds and zone_of(boss) in recent), None)
+                if found:
+                    break
+        if found is None:
             same = [boss for act, boss in free if act is act_doc and upgrade_kind(boss) == reward["kind"]]
             entered = {content.canonical(visit["area"]): visit["entered"] for visit in before}
             if same:
                 found, how = max(same, key=lambda boss: entered.get(zone_of(boss), -1.0)), "act"
         if found is not None:
-            out[found["name"]] = {**reward, "how": how}
+            out[found["name"]] = {**reward, "how": how, **({"choice": choice["id"], "choiceLabel": choice["label"]} if choice else {})}
+            last = out[found["name"]]
+        elif last is not None and when - last["time"] <= TOGETHER_SECONDS and reward.get("area") == last.get("area"):
+            # A line announced with the reward just matched (the "+1 Charm Slot" of the Relic Altar)
+            # belongs to it, not to some other upgrade.
+            last.setdefault("with", []).append(text)
+        elif reward["kind"] == "other":
+            out.setdefault(UNRECOGNISED, {"rewards": []})["rewards"].append(reward)
     return out
+
+
+# The key under which reward_matches lists the rewards it could not place and does not recognise.
+UNRECOGNISED = ""
 
 
 def seen_with_rewards(tracker: Tracker, content: Content, run_id: int, visits: list[Any] | None = None) -> dict[str, dict[str, Any]]:
@@ -640,12 +747,26 @@ def seen_with_rewards(tracker: Tracker, content: Content, run_id: int, visits: l
     seen = tracker.bosses_seen(run_id)
     matches = reward_matches(content, tracker.rewards(run_id), visits if visits is not None else tracker.visits(run_id))
     for name, reward in matches.items():
+        if name == UNRECOGNISED:
+            continue
         row = seen.get(name)
+        choice = {"choice": reward.get("choice"), "choiceLabel": reward.get("choiceLabel") if reward.get("choice") else None}
         if row is not None and row.get("confirmed") == 0:
             continue
         base = dict(row) if row else {"run_id": run_id, "name": name, "area": reward["area"], "first_seen": None, "confirmed": None, "collected": None}
-        seen[name] = {**base, "collected": base.get("collected") or reward["time"], "detected": reward["time"], "status": "collected"}
+        seen[name] = {**base, "collected": base.get("collected") or reward["time"], "detected": reward["time"], "status": "collected", **choice}
     return seen
+
+
+def unrecognised_rewards(tracker: Tracker, content: Content, run_id: int, visits: list[Any] | None = None) -> list[dict[str, Any]]:
+    """Rewards the log announced for the run that the companion neither recognises nor could match to
+    an upgrade (a reward a later patch added): {text, area, zoneName, time}, so nothing is dropped
+    without a word."""
+    matches = reward_matches(content, tracker.rewards(run_id), visits if visits is not None else tracker.visits(run_id))
+    return [
+        {"text": row["text"], "area": row["area"], "zoneName": content.zone_name(row["area"]) if row["area"] else None, "time": row["time"]}
+        for row in (matches.get(UNRECOGNISED) or {}).get("rewards") or []
+    ]
 
 
 def passive_points(tracker: Tracker, content: Content, run: Any, seen: dict[str, Any]) -> dict[str, Any]:
@@ -911,12 +1032,23 @@ def hero_signal(state: dict[str, Any]) -> dict[str, Any]:
     if run.get("levelState") == "under" and (run.get("levelGap") or 0) > 0:
         gap = run["levelGap"]
         return {"kind": "under", "big": f"−{gap}", "label": f"level{'s' if gap != 1 else ''} under · slow down", "icon": "under", "tone": "bad"}
+    drop = state.get("drop")
+    if drop and not drop.get("optional"):
+        return {"kind": "drop", "big": drop["item"], "label": f"kill until it drops · for {drop.get('neededFor') or 'the quest'}", "icon": "drop", "tone": "todo"}
+    link = state.get("chainLink")
+    if link:
+        return {"kind": "chain", "big": link["words"], "label": f"{link['quest']} {link['index']}/{link['total']}", "icon": "trip", "tone": "todo"}
     here = [item for item in ((state.get("upgrades") or {}).get("items") or []) if item.get("here") and item.get("status") != "done"]
     if here:
         first = here[0]
         more = f" · +{len(here) - 1} more" if len(here) > 1 else ""
         short = re.split(r",| \(", first["name"])[0].strip()  # "Fallen Dekhara (Tradition's Toll)" is "Fallen Dekhara"
         return {"kind": "upgrade", "big": first["upgrade"], "label": f"here · {short}{more}", "icon": first.get("kind") or "boon", "tone": "todo"}
+    campaign = state.get("campaign") or {}
+    if campaign.get("show"):
+        return {"kind": "campaign", "big": "Known campaign done", "label": f"{campaign.get('acts')} · {campaign.get('later')}", "icon": "onlevel", "tone": "calm"}
+    if state.get("noNotes"):
+        return {"kind": "unknown", "big": "No notes", "label": "for this zone yet", "icon": "onlevel", "tone": "calm"}
     exits = state.get("exits") or {}
     to_find = max((exits.get("total") or 0) - (exits.get("found") or 0), 0)
     if to_find:
@@ -1001,8 +1133,20 @@ def zone_verdict(content: Content, area: str | None, state: dict[str, Any]) -> d
 
     exits = state.get("exits") or {}
     to_find = max((exits.get("total") or 0) - (exits.get("found") or 0), 0)
-    if here:
+    drop = state.get("drop")
+    link = state.get("chainLink")
+    campaign = state.get("campaign") or {}
+    if drop and not drop.get("optional") and not visiting:
+        # Kill until the item drops: said first, so the player keeps killing instead of running past.
+        kind, headline, tone = "drop", drop["words"], "todo"
+    elif link and not visiting:
+        kind, headline, tone = "chain", link["words"], "todo"
+    elif here:
         kind, headline, tone = "collect", several["words"] if several else here[0]["upgrade"], "todo"
+    elif campaign.get("show"):
+        kind, headline, tone = "campaign", "Known campaign done", "calm"
+    elif state.get("noNotes"):
+        kind, headline, tone = "unknown", "No notes for this zone yet", "calm"
     elif visiting:
         kind, headline, tone = "visit", "Visiting ahead", "calm"
     elif level is not None and level["kind"] in ("farm-here", "farm-at") and band:
@@ -1022,6 +1166,11 @@ def zone_verdict(content: Content, area: str | None, state: dict[str, Any]) -> d
         "nextUpgrade": next_upgrade,
         "visiting": visiting,
     }
+    # A drop objective or a round-trip link here, when there is one.
+    if drop:
+        out["drop"] = drop
+    if link:
+        out["chain"] = link
     # A zone with more than one permanent upgrade (the Halls of the Dead: three totem tests and
     # Yama) says how many are left and each one's state, for the tile, the takeover and the strip.
     if several:
@@ -1113,16 +1262,28 @@ def left_behind(
         return None
     left = content.canonical(previous["area"])
     zone = content.zone(left)
-    if zone is None or is_town(previous["area"]) or zone.get("route") == "skip" or content.canonical(current["area"]) == left:
+    if content.canonical(current["area"]) == left:
         return None
+    # A round-trip link due where the run just was (a town hand-in), still due after leaving.
+    links = [
+        {"quest": chain["quest"], "do": chain["links"][chain["due"]]["do"], "index": chain["due"] + 1, "total": chain["total"]}
+        for chain in active_chains(tracker, content, run_id, previous["area"], visits, seen)
+        if chain["links"][chain["due"]]["at"] == left
+    ]
+    if zone is None or is_town(previous["area"]) or zone.get("route") == "skip":
+        if not links:
+            return None
+        return {"zone": left, "zoneName": content.zone_name(left), "at": current["entered"], "upgrades": [], "exits": [], "drops": [], "links": links}
     ups = permanent_upgrades(content, left, seen, visits, ascendancy) or {"items": []}
     upgrades = [{"name": item["name"], "upgrade": item["upgrade"]} for item in ups["items"] if item["zone"] == left and item["status"] != "done"]
-    steps = route_steps(tracker, content, zone, run_id, visits)
+    steps = route_steps(tracker, content, zone, run_id, visits, seen)
     exits = zone_exits(content, zone, visits, steps, seen) or {"items": []}
     missing = [item["name"] for item in exits["items"] if not item["found"] and not item["optional"] and not item["locked"]]
-    if not upgrades and not missing:
+    # A drop objective left undone (unless the notes call it optional): the item is still needed.
+    drops = [step["drop"]["item"] for step in steps if isinstance(step.get("drop"), dict) and step["status"] != "done" and not step.get("optional")]
+    if not upgrades and not missing and not drops and not links:
         return None
-    return {"zone": left, "zoneName": content.zone_name(left), "at": current["entered"], "upgrades": upgrades, "exits": missing}
+    return {"zone": left, "zoneName": content.zone_name(left), "at": current["entered"], "upgrades": upgrades, "exits": missing, "drops": drops, "links": links}
 
 
 def finished_act(visits: list[Any]) -> dict[str, Any] | None:
@@ -1142,6 +1303,77 @@ def finished_act(visits: list[Any]) -> dict[str, Any] | None:
             seen_acts.append(act)
         last_act = act
     return found
+
+
+def campaign_end(content: Content, seen: dict[str, Any], visits: list[Any]) -> dict[str, Any] | None:
+    """When the run finished the known campaign: the last act with a route in the notes
+    (Content.final_act). Either the log heard that act's last boss beaten (its actBoss defeat lines:
+    how "boss"), or the run went on from that act into an interlude or a map (how "next"). at is the
+    moment; act is the act's key ("Act 4") and title its name. None before that. The campaign may go
+    on past these notes (a later patch's acts): this is the end of what the notes know."""
+    final = content.final_act()
+    if not final:
+        return None
+    key = f"Act {final['act']}"
+    title = final.get("title") or key
+    boss = final.get("actBoss") or {}
+    row = seen.get(boss.get("name")) if boss.get("name") else None
+    if row and row.get("confirmed"):
+        return {"act": key, "title": title, "at": row["confirmed"], "how": "boss", "boss": boss["name"]}
+    reached = False
+    for visit in visits:
+        if act_of(visit["area"]) == key and not is_town(visit["area"]):
+            reached = True
+        elif reached and (visit["area"].startswith("P") or is_map(visit["area"], visit["area_level"] or 0)):
+            return {"act": key, "title": title, "at": visit["entered"], "how": "next", "boss": boss.get("name")}
+    return None
+
+
+def campaign_summary(tracker: Tracker, content: Content, run_id: int, end: dict[str, Any], seen: dict[str, Any], visits: list[Any]) -> dict[str, Any]:
+    """The "known campaign done" card: the final act's time against its baseline, the run's time to
+    that moment against the baselines of every act, every permanent upgrade of the acts collected or
+    missed, and the deaths. acts names the acts the notes cover ("Acts 1–4"); later acts have no
+    notes yet, so the page never says the whole campaign is over."""
+    at = end["at"]
+    seconds = act_seconds(tracker, run_id, end["act"], visits, until=at)
+    baseline = choose_baseline(tracker, run_id, end["act"])
+    run_seconds = sum(max(min(v["left"] if v["left"] is not None else at, at) - v["entered"], 0.0) for v in visits if v["entered"] < at)
+    done_acts = list(dict.fromkeys(act_of(v["area"]) for v in visits if v["entered"] < at and is_campaign(v["area"]) and v["area"].startswith("G")))
+    run_baselines = [choose_baseline(tracker, run_id, key)["seconds"] for key in done_acts]
+    run_baseline = sum(s for s in run_baselines if s) if done_acts and all(s is not None for s in run_baselines) else None
+    collected, missed = [], []
+    numbers = []
+    first: dict[str, float] = {}
+    for visit in visits:
+        first.setdefault(content.canonical(visit["area"]), visit["entered"])
+    run = tracker.run(run_id)
+    by_log = _trials_by_log(content, first, ascendancy_points(tracker, run)) if run is not None else set()
+    for act in content.acts:
+        if not (isinstance(act.get("act"), int) and act.get("route")):
+            continue
+        numbers.append(act["act"])
+        for boss in act.get("sideBosses") or []:
+            if boss.get("upgrade"):
+                undone = (seen.get(boss["name"]) or {}).get("confirmed") == 0
+                done = boss_progress(boss, seen.get(boss["name"])) in ("confirmed", "collected") or (boss["name"] in by_log and not undone)
+                (collected if done else missed).append(boss["upgrade"])
+    deaths = tracker.db.execute("select count(*) from deaths where run_id = ? and time <= ?", (run_id, at)).fetchone()[0]
+    acts = f"Acts {min(numbers)}–{max(numbers)}" if len(numbers) > 1 else f"Act {numbers[0]}" if numbers else ""
+    return {
+        **end,
+        "words": "Known campaign done",
+        "acts": acts,
+        "later": "Later acts: no notes yet",
+        "seconds": round(seconds) if seconds is not None else None,
+        "baseline": baseline["seconds"],
+        "delta": round(seconds - baseline["seconds"]) if seconds is not None and baseline["seconds"] is not None else None,
+        "runSeconds": round(run_seconds),
+        "runBaseline": round(run_baseline) if run_baseline is not None else None,
+        "runDelta": round(run_seconds - run_baseline) if run_baseline is not None else None,
+        "collected": collected,
+        "missed": missed,
+        "deaths": deaths,
+    }
 
 
 def act_summary(tracker: Tracker, content: Content, run_id: int, finished: dict[str, Any], seen: dict[str, Any]) -> dict[str, Any]:
@@ -1262,6 +1494,12 @@ def live_state(
     act_doc = content.act(area) or {}
     act = act_of(area) if not is_town(area) or area.startswith("G") else "Town"
     visits = tracker.visits(run["id"]) if run is not None else []
+    seen = seen_with_rewards(tracker, content, run["id"], visits) if run is not None else {}
+    # A campaign zone the notes do not have (a zone or act a later patch added): the page shows what
+    # the log says (name, level, timers) and says calmly that there are no notes, never a wrong verdict.
+    no_notes = bool(area) and not zone and not is_town(area) and (is_campaign(area) or not content.act(area))
+    if no_notes and act_of(area).startswith("Act ") and not act_doc:
+        act = f"{act_of(area)} (no notes)"
     state: dict[str, Any] = {
         "now": now,
         "mode": "items" if is_town(area) else "field",
@@ -1272,10 +1510,11 @@ def live_state(
         "zoneSeconds": clock - tracker.entered if tracker.entered else None,
         "objective": zone.get("objective"),
         "steps": with_side_rewards(
-            add_zone_names(route_steps(tracker, content, zone, run["id"] if run is not None else None, visits), content),
+            add_zone_names(route_steps(tracker, content, zone, run["id"] if run is not None else None, visits, seen), content),
             act_doc,
-            seen_with_rewards(tracker, content, run["id"], visits) if run is not None else {},
+            seen,
         ),
+        "noNotes": no_notes and not is_map(area, tracker.area_level or 0),
         "routePosition": route_position(content, area),
         # The zone's ways out and which this run found, so nothing needs a trip back (zone_exits).
         "exits": zone_exits(content, zone, visits) if zone else None,
@@ -1287,6 +1526,9 @@ def live_state(
         "yourNoteScope": (override or {}).get("scope", {}).get("note"),
         "sources": zone.get("sources") or [],
         "contentRevision": content.revision,
+        # The patch the notes are for against the game data installed (unknown.content_version_hint),
+        # worked out once per content load: the settings say it, the glance does not.
+        "contentVersion": _version_hint(content),
         "game": {
             "lastLine": tracker.last_line,
             "running": running,
@@ -1323,6 +1565,19 @@ def live_state(
         "orderHint": None,
     }
     if run is None:
+        # No active run (stopped by hand, finished, or not started yet): the upgrades and the campaign
+        # card are the last run's, so the page never paints what that run collected as missed. With
+        # no run at all nothing is known about earlier acts, so none of them is listed as missed.
+        last = tracker.last_run()
+        if last is not None:
+            last_visits = tracker.visits(last["id"])
+            last_seen = seen_with_rewards(tracker, content, last["id"], last_visits)
+            state["upgrades"] = permanent_upgrades(content, area, last_seen, last_visits, ascendancy_points(tracker, last))
+            state["lastRun"] = {"id": last["id"], "character": last["character"], "class": last["class"], "status": last["status"], "ended": last["ended"]}
+            end = campaign_end(content, last_seen, last_visits)
+            state["campaign"] = {**campaign_summary(tracker, content, last["id"], end, last_seen, last_visits), "show": True} if end else None
+        elif state["upgrades"] is not None:
+            state["upgrades"]["earlier"] = []
         state["actDots"] = act_dots(content, area, [], state["upgrades"])
         state["hero"] = hero_signal(state)
         state["verdict"] = zone_verdict(content, area, state)
@@ -1336,7 +1591,6 @@ def live_state(
     mine = run_splits(tracker, content, run["id"], clock, visits=visits)
     baseline = choose_baseline(tracker, run["id"], act_of(area)) if area else {"run": None, "seconds": None}
     best = baseline_splits(tracker, content, baseline["run"])
-    seen = seen_with_rewards(tracker, content, run["id"], visits)
     identity = tracker.identity(run["id"])
     state["run"] = {
         "id": run["id"],
@@ -1395,6 +1649,48 @@ def live_state(
     state["leftBehind"] = left_behind(tracker, content, run["id"], visits, seen, ascendancy, clock)
     finished = finished_act(visits)
     state["lastAct"] = act_summary(tracker, content, run["id"], finished, seen) if finished else None
+    # The end of the acts the notes know (campaign_end): a calm card instead of a hunt for a next zone.
+    end = campaign_end(content, seen, visits)
+    if end is not None:
+        campaign = campaign_summary(tracker, content, run["id"], end, seen, visits)
+        boss_zone = content.canonical(((content.final_act() or {}).get("actBoss") or {}).get("zone") or "")
+        after = clock >= end["at"] and (
+            not area or content.canonical(area) == boss_zone or not content.zone(area) or not (content.act(area) or {}).get("route") or (is_town(area) and act_of(area) == end["act"])
+        )
+        state["campaign"] = {**campaign, "show": bool(after)}
+    else:
+        state["campaign"] = None
+    # A drop objective still to do here (kill until an item drops), and rewards nothing recognises.
+    state["drop"] = open_drop(state["steps"]) if zone else None
+    # Round trips under way in this act, and the link to show here ("Before you leave: ...").
+    chains = active_chains(tracker, content, run["id"], area, visits, seen) if area else []
+    state["chains"] = chains
+    state["chainLink"] = chain_link_here(content, chains, area) if area else None
+    if is_town(area):
+        here_key = content.canonical(area)
+        state["rewardsToCollect"] = [
+            *state["rewardsToCollect"],
+            *(
+                {"name": chain["quest"], "reward": chain["links"][chain["due"]]["do"], "zone": chain["links"][chain["due"]]["atName"], "status": "chain",
+                 "chain": chain["id"], "link": chain["due"], "index": chain["due"] + 1, "total": chain["total"]}
+                for chain in chains
+                if chain["links"][chain["due"]]["at"] == here_key
+            ),
+        ]
+    unknown = unrecognised_rewards(tracker, content, run["id"], visits)
+    mine_unknown = [item for item in unknown if (content.act(item["area"] or "") or {}) is act_doc]
+    if state["upgrades"] is not None and mine_unknown:
+        state["upgrades"]["unrecognised"] = mine_unknown
+    state["unrecognisedRewards"] = unknown
+    if state["run"]["splits"] is None and area and not is_town(area) and is_campaign(area) and not act_doc:
+        state["run"]["splits"] = provisional_splits(tracker, content, area, mine, best, visits)
+    elif state["run"]["splits"] and state["noNotes"] and all(z["area"] != area for z in state["run"]["splits"]["zones"]):
+        # A zone of a known act the notes lack: one segment at the end of the strip, after the route.
+        own = mine.get(area)
+        state["run"]["splits"]["zones"].append(
+            {"area": area, "name": state["zoneName"], "shortName": state["zoneName"], "status": "current", "seconds": own["seconds"] if own else None,
+             "afkSeconds": 0.0, "atEntry": own["atEntry"] if own else None, "anyOrder": False, "best": None, "bestAtEntry": None, "record": None, "unknown": True}
+        )
     records = zone_records(tracker, content, run)
     route = list(dict.fromkeys(content.canonical(zone_id) for zone_id in act_doc.get("route") or []))
     best_possible = sum(records[zone_id] for zone_id in route) if route and all(zone_id in records for zone_id in route) else None
@@ -1403,7 +1699,7 @@ def live_state(
         state["run"]["actSeconds"], baseline["seconds"], state["run"]["versusBest"].get("entryDelta"), projected.get("eta"), best_possible
     )
     if is_town(area):
-        state["rewardsToCollect"] = rewards_to_collect(tracker, content, run, seen, visits)
+        state["rewardsToCollect"] = rewards_to_collect(tracker, content, run, seen, visits) + state["rewardsToCollect"]
     here = zone.get("id")
     for boss in act_doc.get("sideBosses") or []:
         progress = boss_progress(boss, seen.get(boss.get("name")))
@@ -1435,9 +1731,139 @@ def live_state(
     steps = [step for step in state["steps"] if step.get("kind") != "skip"]
     state["zoneComplete"] = bool(here) and bool(steps) and all(step["status"] == "done" for step in steps) and not open_must
     state["actDots"] = act_dots(content, area, visits, state["upgrades"])
+    if state["noNotes"]:
+        # A zone the notes do not have is added at the end of the strip, never inside the act's route.
+        state["actDots"].append({"zone": area, "name": state["zoneName"], "state": "current", "mark": None, "ups": [], "unknown": True})
     state["hero"] = hero_signal(state)
     state["verdict"] = zone_verdict(content, area, state)
     return state
+
+
+def chain_progress(content: Content, chain: dict[str, Any], visits: list[Any], seen: dict[str, Any], marks: dict[str, bool] | None = None) -> dict[str, Any]:
+    """Where a round trip (an act's chains) stands. A link is done by a tap (marks, which also undo),
+    by what the log shows (detect: the boss heard or confirmed, the upgrade collected, the zone
+    entered), when a later link is done (they happen in order), or when the run went on from the
+    link's place to the next link's place after the links before it. due is the index of the first
+    link still to do (None when all are done); started says the first link is done."""
+    marks = marks or {}
+    links = chain["links"]
+    entries = [visit for visit in visits if visit["reason"] != "resume"]
+    places = [content.canonical(visit["area"]) for visit in entries]
+
+    def detected(link: dict[str, Any]) -> bool:
+        when = link.get("detect") or {}
+        if when.get("upgrade") and boss_progress(content.side_boss(when["upgrade"]) or {}, seen.get(when["upgrade"])) in ("confirmed", "collected"):
+            return True
+        row = seen.get(when.get("boss") or "") or {}
+        if row.get("first_seen") or row.get("confirmed") or row.get("collected"):
+            return True
+        return bool(when.get("zone")) and content.canonical(when["zone"]) in places
+
+    done = [marks[str(index)] if marks.get(str(index)) is not None else detected(link) for index, link in enumerate(links)]
+    latest = max((index for index, flag in enumerate(done) if flag), default=-1)
+    for index in range(latest):
+        if marks.get(str(index)) is None:
+            done[index] = True
+    position = 0
+    for index, link in enumerate(links):
+        at = content.canonical(link["at"])
+        found = next((k for k in range(position, len(places)) if places[k] == at), None)
+        if done[index]:
+            position = found if found is not None else position
+            continue
+        if found is None or index + 1 >= len(links) or marks.get(str(index)) is not None:
+            break
+        following = content.canonical(links[index + 1]["at"])
+        later = next((k for k in range(found + 1, len(places)) if places[k] == following and following != at), None)
+        if later is None:
+            break
+        done[index], position = True, later
+    due = next((index for index, flag in enumerate(done) if not flag), None)
+    return {
+        "id": chain["id"],
+        "quest": chain["quest"],
+        "optional": bool(chain.get("optional")),
+        "total": len(links),
+        "due": due,
+        "started": bool(done[0]),
+        "links": [{"at": content.canonical(link["at"]), "atName": content.zone_name(link["at"]), "do": link["do"], "done": flag} for link, flag in zip(links, done)],
+    }
+
+
+def active_chains(tracker: Tracker, content: Content, run_id: int, area: str, visits: list[Any], seen: dict[str, Any]) -> list[dict[str, Any]]:
+    """The round trips of the act being played that are under way or due: an optional one only once
+    its first link is done, a finished one never."""
+    act_doc = content.act(area) or {}
+    out = []
+    for chain in act_doc.get("chains") or []:
+        progress = chain_progress(content, chain, visits, seen, tracker.step_marks(run_id, f"chain:{chain['id']}"))
+        if progress["due"] is None or (progress["optional"] and not progress["started"]):
+            continue
+        out.append(progress)
+    return out
+
+
+def chain_link_here(content: Content, chains: list[dict[str, Any]], area: str) -> dict[str, Any] | None:
+    """The round-trip link to show in this zone or town, as the zone's top objective: the due link
+    when it happens here ("Before you leave: talk to Dannig" in town), else, right after a link done
+    here, where to go next ("Then: return to Kingsmarch"). index is the link's number from 1."""
+    here = content.canonical(area)
+    for chain in chains:
+        due = chain["due"]
+        link = chain["links"][due]
+        base = {"chain": chain["id"], "quest": chain["quest"], "link": due, "index": due + 1, "total": chain["total"], "do": link["do"], "at": link["at"], "atName": link["atName"]}
+        if link["at"] == here:
+            return {**base, "when": "now", "words": f"Before you leave: {link['do']}" if is_town(area) else link["do"]}
+        if due > 0 and chain["links"][due - 1]["at"] == here:
+            words = f"Then: return to {link['atName']}" if is_town(link["at"]) else f"Then: {link['do']}"
+            return {**base, "when": "then", "words": words}
+    return None
+
+
+def _version_hint(content: Content) -> dict[str, Any] | None:
+    cache = content.__dict__.setdefault("_version_hint", {})
+    if "hint" not in cache:
+        from .unknown import content_version_hint
+
+        try:
+            cache["hint"] = content_version_hint(content)
+        except Exception:  # noqa: BLE001 - a hint must never break the page
+            cache["hint"] = None
+    return cache["hint"]
+
+
+def provisional_splits(
+    tracker: Tracker, content: Content, area: str, mine: dict[str, dict[str, float]], best: dict[str, dict[str, float]], visits: list[Any]
+) -> dict[str, Any]:
+    """Splits for an act the notes do not have (a later patch's Act 5): its zones in the order the run
+    entered them, with their area level and name from the log, each against the baseline run where
+    that run went through the same zone. Labelled "Act N (no notes)"."""
+    act = act_of(area)
+    order = list(dict.fromkeys(v["area"] for v in visits if act_of(v["area"]) == act and not is_town(v["area"])))
+    if area not in order:
+        order.append(area)
+    levels = {v["area"]: v["area_level"] for v in visits}
+    zones = []
+    for zone_id in order:
+        own, other = mine.get(zone_id), best.get(zone_id) or {}
+        zones.append(
+            {
+                "area": zone_id,
+                "name": _area_name(tracker, content, zone_id),
+                "shortName": _area_name(tracker, content, zone_id),
+                "status": "current" if zone_id == area else "done",
+                "seconds": own["seconds"] if own else None,
+                "afkSeconds": 0.0,
+                "atEntry": own["atEntry"] if own else None,
+                "anyOrder": False,
+                "best": other.get("seconds") or None,
+                "bestAtEntry": other.get("atEntry"),
+                "record": None,
+                "areaLevel": levels.get(zone_id),
+                "unknown": True,
+            }
+        )
+    return {"act": f"{act} (no notes)", "current": area, "baselineRun": None, "hasBest": any(zone["best"] is not None for zone in zones), "zones": zones, "provisional": True}
 
 
 def gem_tally(content: Content, seen: dict[str, dict[str, Any]], act_doc: dict[str, Any] | None) -> dict[str, int]:
@@ -1566,6 +1992,9 @@ def permanent_upgrades(
         elif zone_id in route:
             last = len(route) - 1 - route[::-1].index(zone_id)
             status = "missed" if reached > last else "open"
+        elif not route:
+            # An act without a route (the interludes): no order to be behind in, so nothing is missed yet.
+            status = "open"
         else:
             status = "missed" if zone_id in first else "open"
         return {
@@ -1583,6 +2012,11 @@ def permanent_upgrades(
             "auto": status == "done" and (bool(row and row.get("detected")) or progress not in ("confirmed", "collected")),
             "verdict": boss.get("verdict"),
             "confidence": boss.get("confidence"),
+            # A choice upgrade: its options ({id, label, kind}), the one line saying them (pick), and
+            # once the log has said which was picked, that option (choice: {id, label}).
+            "options": [{key: option.get(key) for key in ("id", "label", "kind")} for option in boss.get("options") or []] or None,
+            "pick": pick_words(boss),
+            "choice": {"id": row["choice"], "label": row.get("choiceLabel")} if row and row.get("choice") else None,
         }
 
     items = [entry(boss, False) for boss in act_doc.get("sideBosses") or [] if boss.get("upgrade")]
@@ -1807,13 +2241,20 @@ def run_report(tracker: Tracker, content: Content, run_id: int, baseline: int | 
         if death["area"]:
             deaths_by_act[act_of(death["area"])] = deaths_by_act.get(act_of(death["area"]), 0) + 1
     pace_delta: float | None = None
+    # The known campaign's end (campaign_end): the final act counts as finished once its boss fell
+    # (or the run went on to the interludes), even with no later act to enter.
+    known_end = campaign_end(content, seen, visits)
     for act in act_names:
-        finished = act_seconds(tracker, run_id, act, visits) is not None
+        finished = act_seconds(tracker, run_id, act, visits) is not None or bool(known_end and known_end["act"] == act)
         # The act's upgrades as they stood when the run last was in the act.
         last_zone = next((visit["area"] for visit in reversed(visits) if act_of(visit["area"]) == act and content.zone(visit["area"])), None)
         items = ((permanent_upgrades(content, last_zone, seen, visits, ascendancy) or {}).get("items") or []) if last_zone else []
         ups = zone_upgrades(items, finished=finished)
         split = _report_split(content, act, [row for row in rows if row["act"] == act], baselines[act]["run"], best_by_act[act], records, ups)
+        if not content.acts or (act.startswith("Act ") and not any(f"Act {doc.get('act')}" == act for doc in content.acts)):
+            split["title"], split["provisional"] = f"{act} (no notes)", True
+        if known_end and known_end["act"] == act:
+            split["campaignEnd"] = True
         figures = breakdown[act]
         split.update(seconds=figures["total"], fieldSeconds=figures["field"], townSeconds=figures["town"], afkSeconds=figures["afk"])
         split.update(_act_pace(split, baselines[act]["seconds"], finished))
@@ -1860,6 +2301,8 @@ def run_report(tracker: Tracker, content: Content, run_id: int, baseline: int | 
             ],
         },
         "splits": splits,
+        # The known campaign done (Acts 1-4 as far as the notes go), with its totals; None before.
+        "campaign": campaign_summary(tracker, content, run_id, known_end, seen, visits) if known_end else None,
         # The run against its baselines so far: finished acts against their baseline act times, the
         # act being played by its finished zones (each act has its own baseline run, choose_baseline).
         "pace": {"delta": round(pace_delta) if pace_delta is not None else None},

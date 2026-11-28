@@ -1,0 +1,943 @@
+{
+ "example": true,
+ "note": "Act IV, Whakapanu Island: the Great White One's shark fin is a pick of Kaom's defences or Rakiata's armour and deflection, not taken yet. Synthetic log.",
+ "state": {
+  "now": 1795544465.0,
+  "mode": "field",
+  "area": "G4_3_1",
+  "zoneName": "Whakapanu Island",
+  "act": "Act IV",
+  "areaLevel": 47,
+  "zoneSeconds": 25.0,
+  "objective": "Reach the Singing Caverns.",
+  "steps": [
+   {
+    "text": "Sail from Kingsmarch (talk to Makoru on the ship)",
+    "index": 0,
+    "id": "0",
+    "status": "current",
+    "auto": false,
+    "marked": null
+   },
+   {
+    "text": "Loot the Petrified Pirate on the coast (Torn Map)",
+    "index": 1,
+    "id": "1",
+    "status": "todo",
+    "auto": false,
+    "marked": null
+   },
+   {
+    "text": "Kill The Great White One in the Shark Pit for its fin",
+    "kind": "sideboss",
+    "index": 2,
+    "id": "2",
+    "status": "todo",
+    "auto": false,
+    "marked": null,
+    "reward": "defence choice",
+    "rewardVerdict": "recommended"
+   },
+   {
+    "text": "Find the Singing Caverns entrance",
+    "kind": "zone-exit",
+    "zone": "G4_3_2",
+    "index": 3,
+    "id": "3",
+    "status": "todo",
+    "auto": false,
+    "marked": null,
+    "zoneName": "Singing Caverns"
+   }
+  ],
+  "noNotes": false,
+  "routePosition": {
+   "index": 1,
+   "count": 9
+  },
+  "exits": {
+   "found": 0,
+   "total": 1,
+   "locked": 0,
+   "items": [
+    {
+     "zone": "G4_3_2",
+     "name": "Singing Caverns",
+     "found": false,
+     "optional": false,
+     "unsure": false,
+     "locked": false,
+     "opensAfter": null
+    }
+   ]
+  },
+  "levelling": null,
+  "tips": [
+   "Use the wandering here to catch up on XP."
+  ],
+  "layout": {
+   "shape": "open",
+   "pois": [
+    {
+     "kind": "loot",
+     "label": "Petrified Pirate",
+     "note": "on the coast; Torn Map piece",
+     "short": "on the coast"
+    },
+    {
+     "kind": "sideboss",
+     "label": "Shark Pit (Great White One)",
+     "note": "near the shoreline",
+     "short": "near the shoreline"
+    },
+    {
+     "kind": "loot",
+     "label": "Crabshell Cavern",
+     "note": "Clawcrunch, support gem",
+     "short": "Clawcrunch, support gem"
+    }
+   ],
+   "confidence": "low",
+   "note": "Community says it is solved but needs several complex tells; expect to wander."
+  },
+  "yourNote": null,
+  "yourNoteScope": null,
+  "sources": [
+   "https://mobalytics.gg/poe-2/guides/campaign-layout-act-4",
+   "https://domistae.github.io/poe2-leveling/poe2_act4_guide.html",
+   "https://www.iggm.com/news/poe-2-patch-0-3-0-all-act-4-side-quests-walkthrough",
+   "https://poe2db.tw/us/Act_4",
+   "https://maxroll.gg/poe2/getting-started/comprehensive-league-start-leveling-guide",
+   "https://maxroll.gg/poe2/getting-started/path-of-exile-2-campaign-guide",
+   "https://poe2db.tw/us/Tribal_Medicine"
+  ],
+  "contentRevision": "0.5.5 r5",
+  "contentVersion": {
+   "notesPatch": "0.5.5",
+   "dataVersion": null,
+   "dataPatch": null,
+   "newer": false,
+   "message": "zone notes are for 0.5.5"
+  },
+  "game": {
+   "lastLine": 1795544440.0,
+   "running": true,
+   "quietSeconds": 0
+  },
+  "filterStage": null,
+  "filterWarning": null,
+  "rewardsToCollect": [],
+  "nextZones": [
+   {
+    "id": "G4_3_2",
+    "name": "Singing Caverns",
+    "objective": "Kill Diamora.",
+    "levelling": null,
+    "areaLevel": 47
+   },
+   {
+    "id": "G4_7",
+    "name": "Shrike Island",
+    "objective": "Kill the Scourge of the Skies.",
+    "levelling": null,
+    "areaLevel": 46
+   }
+  ],
+  "filter": null,
+  "afk": false,
+  "afkSince": null,
+  "afkReason": null,
+  "controller": false,
+  "zoneAfkSeconds": 0,
+  "run": {
+   "id": 1,
+   "character": "ExampleSorceress",
+   "class": "Sorceress",
+   "label": null,
+   "level": 56,
+   "partial": false,
+   "startArea": "G1_1",
+   "startAreaName": "The Riverbank",
+   "identity": {
+    "status": "confirmed"
+   },
+   "seconds": 965.0,
+   "actSeconds": 325.0,
+   "actFieldSeconds": 25.0,
+   "actTownSeconds": 300.0,
+   "afkSeconds": 0,
+   "actAfkSeconds": 0.0,
+   "unknownGaps": 0,
+   "deaths": 0,
+   "deathsThisAct": 0,
+   "levelState": "over",
+   "levelGap": -9,
+   "best": null,
+   "baselineRun": null,
+   "passivePoints": {
+    "earned": 55,
+    "spent": 0,
+    "unspent": 55,
+    "estimate": true,
+    "source": "estimate",
+    "inferredWeaponSet": 0,
+    "unconfirmed": 12,
+    "assumed": 0,
+    "overspent": 0,
+    "weaponSet": {
+     "earned": 0,
+     "spent": 0,
+     "perSet": [
+      0,
+      0
+     ],
+     "unspent": 0,
+     "unconfirmed": 12,
+     "assumed": 0
+    }
+   },
+   "versusBest": {
+    "zoneBest": null,
+    "atEntry": 940.0,
+    "bestAtEntry": null,
+    "entryDelta": null
+   },
+   "splits": {
+    "act": "Act IV",
+    "current": "G4_3_1",
+    "baselineRun": null,
+    "hasBest": false,
+    "zones": [
+     {
+      "area": "G4_3_1",
+      "name": "Whakapanu Island",
+      "shortName": "Whakapanu Island",
+      "status": "current",
+      "seconds": 25.0,
+      "afkSeconds": 0.0,
+      "atEntry": 940.0,
+      "anyOrder": false,
+      "best": null,
+      "bestAtEntry": null,
+      "record": null
+     },
+     {
+      "area": "G4_3_2",
+      "name": "Singing Caverns",
+      "shortName": "Singing Caverns",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0.0,
+      "atEntry": null,
+      "anyOrder": true,
+      "best": null,
+      "bestAtEntry": null,
+      "record": null
+     },
+     {
+      "area": "G4_7",
+      "name": "Shrike Island",
+      "shortName": "Shrike Island",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0.0,
+      "atEntry": null,
+      "anyOrder": true,
+      "best": null,
+      "bestAtEntry": null,
+      "record": null
+     },
+     {
+      "area": "G4_5_1",
+      "name": "Abandoned Prison",
+      "shortName": "Abandoned Prison",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0.0,
+      "atEntry": null,
+      "anyOrder": true,
+      "best": null,
+      "bestAtEntry": null,
+      "record": null
+     },
+     {
+      "area": "G4_5_2",
+      "name": "Solitary Confinement",
+      "shortName": "Solitary Confinement",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0.0,
+      "atEntry": null,
+      "anyOrder": true,
+      "best": null,
+      "bestAtEntry": null,
+      "record": null
+     },
+     {
+      "area": "G4_8a",
+      "name": "Arastas",
+      "shortName": "Arastas",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0.0,
+      "atEntry": null,
+      "anyOrder": false,
+      "best": null,
+      "bestAtEntry": null,
+      "record": null
+     },
+     {
+      "area": "G4_10",
+      "name": "The Excavation",
+      "shortName": "Excavation",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0.0,
+      "atEntry": null,
+      "anyOrder": false,
+      "best": null,
+      "bestAtEntry": null,
+      "record": null
+     },
+     {
+      "area": "G4_11_1a",
+      "name": "Ngakanu",
+      "shortName": "Ngakanu",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0.0,
+      "atEntry": null,
+      "anyOrder": false,
+      "best": null,
+      "bestAtEntry": null,
+      "record": null
+     },
+     {
+      "area": "G4_11_2",
+      "name": "Heart of the Tribe",
+      "shortName": "Heart",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0.0,
+      "atEntry": null,
+      "anyOrder": false,
+      "best": null,
+      "bestAtEntry": null,
+      "record": null
+     }
+    ]
+   },
+   "baselineMatch": null,
+   "baselineClass": null,
+   "uncutGems": {
+    "collected": 0,
+    "available": 22
+   },
+   "projection": {
+    "factor": 1.2,
+    "act": {
+     "eta": 325.0,
+     "pace": null,
+     "remaining": 0.0,
+     "ratio": null,
+     "fallback": [],
+     "unknown": [
+      "G4_3_1",
+      "G4_3_2",
+      "G4_7",
+      "G4_5_1",
+      "G4_5_2",
+      "G4_8a",
+      "G4_10",
+      "G4_11_1a",
+      "G4_11_2"
+     ],
+     "baseline": null
+    },
+    "run": {
+     "eta": 965.0,
+     "pace": null,
+     "baseline": null,
+     "partial": true,
+     "missing": 0,
+     "fallbackActs": []
+    }
+   },
+   "paceBar": null
+  },
+  "buildPlan": null,
+  "sideBosses": [
+   {
+    "name": "The Great White One",
+    "zone": "Whakapanu Island",
+    "here": true,
+    "reward": "Shark Fin; hand to Kaimana in Ngakanu for a permanent defence choice: Kaom's 30% increased Defences, or Rakiata's armour-to-elemental, deflection and recharge benefits",
+    "upgrade": "defence choice",
+    "kind": "boon",
+    "verdict": "recommended",
+    "status": "here",
+    "progress": "open",
+    "confidence": "high",
+    "manual": false,
+    "gems": []
+   },
+   {
+    "name": "Goddess of Justice (Chapel)",
+    "zone": "Abandoned Prison",
+    "here": false,
+    "reward": "Choice of 30% increased Life or Mana Recovery from Flasks",
+    "upgrade": "+30% flask recovery",
+    "kind": "flask",
+    "verdict": "recommended",
+    "status": "pending",
+    "progress": "open",
+    "confidence": "high",
+    "manual": true,
+    "gems": []
+   },
+   {
+    "name": "Beast Pen (Isle of Kin)",
+    "zone": "Isle of Kin",
+    "here": false,
+    "reward": "Level 4 uncut support gem from the rare beast",
+    "upgrade": null,
+    "kind": null,
+    "verdict": "skip",
+    "status": "pending",
+    "progress": "open",
+    "confidence": "medium",
+    "manual": true,
+    "gems": [
+     {
+      "type": "support",
+      "level": 4
+     }
+    ]
+   },
+   {
+    "name": "The Blind Beast",
+    "zone": "Isle of Kin",
+    "here": false,
+    "reward": "Greater Blank Rune; the quest also gives a level 12 uncut skill gem",
+    "upgrade": null,
+    "kind": null,
+    "verdict": "skip",
+    "status": "pending",
+    "progress": "open",
+    "confidence": "medium",
+    "manual": false,
+    "gems": [
+     {
+      "type": "skill",
+      "level": 12
+     }
+    ]
+   },
+   {
+    "name": "Magma Twins",
+    "zone": "Volcanic Warrens",
+    "here": false,
+    "reward": "Ruby or Topaz ring depending on kill order",
+    "upgrade": null,
+    "kind": null,
+    "verdict": "skip",
+    "status": "pending",
+    "progress": "open",
+    "confidence": "medium",
+    "manual": false,
+    "gems": []
+   },
+   {
+    "name": "The Silent Hall (Navali's Gift)",
+    "zone": "Eye of Hinekora",
+    "here": false,
+    "reward": "+5% maximum Mana",
+    "upgrade": "+5% max mana",
+    "kind": "mana",
+    "verdict": "recommended",
+    "status": "pending",
+    "progress": "open",
+    "confidence": "high",
+    "manual": true,
+    "gems": []
+   },
+   {
+    "name": "Tawhoa's Test (Hinekora totem)",
+    "zone": "Halls of the Dead",
+    "here": false,
+    "reward": "A tattoo: +5% Fire, Cold or Lightning Resistance, or +5 to an attribute",
+    "upgrade": "+5% res or attribute",
+    "kind": "boon",
+    "verdict": "recommended",
+    "status": "pending",
+    "progress": "open",
+    "confidence": "high",
+    "manual": true,
+    "gems": []
+   },
+   {
+    "name": "Tasalio's Test (Hinekora totem)",
+    "zone": "Halls of the Dead",
+    "here": false,
+    "reward": "A tattoo: +5% Fire, Cold or Lightning Resistance, or +5 to an attribute",
+    "upgrade": "+5% res or attribute",
+    "kind": "boon",
+    "verdict": "recommended",
+    "status": "pending",
+    "progress": "open",
+    "confidence": "high",
+    "manual": true,
+    "gems": []
+   },
+   {
+    "name": "Ngamahu's Test (Hinekora totem)",
+    "zone": "Halls of the Dead",
+    "here": false,
+    "reward": "A tattoo: +5% Fire, Cold or Lightning Resistance, or +5 to an attribute",
+    "upgrade": "+5% res or attribute",
+    "kind": "boon",
+    "verdict": "recommended",
+    "status": "pending",
+    "progress": "open",
+    "confidence": "high",
+    "manual": true,
+    "gems": []
+   },
+   {
+    "name": "Yama, the White",
+    "zone": "Halls of the Dead",
+    "here": false,
+    "reward": "+2 Passive Skill Points and 2 Weapon Set Passive Skill Points (Tattoo of Hinekora, after the Trial of the Ancestors)",
+    "upgrade": "+2 passives",
+    "kind": "passives",
+    "verdict": "recommended",
+    "status": "pending",
+    "progress": "open",
+    "confidence": "medium",
+    "manual": true,
+    "gems": []
+   },
+   {
+    "name": "Omniphobia, Fear Manifest",
+    "zone": "Journey's End",
+    "here": false,
+    "reward": "+2 Passive Skill Points and 2 Weapon Set Passive Skill Points (Mist-shrouded Tome from Tujen)",
+    "upgrade": "+2 passives",
+    "kind": "passives",
+    "verdict": "recommended",
+    "status": "pending",
+    "progress": "open",
+    "confidence": "high",
+    "manual": true,
+    "gems": []
+   },
+   {
+    "name": "Whakapanu Island exploration",
+    "zone": "Whakapanu Island",
+    "here": true,
+    "reward": "Level 12 uncut skill gem for exploring the island",
+    "upgrade": null,
+    "kind": null,
+    "verdict": "skip",
+    "status": "here",
+    "progress": "open",
+    "confidence": "low",
+    "manual": true,
+    "gems": [
+     {
+      "type": "skill",
+      "level": 12
+     }
+    ]
+   },
+   {
+    "name": "Abandoned Prison gem",
+    "zone": "Abandoned Prison",
+    "here": false,
+    "reward": "Level 12 uncut skill gem",
+    "upgrade": null,
+    "kind": null,
+    "verdict": "skip",
+    "status": "pending",
+    "progress": "open",
+    "confidence": "low",
+    "manual": true,
+    "gems": [
+     {
+      "type": "skill",
+      "level": 12
+     }
+    ]
+   }
+  ],
+  "upgrades": {
+   "act": "Act IV",
+   "items": [
+    {
+     "name": "The Great White One",
+     "upgrade": "defence choice",
+     "kind": "boon",
+     "reward": "Shark Fin; hand to Kaimana in Ngakanu for a permanent defence choice: Kaom's 30% increased Defences, or Rakiata's armour-to-elemental, deflection and recharge benefits",
+     "zone": "G4_3_1",
+     "zoneName": "Whakapanu Island",
+     "here": true,
+     "status": "here",
+     "progress": "open",
+     "manual": false,
+     "auto": false,
+     "verdict": "recommended",
+     "confidence": "high",
+     "options": [
+      {
+       "id": "kaom",
+       "label": "+30% defences",
+       "kind": "defences"
+      },
+      {
+       "id": "rakiata",
+       "label": "armour→ele/deflect",
+       "kind": "boon"
+      }
+     ],
+     "pick": "Pick 1 of 2: +30% defences · armour→ele/deflect",
+     "choice": null
+    },
+    {
+     "name": "Goddess of Justice (Chapel)",
+     "upgrade": "+30% flask recovery",
+     "kind": "flask",
+     "reward": "Choice of 30% increased Life or Mana Recovery from Flasks",
+     "zone": "G4_5_1",
+     "zoneName": "Abandoned Prison",
+     "here": false,
+     "status": "open",
+     "progress": "open",
+     "manual": true,
+     "auto": false,
+     "verdict": "recommended",
+     "confidence": "high",
+     "options": [
+      {
+       "id": "life",
+       "label": "+30% life flasks",
+       "kind": "flask"
+      },
+      {
+       "id": "mana",
+       "label": "+30% mana flasks",
+       "kind": "flask"
+      }
+     ],
+     "pick": "Pick 1 of 2: +30% life flasks · +30% mana flasks",
+     "choice": null
+    },
+    {
+     "name": "The Silent Hall (Navali's Gift)",
+     "upgrade": "+5% max mana",
+     "kind": "mana",
+     "reward": "+5% maximum Mana",
+     "zone": "G4_4_1",
+     "zoneName": "Eye of Hinekora",
+     "here": false,
+     "status": "open",
+     "progress": "open",
+     "manual": true,
+     "auto": false,
+     "verdict": "recommended",
+     "confidence": "high",
+     "options": null,
+     "pick": null,
+     "choice": null
+    },
+    {
+     "name": "Tawhoa's Test (Hinekora totem)",
+     "upgrade": "+5% res or attribute",
+     "kind": "boon",
+     "reward": "A tattoo: +5% Fire, Cold or Lightning Resistance, or +5 to an attribute",
+     "zone": "G4_4_2",
+     "zoneName": "Halls of the Dead",
+     "here": false,
+     "status": "open",
+     "progress": "open",
+     "manual": true,
+     "auto": false,
+     "verdict": "recommended",
+     "confidence": "high",
+     "options": [
+      {
+       "id": "fire",
+       "label": "+5% fire res",
+       "kind": "fire"
+      },
+      {
+       "id": "cold",
+       "label": "+5% cold res",
+       "kind": "cold"
+      },
+      {
+       "id": "lightning",
+       "label": "+5% lightning res",
+       "kind": "lightning"
+      },
+      {
+       "id": "attribute",
+       "label": "+5 attribute",
+       "kind": "boon"
+      }
+     ],
+     "pick": "Pick 1 of 4: +5% fire res · +5% cold res · +5% lightning res · +5 attribute",
+     "choice": null
+    },
+    {
+     "name": "Tasalio's Test (Hinekora totem)",
+     "upgrade": "+5% res or attribute",
+     "kind": "boon",
+     "reward": "A tattoo: +5% Fire, Cold or Lightning Resistance, or +5 to an attribute",
+     "zone": "G4_4_2",
+     "zoneName": "Halls of the Dead",
+     "here": false,
+     "status": "open",
+     "progress": "open",
+     "manual": true,
+     "auto": false,
+     "verdict": "recommended",
+     "confidence": "high",
+     "options": [
+      {
+       "id": "fire",
+       "label": "+5% fire res",
+       "kind": "fire"
+      },
+      {
+       "id": "cold",
+       "label": "+5% cold res",
+       "kind": "cold"
+      },
+      {
+       "id": "lightning",
+       "label": "+5% lightning res",
+       "kind": "lightning"
+      },
+      {
+       "id": "attribute",
+       "label": "+5 attribute",
+       "kind": "boon"
+      }
+     ],
+     "pick": "Pick 1 of 4: +5% fire res · +5% cold res · +5% lightning res · +5 attribute",
+     "choice": null
+    },
+    {
+     "name": "Ngamahu's Test (Hinekora totem)",
+     "upgrade": "+5% res or attribute",
+     "kind": "boon",
+     "reward": "A tattoo: +5% Fire, Cold or Lightning Resistance, or +5 to an attribute",
+     "zone": "G4_4_2",
+     "zoneName": "Halls of the Dead",
+     "here": false,
+     "status": "open",
+     "progress": "open",
+     "manual": true,
+     "auto": false,
+     "verdict": "recommended",
+     "confidence": "high",
+     "options": [
+      {
+       "id": "fire",
+       "label": "+5% fire res",
+       "kind": "fire"
+      },
+      {
+       "id": "cold",
+       "label": "+5% cold res",
+       "kind": "cold"
+      },
+      {
+       "id": "lightning",
+       "label": "+5% lightning res",
+       "kind": "lightning"
+      },
+      {
+       "id": "attribute",
+       "label": "+5 attribute",
+       "kind": "boon"
+      }
+     ],
+     "pick": "Pick 1 of 4: +5% fire res · +5% cold res · +5% lightning res · +5 attribute",
+     "choice": null
+    },
+    {
+     "name": "Yama, the White",
+     "upgrade": "+2 passives",
+     "kind": "passives",
+     "reward": "+2 Passive Skill Points and 2 Weapon Set Passive Skill Points (Tattoo of Hinekora, after the Trial of the Ancestors)",
+     "zone": "G4_4_2",
+     "zoneName": "Halls of the Dead",
+     "here": false,
+     "status": "open",
+     "progress": "open",
+     "manual": true,
+     "auto": false,
+     "verdict": "recommended",
+     "confidence": "medium",
+     "options": null,
+     "pick": null,
+     "choice": null
+    },
+    {
+     "name": "Omniphobia, Fear Manifest",
+     "upgrade": "+2 passives",
+     "kind": "passives",
+     "reward": "+2 Passive Skill Points and 2 Weapon Set Passive Skill Points (Mist-shrouded Tome from Tujen)",
+     "zone": "G4_2_2",
+     "zoneName": "Journey's End",
+     "here": false,
+     "status": "open",
+     "progress": "open",
+     "manual": true,
+     "auto": false,
+     "verdict": "recommended",
+     "confidence": "high",
+     "options": null,
+     "pick": null,
+     "choice": null
+    }
+   ],
+   "done": 0,
+   "total": 8,
+   "earlier": [],
+   "ascendancy": 0
+  },
+  "nextTrial": {
+   "name": "Trial of the Sekhemas",
+   "zone": "G2_13",
+   "zoneName": "Trial of the Sekhemas",
+   "areaLevel": 22,
+   "key": "Djinn Barya",
+   "keyFrom": "Balbala in the Traitor's Passage, or the two vultures in Deshar",
+   "number": 1,
+   "level": 56,
+   "planLevel": null,
+   "check": null,
+   "ready": true,
+   "now": false
+  },
+  "zoneComplete": false,
+  "leftBehind": null,
+  "lastAct": null,
+  "levelAdvice": null,
+  "visitingAhead": null,
+  "orderHint": "do Whakapanu Island (46) before Arastas (52)",
+  "campaign": null,
+  "drop": null,
+  "chains": [],
+  "chainLink": null,
+  "unrecognisedRewards": [],
+  "actDots": [
+   {
+    "zone": "G4_3_1",
+    "name": "Whakapanu Island",
+    "state": "current",
+    "mark": "open",
+    "ups": [
+     {
+      "kind": "boon",
+      "upgrade": "defence choice",
+      "status": "todo"
+     }
+    ]
+   },
+   {
+    "zone": "G4_3_2",
+    "name": "Singing Caverns",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G4_7",
+    "name": "Shrike Island",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G4_5_1",
+    "name": "Abandoned Prison",
+    "state": "ahead",
+    "mark": "open",
+    "ups": [
+     {
+      "kind": "flask",
+      "upgrade": "+30% flask recovery",
+      "status": "todo"
+     }
+    ]
+   },
+   {
+    "zone": "G4_5_2",
+    "name": "Solitary Confinement",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G4_8a",
+    "name": "Arastas",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G4_10",
+    "name": "The Excavation",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G4_11_1a",
+    "name": "Ngakanu",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G4_11_2",
+    "name": "Heart of the Tribe",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   }
+  ],
+  "hero": {
+   "kind": "upgrade",
+   "big": "defence choice",
+   "label": "here · The Great White One",
+   "icon": "boon",
+   "tone": "todo"
+  },
+  "verdict": {
+   "kind": "collect",
+   "headline": "defence choice",
+   "tone": "todo",
+   "upgrade": {
+    "upgrade": "defence choice",
+    "kind": "boon",
+    "name": "The Great White One",
+    "more": 0
+   },
+   "level": null,
+   "band": false,
+   "severity": "none",
+   "nextUpgrade": {
+    "upgrade": "+30% flask recovery",
+    "kind": "flask",
+    "zone": "G4_5_1",
+    "zoneName": "Abandoned Prison",
+    "distance": null
+   },
+   "visiting": null
+  }
+ }
+}

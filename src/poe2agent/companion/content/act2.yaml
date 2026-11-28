@@ -25,6 +25,19 @@ route:
 - G2_9_2
 - G2_13
 - G2_12
+chains:
+- id: traditions-toll
+  quest: Tradition's Toll
+  links:
+  - {at: G2_8, do: Loot the letter from the Fallen Dekhara}
+  - {at: G2_town, do: Give the letter to Shambrin, detect: {upgrade: "Fallen Dekhara (Tradition's Toll)"}}
+# The act's last boss and its dying words (from a 0.5.5 Client.txt).
+actBoss:
+  name: Jamanra, the Abomination
+  zone: G2_12
+  defeat:
+  - {speaker: 'Jamanra, the Abomination', line: 'You have accomplished... nothing.'}
+  - {speaker: Sekhema Asala, line: 'Jamanra! I return you to the embrace of death!'}
 sideBosses:
 - id: balbala
   name: Balbala, the Traitor
@@ -55,6 +68,11 @@ sideBosses:
   zone: G2_6
   reward: +1 Charm Slot and a charm buff choice
   upgrade: +1 charm slot
+  # The slot comes with a pick of charm buff; only the duration one is in a log so far. The slot's
+  # own line ("+1 Charm Slot") comes in the same second and goes with whichever was picked.
+  options:
+  - {id: duration, label: +30% charm duration, kind: charm, match: 'Charm.*Effect Duration'}
+  - {id: other, label: other charm buff, kind: charm, match: 'Charm(?!.*(?:Slot|Effect Duration))'}
   detect: manual
   verdict: must
   reason: 'Not a boss: place the Sun Clan and Kabala Clan relics on the altar in the Valley of the Titans.'
@@ -481,6 +499,9 @@ zones:
     objective: Get the Sun Clan Relic and the Mastodon Tusks.
     steps:
     - text: Kill hyenas until the Sun Clan Relic drops
+      kind: drop
+      drop: {item: Sun Clan Relic, from: hyenas (Goliaths drop it more often), neededFor: Relic Altar (+1 charm slot), count: 1,
+        doneWhen: {upgrade: Relic Altar (Ancient Vows)}}
     - text: Go straight on past the bone arch
       at: C
       atConfidence: high
@@ -533,6 +554,9 @@ zones:
     objective: Kill Kabala and get the Kabala Clan Relic, then reach The Lost City.
     steps:
     - text: Kill snakes until the Kabala Clan Relic drops
+      kind: drop
+      drop: {item: Kabala Clan Relic, from: snakes in Keth, neededFor: Relic Altar (+1 charm slot), count: 1,
+        doneWhen: {upgrade: Relic Altar (Ancient Vows)}}
     - text: Run one outer edge looking for the Venom Pit
     - text: Kill Kabala, Constrictor Queen
       kind: sideboss
@@ -817,6 +841,11 @@ zones:
       at: N
       atConfidence: low
     - text: Kill the 2 vultures for a backup Djinn Barya
+      kind: drop
+      # A backup key: Balbala drops one too, so leaving without it is not a mistake.
+      optional: true
+      drop: {item: Djinn Barya, from: the 2 vultures, neededFor: Trial of the Sekhemas, count: 1,
+        doneWhen: {upgrade: Trial of the Sekhemas}}
     - text: Exit on the far edge of the building section
       kind: zone-exit
       at: N

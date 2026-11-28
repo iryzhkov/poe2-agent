@@ -63,6 +63,7 @@ class Companion:
         self.content = content or Content()
         self.tracker.content_revision = self.content.revision
         self.speakers = self.content.known_speakers()
+        self.defeats = self.content.defeat_lines()
         offset = self.tracker._meta("log_offset")
         self.tailer = LogTailer(log or log_path(), int(offset) if offset else None)
         inode = self.tracker._meta("log_inode")
@@ -159,7 +160,7 @@ class Companion:
         when = line_time(line)
         if when is not None:
             changed = self.tracker.note_time(when)
-        event = parse_line(line, self.speakers)
+        event = parse_line(line, self.speakers, self.defeats)
         if event is not None and event.kind == "game_start" and self._live:
             self._game_start = event.time
         before = self.journal.before(event)
@@ -729,6 +730,25 @@ def create_app(companion: Companion | None = None) -> Starlette:
         run_id = int(request.path_params["run_id"])
         return write(lambda: (companion.tracker.label_run(run_id, label or ""), {"ok": True})[1])
 
+    async def chains(request: Request) -> Response:
+        """Mark one link of a round trip by hand: {"chain": "omniphobia", "link": 1, "done": true}.
+        done null hands it back to what the log shows."""
+        body = await _body(request)
+        chain_id = _text(body, "chain", 60, required=True) or ""
+        chain = next((chain for act in companion.content.acts for chain in act.get("chains") or [] if chain.get("id") == chain_id), None)
+        if chain is None:
+            raise HTTPException(400, "chain must be the id of one of the content's round trips")
+        link = body.get("link")
+        if isinstance(link, bool) or not isinstance(link, int) or not 0 <= link < len(chain["links"]):
+            raise HTTPException(400, "link must be the index of one of the chain's links")
+        done = body.get("done")
+        if done is not None and not isinstance(done, bool):
+            raise HTTPException(400, "done must be true, false or null")
+        run = companion.tracker.active_run()
+        if run is None:
+            return JSONResponse({"error": "no active run"}, status_code=409)
+        return write(lambda: (companion.tracker.set_step(run["id"], f"chain:{chain_id}", str(link), done), {"ok": True})[1])
+
     async def steps(request: Request) -> Response:
         """Mark one step by hand: {"area": "G1_2", "step": "1", "done": true}. done false keeps it
         open whatever the log says, and done null hands it back to the automatic state. The older
@@ -797,6 +817,7 @@ def create_app(companion: Companion | None = None) -> Starlette:
     routes = [
         Route("/api/notes", notes, methods=["POST"]),
         Route("/api/steps", steps, methods=["POST"]),
+        Route("/api/chains", chains, methods=["POST"]),
         Route("/api/bosses", bosses, methods=["POST"]),
         Route("/", index),
         Route("/api/state", state),

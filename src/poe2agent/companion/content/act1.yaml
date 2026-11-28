@@ -24,6 +24,31 @@ route:
 - G1_13_2
 - G1_14
 - G1_15
+# Round trips: quests that go back and forth between a zone and town, in order. Each link says where
+# (at) and what (do); detect is what in the log shows it done ({boss}, {upgrade} or {zone}), else a
+# link is done once the run goes on to the next link's place after it (or by a tap). optional chains
+# show only once their first link is done.
+chains:
+- id: runed-spikes
+  quest: Freeing the Hooded One
+  links:
+  - {at: G1_5, do: Activate the 3 obelisks and take the Runed Girdles, detect: {boss: The Rust King}}
+  - {at: G1_town, do: Talk to Renly for the Runed Spikes}
+  - {at: G1_7, do: Kill Lachlann and take his ring, detect: {boss: Lachlann of Endless Lament}}
+  - {at: G1_town, do: Give Una the ring and free the Hooded One}
+- id: unas-lute
+  quest: Una's Lute
+  links:
+  - {at: G1_13_1, do: Take the lute from Una's hut}
+  - {at: G1_town, do: Give the lute to Una, detect: {upgrade: Una's Lute}}
+# The act's last boss, and the lines that say it is beaten (heard in its zone only): after Geonor
+# falls the Hooded One clears his mind and he speaks as himself. From a 0.5.5 Client.txt.
+actBoss:
+  name: Count Geonor
+  zone: G1_15
+  defeat:
+  - {speaker: 'Geonor, the Putrid Wolf', line: 'The madness... It consumed my being.'}
+  - {speaker: The Hooded One, line: 'Allow me to clear your mind'}
 sideBosses:
 - id: beira
   name: Beira of the Rotten Pack

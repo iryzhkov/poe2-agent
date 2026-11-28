@@ -22,6 +22,23 @@ route:
 - G3_14
 - G3_16
 - G3_17
+chains:
+- id: slithering-dead
+  quest: The Slithering Dead
+  links:
+  - {at: G3_4, do: Loot the Corpse-snake Venom}
+  - {at: G3_town, do: Give the venom to Servi and pick a boon, detect: {upgrade: Corpse-snake Venom (The Slithering Dead)}}
+- id: blood-sacrifice
+  quest: Blood Sacrifice
+  links:
+  - {at: G3_14, do: Kill Vaal Goliaths for a Sacrificial Heart}
+  - {at: G3_16, do: Place the heart on the Sacrificial Dais, detect: {upgrade: Sacrificial Dais (Aggorat)}}
+# The act's last boss and his words on losing (from a 0.5.5 Client.txt).
+actBoss:
+  name: Doryani
+  zone: G3_17
+  defeat:
+  - {speaker: Doryani, line: 'Ugh... how could this happen'}
 sideBosses:
 - id: rootdredge
   name: Rootdredge
@@ -46,6 +63,10 @@ sideBosses:
   zone: G3_4
   reward: 'Permanent choice: +25% Stun Threshold, +30% Elemental Ailment Threshold or +25% Mana Regeneration'
   upgrade: stun, ailment or mana
+  options:
+  - {id: stun, label: +25% stun threshold, kind: boon, match: 'Stun Threshold'}
+  - {id: ailment, label: +30% ailment threshold, kind: boon, match: 'Ailment Threshold'}
+  - {id: mana, label: +25% mana regen, kind: mana, match: 'Mana Regeneration'}
   verdict: recommended
   reason: 'Not a boss: loot the poison in the Venom Crypts and give it to Servi. The choice can never be changed.'
   confidence: high
@@ -417,7 +438,9 @@ zones:
       at: S
       atConfidence: medium
     - text: Collect more cores; open the Blackjaw door in a far corner
-      kind: quest
+      kind: drop
+      drop: {item: Small Soul Cores, from: side rooms and constructs, neededFor: Blackjaw's door (+10% fire res), doneWhen: {upgrade: 'Blackjaw,
+            the Remnant'}}
       at: NW
       atConfidence: medium
     - text: Kill Blackjaw, the Remnant
@@ -837,6 +860,9 @@ zones:
       atConfidence: low
       zone: G3_16
     - text: Kill Vaal Goliaths for a Sacrificial Heart
+      kind: drop
+      drop: {item: Sacrificial Heart, from: Vaal Goliaths with a shoulder canister, neededFor: Sacrificial Dais (+2 passives),
+        count: 1, doneWhen: {upgrade: Sacrificial Dais (Aggorat)}}
     waypoint: true
     bosses:
     - Viper Napuatzi

@@ -666,7 +666,10 @@
      "manual": false,
      "auto": false,
      "verdict": "must",
-     "confidence": "high"
+     "confidence": "high",
+     "options": null,
+     "pick": null,
+     "choice": null
     },
     {
      "name": "Relic Altar (Ancient Vows)",
@@ -681,7 +684,21 @@
      "manual": true,
      "auto": false,
      "verdict": "must",
-     "confidence": "high"
+     "confidence": "high",
+     "options": [
+      {
+       "id": "duration",
+       "label": "+30% charm duration",
+       "kind": "charm"
+      },
+      {
+       "id": "other",
+       "label": "other charm buff",
+       "kind": "charm"
+      }
+     ],
+     "pick": "Pick 1 of 2: +30% charm duration · other charm buff",
+     "choice": null
     },
     {
      "name": "Fallen Dekhara (Tradition's Toll)",
@@ -696,7 +713,10 @@
      "manual": true,
      "auto": false,
      "verdict": "must",
-     "confidence": "high"
+     "confidence": "high",
+     "options": null,
+     "pick": null,
+     "choice": null
     },
     {
      "name": "Sisters of Garukhan",
@@ -711,7 +731,10 @@
      "manual": true,
      "auto": false,
      "verdict": "must",
-     "confidence": "high"
+     "confidence": "high",
+     "options": null,
+     "pick": null,
+     "choice": null
     },
     {
      "name": "Trial of the Sekhemas",
@@ -726,7 +749,10 @@
      "manual": true,
      "auto": false,
      "verdict": "must",
-     "confidence": "high"
+     "confidence": "high",
+     "options": null,
+     "pick": null,
+     "choice": null
     }
    ],
    "done": 1,
@@ -748,7 +774,10 @@
        "manual": false,
        "auto": false,
        "verdict": "must",
-       "confidence": "high"
+       "confidence": "high",
+       "options": null,
+       "pick": null,
+       "choice": null
       },
       {
        "name": "Una's Lute",
@@ -763,7 +792,10 @@
        "manual": true,
        "auto": false,
        "verdict": "must",
-       "confidence": "high"
+       "confidence": "high",
+       "options": null,
+       "pick": null,
+       "choice": null
       }
      ]
     }

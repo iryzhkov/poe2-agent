@@ -967,7 +967,9 @@ const ICON_PATHS = {
   ascendancy: `<path d="M3 19h18M4.5 19L3 7.5l5 4 4-7 4 7 5-4L19.5 19"/>`,
   spirit: `<path d="M12 2.5l2.2 7.3 7.3 2.2-7.3 2.2L12 21.5l-2.2-7.3L2.5 12l7.3-2.2z"/>`,
   fire: `<path d="M12 2.5c3.5 4 6.5 6.6 6.5 11a6.5 6.5 0 0 1-13 0c0-3 1.8-4.6 3-6.5.8 2 1.6 3 3 3.2-.4-3.2.2-5.4.5-7.7z"/>`,
-  cold: `<path d="M12 2.5v19M3.8 7.2l16.4 9.6M3.8 16.8l16.4-9.6M9.5 4l2.5 2.5L14.5 4M9.5 20l2.5-2.5 2.5 2.5"/>`,
+  // A six-armed snowflake: three lines through the centre at 0, 60 and 120 degrees, each arm with a
+  // V-shaped branch at 60% of its length opening outwards.
+  cold: `<path d="M12 2.5v19M20.23 7.25L3.77 16.75M20.23 16.75L3.77 7.25M9.62 4.44L12 6.1l2.38-1.66M17.36 6.16l-.25 2.89 2.63 1.23M19.74 13.72l-2.63 1.23.25 2.89M14.38 19.56L12 17.9l-2.38 1.66M6.64 17.84l.25-2.89-2.63-1.23M4.26 10.28l2.63-1.23-.25-2.89"/>`,
   lightning: `<path d="M13.5 2L4.5 13.5h6.5L10 22l9.5-12H13z"/>`,
   life: `<path d="M12 20.5s-8-4.8-8-10.8A4.4 4.4 0 0 1 12 7a4.4 4.4 0 0 1 8 2.7c0 6-8 10.8-8 10.8z"/>`,
   mana: `<path d="M12 2.5s6.5 7.6 6.5 12a6.5 6.5 0 0 1-13 0c0-4.4 6.5-12 6.5-12z"/>`,
@@ -984,6 +986,12 @@ const ICON_PATHS = {
   speaker: `<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>`,
   muted: `<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/>`,
   lock: `<rect x="5" y="10.5" width="14" height="10" rx="1.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/>`,
+  // A key: an item that only drops from monsters (kill until the Chapel Key drops).
+  drop: `<circle cx="7.5" cy="16" r="4.5"/><path d="M10.7 12.8L20.5 3M17 6.5l2.5 2.5M14.5 9l2 2"/>`,
+  // Two arrows, there and back: a round trip between a zone and town.
+  trip: `<path d="M3.5 8.5h15l-4-4M20.5 15.5h-15l4 4"/>`,
+  // A question mark: a zone or reward the notes do not know yet.
+  unknown: `<path d="M8.5 8.5a3.5 3.5 0 1 1 5.2 3c-1.2.7-1.7 1.4-1.7 2.8v.7"/><circle cx="12" cy="19" r=".9"/>`,
 };
 
 // A small line drawing for a kind of reward, in its colour (set by the .ico-KIND class).
@@ -1041,6 +1049,29 @@ function upgradeParts(words) {
 function zoneTileHtml(st) {
   const ups = ((st.upgrades && st.upgrades.items) || []).filter((item) => item.here);
   const open = ups.filter((item) => item.status !== "done");
+  // An item that only drops from monsters comes first: the player keeps killing instead of running
+  // past. A tap marks it found.
+  const drop = st.drop && !st.drop.optional ? st.drop : null;
+  if (drop) {
+    const at = (st.steps || []).findIndex((step) => step && step.drop && step.status !== "done");
+    const why = [drop.from, drop.neededFor ? `for ${drop.neededFor}` : ""].filter(Boolean).join(" · ");
+    return `<section class="tile tzone todo wordy drop" data-news="here"${at >= 0 ? ` data-step="${at}"` : ""} title="${esc(drop.long)}">${icon("drop")}<div class="tbx"><strong>Kill until</strong><b class="say">${esc(drop.item)} drops</b><span>${esc(why)}<em class="hint"> · tap when found</em></span></div></section>`;
+  }
+  // A round trip with a link due here, or a return to make right after one.
+  const link = st.chainLink;
+  if (link) {
+    const head = link.when === "now" ? (st.mode === "items" ? "Before you leave" : "Now") : "Then";
+    const words = link.when === "now" ? link.do : String(link.words).replace(/^Then: /, "");
+    return `<section class="tile tzone todo wordy trip" data-news="here" data-chain="${esc(link.chain)}" data-link="${link.when === "now" ? link.link : ""}" title="${esc(link.words)}">${icon("trip")}<div class="tbx"><strong>${esc(head)}</strong><b class="say">${esc(words)}</b><span>${esc(link.quest)} · step ${link.index} of ${link.total}${link.when === "now" ? `<em class="hint"> · tap when done</em>` : ""}</span></div></section>`;
+  }
+  // The known campaign is done: a calm card, never a hunt for a next zone.
+  const camp = st.campaign && st.campaign.show ? st.campaign : null;
+  if (camp && !open.length) {
+    return `<section class="tile tzone clear campaign" data-news="here">${icon("onlevel")}<div class="tbx"><strong>${esc(camp.acts)}</strong><b class="say">Known campaign done</b><span>${esc(camp.later)}</span></div></section>`;
+  }
+  if (st.noNotes && !ups.length) {
+    return `<section class="tile tzone none unknown" data-news="here">${icon("unknown")}<div class="tbx"><b class="say">No notes</b><span>for this zone yet${st.areaLevel ? ` · level ${st.areaLevel}` : ""}</span></div></section>`;
+  }
   // Several upgrades in this zone (the Halls of the Dead's three totem tests and Yama): how many are
   // left as the figure, and a row of their glyphs, one per upgrade, each tapped on its own.
   if (open.length && ups.length > 1) {
@@ -1050,7 +1081,9 @@ function zoneTileHtml(st) {
       const words = `${item.upgrade} · ${shortBoss(item.name)}${status === "done" ? " · collected, tap to undo" : " · tap when done"}`;
       return `<button class="uchip ${status}" data-boss="${esc(item.name)}" data-to="${status === "done" ? "open" : "confirmed"}" title="${esc(words)}" aria-label="${esc(words)}">${icon(item.kind || "boon")}</button>`;
     }).join("");
-    return `<section class="tile tzone todo several" data-news="here">${icon(open[0].kind || "boon")}<div class="tbx"><b>${all ? ups.length : `${open.length} of ${ups.length}`}</b><strong>${all ? "upgrades here" : "left here"}</strong><div class="uchips">${chips}</div></div></section>`;
+    const picked = ups.filter((item) => item.choice).map((item) => item.choice.label);
+    const choiceLine = picked.length ? `<span class="pick">picked: ${esc(picked.join(" · "))}</span>` : open[0].pick ? `<span class="pick">${esc(open[0].pick)}</span>` : "";
+    return `<section class="tile tzone todo several" data-news="here">${icon(open[0].kind || "boon")}<div class="tbx"><b>${all ? ups.length : `${open.length} of ${ups.length}`}</b><strong>${all ? "upgrades here" : "left here"}</strong><div class="uchips">${chips}</div>${choiceLine}</div></section>`;
   }
   if (open.length) {
     const first = open[0];
@@ -1058,10 +1091,14 @@ function zoneTileHtml(st) {
     const more = open.length > 1 ? ` · +${open.length - 1} more` : "";
     const ws = first.kind === "passives" ? " · + weapon set" : "";
     const met = first.progress === "encountered" ? " · met" : "";
-    return `<section class="tile tzone todo${parts.short ? " wordy" : ""}" data-news="here" data-boss="${esc(first.name)}" data-to="confirmed" title="${esc(first.reward || "")}">${icon(first.kind)}<div class="tbx"><b>${esc(parts.big)}</b>${parts.unit ? `<strong>${esc(parts.unit)}</strong>` : ""}<span>${esc(shortBoss(first.name))}${esc(ws)}${esc(more)}${esc(met)}<em class="hint"> · tap when done</em></span></div></section>`;
+    // A choice upgrade says its options in one short line under the figure.
+    const pick = first.pick ? `<span class="pick">${esc(first.pick)}</span>` : "";
+    return `<section class="tile tzone todo${parts.short ? " wordy" : ""}${pick ? " choice" : ""}" data-news="here" data-boss="${esc(first.name)}" data-to="confirmed" title="${esc(first.reward || "")}">${icon(first.kind)}<div class="tbx"><b>${esc(parts.big)}</b>${parts.unit ? `<strong>${esc(parts.unit)}</strong>` : ""}${pick}<span>${esc(shortBoss(first.name))}${esc(ws)}${esc(more)}${esc(met)}<em class="hint"> · tap when done</em></span></div></section>`;
   }
   if (ups.length) {
-    return `<section class="tile tzone clear" data-news="here">${icon("onlevel")}<div class="tbx"><b class="say">Collected</b><span>${esc(ups.map((item) => item.upgrade).join(" · "))}</span></div></section>`;
+    // Collected; a choice upgrade says which option was picked.
+    const words = ups.map((item) => (item.choice ? `${item.choice.label} (picked)` : item.upgrade)).join(" · ");
+    return `<section class="tile tzone clear" data-news="here">${icon("onlevel")}<div class="tbx"><b class="say">Collected</b><span>${esc(words)}</span></div></section>`;
   }
   const next = st.verdict && st.verdict.nextUpgrade;
   const where = next ? String(next.zoneName).replace(/^The /, "") : "";
@@ -1075,6 +1112,9 @@ function zoneTileHtml(st) {
 // Green "All found" only once every known exit is found; with a locked one left it says so.
 function exitTileHtml(st) {
   const exits = st.exits;
+  if (st.noNotes) {
+    return `<section class="tile texit none" data-news="exits"><div class="tbx"><b class="say">Exits unknown</b><span>no notes for this zone yet</span></div></section>`;
+  }
   if (!exits || !exits.items || !exits.items.length) {
     return `<section class="tile texit none" data-news="exits"><div class="tbx"><b class="say">No exits</b><span>none recorded for this zone</span></div></section>`;
   }
@@ -1206,8 +1246,15 @@ function upgradesHtml(st) {
       const word = met ? "met · tap" : item.status === "done" ? (item.auto ? "from log" : "by tap") : UP_WORD[item.status] || "";
       const to = item.status === "done" ? "open" : "confirmed";
       const title = item.status === "done" ? "Tap if not done" : "Tap when done";
-      return `<li class="upr ${esc(item.status)}" data-boss="${esc(item.name)}" data-to="${to}" title="${title}: ${esc(item.reward || "")}"><i></i>${icon(item.kind)}<b>${esc(item.upgrade)}</b><span>${esc(upWhere(item))}</span>${word ? `<em>${esc(word)}</em>` : ""}</li>`;
+      // A choice upgrade: its options while open, the option picked once collected.
+      const pick = item.choice ? "picked" : item.pick && item.status !== "done" ? item.pick : "";
+      const where = [pick, upWhere(item)].filter(Boolean).join(" · ");
+      return `<li class="upr ${esc(item.status)}" data-boss="${esc(item.name)}" data-to="${to}" title="${title}: ${esc(item.reward || "")}"><i></i>${icon(item.kind)}<b>${esc(item.choice ? item.choice.label : item.upgrade)}</b><span>${esc(where)}</span>${word ? `<em>${esc(word)}</em>` : ""}</li>`;
     }).join("")}</ol>`;
+  }
+  // Rewards the log announced that nothing here recognises (a later patch's): listed, not dropped.
+  for (const item of ups.unrecognised || []) {
+    html += `<div class="upr unknown">${icon("unknown")}<b>Unrecognised reward</b><span>${esc(item.text)}${item.zoneName ? ` · ${esc(item.zoneName)}` : ""}</span></div>`;
   }
   // Earlier acts: only what is still missing, one short line per act, each reward a chip to confirm.
   const earlier = ups.earlier || [];
@@ -1290,7 +1337,7 @@ function fieldHtml() {
     const right = `<div class="aside">${actLineHtml(st)}${actOpen ? upgradesHtml(st) : ""}<div class="info">${infoHtml(st)}</div></div>`;
     // On a phone the steps, tips and act list wait behind a Details button (shown there only).
     const details = `<button class="btn sm detailsbtn" data-action="details"><span>${detailsOpen ? "Hide steps & notes" : "Steps & notes"}</span></button>`;
-    return heroHtml(st) + `<div class="glance2">${twinHtml(st)}<div class="grow solo">${trialHtml(st)}</div></div>` + details + (map ? `<div class="main">${left}${sketch(st)}</div>` : `<div class="main withups">${left}${right}</div>`) + footHtml(st);
+    return heroHtml(st) + `<div class="glance2">${twinHtml(st)}<div class="grow solo">${campaignCardHtml(st) || trialHtml(st)}</div></div>` + details + (map ? `<div class="main">${left}${sketch(st)}</div>` : `<div class="main withups">${left}${right}</div>`) + footHtml(st);
   }
   const main = st.layout
     ? `<div class="main"><div class="left">${stepsHtml(st)}<div class="info">${infoHtml(st)}</div></div>${sketch(st)}</div>`
@@ -1508,6 +1555,8 @@ function itemsHtml() {
   middle += next.length
     ? `<div>${next.map(zoneRow).join("")}</div>${st.orderHint ? `<p class="ohint">${esc(capital(st.orderHint))}</p>` : ""}`
     : `<div class="empty">${esc(st.objective || "Nothing queued. Take a breath.")}</div>`;
+  // After the known campaign there is no next zone to queue: the campaign card takes its place.
+  if (st.campaign && st.campaign.show) middle = campaignCardHtml(st);
   // With permanent upgrades from the server the act's list is behind its one-line summary here too.
   const pending = st.upgrades ? [] : (st.sideBosses || []).filter((b) => b.status !== "done" && tracked(b)).slice(0, 4);
   if (st.upgrades) middle += `<div class="pend">${actLineHtml({ ...st, layout: null })}${actOpen ? upgradesHtml(st) : ""}</div>`;
@@ -1516,8 +1565,12 @@ function itemsHtml() {
   }
 
   const rewards = (st.rewardsToCollect || []).slice(0, 5);
+  // A round-trip link due in this town is in the same list, with its glyph and its step.
+  const rewardRow = (w) => w.chain
+    ? `<div class="rew trip" data-chain="${esc(w.chain)}" data-link="${w.link}">${icon("trip")}<b>${esc(w.reward)}</b><span>${esc(`${w.name} · step ${w.index} of ${w.total}`)}</span></div>`
+    : `<div class="rew" data-boss="${esc(w.name)}" data-to="collected"><b>${esc(w.reward || "Reward")}</b><span>${esc([w.status === "encountered" ? "Met, unconfirmed" : "", w.name, w.zone].filter(Boolean).join(" · "))}</span></div>`;
   const collect = rewards.length
-    ? `<div class="labs"><span class="lab warn">Collect before you leave</span><span class="fine">tap when done</span></div><div class="rews">${rewards.map((w) => `<div class="rew" data-boss="${esc(w.name)}" data-to="collected"><b>${esc(w.reward || "Reward")}</b><span>${esc([w.status === "encountered" ? "Met, unconfirmed" : "", w.name, w.zone].filter(Boolean).join(" · "))}</span></div>`).join("")}</div>`
+    ? `<div class="labs"><span class="lab warn">Collect before you leave</span><span class="fine">tap when done</span></div><div class="rews">${rewards.map(rewardRow).join("")}</div>`
     : "";
   // With an exported build plan the right-hand column says what it wants at this level; without one
   // the column keeps its placeholder.
@@ -1636,11 +1689,13 @@ function runHtml() {
   const actRow = (s) => {
     const delta = s.delta == null ? `<em class="none">no baseline</em>` : `<em class="${paceClass(s.delta)}">${signed(s.delta)}</em>`;
     const sub = s.finished
-      ? [s.baseline != null ? `baseline ${clock(s.baseline)}` : "", s.bestPossible != null ? `best possible ${clock(s.bestPossible)}` : ""]
+      ? [s.campaignEnd ? "known campaign done" : "", s.baseline != null ? `baseline ${clock(s.baseline)}` : "", s.bestPossible != null ? `best possible ${clock(s.bestPossible)}` : ""]
       : [live ? "so far" : "not finished", s.delta != null ? "delta at this point" : "", s.baseline != null ? `baseline act ${clock(s.baseline)}` : ""];
     return `<button class="pact${s === pick ? " on" : ""}${s.finished ? "" : " open"}" data-ract="${esc(s.act)}"><div class="pa1"><span>${esc(s.title)}</span><b>${clock(s.seconds)}</b>${delta}</div><div class="pa2">${esc(sub.filter(Boolean).join(" · "))}</div>${barHtml(s.zones, true)}</button>`;
   };
-  const left = `<div class="lab">Pace by act</div><div class="pacts">${splits.length ? splits.map(actRow).join("") : `<div class="empty">No zones timed.</div>`}</div>${live ? predictHtml(proj) : ""}`;
+  // The acts the notes know are all finished: said once, with the later acts still ahead.
+  const known = r.campaign ? `<div class="lab good">Known acts finished · ${esc(r.campaign.acts)} · ${esc(r.campaign.later)}</div>` : "";
+  const left = `${known}<div class="lab">Pace by act</div><div class="pacts">${splits.length ? splits.map(actRow).join("") : `<div class="empty">No zones timed.</div>`}</div>${live ? predictHtml(proj) : ""}`;
 
   // The picked act zone by zone in racing colours, and its slowest zones against the baseline.
   const currentZone = live && state.run.splits ? state.run.splits.current : null;
@@ -2078,6 +2133,19 @@ async function tapStep(index) {
   if (!saved) restore();
 }
 
+// A round-trip link done by hand: the server keeps the mark and its next state moves the trip on.
+async function tapChain(chain, link) {
+  if (!state || !chain || Number.isNaN(link)) return;
+  state = {
+    ...state,
+    chainLink: null,
+    rewardsToCollect: (state.rewardsToCollect || []).filter((w) => !(w.chain === chain && w.link === link)),
+  };
+  render();
+  const saved = await post("/api/chains", { chain, link, done: true }, "step done");
+  if (!saved) restore();
+}
+
 // The player's word on a side boss: beaten (confirmed), its reward taken (collected), or not done
 // after all (open). The server's next state has the real standing; this one only shows the tap now.
 async function setBoss(name, to) {
@@ -2239,6 +2307,8 @@ document.addEventListener("click", (event) => {
   }
   const step = target.closest("[data-step]");
   if (step) return tapStep(Number(step.dataset.step));
+  const chain = target.closest("[data-chain]");
+  if (chain && chain.dataset.link !== "") return tapChain(chain.dataset.chain, Number(chain.dataset.link));
   const boss = target.closest("[data-boss]");
   if (boss) return setBoss(boss.dataset.boss, boss.dataset.to);
   const tab = target.closest(".tab");
@@ -2414,7 +2484,15 @@ function prefsHtml() {
   const screen = full ? `<button class="btn sm" data-action="fullscreen">Full screen</button>`
     : standalone ? "" : `<p>For full screen on an iPad: Share, then Add to Home Screen.</p>`;
   const awake = navigator.wakeLock ? "Screen stays on while this page is open." : "Screen kept on by a silent video (no Wake Lock here).";
-  setHtml("prefpanel", `<button class="btn sm" data-action="sound-toggle">${prefs.on ? "Mute" : "Unmute"}</button><label>Volume <input id="volume" type="range" min="0" max="1" step="0.05" value="${prefs.volume}"></label>${screen}<p>${awake}</p>`);
+  setHtml("prefpanel", `<button class="btn sm" data-action="sound-toggle">${prefs.on ? "Mute" : "Unmute"}</button><label>Volume <input id="volume" type="range" min="0" max="1" step="0.05" value="${prefs.volume}"></label>${screen}<p>${awake}</p>${notesHint()}`);
+}
+
+// Which patch the zone notes were written for, said in the settings only (never on the glance), with
+// a note when the game data is newer.
+function notesHint() {
+  const hint = state && state.contentVersion;
+  if (!hint || !hint.notesPatch) return "";
+  return `<p class="fine">Notes are for ${esc(hint.notesPatch)}${hint.newer && hint.dataPatch ? ` · game data is ${esc(hint.dataPatch)}; zones and rewards the notes lack show as "no notes"` : ""}.</p>`;
 }
 
 // Town, hideouts, AFK and a quiet log dim the page to its timers; a tap wakes it for a minute.
@@ -2430,7 +2508,12 @@ function leftHtml() {
     bar.hidden = true;
     return;
   }
-  const parts = [...left.upgrades.map((item) => item.upgrade), ...left.exits.map((name) => `exit to ${String(name).replace(/^The /, "")}`)];
+  const parts = [
+    ...left.upgrades.map((item) => item.upgrade),
+    ...left.exits.map((name) => `exit to ${String(name).replace(/^The /, "")}`),
+    ...(left.drops || []).map((item) => `${item} (drop)`),
+    ...(left.links || []).map((link) => `${link.do} (${link.quest} ${link.index}/${link.total})`),
+  ];
   const done = left.upgrades.length ? `<button class="btn sm" data-action="left-done">It's done</button>` : "";
   bar.hidden = false;
   setHtml("leftbar", `${icon("exit")}<div><b>Left ${esc(left.zoneName)}</b><span>${esc(parts.join(" · "))} not done</span></div>${done}<button class="btn sm quiet" data-action="left-ok">OK</button>`);
@@ -2460,6 +2543,17 @@ function actCardBody(last) {
   }
   const base = last.baseline != null ? `<div class="actb">baseline ${clock(last.baseline)}</div>` : "";
   return `<div class="lab">${esc(last.title)} done</div><div class="act1"><b>${clock(last.seconds)}</b>${vs}</div>${base}${timing.length ? `<div class="act3">${timing.join("")}</div>` : ""}<div class="act2"><span>${icon("passives")}<b>${ups}</b> upgrades</span><span><b class="${last.deaths ? "bad" : ""}">${last.deaths}</b> ${last.deaths === 1 ? "death" : "deaths"}</span></div>${missed}${slow}`;
+}
+
+// The known campaign done (views.campaign_summary): the final act and the whole run against their
+// baselines, every upgrade of the acts collected or missed, and the deaths. It says "known": the acts
+// after the notes are still ahead.
+function campaignCardHtml(st) {
+  const c = st.campaign;
+  if (!c || !c.show) return "";
+  const body = actCardBody({ ...c, title: c.title, runSeconds: c.runSeconds, runDelta: c.runDelta });
+  const total = c.runBaseline != null ? ` · run baseline ${clock(c.runBaseline)}` : "";
+  return `<section class="actrun campaign"><div class="lab good">Known campaign done · ${esc(c.acts)}</div>${body}<div class="fine">${esc(c.later)}${esc(total)}</div></section>`;
 }
 
 function actCardHtml() {

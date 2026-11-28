@@ -22,7 +22,15 @@ CONTENT_DIR = Path(__file__).parent / "content"
 COMPASS = {"N", "NE", "E", "SE", "S", "SW", "W", "NW", "C"}
 ROUTE = {"required", "optional", "skip"}
 VERDICT = {"must", "recommended", "skip"}
-KIND = {"zone-exit", "exit", "waypoint", "checkpoint", "boss", "sideboss", "quest", "loot", "deadend", "skip"}
+KIND = {"zone-exit", "exit", "waypoint", "checkpoint", "boss", "sideboss", "quest", "loot", "deadend", "skip", "drop"}
+# A step of kind drop is an item that only drops from monsters and that progress or an upgrade needs
+# (kill snakes until the Kabala Clan Relic drops): drop: {item, from, neededFor, count, doneWhen}.
+# The pickup is not in the log, so doneWhen names what is: {upgrade: side boss name} (its reward was
+# announced or it was confirmed), {boss: name} (heard or confirmed), {zone: id} (entered after this
+# zone) or {step: index} (a later step of this zone done); any one of them is enough.
+DROP_DONE_KEYS = {"upgrade", "boss", "zone", "step"}
+# A round trip (an act's chains): a quest done in order between places, each link {at, do, detect}.
+CHAIN_DETECT = {"upgrade", "boss", "zone"}
 SHAPE = {"open", "corridor", "branching", "ring", "maze", "linear", "arena", "multilevel"}
 CONFIDENCE = {"high", "medium", "low"}
 # How a side boss is known to be done: "speech" means its lines in the log show the encounter (the
@@ -62,12 +70,41 @@ UPGRADE_KINDS = (
 )
 
 
+# A permanent reward picked from a few options (Kaimana's shark fin, the Goddess of Justice, the
+# Venom Draught, the Seven Pillars, the Hinekora totems) lists them under options: each one has an id,
+# a short label for the page, a kind (its icon, as for an upgrade) and match, a regular expression
+# for the words the game announces when that option is picked ("has received ...", markup removed).
+OPTION_KEYS = ("id", "label", "kind", "match")
+OPTION_LABEL_LENGTH = 24
+OPTION_KINDS = {kind for _key, kind in UPGRADE_KINDS} | {"boon"}
+
+
+def option_for(boss: dict[str, Any], text: str) -> dict[str, Any] | None:
+    """The option of a choice upgrade whose announcement these reward words are, or None."""
+    for option in boss.get("options") or []:
+        if re.search(str(option.get("match") or "(?!)"), text, re.IGNORECASE):
+            return option
+    return None
+
+
+def pick_words(boss: dict[str, Any]) -> str | None:
+    """A choice upgrade's options in one short line: "Pick 1 of 2: +30% defences · armour→ele/deflect"."""
+    options = boss.get("options") or []
+    if not options:
+        return None
+    return f"Pick 1 of {len(options)}: " + " · ".join(str(option.get("label")) for option in options)
+
+
 def upgrade_kind(boss: dict[str, Any]) -> str | None:
     """The kind of a permanent upgrade (passives, spirit, fire, life and so on), or boon for a choice
-    of buffs and attributes; None for a side objective without an upgrade."""
+    of buffs and attributes; None for a side objective without an upgrade. A choice upgrade whose
+    options are all of one kind (both flask recoveries) is that kind."""
     words = str(boss.get("upgrade") or "").lower()
     if not words:
         return None
+    kinds = {option.get("kind") for option in boss.get("options") or []}
+    if kinds:
+        return kinds.pop() if len(kinds) == 1 else "boon"
     if " or " in words or "pick" in words:
         return "boon"  # a choice ("stun, ailment or mana", "+15% res or attributes")
     return next((kind for key, kind in UPGRADE_KINDS if key in words), "boon")
@@ -229,13 +266,37 @@ class Content:
         return zone["id"] if zone else area
 
     def act(self, area: str | None) -> dict[str, Any] | None:
+        """The act an area belongs to: by its zone entry or town, else, for a campaign zone the notes
+        do not have yet (a zone a later patch added: G4_20), the act its id names."""
         found = self.zones.get(area or "")
         if found:
             return found[0]
         for act in self.acts:
             if act.get("town") == area or area in (act.get("towns") or {}):
                 return act
+        number = re.match(r"^G(\d+)_", area or "")
+        if number:
+            return next((act for act in self.acts if act.get("act") == int(number.group(1))), None)
         return None
+
+    def final_act(self) -> dict[str, Any] | None:
+        """The last act with a route: the campaign's end as far as the notes go (interludes have
+        upgrades but no route)."""
+        routed = [act for act in self.acts if act.get("route") and isinstance(act.get("act"), int)]
+        return max(routed, key=lambda act: act["act"]) if routed else None
+
+    def defeat_lines(self) -> dict[tuple[str, str], dict[str, Any]]:
+        """The lines that prove a boss beaten: (speaker, start of the line) to {name, zones}, from each
+        act's actBoss and each side boss's defeat list. zones are the boss's zone with its aliases,
+        so the same words heard elsewhere do not count."""
+        out: dict[tuple[str, str], dict[str, Any]] = {}
+        bosses: list[dict[str, Any]] = [act["actBoss"] for act in self.acts if isinstance(act.get("actBoss"), dict)] + [boss for act in self.acts for boss in act.get("sideBosses") or []]
+        for boss in bosses:
+            zone = self.zone(boss.get("zone")) if boss.get("zone") else None
+            zones = {zone["id"], *(zone.get("aliases") or [])} if zone else set()
+            for line in boss.get("defeat") or []:
+                out[(str(line["speaker"]), str(line["line"]))] = {"name": boss["name"], "zones": zones}
+        return out
 
     def zone_name(self, area: str) -> str:
         """The zone's name as the game shows it; a town by its act's townName; else the id."""
@@ -275,6 +336,9 @@ class Content:
                     names.add(boss["name"])
             for zone in (act.get("zones") or {}).values():
                 names.update((zone or {}).get("bosses") or [])
+        # Whoever speaks a defeat line (Tavakai, Doryani, the Hooded One): a one-word name would
+        # otherwise read as local chat.
+        names.update(speaker for speaker, _line in self.defeat_lines())
         return names
 
     def next_zones(self, area: str, count: int = 2, done: set[str] | None = None) -> list[dict[str, Any]]:
@@ -311,6 +375,15 @@ class Content:
                 break
         return out
 
+    @staticmethod
+    def _defeat_problems(where: str, boss: dict[str, Any]) -> list[str]:
+        lines = boss.get("defeat")
+        if lines is None:
+            return []
+        if not isinstance(lines, list) or not all(isinstance(line, dict) and line.get("speaker") and line.get("line") for line in lines):
+            return [f"{where}: defeat must be a list of {{speaker, line}}"]
+        return []
+
     def problems(self) -> list[str]:
         """Everything in the content that breaks the schema, as readable lines (empty when valid)."""
         out: list[str] = []
@@ -329,6 +402,31 @@ class Content:
         for act in self.acts:
             name = act.get("_file", "?")
             out += [f"{name}: missing {key}" for key in ACT_KEYS if key not in act]
+            for chain in act.get("chains") or []:
+                where = f"{name}: chain {chain.get('id') if isinstance(chain, dict) else chain!r}"
+                links = chain.get("links") if isinstance(chain, dict) else None
+                if not isinstance(chain, dict) or not chain.get("id") or not chain.get("quest") or not isinstance(links, list) or len(links) < 2:
+                    out.append(f"{where}: needs id, quest and two or more links")
+                    continue
+                for index, link in enumerate(links):
+                    if not isinstance(link, dict) or not link.get("at") or not link.get("do"):
+                        out.append(f"{where} link {index}: needs at and do")
+                        continue
+                    if not known_zone(link["at"]):
+                        out.append(f"{where} link {index}: unknown zone {link['at']}")
+                    detect = link.get("detect")
+                    if detect is not None and (not isinstance(detect, dict) or not detect or set(detect) - CHAIN_DETECT):
+                        out.append(f"{where} link {index}: detect must name one of {sorted(CHAIN_DETECT)}")
+                    elif detect and detect.get("upgrade") and detect["upgrade"] not in self.side_bosses:
+                        out.append(f"{where} link {index}: detect upgrade {detect['upgrade']!r} is not a side boss")
+            boss = act.get("actBoss")
+            if boss is not None:
+                if not isinstance(boss, dict) or not boss.get("name") or not boss.get("zone") or not boss.get("defeat"):
+                    out.append(f"{name}: actBoss needs name, zone and defeat lines")
+                else:
+                    if not self.zone(boss["zone"]):
+                        out.append(f"{name}: actBoss zone {boss['zone']} has no entry")
+                    out += self._defeat_problems(f"{name}: actBoss", boss)
             for zone_id in act.get("route") or []:
                 if not self.zone(zone_id):
                     out.append(f"{name}: route zone {zone_id} has no entry")
@@ -352,6 +450,26 @@ class Content:
                         out.append(f"{where}: {key} must be a positive whole number")
                     elif value is not None and not upgrade:
                         out.append(f"{where}: {key} needs an upgrade line saying it")
+                options = boss.get("options")
+                if options is not None:
+                    if not isinstance(options, list) or len(options) < 2 or not upgrade:
+                        out.append(f"{where}: options must be a list of two or more, on an upgrade")
+                    for index, option in enumerate(options if isinstance(options, list) else []):
+                        if not isinstance(option, dict):
+                            out.append(f"{where} option {index}: must be a mapping")
+                            continue
+                        out += [f"{where} option {index}: missing {key}" for key in OPTION_KEYS if not option.get(key)]
+                        check(f"{where} option {index} kind", option.get("kind"), OPTION_KINDS)
+                        if len(str(option.get("label") or "")) > OPTION_LABEL_LENGTH:
+                            out.append(f"{where} option {index}: label must be at most {OPTION_LABEL_LENGTH} characters")
+                        try:
+                            re.compile(str(option.get("match") or ""))
+                        except re.error as exc:
+                            out.append(f"{where} option {index}: match is not a regular expression ({exc})")
+                    ids = [option.get("id") for option in options if isinstance(option, dict)] if isinstance(options, list) else []
+                    if len(set(ids)) != len(ids):
+                        out.append(f"{where}: option ids must differ")
+                out += self._defeat_problems(where, boss)
                 gems = boss.get("gems")
                 if gems is not None and not isinstance(gems, list):
                     out.append(f"{where}: gems must be a list")
@@ -377,6 +495,17 @@ class Content:
                         out.append(f"{where} step {index}: needs text")
                         continue
                     check(f"{where} step {index} kind", step.get("kind"), KIND)
+                    drop = step.get("drop")
+                    if (drop is not None) != (step.get("kind") == "drop"):
+                        out.append(f"{where} step {index}: a drop step has kind drop and a drop field")
+                    elif drop is not None:
+                        done_when = drop.get("doneWhen") if isinstance(drop, dict) else None
+                        if not isinstance(drop, dict) or not drop.get("item") or not drop.get("from"):
+                            out.append(f"{where} step {index}: drop needs item and from")
+                        elif not isinstance(done_when, dict) or not done_when or set(done_when) - DROP_DONE_KEYS:
+                            out.append(f"{where} step {index}: drop doneWhen must name one of {sorted(DROP_DONE_KEYS)}")
+                        elif done_when.get("upgrade") and done_when["upgrade"] not in self.side_bosses:
+                            out.append(f"{where} step {index}: drop doneWhen upgrade {done_when['upgrade']!r} is not a side boss")
                     check(f"{where} step {index} at", step.get("at"), COMPASS)
                     check(f"{where} step {index} atConfidence", step.get("atConfidence"), CONFIDENCE)
                     if step.get("zone") is not None and not known_zone(step["zone"]):

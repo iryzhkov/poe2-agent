@@ -43,10 +43,16 @@ NAMING_LINE = re.compile(r"OpenVirtualKeyboard called with .*title 'Name'")
 # says its reward in the Trialmaster's voice.
 _POINTS = re.compile(r"^: You have received (\d+) (Weapon Set )?Passive Skill Points?\.$")
 _RECEIVED = re.compile(r"^: (\w+) has received (.+?)\.?$")
+# A picked buff that can be changed later (the Goddess of Justice's flask recovery, the Seven Pillars'
+# boons) is announced as lost when it is swapped: "Hero has lost 30% increased Life Recovery from
+# [Flask|Flasks]." It is kept as a reward row with lost set, so the pick on the page follows the swap.
+_LOST = re.compile(r"^: (\w+) has lost (.+?)\.?$")
 _MARKUP = re.compile(r"\[(?:[^\]|]*\|)?([^\]]*)\]")
 TRIAL_REWARD_LINE = "The Trialmaster: Your merits are not without reward"
 # What a received buff is, for matching it to a permanent upgrade: (pattern, kind). The first match
-# wins; anything else is a "boon" (a picked buff such as Stun Threshold or Charm Effect Duration).
+# wins. Buffs known to be picked from a choice (Stun Threshold, Charm Effect Duration, Rakiata's
+# armour and deflection, the Seven Pillars' boons) are "boon"; anything else is "other", a reward the
+# companion does not recognise, which the page lists rather than drops.
 _REWARD_KINDS = (
     (re.compile(r"^\+(\d+) to Spirit$", re.IGNORECASE), "spirit"),
     (re.compile(r"^\+(\d+)% to Fire Resistance$", re.IGNORECASE), "fire"),
@@ -58,7 +64,15 @@ _REWARD_KINDS = (
     (re.compile(r"^(\d+)% increased (?:Life|Mana) Recovery from Flasks$", re.IGNORECASE), "flask"),
     (re.compile(r"^(\d+)% increased (?:Global )?(?:Defences|Armour, Evasion and Energy Shield)$", re.IGNORECASE), "defences"),
 )
+_BOONS = re.compile(
+    r"Stun Threshold|Ailment Threshold|Mana Regeneration|Charm|Armour also applies|Deflection|Energy Shield Recharge"
+    r"|Elemental Resistances|all Attributes|to (?:Strength|Dexterity|Intelligence)$|Movement Speed|Presence|Cooldown Recovery"
+    r"|Experience|Defences",
+    re.IGNORECASE,
+)
 _NUMBER = re.compile(r"(\d+)")
+# Dialogue carries emphasis markup: "I am the true <i>{Ngakuramakoi!}".
+_MARKUP_TAGS = re.compile(r"<\w+>\{|\}")
 
 
 def reward_kind(words: str) -> tuple[str, int | None]:
@@ -67,7 +81,7 @@ def reward_kind(words: str) -> tuple[str, int | None]:
         if found := pattern.match(words.strip()):
             return kind, int(found.group(1))
     number = _NUMBER.search(words)
-    return "boon", int(number.group(1)) if number else None
+    return "boon" if _BOONS.search(words) else "other", int(number.group(1)) if number else None
 
 
 # Lines that look like "Name: text" but are engine output, not speech.
@@ -126,11 +140,15 @@ class Event:
         return {"kind": self.kind, "time": self.time, **self.data}
 
 
-def parse_line(line: str, known_speakers: set[str] | None = None) -> Event | None:
+def parse_line(
+    line: str, known_speakers: set[str] | None = None, defeats: dict[tuple[str, str], dict[str, Any]] | None = None
+) -> Event | None:
     """One log line as an event, or None for lines the companion does not use.
 
     Speech is kept only for names in known_speakers (bosses and NPCs from the zone content),
-    so a player talking in local chat is never mistaken for a boss and never stored.
+    so a player talking in local chat is never mistaken for a boss and never stored. defeats
+    (Content.defeat_lines) maps (speaker, start of a line) to the boss whose defeat that line
+    proves: such a line is a defeat event ({boss, zones}) instead of plain speech.
     """
     if opening := _OPENING.match(line.rstrip("\r\n")):
         return Event("game_start", dt.datetime(*(int(part) for part in opening.groups())).timestamp())  # type: ignore[misc]
@@ -158,6 +176,10 @@ def parse_line(line: str, known_speakers: set[str] | None = None) -> Event | Non
         words = _MARKUP.sub(r"\1", found.group(2))
         kind, amount = reward_kind(words)
         return Event("reward", when, {"kind": kind, "amount": amount, "text": words, "character": found.group(1)})
+    if found := _LOST.match(body):
+        words = _MARKUP.sub(r"\1", found.group(2))
+        kind, amount = reward_kind(words)
+        return Event("reward", when, {"kind": kind, "amount": amount, "text": words, "character": found.group(1), "lost": True})
     if body.startswith(TRIAL_REWARD_LINE):
         return Event("reward", when, {"kind": "ascendancy", "amount": 2, "text": body, "character": None})
     if body.startswith(": AFK mode is now"):
@@ -169,6 +191,10 @@ def parse_line(line: str, known_speakers: set[str] | None = None) -> Event | Non
     if known_speakers and (found := _SPEAKER.match(body)):
         speaker = found.group(1).strip()
         if speaker in known_speakers and not speaker.startswith(_NOT_SPEECH):
+            said = _MARKUP_TAGS.sub("", found.group(2)).strip()
+            for (who, start), boss in (defeats or {}).items():
+                if who == speaker and said.startswith(start):
+                    return Event("defeat", when, {"speaker": speaker, "boss": boss["name"], "zones": sorted(boss.get("zones") or [])})
             return Event("speech", when, {"speaker": speaker})
     return None
 

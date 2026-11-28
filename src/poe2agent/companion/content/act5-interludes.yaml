@@ -50,6 +50,14 @@ sideBosses:
   reward: 'One boon of your choice, changeable later: +5% to all Elemental Resistances, +5 to all Attributes, 3% Movement
     Speed, 15% Global Defences, 20% Presence Area, 12% Cooldown Recovery, or 5% Experience at a cost'
   upgrade: pillar boon (pick one)
+  options:
+  - {id: resistances, label: +5% all ele res, kind: boon, match: 'all Elemental Resistances'}
+  - {id: attributes, label: +5 all attributes, kind: boon, match: 'all Attributes'}
+  - {id: movement, label: 3% move speed, kind: boon, match: 'Movement Speed'}
+  - {id: defences, label: 15% defences, kind: defences, match: 'Defences'}
+  - {id: presence, label: 20% presence, kind: boon, match: 'Presence'}
+  - {id: cooldown, label: 12% cooldown, kind: boon, match: 'Cooldown Recovery'}
+  - {id: experience, label: 5% experience, kind: boon, match: 'Experience'}
   verdict: recommended
   reason: 'Not a boss: pick the boon at Orbala''s pillar; it can be changed later.'
   confidence: high

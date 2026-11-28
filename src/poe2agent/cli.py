@@ -647,6 +647,14 @@ def build_parser() -> argparse.ArgumentParser:
     companion_sub = companion.add_subparsers(dest="companion_command")
     companion_sub.add_parser("export-overrides", help="print the tablet's corrections as a YAML patch for the zone notes")
 
+    content_parser = sub.add_parser("content", help="the companion's zone notes")
+    content_sub = content_parser.add_subparsers(dest="content_command", required=True)
+    content_unknown = content_sub.add_parser(
+        "unknown", help="campaign zones and reward lines seen in the game log that the zone notes do not know, as a YAML stub"
+    )
+    content_unknown.add_argument("--since", help="only what was seen from this date (YYYY-MM-DD) or epoch time on")
+    content_unknown.add_argument("--json", action="store_true", help="print JSON instead of the YAML stub")
+
     user_settings = sub.add_parser("settings", help="your settings file: where it is, what is in effect, a template")
     settings_sub = user_settings.add_subparsers(dest="settings_command", required=True)
     settings_sub.add_parser("path", help="where the settings file and the data folder are")
@@ -846,6 +854,35 @@ def run(args: argparse.Namespace, session: Session) -> Any:
             return session.call("config_list", query=args.query, setOnly=args.set)
         return session.call("config_set", values=_config_values(args.pairs))
     raise SystemExit(f"Unhandled command {command}")
+
+
+def _since(text: str | None) -> float | None:
+    """--since as epoch seconds: a number, or a local date YYYY-MM-DD."""
+    if not text:
+        return None
+    try:
+        return float(text)
+    except ValueError:
+        from datetime import datetime
+
+        return datetime.strptime(text, "%Y-%m-%d").timestamp()
+
+
+def _run_content(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
+    """poe2 content unknown: what the companion saw that the zone notes do not know."""
+    from .companion import agent, unknown
+
+    try:
+        since = _since(args.since)
+    except ValueError:
+        parser.error("--since must be a date (YYYY-MM-DD) or epoch seconds")
+    with agent.opened() as (tracker, content):
+        found = unknown.unknown_content(tracker, content, since)
+    if args.json:
+        print(json.dumps(found, indent=None if args.compact else 2, ensure_ascii=False))
+    else:
+        print(unknown.as_yaml_stub(found), end="")
+    return 0
 
 
 def _run_journal(args: argparse.Namespace) -> int:
@@ -1064,6 +1101,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.command == "runs" and args.runs_command in ("next-event", "follow"):
         return _run_journal(args)
+    if args.command == "content":
+        return _run_content(args, parser)
     session = Session()
     try:
         result = run(args, session)

@@ -1,0 +1,1047 @@
+{
+ "example": true,
+ "note": "Act II, Keth: kill snakes until the Kabala Clan Relic drops, before Kabala. Synthetic log.",
+ "state": {
+  "now": 1795544465.0,
+  "mode": "field",
+  "area": "G2_4_1",
+  "zoneName": "Keth",
+  "act": "Act II",
+  "areaLevel": 22,
+  "zoneSeconds": 25.0,
+  "objective": "Kill Kabala and get the Kabala Clan Relic, then reach The Lost City.",
+  "steps": [
+   {
+    "text": "Kill snakes until the Kabala Clan Relic drops",
+    "kind": "drop",
+    "drop": {
+     "item": "Kabala Clan Relic",
+     "from": "snakes in Keth",
+     "neededFor": "Relic Altar (+1 charm slot)",
+     "count": 1,
+     "doneWhen": {
+      "upgrade": "Relic Altar (Ancient Vows)"
+     }
+    },
+    "index": 0,
+    "id": "0",
+    "status": "current",
+    "auto": false,
+    "marked": null
+   },
+   {
+    "text": "Run one outer edge looking for the Venom Pit",
+    "index": 1,
+    "id": "1",
+    "status": "todo",
+    "auto": false,
+    "marked": null
+   },
+   {
+    "text": "Kill Kabala, Constrictor Queen",
+    "kind": "sideboss",
+    "at": "C",
+    "atConfidence": "medium",
+    "index": 2,
+    "id": "2",
+    "status": "todo",
+    "auto": false,
+    "marked": null,
+    "reward": "+2 passives",
+    "rewardVerdict": "must"
+   },
+   {
+    "text": "Take the exit tile, usually the far corner",
+    "kind": "zone-exit",
+    "at": "NE",
+    "atConfidence": "medium",
+    "zone": "G2_4_2",
+    "index": 3,
+    "id": "3",
+    "status": "todo",
+    "auto": false,
+    "marked": null,
+    "zoneName": "The Lost City"
+   }
+  ],
+  "noNotes": false,
+  "routePosition": {
+   "index": 8,
+   "count": 17
+  },
+  "exits": {
+   "found": 0,
+   "total": 1,
+   "locked": 0,
+   "items": [
+    {
+     "zone": "G2_4_2",
+     "name": "The Lost City",
+     "found": false,
+     "optional": false,
+     "unsure": false,
+     "locked": false,
+     "opensAfter": null
+    }
+   ]
+  },
+  "levelling": {
+   "rating": "good",
+   "reason": "Decent experience when run again in a new instance, with an easy optional boss.",
+   "sources": [
+    "https://gamerant.com/path-exile-2-best-places-farm-xp-poe2/",
+    "https://www.mmoexp.com/News/best-places-to-farm-xp-in-path-of-exile-2.html"
+   ]
+  },
+  "tips": [
+   "If Kabala is not on the first edge, tag the exit checkpoint and sweep the other edge."
+  ],
+  "layout": {
+   "shape": "open",
+   "entrance": "SW",
+   "exit": {
+    "direction": "NE",
+    "rule": "exit is usually the corner opposite the entrance, after a big bridge",
+    "confidence": "medium"
+   },
+   "pois": [
+    {
+     "kind": "sideboss",
+     "label": "Venom Pit (Kabala)",
+     "note": "always in the middle third toward the exit, before the sand turns to stone tiles",
+     "short": "middle third, before the stone tiles",
+     "at": "C"
+    },
+    {
+     "kind": "deadend",
+     "label": "Abandoned Prayer stairs",
+     "note": "optional amulet",
+     "short": "optional amulet"
+    },
+    {
+     "kind": "exit",
+     "label": "The Lost City",
+     "at": "NE",
+     "note": "usually the corner opposite the entrance, after a big bridge",
+     "short": "usually the corner opposite the…"
+    }
+   ],
+   "confidence": "medium",
+   "note": "Spawn and key spots sit on the corners of a square in the middle; about 8 learnable variants. Sketch frame: entrance drawn at SW; the real zone rotates or mirrors by seed, so read compass points relative to where you enter."
+  },
+  "yourNote": null,
+  "yourNoteScope": null,
+  "sources": [
+   "https://mobalytics.gg/poe-2/guides/campaign-layout-act-2",
+   "https://domistae.github.io/poe2-leveling/poe2_act2_guide.html",
+   "https://maxroll.gg/poe2/getting-started/path-of-exile-2-campaign-guide",
+   "https://poe2db.tw/us/Act_2",
+   "https://web.archive.org/web/20260109134343/https://mobalytics.gg/poe-2/guides/campaign-layout-act-2",
+   "https://gamerant.com/path-exile-2-best-places-farm-xp-poe2/",
+   "https://www.mmoexp.com/News/best-places-to-farm-xp-in-path-of-exile-2.html"
+  ],
+  "contentRevision": "0.5.5 r5",
+  "contentVersion": {
+   "notesPatch": "0.5.5",
+   "dataVersion": null,
+   "dataPatch": null,
+   "newer": false,
+   "message": "zone notes are for 0.5.5"
+  },
+  "game": {
+   "lastLine": 1795544440.0,
+   "running": true,
+   "quietSeconds": 0
+  },
+  "filterStage": null,
+  "filterWarning": null,
+  "rewardsToCollect": [],
+  "nextZones": [
+   {
+    "id": "G2_4_2",
+    "name": "The Lost City",
+    "objective": "Cross both halves of the city to the Buried Shrines.",
+    "levelling": null,
+    "areaLevel": 22
+   },
+   {
+    "id": "G2_4_3",
+    "name": "Buried Shrines",
+    "objective": "Kill Azarian and take the Essence of Water.",
+    "levelling": null,
+    "areaLevel": 23
+   }
+  ],
+  "filter": null,
+  "afk": false,
+  "afkSince": null,
+  "afkReason": null,
+  "controller": false,
+  "zoneAfkSeconds": 0,
+  "run": {
+   "id": 1,
+   "character": "ExampleSorceress",
+   "class": "Sorceress",
+   "label": null,
+   "level": 56,
+   "partial": false,
+   "startArea": "G1_1",
+   "startAreaName": "The Riverbank",
+   "identity": {
+    "status": "confirmed"
+   },
+   "seconds": 965.0,
+   "actSeconds": 325.0,
+   "actFieldSeconds": 25.0,
+   "actTownSeconds": 300.0,
+   "afkSeconds": 0,
+   "actAfkSeconds": 0.0,
+   "unknownGaps": 0,
+   "deaths": 0,
+   "deathsThisAct": 0,
+   "levelState": "over",
+   "levelGap": -34,
+   "best": null,
+   "baselineRun": null,
+   "passivePoints": {
+    "earned": 55,
+    "spent": 0,
+    "unspent": 55,
+    "estimate": true,
+    "source": "estimate",
+    "inferredWeaponSet": 0,
+    "unconfirmed": 4,
+    "assumed": 0,
+    "overspent": 0,
+    "weaponSet": {
+     "earned": 0,
+     "spent": 0,
+     "perSet": [
+      0,
+      0
+     ],
+     "unspent": 0,
+     "unconfirmed": 4,
+     "assumed": 0
+    }
+   },
+   "versusBest": {
+    "zoneBest": null,
+    "atEntry": 940.0,
+    "bestAtEntry": null,
+    "entryDelta": null
+   },
+   "splits": {
+    "act": "Act II",
+    "current": "G2_4_1",
+    "baselineRun": null,
+    "hasBest": false,
+    "zones": [
+     {
+      "area": "G2_1",
+      "name": "Vastiri Outskirts",
+      "shortName": "Vastiri Outskirts",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0.0,
+      "atEntry": null,
+      "anyOrder": false,
+      "best": null,
+      "bestAtEntry": null,
+      "record": null
+     },
+     {
+      "area": "G2_3",
+      "name": "The Halani Gates",
+      "shortName": "Halani Gates",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0.0,
+      "atEntry": null,
+      "anyOrder": false,
+      "best": null,
+      "bestAtEntry": null,
+      "record": null
+     },
+     {
+      "area": "G2_10_1",
+      "name": "Mawdun Quarry",
+      "shortName": "Mawdun Quarry",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0.0,
+      "atEntry": null,
+      "anyOrder": false,
+      "best": null,
+      "bestAtEntry": null,
+      "record": null
+     },
+     {
+      "area": "G2_10_2",
+      "name": "Mawdun Mine",
+      "shortName": "Mawdun Mine",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0.0,
+      "atEntry": null,
+      "anyOrder": false,
+      "best": null,
+      "bestAtEntry": null,
+      "record": null
+     },
+     {
+      "area": "G2_2",
+      "name": "Traitor's Passage",
+      "shortName": "Traitor's Passage",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0.0,
+      "atEntry": null,
+      "anyOrder": false,
+      "best": null,
+      "bestAtEntry": null,
+      "record": null
+     },
+     {
+      "area": "G2_5_1",
+      "name": "Mastodon Badlands",
+      "shortName": "Mastodon Badlands",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0.0,
+      "atEntry": null,
+      "anyOrder": false,
+      "best": null,
+      "bestAtEntry": null,
+      "record": null
+     },
+     {
+      "area": "G2_5_2",
+      "name": "The Bone Pits",
+      "shortName": "Bone Pits",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0.0,
+      "atEntry": null,
+      "anyOrder": false,
+      "best": null,
+      "bestAtEntry": null,
+      "record": null
+     },
+     {
+      "area": "G2_4_1",
+      "name": "Keth",
+      "shortName": "Keth",
+      "status": "current",
+      "seconds": 25.0,
+      "afkSeconds": 0.0,
+      "atEntry": 940.0,
+      "anyOrder": false,
+      "best": null,
+      "bestAtEntry": null,
+      "record": null
+     },
+     {
+      "area": "G2_4_2",
+      "name": "The Lost City",
+      "shortName": "Lost City",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0.0,
+      "atEntry": null,
+      "anyOrder": false,
+      "best": null,
+      "bestAtEntry": null,
+      "record": null
+     },
+     {
+      "area": "G2_4_3",
+      "name": "Buried Shrines",
+      "shortName": "Buried Shrines",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0.0,
+      "atEntry": null,
+      "anyOrder": false,
+      "best": null,
+      "bestAtEntry": null,
+      "record": null
+     },
+     {
+      "area": "G2_6",
+      "name": "Valley of the Titans",
+      "shortName": "Valley",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0.0,
+      "atEntry": null,
+      "anyOrder": false,
+      "best": null,
+      "bestAtEntry": null,
+      "record": null
+     },
+     {
+      "area": "G2_7",
+      "name": "The Titan Grotto",
+      "shortName": "Titan Grotto",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0.0,
+      "atEntry": null,
+      "anyOrder": false,
+      "best": null,
+      "bestAtEntry": null,
+      "record": null
+     },
+     {
+      "area": "G2_8",
+      "name": "Deshar",
+      "shortName": "Deshar",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0.0,
+      "atEntry": null,
+      "anyOrder": false,
+      "best": null,
+      "bestAtEntry": null,
+      "record": null
+     },
+     {
+      "area": "G2_9_1",
+      "name": "Path of Mourning",
+      "shortName": "Path of Mourning",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0.0,
+      "atEntry": null,
+      "anyOrder": false,
+      "best": null,
+      "bestAtEntry": null,
+      "record": null
+     },
+     {
+      "area": "G2_9_2",
+      "name": "The Spires of Deshar",
+      "shortName": "Spires of Deshar",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0.0,
+      "atEntry": null,
+      "anyOrder": false,
+      "best": null,
+      "bestAtEntry": null,
+      "record": null
+     },
+     {
+      "area": "G2_13",
+      "name": "Trial of the Sekhemas",
+      "shortName": "Trial",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0.0,
+      "atEntry": null,
+      "anyOrder": false,
+      "best": null,
+      "bestAtEntry": null,
+      "record": null
+     },
+     {
+      "area": "G2_12",
+      "name": "Dreadnought",
+      "shortName": "Dreadnought",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0.0,
+      "atEntry": null,
+      "anyOrder": false,
+      "best": null,
+      "bestAtEntry": null,
+      "record": null
+     }
+    ]
+   },
+   "baselineMatch": null,
+   "baselineClass": null,
+   "uncutGems": {
+    "collected": 0,
+    "available": 15
+   },
+   "projection": {
+    "factor": 1.2,
+    "act": {
+     "eta": 325.0,
+     "pace": null,
+     "remaining": 0.0,
+     "ratio": null,
+     "fallback": [],
+     "unknown": [
+      "G2_1",
+      "G2_3",
+      "G2_10_1",
+      "G2_10_2",
+      "G2_2",
+      "G2_5_1",
+      "G2_5_2",
+      "G2_4_1",
+      "G2_4_2",
+      "G2_4_3",
+      "G2_6",
+      "G2_7",
+      "G2_8",
+      "G2_9_1",
+      "G2_9_2",
+      "G2_13",
+      "G2_12"
+     ],
+     "baseline": null
+    },
+    "run": {
+     "eta": 965.0,
+     "pace": null,
+     "baseline": null,
+     "partial": true,
+     "missing": 2,
+     "fallbackActs": []
+    }
+   },
+   "paceBar": null
+  },
+  "buildPlan": null,
+  "sideBosses": [
+   {
+    "name": "Balbala, the Traitor",
+    "zone": "Traitor's Passage",
+    "here": false,
+    "reward": "Djinn Barya (opens Trial of the Sekhemas, first Ascendancy)",
+    "upgrade": null,
+    "kind": null,
+    "verdict": "skip",
+    "status": "pending",
+    "progress": "open",
+    "confidence": "medium",
+    "manual": false,
+    "gems": []
+   },
+   {
+    "name": "L'im the Impaler",
+    "zone": "The Halani Gates",
+    "here": false,
+    "reward": "Level 6 uncut skill gem (poe2db); nothing permanent",
+    "upgrade": null,
+    "kind": null,
+    "verdict": "skip",
+    "status": "pending",
+    "progress": "open",
+    "confidence": "medium",
+    "manual": false,
+    "gems": [
+     {
+      "type": "skill",
+      "level": 6
+     }
+    ]
+   },
+   {
+    "name": "Kabala, Constrictor Queen",
+    "zone": "Keth",
+    "here": true,
+    "reward": "+2 Passive Skill Points and 2 Weapon Set Passive Skill Points (Book of Specialisation)",
+    "upgrade": "+2 passives",
+    "kind": "passives",
+    "verdict": "must",
+    "status": "here",
+    "progress": "open",
+    "confidence": "high",
+    "manual": false,
+    "gems": []
+   },
+   {
+    "name": "Relic Altar (Ancient Vows)",
+    "zone": "Valley of the Titans",
+    "here": false,
+    "reward": "+1 Charm Slot and a charm buff choice",
+    "upgrade": "+1 charm slot",
+    "kind": "charm",
+    "verdict": "must",
+    "status": "pending",
+    "progress": "open",
+    "confidence": "high",
+    "manual": true,
+    "gems": []
+   },
+   {
+    "name": "Fallen Dekhara (Tradition's Toll)",
+    "zone": "Deshar",
+    "here": false,
+    "reward": "+2 Passive Skill Points and 2 Weapon Set Passive Skill Points (Book of Specialisation)",
+    "upgrade": "+2 passives",
+    "kind": "passives",
+    "verdict": "must",
+    "status": "pending",
+    "progress": "open",
+    "confidence": "high",
+    "manual": true,
+    "gems": []
+   },
+   {
+    "name": "Sisters of Garukhan",
+    "zone": "The Spires of Deshar",
+    "here": false,
+    "reward": "+10% Lightning Resistance",
+    "upgrade": "+10% lightning res",
+    "kind": "lightning",
+    "verdict": "must",
+    "status": "pending",
+    "progress": "open",
+    "confidence": "high",
+    "manual": true,
+    "gems": []
+   },
+   {
+    "name": "Trial of the Sekhemas",
+    "zone": "Trial of the Sekhemas",
+    "here": false,
+    "reward": "2 Ascendancy Passive Skill Points (needs a Djinn Barya)",
+    "upgrade": "+2 ascendancy",
+    "kind": "ascendancy",
+    "verdict": "must",
+    "status": "pending",
+    "progress": "open",
+    "confidence": "high",
+    "manual": true,
+    "gems": []
+   },
+   {
+    "name": "Golden Chest (Lost City)",
+    "zone": "The Lost City",
+    "here": false,
+    "reward": "Level 6 uncut spirit gem on the first opening",
+    "upgrade": null,
+    "kind": null,
+    "verdict": "skip",
+    "status": "pending",
+    "progress": "open",
+    "confidence": "medium",
+    "manual": true,
+    "gems": [
+     {
+      "type": "spirit",
+      "level": 6
+     }
+    ]
+   },
+   {
+    "name": "Shrine of Bones (Mastodon Badlands)",
+    "zone": "Mastodon Badlands",
+    "here": false,
+    "reward": "Uncut support gem (level 1 or 2; maxroll's pages disagree)",
+    "upgrade": null,
+    "kind": null,
+    "verdict": "skip",
+    "status": "pending",
+    "progress": "open",
+    "confidence": "medium",
+    "manual": true,
+    "gems": [
+     {
+      "type": "support"
+     }
+    ]
+   },
+   {
+    "name": "Hushed Urn (Path of Mourning)",
+    "zone": "Path of Mourning",
+    "here": false,
+    "reward": "Level 2 uncut support gem from the Shifting Vases",
+    "upgrade": null,
+    "kind": null,
+    "verdict": "skip",
+    "status": "pending",
+    "progress": "open",
+    "confidence": "medium",
+    "manual": true,
+    "gems": [
+     {
+      "type": "support",
+      "level": 2
+     }
+    ]
+   },
+   {
+    "name": "Guarded Sarcophagus (Buried Shrines)",
+    "zone": "Buried Shrines",
+    "here": false,
+    "reward": "An uncut gem, type not stated in sources",
+    "upgrade": null,
+    "kind": null,
+    "verdict": "skip",
+    "status": "pending",
+    "progress": "open",
+    "confidence": "low",
+    "manual": true,
+    "gems": [
+     {
+      "type": "skill"
+     }
+    ]
+   }
+  ],
+  "upgrades": {
+   "act": "Act II",
+   "items": [
+    {
+     "name": "Kabala, Constrictor Queen",
+     "upgrade": "+2 passives",
+     "kind": "passives",
+     "reward": "+2 Passive Skill Points and 2 Weapon Set Passive Skill Points (Book of Specialisation)",
+     "zone": "G2_4_1",
+     "zoneName": "Keth",
+     "here": true,
+     "status": "here",
+     "progress": "open",
+     "manual": false,
+     "auto": false,
+     "verdict": "must",
+     "confidence": "high",
+     "options": null,
+     "pick": null,
+     "choice": null
+    },
+    {
+     "name": "Relic Altar (Ancient Vows)",
+     "upgrade": "+1 charm slot",
+     "kind": "charm",
+     "reward": "+1 Charm Slot and a charm buff choice",
+     "zone": "G2_6",
+     "zoneName": "Valley of the Titans",
+     "here": false,
+     "status": "open",
+     "progress": "open",
+     "manual": true,
+     "auto": false,
+     "verdict": "must",
+     "confidence": "high",
+     "options": [
+      {
+       "id": "duration",
+       "label": "+30% charm duration",
+       "kind": "charm"
+      },
+      {
+       "id": "other",
+       "label": "other charm buff",
+       "kind": "charm"
+      }
+     ],
+     "pick": "Pick 1 of 2: +30% charm duration · other charm buff",
+     "choice": null
+    },
+    {
+     "name": "Fallen Dekhara (Tradition's Toll)",
+     "upgrade": "+2 passives",
+     "kind": "passives",
+     "reward": "+2 Passive Skill Points and 2 Weapon Set Passive Skill Points (Book of Specialisation)",
+     "zone": "G2_8",
+     "zoneName": "Deshar",
+     "here": false,
+     "status": "open",
+     "progress": "open",
+     "manual": true,
+     "auto": false,
+     "verdict": "must",
+     "confidence": "high",
+     "options": null,
+     "pick": null,
+     "choice": null
+    },
+    {
+     "name": "Sisters of Garukhan",
+     "upgrade": "+10% lightning res",
+     "kind": "lightning",
+     "reward": "+10% Lightning Resistance",
+     "zone": "G2_9_2",
+     "zoneName": "The Spires of Deshar",
+     "here": false,
+     "status": "open",
+     "progress": "open",
+     "manual": true,
+     "auto": false,
+     "verdict": "must",
+     "confidence": "high",
+     "options": null,
+     "pick": null,
+     "choice": null
+    },
+    {
+     "name": "Trial of the Sekhemas",
+     "upgrade": "+2 ascendancy",
+     "kind": "ascendancy",
+     "reward": "2 Ascendancy Passive Skill Points (needs a Djinn Barya)",
+     "zone": "G2_13",
+     "zoneName": "Trial of the Sekhemas",
+     "here": false,
+     "status": "open",
+     "progress": "open",
+     "manual": true,
+     "auto": false,
+     "verdict": "must",
+     "confidence": "high",
+     "options": null,
+     "pick": null,
+     "choice": null
+    }
+   ],
+   "done": 0,
+   "total": 5,
+   "earlier": [],
+   "ascendancy": 0
+  },
+  "nextTrial": {
+   "name": "Trial of the Sekhemas",
+   "zone": "G2_13",
+   "zoneName": "Trial of the Sekhemas",
+   "areaLevel": 22,
+   "key": "Djinn Barya",
+   "keyFrom": "Balbala in the Traitor's Passage, or the two vultures in Deshar",
+   "number": 1,
+   "level": 56,
+   "planLevel": null,
+   "check": null,
+   "ready": true,
+   "now": false
+  },
+  "zoneComplete": false,
+  "leftBehind": null,
+  "lastAct": null,
+  "levelAdvice": null,
+  "visitingAhead": null,
+  "orderHint": null,
+  "campaign": null,
+  "drop": {
+   "item": "Kabala Clan Relic",
+   "from": "snakes in Keth",
+   "neededFor": "Relic Altar (+1 charm slot)",
+   "count": 1,
+   "optional": false,
+   "step": "0",
+   "words": "Kill for Kabala Clan Relic",
+   "long": "Kill until: Kabala Clan Relic drops"
+  },
+  "chains": [
+   {
+    "id": "traditions-toll",
+    "quest": "Tradition's Toll",
+    "optional": false,
+    "total": 2,
+    "due": 0,
+    "started": false,
+    "links": [
+     {
+      "at": "G2_8",
+      "atName": "Deshar",
+      "do": "Loot the letter from the Fallen Dekhara",
+      "done": false
+     },
+     {
+      "at": "G2_town",
+      "atName": "The Ardura Caravan",
+      "do": "Give the letter to Shambrin",
+      "done": false
+     }
+    ]
+   }
+  ],
+  "chainLink": null,
+  "unrecognisedRewards": [],
+  "actDots": [
+   {
+    "zone": "G2_1",
+    "name": "Vastiri Outskirts",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G2_3",
+    "name": "The Halani Gates",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G2_10_1",
+    "name": "Mawdun Quarry",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G2_10_2",
+    "name": "Mawdun Mine",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G2_2",
+    "name": "Traitor's Passage",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G2_5_1",
+    "name": "Mastodon Badlands",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G2_5_2",
+    "name": "The Bone Pits",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G2_4_1",
+    "name": "Keth",
+    "state": "current",
+    "mark": "open",
+    "ups": [
+     {
+      "kind": "passives",
+      "upgrade": "+2 passives",
+      "status": "todo"
+     }
+    ]
+   },
+   {
+    "zone": "G2_4_2",
+    "name": "The Lost City",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G2_4_3",
+    "name": "Buried Shrines",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G2_6",
+    "name": "Valley of the Titans",
+    "state": "ahead",
+    "mark": "open",
+    "ups": [
+     {
+      "kind": "charm",
+      "upgrade": "+1 charm slot",
+      "status": "todo"
+     }
+    ]
+   },
+   {
+    "zone": "G2_7",
+    "name": "The Titan Grotto",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G2_8",
+    "name": "Deshar",
+    "state": "ahead",
+    "mark": "open",
+    "ups": [
+     {
+      "kind": "passives",
+      "upgrade": "+2 passives",
+      "status": "todo"
+     }
+    ]
+   },
+   {
+    "zone": "G2_9_1",
+    "name": "Path of Mourning",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G2_9_2",
+    "name": "The Spires of Deshar",
+    "state": "ahead",
+    "mark": "open",
+    "ups": [
+     {
+      "kind": "lightning",
+      "upgrade": "+10% lightning res",
+      "status": "todo"
+     }
+    ]
+   },
+   {
+    "zone": "G2_13",
+    "name": "Trial of the Sekhemas",
+    "state": "ahead",
+    "mark": "open",
+    "ups": [
+     {
+      "kind": "ascendancy",
+      "upgrade": "+2 ascendancy",
+      "status": "todo"
+     }
+    ]
+   },
+   {
+    "zone": "G2_12",
+    "name": "Dreadnought",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   }
+  ],
+  "hero": {
+   "kind": "drop",
+   "big": "Kabala Clan Relic",
+   "label": "kill until it drops · for Relic Altar (+1 charm slot)",
+   "icon": "drop",
+   "tone": "todo"
+  },
+  "verdict": {
+   "kind": "drop",
+   "headline": "Kill for Kabala Clan Relic",
+   "tone": "todo",
+   "upgrade": {
+    "upgrade": "+2 passives",
+    "kind": "passives",
+    "name": "Kabala, Constrictor Queen",
+    "more": 0
+   },
+   "level": null,
+   "band": false,
+   "severity": "none",
+   "nextUpgrade": {
+    "upgrade": "+1 charm slot",
+    "kind": "charm",
+    "zone": "G2_6",
+    "zoneName": "Valley of the Titans",
+    "distance": 3
+   },
+   "visiting": null,
+   "drop": {
+    "item": "Kabala Clan Relic",
+    "from": "snakes in Keth",
+    "neededFor": "Relic Altar (+1 charm slot)",
+    "count": 1,
+    "optional": false,
+    "step": "0",
+    "words": "Kill for Kabala Clan Relic",
+    "long": "Kill until: Kabala Clan Relic drops"
+   }
+  }
+ }
+}

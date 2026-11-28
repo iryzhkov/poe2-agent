@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import shutil
 import socket
+import sqlite3
 import subprocess
 import tempfile
 import time
@@ -247,6 +248,46 @@ def _pob_check(probes: Probes) -> Check:
                  "only the build tools need it; the companion, filters and searches work without it")
 
 
+def _content_checks() -> list[Check]:
+    """The zone notes' patch against the game data, and content the companion saw that the notes
+    do not know. Informational only; the database is skipped when the companion has not run."""
+    from .companion import unknown
+    from .companion.content import Content
+    from .companion.tracker import Tracker
+
+    try:
+        content = Content()
+    except (OSError, ValueError) as exc:
+        return [Check("zone notes", "warn", f"the zone notes could not be read: {exc}")]
+    checks = []
+    hint = unknown.content_version_hint(content)
+    if hint is not None:
+        status = "info" if hint["newer"] or hint["dataVersion"] is None else "ok"
+        checks.append(Check("zone notes", status, hint["message"],
+                            "the game is newer than the notes: poe2 content unknown lists new zones and rewards seen"
+                            if hint["newer"] else None))
+    db = paths.home() / "companion.db"
+    if not db.is_file():
+        return checks
+    try:
+        tracker = Tracker(db)
+        try:
+            found = unknown.unknown_content(tracker, content)
+        finally:
+            tracker.close()
+    except (OSError, sqlite3.Error) as exc:
+        return checks + [Check("unknown content", "warn", f"could not read {db}: {exc}")]
+    zones, rewards = len(found["zones"]), len(found["rewards"])
+    if not zones and not rewards:
+        checks.append(Check("unknown content", "ok", "every campaign zone and reward line the companion saw is in the zone notes"))
+    else:
+        checks.append(Check("unknown content", "info",
+                            f"{zones} zone{'s' if zones != 1 else ''} and {rewards} reward line{'s' if rewards != 1 else ''} "
+                            "seen by the companion are not in the zone notes",
+                            "poe2 content unknown prints them as a YAML stub for the zone notes"))
+    return checks
+
+
 def run(probes: Probes | None = None) -> list[Check]:
     probes = probes or Probes()
     first = _settings_check()
@@ -272,6 +313,7 @@ def run(probes: Probes | None = None) -> list[Check]:
     checks.append(_pob_check(probes))
     enabled, why = settings.trade_studies()
     checks.append(Check("trade studies", "info", f"{'on' if enabled else 'off'} ({why})"))
+    checks += _content_checks()
     return checks
 
 

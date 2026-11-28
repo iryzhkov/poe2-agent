@@ -85,10 +85,11 @@ create table if not exists step_marks (
 );
 -- Permanent rewards the game announced ("You have received 2 Passive Skill Points."): kind is
 -- passives, weaponSet, ascendancy, spirit, fire, cold, lightning, life, mana, charm, flask,
--- defences or boon; character is the name in "<name> has received ..." (null for "You").
+-- defences, boon or other (not recognised); character is the name in "<name> has received ..." (null
+-- for "You"); lost is 1 for "<name> has lost ...", a picked buff given up for another one.
 create table if not exists rewards (
   run_id integer not null, time real not null, area text, kind text not null, amount integer, text text not null,
-  character text
+  character text, lost integer not null default 0
 );
 create unique index if not exists rewards_once on rewards(run_id, time, text);
 -- The coaching journal (journal.py): notable moments, read by agents after a cursor (the id).
@@ -107,6 +108,7 @@ _ADDED_COLUMNS = {
     "runs": (("partial", "integer not null default 0"), ("start_area", "text"), ("content_rev", "text")),
     "visits": (("reason", "text"),),
     "bosses": (("confirmed", "real"), ("collected", "real")),
+    "rewards": (("lost", "integer not null default 0"),),
 }
 
 
@@ -264,6 +266,15 @@ class Tracker:
 
     def active_run(self) -> sqlite3.Row | None:
         return self.db.execute("select * from runs where status = 'active' order by id desc limit 1").fetchone()
+
+    def last_run(self) -> sqlite3.Row | None:
+        """The run the page falls back on while none is active (stopped by hand, finished, between
+        sessions): the active one if any, else the latest one that was not abandoned, else the latest."""
+        return (
+            self.active_run()
+            or self.db.execute("select * from runs where status != 'abandoned' order by started desc, id desc limit 1").fetchone()
+            or self.db.execute("select * from runs order by started desc, id desc limit 1").fetchone()
+        )
 
     def mapping(self) -> bool:
         area = self.area or ""
@@ -593,6 +604,24 @@ class Tracker:
         )
         return True
 
+    def _on_defeat(self, event: Event) -> bool:
+        """A line the content names as a boss's defeat (Content.defeat_lines): the boss is beaten, in
+        the log's own words, so it counts as confirmed without a tap. Heard outside the boss's zone
+        (zones, when the content gives them) it proves nothing. The player's word that the boss is
+        not beaten (confirmed = 0) still wins."""
+        run = self.active_run()
+        zones = event.data.get("zones") or []
+        if run is None or (zones and self.area not in zones):
+            return False
+        self.db.execute(
+            "insert into bosses (run_id, name, area, first_seen, confirmed) values (?, ?, ?, ?, ?) "
+            "on conflict (run_id, name) do update set first_seen = coalesce(bosses.first_seen, excluded.first_seen), "
+            "area = coalesce(bosses.area, excluded.area), "
+            "confirmed = case when bosses.confirmed = 0 then 0 else coalesce(bosses.confirmed, excluded.confirmed) end",
+            (run["id"], event.data["boss"], self.area, event.time, event.time),
+        )
+        return True
+
     def set_boss(self, run_id: int, name: str, status: str, when: float | None = None) -> None:
         """The player's word on a side boss: confirmed (beaten), collected (reward taken) or open
         (undo). The log's own evidence (first_seen) is kept either way."""
@@ -630,8 +659,8 @@ class Tracker:
 
     def _store_reward(self, run_id: int, area: str | None, event: Event) -> bool:
         cursor = self.db.execute(
-            "insert or ignore into rewards (run_id, time, area, kind, amount, text, character) values (?, ?, ?, ?, ?, ?, ?)",
-            (run_id, event.time, area, event.data["kind"], event.data.get("amount"), event.data["text"], event.data.get("character")),
+            "insert or ignore into rewards (run_id, time, area, kind, amount, text, character, lost) values (?, ?, ?, ?, ?, ?, ?, ?)",
+            (run_id, event.time, area, event.data["kind"], event.data.get("amount"), event.data["text"], event.data.get("character"), int(bool(event.data.get("lost")))),
         )
         return cursor.rowcount > 0
 
@@ -651,7 +680,7 @@ class Tracker:
 
         added = 0
         for line in lines:
-            if "received" not in line and "Trialmaster" not in line:
+            if "received" not in line and "has lost" not in line and "Trialmaster" not in line:
                 continue
             event = parse_line(line)
             if event is None or event.kind != "reward":

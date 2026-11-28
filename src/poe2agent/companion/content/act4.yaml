@@ -26,13 +26,42 @@ route:
 - G4_10
 - G4_11_1a
 - G4_11_2
+chains:
+- id: omniphobia
+  quest: Omniphobia
+  # Journey's End is off the route: shown only once Captain Hartlin has been met.
+  optional: true
+  links:
+  - {at: G4_2_2, do: Kill Captain Hartlin and loot the Verisium, detect: {boss: Captain Hartlin}}
+  - {at: G4_town, do: Get the Verisium Spikes from Dannig}
+  - {at: G4_2_2, do: Return to Freya and kill Omniphobia, detect: {boss: 'Omniphobia, Fear Manifest'}}
+  - {at: G4_town, do: Talk to Tujen for the reward, detect: {upgrade: 'Omniphobia, Fear Manifest'}}
+- id: shark-fin
+  quest: The Shark Fin
+  optional: true
+  links:
+  - {at: G4_3_1, do: Kill The Great White One and take the Shark Fin, detect: {boss: The Great White One}}
+  - {at: G4_11_1a, do: Give the Shark Fin to Kaimana and pick a boon, detect: {upgrade: The Great White One}}
+# The act's last boss and his words once beaten, then the Hooded One's (from a 0.5.5 Client.txt).
+# The last act with a route: beating Tavakai ends the campaign as far as these notes go.
+actBoss:
+  name: Tavakai
+  zone: G4_11_2
+  defeat:
+  - {speaker: Tavakai, line: 'What... what have I done?'}
+  - {speaker: The Hooded One, line: 'It is over, Tavakai.'}
 sideBosses:
 - id: great-white-one
   name: The Great White One
   zone: G4_3_1
   reward: 'Shark Fin; hand to Kaimana in Ngakanu for a permanent defence choice: Kaom''s 30% increased Defences,
     or Rakiata''s armour-to-elemental, deflection and recharge benefits'
-  upgrade: +30% defences
+  upgrade: defence choice
+  # Rakiata's pick is announced as three lines (armour to elemental, deflection, recharge); Kaom's
+  # wording is not in a log yet, so it matches any increased defences line.
+  options:
+  - {id: kaom, label: +30% defences, kind: defences, match: 'increased (?:Global )?Defences'}
+  - {id: rakiata, label: armour→ele/deflect, kind: boon, match: 'Armour also applies to Elemental|Deflection Rating|Energy Shield Recharge'}
   verdict: recommended
   reason: Permanent defence bonus worth taking for progression; a pure any% run may skip the off-path fight and turn-in.
   confidence: high
@@ -42,6 +71,10 @@ sideBosses:
   zone: G4_5_1
   reward: Choice of 30% increased Life or Mana Recovery from Flasks
   upgrade: +30% flask recovery
+  # The pick can be swapped at the altar later: the log says "has lost" for the old one.
+  options:
+  - {id: life, label: +30% life flasks, kind: flask, match: 'Life Recovery from Flasks'}
+  - {id: mana, label: +30% mana flasks, kind: flask, match: 'Mana Recovery from Flasks'}
   verdict: recommended
   reason: 'Not a boss: Chapel Key drops from monsters in the Prison you are already clearing.'
   confidence: high
@@ -89,6 +122,11 @@ sideBosses:
   zone: G4_4_2
   reward: 'A tattoo: +5% Fire, Cold or Lightning Resistance, or +5 to an attribute'
   upgrade: +5% res or attribute
+  options:
+  - {id: fire, label: +5% fire res, kind: fire, match: 'Fire Resistance'}
+  - {id: cold, label: +5% cold res, kind: cold, match: 'Cold Resistance'}
+  - {id: lightning, label: +5% lightning res, kind: lightning, match: 'Lightning Resistance'}
+  - {id: attribute, label: +5 attribute, kind: boon, match: 'to (?:Strength|Dexterity|Intelligence)$'}
   verdict: recommended
   reason: One of three totem tests on the way to Yama, up to +15% elemental resistance in total.
   confidence: high
@@ -98,6 +136,11 @@ sideBosses:
   zone: G4_4_2
   reward: 'A tattoo: +5% Fire, Cold or Lightning Resistance, or +5 to an attribute'
   upgrade: +5% res or attribute
+  options:
+  - {id: fire, label: +5% fire res, kind: fire, match: 'Fire Resistance'}
+  - {id: cold, label: +5% cold res, kind: cold, match: 'Cold Resistance'}
+  - {id: lightning, label: +5% lightning res, kind: lightning, match: 'Lightning Resistance'}
+  - {id: attribute, label: +5 attribute, kind: boon, match: 'to (?:Strength|Dexterity|Intelligence)$'}
   verdict: recommended
   reason: One of three totem tests on the way to Yama, up to +15% elemental resistance in total.
   confidence: high
@@ -107,6 +150,11 @@ sideBosses:
   zone: G4_4_2
   reward: 'A tattoo: +5% Fire, Cold or Lightning Resistance, or +5 to an attribute'
   upgrade: +5% res or attribute
+  options:
+  - {id: fire, label: +5% fire res, kind: fire, match: 'Fire Resistance'}
+  - {id: cold, label: +5% cold res, kind: cold, match: 'Cold Resistance'}
+  - {id: lightning, label: +5% lightning res, kind: lightning, match: 'Lightning Resistance'}
+  - {id: attribute, label: +5 attribute, kind: boon, match: 'to (?:Strength|Dexterity|Intelligence)$'}
   verdict: recommended
   reason: One of three totem tests on the way to Yama, up to +15% elemental resistance in total.
   confidence: high
@@ -114,6 +162,9 @@ sideBosses:
   detect: manual
   name: Yama, the White
   zone: G4_4_2
+  # He yields in the log ("Yama The White", as the game spells it) once beaten.
+  defeat:
+  - {speaker: Yama The White, line: 'Ahhh! Okay, okay. Yama sees you.'}
   reward: +2 Passive Skill Points and 2 Weapon Set Passive Skill Points (Tattoo of Hinekora, after the Trial of the Ancestors)
   upgrade: +2 passives
   passives: 2
@@ -294,6 +345,9 @@ zones:
     objective: Reach Solitary Confinement; use the Goddess of Justice on the way.
     steps:
     - text: Kill monsters until the Chapel Key drops
+      kind: drop
+      drop: {item: Chapel Key, from: monsters in the prison, neededFor: Goddess of Justice (+30% flask recovery), count: 1,
+        doneWhen: {upgrade: Goddess of Justice (Chapel), step: 1}}
     - text: Open the Chapel and kill Forael, the Soulkeeper
       kind: boss
     - text: Use the Goddess of Justice for the flask blessing

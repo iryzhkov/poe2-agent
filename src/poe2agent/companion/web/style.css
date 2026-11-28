@@ -659,6 +659,9 @@ button {
 .ico-defences { color: #c9c9c9; }
 .ico-boon { color: #c9a7ff; }
 .ico-gem { color: #74d7c8; }
+.ico-drop { color: #f0c75e; }
+.ico-trip { color: #f0c75e; }
+.ico-unknown { color: var(--dim); }
 /* Anything here besides the main quest: large tiles for permanent upgrades, small ones for gems. */
 .glance { flex: none; margin-bottom: 1.4em; }
 .gts { display: flex; flex-wrap: wrap; gap: .8em; margin-top: .7em; }
@@ -1458,6 +1461,19 @@ button {
 .tile.tzone.todo .tbx > strong, .tile.tzone.todo .tbx > span { color: #000; }
 .tile.tzone.todo .tbx > span { opacity: .75; }
 .tile.tzone.todo.wordy .tbx > b { font-size: min(20cqh, 8cqw); white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+/* A choice upgrade's options in one short line ("Pick 1 of 2: +30% defences · armour→ele/deflect"),
+   and a drop objective or round-trip link: the words lead, as large as two lines allow. */
+.tile.tzone .tbx > .pick { display: block; font: 700 max(1.25em, 9px)/1.2 Inter, system-ui, sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tile.tzone.todo .tbx > .pick { color: #000; opacity: .9; }
+.tile.tzone.several .tbx > .pick { margin-top: .4em; }
+.tile.tzone.todo.drop .tbx > strong, .tile.tzone.todo.trip .tbx > strong { text-transform: uppercase; letter-spacing: .12em; }
+.tile.tzone.drop .tbx > span, .tile.tzone.trip .tbx > span { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.actrun.campaign .fine { margin-top: .6em; }
+.tile.tzone.campaign .tbx > b.say { color: rgb(61 220 132 / .8); }
+.tile.tzone.unknown .tbx > b.say { color: var(--dim); }
+.upr.unknown { grid-template-columns: 2.2em auto minmax(0, 1fr); cursor: default; }
+.rew.trip { display: grid; grid-template-columns: 2.2em minmax(0, 1fr); column-gap: .8em; align-items: center; }
+.rew.trip .ico { grid-row: span 2; }
 .tile.tzone.clear .tbx > b.say { color: rgb(61 220 132 / .5); }
 .tile.tzone.clear > .ico { color: rgb(61 220 132 / .45); }
 /* Exits: outline only, never filled. The number to find dominates, scaled to the tile's height, with a
