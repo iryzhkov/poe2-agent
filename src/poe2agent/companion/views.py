@@ -1152,7 +1152,10 @@ def zone_verdict(content: Content, area: str | None, state: dict[str, Any]) -> d
     elif visiting:
         kind, headline, tone = "visit", "Visiting ahead", "calm"
     elif level is not None and level["kind"] in ("farm-here", "farm-at") and band:
-        kind, headline, tone = level["kind"], level["words"], "bad" if severity in ("warn", "severe") else "todo"
+        # Farming in a later zone is not this zone's action: it leads with pushing on ("Push on · farm
+        # at Keth"), so it never reads as "farm here now".
+        words = f"Push on · {level['words'][0].lower()}{level['words'][1:]}" if level["kind"] == "farm-at" else level["words"]
+        kind, headline, tone = level["kind"], words, "bad" if severity in ("warn", "severe") else "todo"
     elif to_find:
         kind, headline, tone = "push", f"No upgrade · {to_find} exit{'s' if to_find != 1 else ''}", "calm"
     else:
@@ -2233,12 +2236,19 @@ def permanent_upgrades(
         left_open = [item for item in left_open if item["status"] != "done"]
         if left_open:
             earlier.append({"act": act.get("title") or f"Act {act['act']}", "items": left_open})
+    count = lambda *statuses: sum(1 for item in items if item["status"] in statuses)  # noqa: E731
     return {
         "act": act_doc.get("title"),
         "items": items,
-        "done": sum(1 for item in items if item["status"] == "done"),
+        # done, open (here or still ahead) and missed count this act's items only, so they add up to
+        # total: the page's "done of total this act" and its "open · missed" line are one set.
+        "done": count("done"),
+        "open": count("open", "here"),
+        "missed": count("missed"),
         "total": len(items),
         "earlier": earlier,
+        # What earlier acts left, a separate count the page labels as earlier acts.
+        "earlierMissing": sum(len(group["items"]) for group in earlier),
         "ascendancy": ascendancy,
     }
 

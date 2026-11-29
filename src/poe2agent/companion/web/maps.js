@@ -224,8 +224,9 @@ function summaryHtml(m) {
     // The slowest map's name sits under its time, not on a line of its own.
     stat("Slowest", s.slowest ? `${clock(s.slowest.seconds)}` : "–", "", s.slowest ? s.slowest.name : ""),
     // Red only from one death in every four maps: an occasional death is no alarm.
-    stat("Deaths per map", s.deathsPerMap != null ? String(s.deathsPerMap) : "–", s.deathsPerMap != null && s.deathsPerMap >= DEATHS_PER_MAP_BAD ? "bad" : ""),
-    stat("Hideout between", s.hideoutSeconds != null ? clock(s.hideoutSeconds) : "–"),
+    stat("Deaths/map", s.deathsPerMap != null ? String(s.deathsPerMap) : "–", s.deathsPerMap != null && s.deathsPerMap >= DEATHS_PER_MAP_BAD ? "bad" : ""),
+    // Time in the hideout between two maps; a short label keeps every label on one line on a phone.
+    stat("In hideout", s.hideoutSeconds != null ? clock(s.hideoutSeconds) : "–"),
   ].join("");
   const xp = m.xp && m.xp.rate != null
     ? `<div class="hxp" title="${esc(m.xp.note || "")}"><span class="lab">XP</span><b>${esc(m.xp.rateWords)}</b><span>${esc(m.xp.minutes == null ? "" : m.xp.minutes < 1 ? "next level any minute" : `next level ~${Math.round(m.xp.minutes)} min`)}</span></div>`

@@ -746,7 +746,10 @@
     }
    ],
    "done": 8,
+   "open": 0,
+   "missed": 0,
    "total": 8,
+   "earlierMissing": 0,
    "earlier": [],
    "ascendancy": 4
   },

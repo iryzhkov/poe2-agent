@@ -951,7 +951,9 @@ the step list, so the card and the list never disagree about which step gives wh
 one, outline only, is the exits: the number still to find as large as the tile's height, with a
 door pip per exit beside it (hollow amber to find, filled dim green found, a padlock while locked;
 at most four, then "+n"). With every open exit found and a locked one left, the open exit the route
-goes on through (its next zone) leads ("Exit to Infested Barrens") and the locked one is a line
+goes on through (its next zone) leads ("Exit to Infested Barrens", labelled "Exit now"; while
+something in the zone is still to do, a level to farm here, an upgrade or an item to collect, it is
+"Open exit · Infested Barrens", labelled "Exit found") and the locked one is a line
 under it in the route's words ("Matlan Waterways locked · return later: use the Large Soul Core on
 the Stone Altar"); when no open exit is the way on, what opens the locked one leads in amber at an
 exit name's size ("Use the Soul Core altar", or "Exit locked"), where it leads under it ("Opens
@@ -959,14 +961,16 @@ Matlan Waterways"), and the count is a small grey note; "All found"
 turns green only once every known exit is found. Lit means "to do here": everything clear is quiet,
 at about 40% luminance and without a border. Yellow is only for things to do in the zone.
 
-Under level is said once. One or two levels short shows in the level chip ("−2"). From three levels a
-band takes the top of the tile area (the tiles get shorter, nothing below moves): its largest text is
-the levelling verdict ("Farm at Keth"), the deficit second ("−6 vs zone · in 2 zones"; "ahead" is kept
-for doing well), and a gauge runs from the character's level to the level to reach ("15 — 21 zone",
+Under the zone's level the level chip is always the red deficit ("−2", "−6"). From three levels a
+band takes the top of the tile area as well (the tiles get shorter, nothing below moves): its largest
+text is the levelling verdict ("Farm to 20"), the deficit second ("−5 vs zone · good XP here"), and a
+gauge runs from the character's level to the level to reach ("15 — 21 zone",
 labelled "zone" when that is the zone's level). Before an act boss the boss's own level is named as
 its target ("boss target level 14, you're 12"), apart from the zone level. Three or four levels short
 is a dark burgundy band with red type and a fat left bar; five or more is filled red; farming advice
-while on level is amber. The band pulses once when the deficit changes. The page's background takes a
+while on level is amber. Advice for a later zone is not this zone's action: it leads with "Push on"
+and names the zone under it ("Farm at Keth in 2 zones · −6 vs zone"; "ahead" is kept for doing well),
+always in the dark band, never the filled one. The band pulses once when the deficit changes. The page's background takes a
 dark tint for peripheral vision: red while three or more levels under, else amber while an upgrade
 here is still to do.
 
@@ -990,7 +994,7 @@ clients, and `actDots` (each zone's progress and upgrade mark), which the strip 
 Only news moves: the widget that changed (a new
 zone, an upgrade collected, an exit found, the level status) pulses once for 0.6 s, or only flashes with
 reduced motion. A live zone change shows the zone's verdict full screen in its colour for four and a
-half seconds ("+2 passives" amber, "Farm at Keth" red, "No upgrade · 1 exit" grey), which then
+half seconds ("+2 passives" amber, "Farm to 20" red, "No upgrade · 1 exit" grey), which then
 shrinks into the tiles, or only fades with reduced motion; a tap closes it.
 On a phone, portrait or landscape, the page keeps the strip, the two tiles and the pace bar, and the
 next trial, steps, notes and act list wait behind a Details button. On a portrait phone the Details
@@ -1037,7 +1041,9 @@ For a tablet the player mostly does not look at, the page also:
   "It's done" (confirms those upgrades) and OK;
 - dims to its timers in town, in a hideout, while AFK or while the log is quiet, keeping the rewards
   still to collect lit: in town the first one is an amber slab across the page under the timers, its
-  errand in the largest type ("Get the Verisium Spikes from Dannig"), any others listed under it; a
+  errand in the largest type ("Get the Verisium Spikes from Dannig"), any others listed under it;
+  the decisions made in town stay readable too: the first Next up zone, the order to take a hub's
+  islands in ("Do Whakapanu Island (46) before Arastas (52)") and the unspent passive points chip; a
   tap wakes it for a minute;
 - draws a thick pace bar along the bottom that fills toward the baseline run's act time, green ahead,
   neutral or dim red on pace, red behind, purple when the projected act beats the best possible act
@@ -1126,8 +1132,12 @@ projection at this run's own pace (its ratio to the baseline over finished zones
 type. The level badge and the Good XP tag are an icon with a number or "XP".
 
 The act-wide list of permanent upgrades sits behind a one-line summary ("Act II upgrades: 3 open ·
-1 missed") in the Field view and in town; a tap opens it. The missed count is grey, and amber only
-while a trip back for one is recommended. In a zone the notes do not know, one grey line ("Zone guide
+1 missed · +2 earlier") in the Field view and in town; a tap opens it. Open and missed count this
+act's upgrades only, the same set as the footer's "1 of 5 this act" (done + open + missed is that
+total; the state carries them as `upgrades.open`, `missed` and `total`); what earlier acts left is a
+separate count after them (`upgrades.earlierMissing`). A missed count is grey, and amber only while a
+trip back for one is recommended. Where the line is narrow it says "Act II" instead of "Act II
+upgrades". In a zone the notes do not know, one grey line ("Zone guide
 unavailable · upgrades and exits unknown") takes the place of the tiles and the list is open.
 
 The upgrade card in a zone leads with what to do for the upgrade, in the route's words ("Check

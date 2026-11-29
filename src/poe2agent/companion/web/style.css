@@ -2294,10 +2294,6 @@ button {
 .chero.sm .chx b { font-size: max(3em, 19px); -webkit-line-clamp: 1; line-clamp: 1; }
 .chero.sm .chx span { font-size: max(1.4em, 12px); }
 
-/* A hub town's route order advice dims with the rest of the column (the first Next up zone keeps its
-   medium brightness). */
-.scr.dim .ohint { opacity: .08; }
-
 /* The act's upgrade rows: where it is in readable type; a choice's options are left to the tooltip. */
 .upl .upr .upk { display: none; }
 .upl .upr > span { font-size: max(1.5em, 15px); }
@@ -2363,4 +2359,36 @@ button {
 .detailsbtn .dl.dl2 { display: none; }
 @container app (orientation: portrait) and (max-width: 600px) {
   .detailsbtn .dl.dl2:not([hidden]) { display: block; }
+}
+
+/* ---------- sixth pass ---------- */
+/* Town dims to its timers, but the decisions made there stay readable: the first Next up row, the
+   order to take the islands in, and the unspent passive points chip. The rest dims as before. */
+.scr.dim .hero .zb { opacity: 1; }
+.scr.dim .hero .zb > :not(.labrow), .scr.dim .hero .labrow > :not(.ptchip) { opacity: .08; }
+.scr.dim .nz.first .n { color: var(--soft); }
+.scr.dim .nz.first .n small { opacity: 1; }
+.scr.dim .ohint, .scr.dim .cols > .col:has(.nz.first):not(:has(.rews)):not(:has(.actrun)) > .ohint:not(:has(.nz.first)) { opacity: 1; color: var(--soft); }
+/* The act's upgrade line: this act's counts keep their width; the label, then the earlier acts' count,
+   give way first. */
+.actup b:not(.upea) { flex: none; }
+.actup .lab { flex: 0 1 auto; min-width: 2em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.actup.tight .lab .lw { display: none; }
+/* The level to reach and its "zone" pill keep a gap ("21 ZONE", never "21ZONE"). */
+.gauge b small { margin-left: .4em; }
+/* The points chip shortened for a narrow top bar: words, one line each ("43 passives" over "8 weapon
+   set"), never "PTS" and "WS". */
+.top.c4:not(.c7) #points .pts-short { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 0; font-size: .9em; line-height: 1.15; letter-spacing: .02em; text-transform: none; overflow: visible; }
+#points .pts-short i { font-style: normal; }
+.top.c4:not(.c7) #points:has(.pts-short i + i) { padding-top: .25em; padding-bottom: .25em; }
+@container app (orientation: portrait) and (max-width: 600px) {
+  /* The level band's target label sits under its figure here, so it needs no gap beside it. */
+  .uband .gauge b > small { margin-left: 0; }
+  /* The exit card's label sits as far from the top border as the sides. */
+  .tile.texit { padding: 14px; }
+  /* The zone-left banner: its title the whole width at the size of the other ribbons, its two buttons
+     on a second row at the right. */
+  .leftbar { flex-wrap: wrap; row-gap: .6em; padding: .8em 1em .8em 1.6em; }
+  .leftbar > div { flex: 1 1 calc(100% - 4em); }
+  .leftbar > div + .btn { margin-left: auto; }
 }

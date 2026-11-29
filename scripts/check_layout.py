@@ -76,6 +76,7 @@ ACCEPTED: dict[tuple[str, str], str] = {
     ("repeat", "div.thens > div.then > span.tn"): "the next zone is also where the exit to find leads",
     ("contrast", "button.pact.on > div.pa1 > em.slow"): "dim red is the design's 'slightly behind' colour",
     ("contrast", "div.sps > div.sp > em.slow"): "dim red is the design's 'slightly behind' colour",
+    ("contrast", "span.snote > span > b.delta.slow"): "dim red is the design's 'slightly behind' colour",
     ("contrast", "ol.steps > li.step.done > span.at"): "done steps are greyed out on purpose",
     ("contrast", "div.tx > div.st > span.dir"): "a done step's compass chip is greyed out with the step, as its row-end tag was",
     ("repeat", "ol.upl > li.upr.open > b"): "the Halls of the Dead's three totem tests each give the same choice of reward",

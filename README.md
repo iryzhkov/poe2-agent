@@ -33,7 +33,8 @@ each went against your baseline, with the upgrade icons on the zones that have o
 **Exits, including locked ones.** With one exit left to find, its destination in large type ("Find
 Path of Mourning") with its compass point and how the notes say to find it; with several, how many, with one door per exit: found, to find, or locked until
 an objective is done. With every open exit found and one still locked, the exit the route takes now
-leads ("Exit to Infested Barrens") with the locked one in a line under it ("Matlan Waterways locked ·
+leads ("Exit to Infested Barrens", or "Open exit · Infested Barrens" while something in the zone is
+still to do) with the locked one in a line under it ("Matlan Waterways locked ·
 return later: use the Large Soul Core on the Stone Altar"); when no open exit is the way on, what
 opens the locked one leads in amber ("Use the Soul Core altar", "Opens Matlan Waterways").
 
@@ -46,16 +47,16 @@ kill that gives the key was confirmed.
 ![Jungle Ruins with one exit found and one locked](docs/images/field-exits-locked-ipad.webp)
 
 **Levelling advice.** Under the zone's level, a band says what to do about it from the route ahead:
-farm here, or push on to a zone a few steps away that guides call good for experience ("Farm at
-Keth"), with a gauge from your level to the level to reach. In the last good levelling zone before a
+farm here, or push on to a zone a few steps away that guides call good for experience ("Push on ·
+farm at Keth in 2 zones"), with a gauge from your level to the level to reach. In the last good levelling zone before a
 hard stretch it says so while you are still on level.
 
 | iPad | Phone |
 |---|---|
-| ![Six levels under in Mastodon Badlands: farm at Keth, in two zones](docs/images/field-farm-ipad.webp) | ![The same on a phone](docs/images/field-farm-phone.webp) |
+| ![Six levels under in Mastodon Badlands: push on, farm at Keth in two zones](docs/images/field-farm-ipad.webp) | ![The same on a phone](docs/images/field-farm-phone.webp) |
 
 **The zone-entry takeover.** On entering a zone the whole screen shows its verdict for a few seconds
-in its colour ("+2 passives", "Farm at Keth", "No upgrade · 1 exit"), then shrinks into the tiles.
+in its colour ("+2 passives", "Farm to 20", "No upgrade · 1 exit"), then shrinks into the tiles.
 
 ![The takeover on entering Deshar](docs/images/zone-takeover-ipad.webp)
 

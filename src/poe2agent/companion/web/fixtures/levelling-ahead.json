@@ -679,7 +679,10 @@
     }
    ],
    "done": 0,
+   "open": 5,
+   "missed": 0,
    "total": 5,
+   "earlierMissing": 5,
    "earlier": [
     {
      "act": "Act I",
@@ -960,7 +963,7 @@
   },
   "verdict": {
    "kind": "farm-at",
-   "headline": "Farm at Keth",
+   "headline": "Push on · farm at Keth",
    "tone": "bad",
    "upgrade": null,
    "level": {

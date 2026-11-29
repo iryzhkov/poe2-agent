@@ -878,12 +878,12 @@ function heroHtml(st) {
     // The level against the zone as an icon and a number: chevrons down and the levels short in red
     // (the one state to act on, with a short hint after it), a tick for on level, chevrons up and the
     // levels over in grey. The badge's title says it in words.
-    // Under level is said once: one or two levels short by this chip ("−2"), more by the band under
-    // the strip (the verdict), and then the chip shows only the character's level.
+    // Under the zone's level the chip is always the red "−N", whatever its size, so one deficit never
+    // shows as a plain grey level beside the band that explains it.
     const severity = st.verdict ? st.verdict.severity : null;
-    // A brief visit ahead of the route is not under level either: the chip stays plain.
-    const banded = !!(st.verdict && ((st.verdict.band && (run.levelGap || 0) > 0) || st.verdict.visiting));
-    const raw = banded ? "plain" : severity === "mild" ? "under" : run.levelState === "under" ? "under" : run.levelState;
+    // A brief visit ahead of the route is not under level: the chip stays plain.
+    const visiting = !!(st.verdict && st.verdict.visiting);
+    const raw = visiting ? "plain" : (run.levelGap || 0) > 0 || severity === "mild" || run.levelState === "under" ? "under" : run.levelState;
     // Over the zone's level is nothing to do: the same green tick and level as on level, never "+34".
     const state = raw === "over" ? "on" : raw;
     const gap = Math.abs(run.levelGap || 0);
@@ -1131,7 +1131,10 @@ function twinHtml(st, line = "") {
     // character's level to the level to reach, so recovery shows. Three or four levels short is a
     // dark band, five or more a filled one; farming advice while on level is amber.
     const short = level.gap > 0;
-    const tone = !short ? "farm" : level.severity === "severe" ? "severe" : "warn";
+    // Advice for a later zone ("farm at Keth in 2 zones") is not this zone's action: it leads with what
+    // to do here (push on) in the quieter outline band; the filled band is only for farming here.
+    const later = level.kind === "farm-at";
+    const tone = !short ? "farm" : later ? "warn" : level.severity === "severe" ? "severe" : "warn";
     // The level to reach says it is the zone's level when it is (push on to it), so it never reads as
     // a third answer beside the act boss's target level; a level to farm to is in the headline already.
     const goal = level.target === st.areaLevel ? " zone" : "";
@@ -1141,12 +1144,14 @@ function twinHtml(st, line = "") {
     // The deficit is against the zone's level, the gauge against the level to farm to: each says which,
     // so "−5 vs zone" and "18 → 20" never read as two answers to one question.
     const deficit = short ? `−${level.gap} vs zone` : "";
-    const say = level.kind === "farm-here" && level.target && level.level && level.target > level.level ? `Farm to ${level.target}` : level.words;
+    const say = later ? "Push on" : level.kind === "farm-here" && level.target && level.level && level.target > level.level ? `Farm to ${level.target}` : level.words;
+    // "Farm at Keth in 2 zones": the later zone's advice in the line under "Push on".
+    const detail = later ? [level.words, level.detail].filter(Boolean).join(" ") : level.detail;
     // The colour says how far under level (red) or that farming is the thing to do here (amber); the
     // icon says which advice it is, so "Push on" (keep moving, a forward arrow) never reads as "Farm
     // here" (stay, a loop) at the same colour.
-    const action = level.kind === "push" ? "push" : "farm";
-    band = `<section class="uband ${tone} a-${action}" data-news="level" title="${esc([say, deficit, level.detail].filter(Boolean).join(" · "))}">${icon(action)}<div class="ubx"><b>${esc(say)}</b><span>${esc([deficit, level.detail].filter(Boolean).join(" · "))}</span></div>${gauge}</section>`;
+    const action = level.kind === "push" || later ? "push" : "farm";
+    band = `<section class="uband ${tone} a-${action}" data-news="level" title="${esc([say, detail, deficit].filter(Boolean).join(" · "))}">${icon(action)}<div class="ubx"><b>${esc(say)}</b><span>${esc((later ? [detail, deficit] : [deficit, detail]).filter(Boolean).join(" · "))}</span></div>${gauge}</section>`;
   }
   // A zone the notes do not know, with nothing here to do: one grey line says so, once, and the room
   // goes to the act's upgrades (fieldHtml).
@@ -1400,6 +1405,15 @@ function lockedLine(st, item) {
   return `${name} locked · ${how}`;
 }
 
+// Something in this zone still to do before leaving it: levelling advice to farm here, a permanent
+// upgrade here not yet done, or an item to collect (a quest drop that is not optional).
+function zoneOutstanding(st) {
+  const level = st.verdict && st.verdict.band ? st.verdict.level : null;
+  const farm = !!(level && level.kind === "farm-here");
+  const upgrade = ((st.upgrades && st.upgrades.items) || []).some((item) => item.here && item.status !== "done");
+  return farm || upgrade || !!(st.drop && !st.drop.optional);
+}
+
 // The exits tile is outline only, never filled, so it is never taken for the upgrade tile. The number
 // still to find is the dominant figure, scaled to the tile's height, with a door pip per exit beside
 // it: hollow amber to find, filled dim green found, a padlock while locked (at most four, then +n).
@@ -1438,7 +1452,12 @@ function exitTileHtml(st) {
     if (now) {
       const where = exitWhere(st, now);
       const dir = where ? `<span class="xdir"><i>${esc(where.at)}</i>${where.note ? `<em>${esc(where.note)}</em>` : `<em>${esc(COMPASS_NAME[where.at].toLowerCase())}</em>`}</span>` : "";
-      return `<section class="tile texit todo one nowexit${where ? " withdir" : ""}" data-news="exits"><div class="tbx"><strong>${pips}<em>Exit now · ${locked.length} locked</em></strong><b class="say">${headChip(where)}Exit to ${esc(names([now]))}</b>${dir}<span class="why">${esc(lockedLine(st, locked[0]))}</span></div></section>`;
+      // "Exit now" only once nothing else in the zone is outstanding (no level to farm here, no upgrade
+      // or item to collect); before that the exit is only where the way on is: "Open exit · Barrens".
+      const busy = zoneOutstanding(st);
+      const label = busy ? `Exit found · ${locked.length} locked` : `Exit now · ${locked.length} locked`;
+      const head = busy ? `Open exit · ${esc(names([now]))}` : `Exit to ${esc(names([now]))}`;
+      return `<section class="tile texit todo one nowexit${where ? " withdir" : ""}" data-news="exits"><div class="tbx"><strong>${pips}<em>${label}</em></strong><b class="say">${headChip(where)}${head}</b>${dir}<span class="why">${esc(lockedLine(st, locked[0]))}</span></div></section>`;
     }
     // Otherwise what opens it leads, in words at the size of an exit name and in amber ("Use the Soul
     // Core altar"), where it leads under it; the zero is only a note.
@@ -1519,12 +1538,16 @@ function upWhere(item) {
 }
 
 // The act's upgrades in one line ("Act II upgrades: 3 open · 1 missed"), a tap opens the whole list.
+// Open and missed count this act's items only, the same set as the footer's "done of total this act"
+// (views.permanent_upgrades), so done + open + missed is that total; what earlier acts left is a
+// separate, labelled count after them ("3 open · 1 missed · +2 earlier"). Counted from the items, so a tap's optimistic update
+// (setBoss) moves them at once.
 function actCounts(ups) {
   const items = ups.items || [];
-  const earlier = (ups.earlier || []).reduce((sum, group) => sum + group.items.length, 0);
   return {
     open: items.filter((item) => item.status === "open" || item.status === "here").length,
-    missed: items.filter((item) => item.status === "missed").length + earlier,
+    missed: items.filter((item) => item.status === "missed").length,
+    earlier: (ups.earlier || []).reduce((sum, group) => sum + group.items.length, 0),
   };
 }
 
@@ -1534,10 +1557,19 @@ function actLineHtml(st, open) {
   const counts = actCounts(ups);
   // Missed is history, not a thing to do: a grey count, amber only while a trip back for one is
   // recommended now (views.go_back), which is a thing to do.
-  const back = (st.goBack || []).some((g) => !goBackHidden.includes(goBackKey(g.name)));
-  const words = [counts.open ? `<b>${counts.open} open</b>` : "", counts.missed ? `<b class="${back ? "here" : "miss"}">${counts.missed} missed</b>` : ""].filter(Boolean).join("<b>·</b>") || "<b>all done</b>";
+  const backs = (st.goBack || []).filter((g) => !goBackHidden.includes(goBackKey(g.name)));
+  const here = new Set((ups.items || []).map((item) => item.name));
+  const back = backs.some((g) => here.has(g.name));
+  const backEarlier = backs.some((g) => !here.has(g.name));
+  const words = [
+    counts.open ? `<b>${counts.open} open</b>` : "",
+    counts.missed ? `<b class="${back ? "here" : "miss"}">${counts.missed} missed</b>` : "",
+  ].filter(Boolean).join("<b>·</b>") || "<b>all done</b>";
+  // Still missing from earlier acts: another set than this act's, so it says which.
+  const earlier = counts.earlier ? `<b class="${backEarlier ? "here" : "miss"} upea" title="${counts.earlier} still missing from earlier acts">+${counts.earlier} earlier</b>` : "";
+  const all = earlier ? `${words}<b>·</b>${earlier}` : words;
   const toggle = st.layout ? `<button class="tiny" data-action="map">Layout</button>` : "";
-  return `<div class="actline"><button class="actup${open ? " on" : ""}" data-action="act-ups"><span class="lab">${esc(ups.act || "Act")} upgrades</span>${words}<i>${open ? "▾" : "▸"}</i></button>${toggle}</div>`;
+  return `<div class="actline"><button class="actup${open ? " on" : ""}" data-action="act-ups"><span class="lab">${esc(ups.act || "Act")}<span class="lw"> upgrades</span></span>${all}<i>${open ? "▾" : "▸"}</i></button>${toggle}</div>`;
 }
 
 // The next ascendancy trial as one large line read from a metre away ("Trial ready", "Trial at 22 ·
@@ -2041,8 +2073,11 @@ function runHtml() {
   // Start and Stop are apart, and Stop needs a press and hold (data-hold), so neither happens by a stray tap.
   const stopButton = active ? `<button class="btn bad hold" data-hold="stop" title="Press and hold to stop the run"><i></i><span>Hold to stop run</span></button>` : "";
   const buttons = `<div class="btns"><button class="btn" data-action="start">Start a new run</button>${report && !fixture ? `<button class="btn quiet" data-action="label">Rename</button>` : ""}</div>`;
+  // The run being played ticks with the live clock (the same one as the header's Now), so the list never
+  // shows a second, older time for it from when the list was fetched.
+  const runTime = (r) => (active && r.id === state.run.id && r.status === "active" ? `<b data-timer="run">${clock(state.run.seconds)}</b>` : `<b>${clock(r.seconds)}</b>`);
   const list = (runs || []).length
-    ? `<div class="runs">${runs.map((r) => `<button class="rr${r.id === reportId ? " cur" : ""}${r.status === "active" ? " act" : ""}" data-run="${esc(r.id)}"><div style="min-width:0"><div class="n">${esc(runTitle(r))}</div><div class="s">${esc([r.status === "active" ? "running now" : day(r.started), r.class, plural(r.deaths ?? 0, "death")].filter(Boolean).join(" · "))}</div></div><b>${clock(r.seconds)}</b></button>`).join("")}</div>`
+    ? `<div class="runs">${runs.map((r) => `<button class="rr${r.id === reportId ? " cur" : ""}${r.status === "active" ? " act" : ""}" data-run="${esc(r.id)}"><div style="min-width:0"><div class="n">${esc(runTitle(r))}</div><div class="s">${esc([r.status === "active" ? "running now" : day(r.started), r.class, plural(r.deaths ?? 0, "death")].filter(Boolean).join(" · "))}</div></div>${runTime(r)}</button>`).join("")}</div>`
     : `<div class="empty">No runs recorded yet.</div>`;
   const foot = fixture || saving ? `<footer class="foot">${saveHtml()}${fixture ? `<div class="ex">example data</div>` : ""}</footer>` : "";
 
@@ -2087,7 +2122,10 @@ function runHtml() {
     const sub = s.finished
       ? [s.campaignEnd ? "known campaign done" : "", s.baseline != null ? `baseline ${clock(s.baseline)}` : "", s.bestPossible != null ? `best possible ${clock(s.bestPossible)}` : ""]
       : [live ? "so far" : "not finished", s.delta != null ? "delta at this point" : "", s.baseline != null ? `baseline act ${clock(s.baseline)}` : ""];
-    return `<button class="pact${s === pick ? " on" : ""}${s.finished ? "" : " open"}" data-ract="${esc(s.act)}"><div class="pa1"><span>${esc(s.title)}</span><b>${clock(s.seconds)}</b>${delta}</div><div class="pa2">${esc(sub.filter(Boolean).join(" · "))}</div>${barHtml(s.zones, true)}</button>`;
+    // The act being played ticks with the live act clock, as the run's Now does.
+    const nowAct = live && !s.finished && state.run.actSeconds != null && (!state.run.splits || state.run.splits.act === s.title);
+    const time = nowAct ? `<b data-timer="act">${clock(state.run.actSeconds)}</b>` : `<b>${clock(s.seconds)}</b>`;
+    return `<button class="pact${s === pick ? " on" : ""}${s.finished ? "" : " open"}" data-ract="${esc(s.act)}"><div class="pa1"><span>${esc(s.title)}</span>${time}${delta}</div><div class="pa2">${esc(sub.filter(Boolean).join(" · "))}</div>${barHtml(s.zones, true)}</button>`;
   };
   // The acts the notes know are all finished: said once, with the later acts still ahead.
   const known = r.campaign ? `<div class="lab good">Known acts finished · ${esc(r.campaign.acts)} · ${esc(r.campaign.later)}</div>` : "";
@@ -2219,11 +2257,12 @@ function render() {
   $("points").hidden = !(points > 0 || setPoints > 0);
   const pointWords = !(points > 0) ? setWords
     : (nextNode ? `${points} point${points === 1 ? "" : "s"} → ${nextNode.name}` : `${points} unspent passive point${points === 1 ? "" : "s"}`) + (setWords ? ` · ${setWords}` : "");
-  // A short form for a narrow top bar: "1 PT · 2 WS".
-  const pointShort = [points > 0 ? `${points} PT${points === 1 ? "" : "S"}` : "", setPoints > 0 ? `${setPoints} WS` : ""].filter(Boolean).join(" · ");
+  // A short form for a narrow top bar, in words as the Field tab's chips say them, one under the
+  // other: "43 passives" over "8 weapon set".
+  const pointShort = [points > 0 ? `<i>${points} passive${points === 1 ? "" : "s"}</i>` : "", setPoints > 0 ? `<i>${setPoints} weapon set</i>` : ""].join("");
   // And a bare one for the narrowest phones: "1+2" (shared points + weapon set points).
   const pointBare = [points > 0 ? points : "", setPoints > 0 ? setPoints : ""].filter(Boolean).join("+");
-  $("points").innerHTML = `<span class="pts-full">${esc(pointWords)}</span><span class="pts-short">${esc(pointShort)}</span><span class="pts-bare">${esc(pointBare)}</span>`;
+  $("points").innerHTML = `<span class="pts-full">${esc(pointWords)}</span><span class="pts-short">${pointShort}</span><span class="pts-bare">${esc(pointBare)}</span>`;
   $("points").title = pointWords;
   const quiet = gameQuiet();
   const chip = $("afk");
@@ -2263,7 +2302,8 @@ function render() {
 
 // The top bar is one row at every width. When its right-hand cluster does not fit, it gives way one
 // step at a time, each step keeping the ones before: c1 drops the character line, c2 keeps only the
-// Auto dot, c3 makes the sound button an icon, c4 shortens the points chip ("1 PT · 2 WS"), c5 keeps
+// Auto dot, c3 makes the sound button an icon, c4 shortens the points chip ("1 passive" over "2 weapon
+// set"), c5 keeps
 // only the connection dot, c6 tightens the tabs and c7 leaves the points chip its numbers ("1+2"). Anything still too long is cut with an ellipsis; the tabs never move.
 const TOP_STEPS = 7; // c6 tightens the tabs, c7 leaves the points chip its bare numbers
 function fitTop() {
@@ -2310,6 +2350,12 @@ function fit() {
     if (trial) trial.classList.remove("short");
     if (trial && row.scrollWidth > row.clientWidth + 1) trial.classList.add("short");
     while (chips.length && row.scrollWidth > row.clientWidth + 1) chips.shift().style.display = "none";
+  }
+  // The act's upgrade line says "Act IV" instead of "Act IV upgrades" where its counts need the room.
+  for (const line of document.querySelectorAll(".actup")) {
+    line.classList.remove("tight");
+    if (line.offsetParent && line.scrollWidth > line.clientWidth + 1) line.classList.add("tight");
+    else if (line.offsetParent && [...line.querySelectorAll("b, .lab")].some((b) => b.scrollWidth > b.clientWidth + 1)) line.classList.add("tight");
   }
   // A phone's step row shows up to two more steps under its first while the screen has room for them;
   // they give way from the last, so the screen never scrolls for them.
@@ -2701,7 +2747,8 @@ async function setBoss(name, to) {
   if (upgrades) {
     const items = (upgrades.items || []).map(mark);
     const earlier = (upgrades.earlier || []).map((g) => ({ ...g, items: g.items.filter((item) => item.name !== name || undo) })).filter((g) => g.items.length);
-    upgrades = { ...upgrades, items, earlier, done: items.filter((item) => item.status === "done").length };
+    const count = (status) => items.filter((item) => item.status === status).length;
+    upgrades = { ...upgrades, items, earlier, done: count("done"), open: count("open") + count("here"), missed: count("missed"), earlierMissing: earlier.reduce((sum, g) => sum + g.items.length, 0) };
   }
   state = {
     ...state,

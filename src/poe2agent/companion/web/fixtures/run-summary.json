@@ -9,7 +9,7 @@
   "zoneName": "Jiquani's Machinarium",
   "act": "Act III",
   "areaLevel": 37,
-  "zoneSeconds": 140.0,
+  "zoneSeconds": 205.0,
   "objective": "Use small soul cores to open doors, kill Blackjaw, reach the Sanctum.",
   "steps": [
    {
@@ -204,9 +204,9 @@
    "identity": {
     "status": "confirmed"
    },
-   "seconds": 10807.0,
-   "actSeconds": 1462.0,
-   "actFieldSeconds": 1375.0,
+   "seconds": 10872.0,
+   "actSeconds": 1527.0,
+   "actFieldSeconds": 1440.0,
    "actTownSeconds": 87.0,
    "afkSeconds": 0,
    "actAfkSeconds": 0.0,
@@ -304,7 +304,7 @@
       "name": "Jiquani's Machinarium",
       "shortName": "Jiquani's Machinarium",
       "status": "current",
-      "seconds": 140.0,
+      "seconds": 205.0,
       "afkSeconds": 0.0,
       "atEntry": 10667.0,
       "best": 197.0,
@@ -680,7 +680,10 @@
     }
    ],
    "done": 1,
+   "open": 4,
+   "missed": 1,
    "total": 6,
+   "earlierMissing": 1,
    "earlier": [
     {
      "act": "Act II",
@@ -890,7 +893,7 @@
   },
   "observation": {
    "lastLine": 1795571601.0,
-   "ageSeconds": -65.0,
+   "ageSeconds": 0.0,
    "gameRunning": true,
    "quiet": false,
    "serverRunning": true,

@@ -196,6 +196,23 @@ def test_act_clock_and_report_agree(tmp_path, content):
     assert [row["area"] for row in report["reentries"]] == ["G1_2"]
 
 
+def test_the_run_being_played_has_one_time_in_the_state_the_list_and_the_report(tmp_path, content):
+    # The Run view shows the run being played in three places: the header's Now (state.run.seconds),
+    # its row under All runs (/api/runs) and its act rows (the report). At one moment they are one
+    # figure; the page then ticks all of them from the state's clock, so the list fetched earlier
+    # never shows an older time beside Now.
+    companion = make(tmp_path, content, [zone(0, "G1_1", 1), zone(3, "G1_town", 15), zone(5, "G1_2", 2), info(7, "noise")])
+    tracker = companion.tracker
+    later = tracker.last_line + SILENCE_SECONDS + 600  # the log is quiet, so every clock stops at its last line
+    state = live_state(tracker, content, now=later)
+    listed = next(run for run in tracker.runs() if run["status"] == "active")
+    report = run_report(tracker, content, listed["id"])
+    assert state["run"]["id"] == listed["id"] == report["run"]["id"]
+    assert state["run"]["seconds"] == listed["seconds"] == report["run"]["seconds"] == 7 * 60
+    act = next(split for split in report["splits"] if not split.get("finished"))
+    assert state["run"]["actSeconds"] == act["seconds"] == 7 * 60, "the act being played: the same figure as its row"
+
+
 def test_live_state_reuses_history_and_skips_work_without_listeners(tmp_path, content):
     lines = []
     for index in range(20):  # twenty finished runs, each a new character

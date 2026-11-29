@@ -39,6 +39,7 @@ zones:
   G2_1: {name: Vastiri Outskirts}
 """
 
+UPGRADE_KEYS = {"act", "items", "done", "open", "missed", "total", "earlier", "earlierMissing", "ascendancy"}
 ITEM_KEYS = {"name", "upgrade", "kind", "reward", "zone", "zoneName", "here", "status", "progress", "manual", "auto", "verdict", "confidence", "options", "pick", "choice"}
 
 
@@ -70,7 +71,7 @@ def test_upgrades_in_the_current_act_are_done_here_open_or_missed(tmp_path):
     companion = make(tmp_path, content, lines)
     state = live_state(companion.tracker, content, now=companion.tracker.entered + 10)
     ups = state["upgrades"]
-    assert set(ups) == {"act", "items", "done", "total", "earlier", "ascendancy"}
+    assert set(ups) == UPGRADE_KEYS
     assert all(set(item) == ITEM_KEYS for item in ups["items"])
     status = {item["name"]: item["status"] for item in ups["items"]}
     assert status == {"The Lute": "missed", "The Rust King": "done", "The Trial": "open"}, "gem-only objectives are not upgrades"
@@ -138,6 +139,38 @@ def test_earlier_acts_keep_what_is_missing_and_confirming_balances_the_points(tm
     assert names == ["The Rust King", "The Trial"], "the player's word wins over the ascendancy nodes"
 
 
+def counts_add_up(ups: dict) -> None:
+    """The act's counts are one set: done, open and missed are this act's items and add up to its
+    total (the footer's "done of total this act"); earlier acts are a separate count."""
+    status = [item["status"] for item in ups["items"]]
+    assert ups["done"] + ups["open"] + ups["missed"] == ups["total"] == len(ups["items"])
+    assert (ups["done"], ups["open"], ups["missed"]) == (status.count("done"), status.count("open") + status.count("here"), status.count("missed"))
+    assert ups["earlierMissing"] == sum(len(group["items"]) for group in ups["earlier"])
+
+
+def test_open_and_missed_count_this_act_only_and_add_up_to_its_total(tmp_path):
+    content = two_acts(tmp_path)
+    # Act I's Lute and Rust King left behind, then Act II, where the Book is here.
+    companion = make(tmp_path, content, [zone(0, "G1_1", 1), info(1, ": Hero (Sorceress) is now level 5"), zone(3, "G2_1", 16)])
+    ups = live_state(companion.tracker, content, now=companion.tracker.entered + 10)["upgrades"]
+    counts_add_up(ups)
+    assert (ups["act"], ups["done"], ups["open"], ups["missed"], ups["total"]) == ("Act II", 0, 1, 0, 1)
+    assert ups["earlierMissing"] == 3, "Act I's three are counted apart, never as this act's missed"
+    in_act_one = permanent_upgrades(content, "G1_3", {}, [{"area": area, "entered": t} for t, area in enumerate(["G1_1", "G1_2", "G1_3"])])
+    assert in_act_one is not None
+    counts_add_up(in_act_one)
+    assert (in_act_one["done"], in_act_one["open"], in_act_one["missed"], in_act_one["earlierMissing"]) == (0, 2, 1, 0)
+
+
+def test_every_example_fixture_counts_one_set_of_upgrades():
+    for path in sorted((WEB_DIR / "fixtures").glob("*.json")):
+        data = json.loads(path.read_text(encoding="utf-8"))
+        ups = (data.get("state") or {}).get("upgrades") if isinstance(data, dict) else None
+        if ups:
+            assert set(ups) >= UPGRADE_KEYS, path.name
+            counts_add_up(ups)
+
+
 def test_no_upgrades_outside_the_acts_and_nothing_known_without_a_run(tmp_path):
     content = two_acts(tmp_path)
     assert permanent_upgrades(content, "MapHideout", {}, []) is None
@@ -166,7 +199,7 @@ def test_shipped_upgrades_add_up_to_the_campaign_points():
 def test_upgrades_fixture_has_the_shape_the_server_produces():
     state = json.loads((WEB_DIR / "fixtures" / "upgrades.json").read_text(encoding="utf-8"))["state"]
     ups = state["upgrades"]
-    assert set(ups) == {"act", "items", "done", "total", "earlier", "ascendancy"}
+    assert set(ups) == UPGRADE_KEYS
     items = ups["items"] + [item for group in ups["earlier"] for item in group["items"]]
     assert all(set(item) == ITEM_KEYS for item in items)
     assert {item["status"] for item in ups["items"]} == {"done", "here", "open", "missed"}, "the example shows every state"

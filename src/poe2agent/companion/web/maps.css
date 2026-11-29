@@ -315,9 +315,11 @@
   .hide2 .hlast .hrow b { font-size: 11cqw; }
   .hide2 .hclock { font-size: 19cqw; }
   .hide2 .hsub { font-size: 5cqw; }
-  .hide2 .hstats { row-gap: 3.4em; padding: 3em 0; }
-  .hide2 .hstat span { font-size: 3.4cqw; }
-  .hide2 .hstat b { font-size: 13cqw; }
+  .hide2 .hstats { row-gap: 3.4em; column-gap: 4cqw; padding: 3em 0; }
+  /* Labels on one line, so the figures of a row share a baseline; the figures fit their column with a
+     visible gutter ("5:30" never runs into "0.14") and are clipped rather than spilling past the card. */
+  .hide2 .hstat span { font-size: 3.4cqw; white-space: nowrap; }
+  .hide2 .hstat b { font-size: 10.5cqw; white-space: nowrap; overflow: hidden; max-width: 100%; }
   .hide2 .hstat small { font-size: 4.2cqw; }
   .hide2 .hxp { font-size: 5.4cqw; }
   /* A band ready to sell without a second line is one line high. */

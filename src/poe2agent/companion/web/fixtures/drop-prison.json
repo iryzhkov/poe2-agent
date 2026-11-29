@@ -806,7 +806,10 @@
     }
    ],
    "done": 0,
+   "open": 8,
+   "missed": 0,
    "total": 8,
+   "earlierMissing": 0,
    "earlier": [],
    "ascendancy": 0
   },

@@ -680,7 +680,10 @@
     }
    ],
    "done": 1,
+   "open": 4,
+   "missed": 1,
    "total": 6,
+   "earlierMissing": 1,
    "earlier": [
     {
      "act": "Act II",
