@@ -18,6 +18,7 @@ from .. import settings
 from ..filter_watchdog import last as last_filter_refresh
 from . import maps as maps_view
 from . import plan as build_plan_view
+from . import trials as trials_view
 from .content import DEFAULT_ZONE_SECONDS, Content, option_for, pick_words, quest_points, upgrade_kind
 from .logwatch import is_campaign, is_town
 from .tracker import UNDER_LEVEL_MARGIN, Tracker, act_of, boss_status, is_map
@@ -1755,6 +1756,9 @@ def live_state(
         "maps": None,
         # The act boss ahead and the defence its notes say matters, against the build check (boss_prep).
         "bossPrep": None,
+        # The Trial of the Sekhemas or of Chaos being played, else the last one's summary until it is
+        # closed (companion.trials.trial_state); None otherwise.
+        "trial": trials_view.trial_state(trials_view.for_tracker(tracker), now),
     }
     if run is None:
         # No active run (stopped by hand, finished, or not started yet): the upgrades and the campaign
@@ -1770,6 +1774,7 @@ def live_state(
             state["campaign"] = {**campaign_summary(tracker, content, last["id"], end, last_seen, last_visits), "show": True} if end else None
         elif state["upgrades"] is not None:
             state["upgrades"]["earlier"] = []
+            state["upgrades"]["earlierMissing"] = 0  # the count goes with the list it counts
         state["actDots"] = act_dots(content, area, [], state["upgrades"])
         state["hero"] = hero_signal(state)
         state["verdict"] = zone_verdict(content, area, state)
@@ -2257,7 +2262,7 @@ def _compact_state(state: dict[str, Any]) -> dict[str, Any]:
     run = state.get("run")
     out = {
         key: state.get(key)
-        for key in ("area", "zoneName", "act", "areaLevel", "mode", "zoneSeconds", "objective", "nextZones", "rewardsToCollect", "observation", "afk", "filterRefresh", "filterWarning", "buildPlan", "exits", "levelling", "levelAdvice", "nextTrial", "hero", "verdict", "goBack", "bossPrep")
+        for key in ("area", "zoneName", "act", "areaLevel", "mode", "zoneSeconds", "objective", "nextZones", "rewardsToCollect", "observation", "afk", "filterRefresh", "filterWarning", "buildPlan", "exits", "levelling", "levelAdvice", "nextTrial", "hero", "verdict", "goBack", "bossPrep", "trial")
     }
     out["steps"] = [{"id": step["id"], "text": step.get("text"), "status": step["status"]} for step in state.get("steps") or []]
     out["sideBosses"] = [{key: boss.get(key) for key in ("name", "zone", "progress", "verdict", "confidence", "gems")} for boss in state.get("sideBosses") or []]

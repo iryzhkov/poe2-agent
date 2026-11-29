@@ -82,6 +82,14 @@ assumption ("if the rest is 20% slower: +11:16") in grey.
 
 ![The Run view on a phone](docs/images/run-summary-phone.webp)
 
+**Trials.** In the Trial of the Sekhemas and the Trial of Chaos the page becomes a trial view: the
+room (or round) clock large, the room's type with its icon once the log names it, the Death Crystals
+still to reach in amber, keys, deaths, the run clock against your best, and the rooms done so far
+with their times against the best for their type. Chaos shows the round, its encounter and every
+modifier chosen, in plain words. After the trial a summary compares the run with your best overall
+and your best for the same class and ascendancy, and charts each room type's time over your last 20
+trials in the same league and patch, so you can see the times fall while you tune and then settle.
+
 **Item searches.** Stash and shop searches by item slot, copied to the PC's clipboard for the game's
 search box.
 

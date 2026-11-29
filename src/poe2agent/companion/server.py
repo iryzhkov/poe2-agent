@@ -37,6 +37,7 @@ from .journal import Journal
 from .logwatch import LogTailer, is_chat, is_town, line_time, parse_line
 from .stage import FilterStage
 from .tracker import BOSS_STATUSES, PERSISTED_OBSERVATION, Tracker
+from .trials import for_tracker as trials_for
 from .views import run_report, snapshot
 
 WEB_DIR = Path(__file__).parent / "web"
@@ -84,6 +85,8 @@ class Companion:
         self.listeners: set[asyncio.Queue[str]] = set()
         # Notable moments for agents that follow the run; written only when something changes.
         self.journal = Journal(self.tracker, self.content)
+        # The Trial of the Sekhemas and the Trial of Chaos: runs, floors, rooms and rounds (companion.trials).
+        self.trials = trials_for(self.tracker)
         self.filter_stage = FilterStage()
         self._saved: tuple[int, float | None] = (self.tailer.offset or 0, self.tracker.last_line)
         self._observed = tuple(getattr(self.tracker, key) for key in PERSISTED_OBSERVATION)
@@ -175,6 +178,8 @@ class Companion:
         if event is not None and event.kind == "game_start" and self._live:
             self._game_start = event.time
         before = self.journal.before(event)
+        # The trials read the line before the tracker, so a zone line still has the area it leaves.
+        changed = trials_for(self.tracker).handle(line, event, when, self.tracker.area) or changed
         handled = False
         if event is not None:
             handled = self.tracker.handle(event)
@@ -846,6 +851,18 @@ def create_app(companion: Companion | None = None) -> Starlette:
             return JSONResponse({"error": "no active run"}, status_code=409)
         return write(lambda: (companion.tracker.set_boss(run["id"], name, status or ""), {"ok": True})[1])
 
+    async def trials_list(request: Request) -> Response:
+        """The latest trial runs and attempts (companion.trials), newest first."""
+        return JSONResponse({"trials": trials_for(companion.tracker).recent()})
+
+    async def trial_dismiss(request: Request) -> Response:
+        """Close a finished trial's summary card: {"id": 12}."""
+        body = await _body(request)
+        run_id = body.get("id")
+        if not isinstance(run_id, int) or isinstance(run_id, bool):
+            raise HTTPException(400, "id must be a trial's id")
+        return write(lambda: {"ok": trials_for(companion.tracker).dismiss(run_id)})
+
     async def notes(request: Request) -> Response:
         """Corrections from the tablet: {"area": "G1_2", "exitAt": "NE", "note": "..."}; either field may be left out."""
         body = await _body(request)
@@ -974,6 +991,8 @@ def create_app(companion: Companion | None = None) -> Starlette:
         Route("/api/steps", steps, methods=["POST"]),
         Route("/api/chains", chains, methods=["POST"]),
         Route("/api/bosses", bosses, methods=["POST"]),
+        Route("/api/trials", trials_list),
+        Route("/api/trials/dismiss", trial_dismiss, methods=["POST"]),
         Route("/", index),
         Route("/api/state", state),
         Route("/api/vendor-regex/copy", copy_vendor, methods=["POST"]),

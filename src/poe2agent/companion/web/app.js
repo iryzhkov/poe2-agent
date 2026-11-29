@@ -2219,8 +2219,9 @@ function paddedWords(proj, figure, full) {
 
 function autoView() {
   // Mapping: the Field view is the map card in a map and the Session and Trade panels in the hideout
-  // (maps.js); the Stash searches stay one tab away.
-  if (mapsActive(state)) return "field";
+  // (maps.js); the Stash searches stay one tab away. A trial, and its summary until closed, is the
+  // Field view too (trials.js), in town as well.
+  if (trialActive(state) || mapsActive(state)) return "field";
   return state && state.mode === "items" ? "items" : "field";
 }
 
@@ -2279,8 +2280,9 @@ function render() {
   // The whole background takes a dark tint for peripheral vision, by the verdict: red while under
   // the zone's level (from three levels), else amber while an upgrade here is still to do.
   const verdict = state && state.verdict;
-  const under = view === "field" && !!verdict && ["warn", "severe"].includes(verdict.severity);
-  const todo = view === "field" && !!verdict && verdict.kind === "collect";
+  const trialView = view === "field" && trialActive(state);
+  const under = view === "field" && !trialView && !!verdict && ["warn", "severe"].includes(verdict.severity);
+  const todo = view === "field" && !trialView && !!verdict && verdict.kind === "collect";
   $("scr").classList.toggle("cue-under", under);
   $("scr").classList.toggle("cue-todo", todo && !under);
   // Points sit beside the level chip wherever the zone header shows (Field, and Items in town), and
@@ -2291,10 +2293,12 @@ function render() {
   const linkWords = fixture ? "" : link === "live" ? "Live" : link === "down" ? "Reconnecting…" : "";
   linkEl.innerHTML = linkWords ? `<span>${linkWords}</span>` : "";
   linkEl.title = linkWords;
-  if (view === "field") setHtml("field", mapsActive(state) ? mapsFieldHtml() : fieldHtml());
+  if (view === "field") setHtml("field", trialView ? trialFieldHtml() : mapsActive(state) ? mapsFieldHtml() : fieldHtml());
   else if (view === "items" && !searchView) setHtml("items", itemsHtml());
   else if (view === "run") setHtml("run", mapsRunHtml() + runHtml());
-  $("scr").classList.toggle("mapping", view === "field" && mapsActive(state));
+  $("scr").classList.toggle("trialmode", trialView);
+  $("scr").classList.toggle("trialsum", trialView && state.trial.phase === "summary");
+  $("scr").classList.toggle("mapping", view === "field" && !trialView && mapsActive(state));
   peripheral();
   tick();
   fit();
@@ -2598,6 +2602,7 @@ function tick() {
     }
     if (kind === "zone") text = clock(zone);
     else if (kind === "mapclock") text = mapTimer(el, kind, drift);
+    else if (kind.startsWith("trial")) text = trialTimer(el, kind, drift);
     else if (kind === "delta") {
       text = delta == null ? "–" : signed(delta);
       const pace = paceClass(delta);
@@ -2632,7 +2637,7 @@ function tick() {
       el.classList.toggle("even", gap != null && Math.abs(gap) <= EVEN);
     }
     if (el.textContent !== text) el.textContent = text;
-    if (el.matches(".big, .mclock, .pchip, .lead b")) holdWidth(el, text);
+    if (el.matches(".big, .mclock, .pchip, .lead b, .tm-clock, .tm-big")) holdWidth(el, text);
     shape += text.length + ",";
   }
   // A timer that gained a digit changes how much room the zone name has.
@@ -3091,6 +3096,8 @@ function notesHint() {
 // Town, hideouts, AFK and a quiet log dim the page to its timers; a tap wakes it for a minute.
 function dimmed() {
   if (!state || Date.now() < wakeUntil || prefsOpen) return false;
+  // A trial dims only while away; its summary is read once, in town too.
+  if (trialActive(state)) return !!state.afk || gameQuiet();
   // The mapping hideout's Session and Trade panels are read between maps, so they are not dimmed.
   return (state.mode === "items" && !mapsActive(state)) || !!state.afk || gameQuiet();
 }

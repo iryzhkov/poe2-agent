@@ -1275,6 +1275,45 @@ endgame's own history) and every level-up in the `levels` table.
   their age in grey) and what the background price study is doing, in amber only when it looks
   stuck or prices are more than three hours old.
 
+### Trials mode
+
+The Trial of the Sekhemas and the Trial of Chaos, campaign and endgame alike, are timed from the log
+(`companion/trials.py`; the voice lines it reads are in `companion/content/trials.yaml`, verbatim
+from the game data). While in a trial the Field view is the trial view, and after it a summary card
+until **Done** is tapped (`POST /api/trials/dismiss`) or you play on elsewhere; `GET /api/trials`
+lists the latest runs and attempts.
+
+What the log gives, and how it is read:
+
+- **Sekhemas.** Each floor is one instance (`Sanctum_<floor>_Foyer_<n>`); a run starts on the first
+  floor and ends on leaving the floors. The log has no line for entering a room, so a room runs from
+  the previous room's completion line (or the floor's start) to its own. Balbala's completion line
+  names the type: "Impressive endurance." / "Stand tall." the Escape room (seen in a log, always after
+  the Death Crystal countdown), "Good riddance." a Ritual (seen), "A great challenge, overcome." a
+  Chalice and "That was close." / "Swift magnificence." an Hourglass (game data only), and the
+  generic "Success!" / "Onward!" lines a room of unknown type. A room whose own first line (its
+  countdown, the boss's introduction, the merchant's greeting) comes more than 75 seconds after the
+  previous completion splits off an "unknown" segment for the time before it (a key room that said
+  nothing); a room left without a completion line is "unknown" too, never dropped. The floor boss's
+  death ends the floor. Keys, locked caches, fountains and the merchant are recorded as events.
+  `[SCENE] Set Source [(unknown)]` is a full-screen panel, not a room change, and is ignored.
+- **Chaos.** Each attempt is a fresh `G3_10` instance. The Trialmaster announces each modifier
+  (shown as a plain warning, a paraphrase of the game's own name for it), each round's encounter or
+  boss, each round won at the pedestal, and the end: the reward room, an early cash-out or a failure.
+- **Outcomes.** Completed (the last floor's boss died) or won; died or failed; abandoned on leaving
+  early or when the game restarts mid-trial.
+- **Comparisons.** Every run stores the league (`game.league`, or the current league from saved
+  data) and patch (the installed game data's major.minor) it was played in, its mode (campaign below
+  area level 65, else endgame), the character, class and ascendancy. Runs are only compared within
+  the same kind, league, patch and mode: best overall and best for the same class and ascendancy,
+  for the whole run, each floor and each room type (each floor's boss its own type). The summary's
+  statistics per room type cover the character's last 20 trials: count, median, best, spread (the
+  middle half's width, with steady, varied or erratic) and trend (the newer half's median against
+  the older half's, from four trials), each with a line chart of the type's time per trial.
+- **What the log does not say**: honour, the room you are about to enter, a Gauntlet room (no line is
+  known), and whether the endgame lobby or the later floors look like the campaign's. The constants
+  at the top of `trials.py` hold every mapping so an unconfirmed one is one change.
+
 ## Campaign guides
 
 `poe2 guide build NAME` turns a levelling guide into a Path of Building file with one tree spec

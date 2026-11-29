@@ -1,0 +1,514 @@
+# Voice lines of the two ascendancy trials, as the game data has them, for trials mode
+# (companion/trials.py). The keys are the game's own voice-line group ids (NPCTextAudio, with the
+# speaker's prefix and the Trial of Chaos's "G3_" removed); the lines are verbatim from that data.
+# What each group means to the companion (a room type, a round start, a modifier) is decided in
+# trials.py, so a mapping found wrong is changed in one place there, never by editing the lines.
+#
+# The log writes each line as "Balbala, the Advisor: <line>" or "The Trialmaster: <line>". The
+# logged words can differ a little from the data ("The foe ahead is formidable." for "The foe ahead
+# is... Formidable."), so trials.py compares them with case, punctuation and markup removed, and a
+# line of four words or more also matches when one starts with the other (a few long data lines are
+# cut short in the export).
+#
+# Confidence: lines seen in the owner's own Client.txt are marked "seen in a log" in trials.py; the
+# rest are confirmed by the game data only.
+sources:
+  - https://github.com/LocalIdentity/poe2-data/tree/HEAD/data
+  - https://poe2db.tw/us/Trial_of_the_Sekhemas
+  - https://poe2db.tw/us/Trial_of_Chaos
+lines:
+  balbala:
+    CompleteTimerRoom:
+    - "Impressive endurance."
+    - "Stand tall."
+    CompleteHourglassRoom:
+    - "That was close."
+    - "Swift magnificence."
+    CompleteSummoningRitualRoom:
+    - "Good riddance."
+    - "The ritual has been disrupted!"
+    CompleteRareMonsterRoom:
+    - "A great challenge, overcome."
+    CompleteSanctumRoomGeneric:
+    - "Success!"
+    - "Onward!"
+    - "Impressive."
+    - "Another success."
+    - "Keep going."
+    - "Move swiftly."
+    BeforeRattlecageFight:
+    - "The foe ahead is... Formidable. Steel yourself."
+    RattlecageEmerge:
+    - "And so it begins... A true test of your mettle! Ready yourself!"
+    AfterRattlecageFight:
+    - "I knew you would succeed!"
+    - "Victory is found one move at a time!"
+    BeforeSentinelsFight:
+    - "Two ancient guardians await you ahead."
+    StatueDuoEmerge:
+    - "Move quickly!"
+    - "Be light on your feet!"
+    AfterStatueDuoDefeat:
+    - "That was an impressive display!"
+    BeforeScorpionFight:
+    - "Beware the scorpion's sting."
+    ScorpionEmerge:
+    - "It's her! The great Scorpion!"
+    ScorpionDefeated:
+    - "This was the end of the Trial in my time... But I sense another being resides here. Perhap"
+    BeforeZarokhFight:
+    - "This battle is our sacred duty."
+    ZarokhFirstTaunt:
+    - "Can that really be him? I recognise his voice."
+    - "Zarokh... The temporal..."
+    AfterZarokhFight:
+    - "I understand now. Perhaps my purpose was to be here, to aid you in this, all along. Thank"
+    UseSanctumWell:
+    - "An oasis in the desert."
+    - "A moment of respite."
+    - "I would give anything for a sip."
+    - "Relish your mortality."
+    GreetingMerchant:
+    - "Greetings."
+    - "Rest awhile."
+    - "I shall aid you."
+    - "Let's plan."
+    MinorBoomPurchased:
+    - "Fight with intent."
+    - "Go with strength."
+    - "You will succeed."
+    - "Onwards, always."
+    - "Always onwards."
+    - "The choice is made."
+    MajorBoonPurchased:
+    - "May the winds grace you."
+    - "Let the river be your path."
+    - "May Garukhan guide you."
+    - "There is always a chance."
+    - "Fight like a mastodon."
+    - "A wise choice."
+    RelicPurchased:
+    - "Ancient power."
+    - "I remember when this was new..."
+    - "May this aid you."
+    - "I am older than that artefact..."
+    - "From a time long ago."
+    - "I'll search for more."
+    CannotAffordPurchase:
+    - "You don't have enough."
+    - "You're going to need more."
+    - "You need more Sacred Water for that."
+    - "Not quite."
+    FarewellMerchantNoPurchase:
+    - "I wish I could do more."
+    - "I'll try to be of more help."
+    - "You can do this."
+    FarewellMerchantPurchase:
+    - "Use that well."
+    - "May that serve you."
+    - "We will succeed."
+    PlaceCoin:
+    - "Once more!"
+    - "I continue to serve."
+    - "Nothing will stop us!"
+    - "You bring another djinn!"
+    - "Another barya, another chance."
+    PlacingCoinInsideDoor:
+    - "And so it begins..."
+    RunOverLastDeath:
+    - "Death is different here. You will have another chance."
+    - "Be not disheartened."
+    MultiplayerDeath:
+    - "You have failed, but you will have another chance."
+  trialmaster:
+    FailureGeneric:
+    - "Shouldn't have picked that..."
+    - "Ahh... shouldn't have picked that..."
+    - "Bit off more than you could chew?"
+    - "Maybe next time avoid that one..."
+    - "May your next attempt prove more fruitful."
+    - "It was not to be."
+    - "Better luck next time..."
+    - "Ego rushes ahead of aptitude."
+    - "They say endurance trumps potency, but maybe not in your case."
+    - "Return when you have improved your skills..."
+    FailureTwoToFourLossStreak:
+    - "I tire of this farce..."
+    - "I had hoped for a longer series of victories..."
+    - "Loss was inevitable..."
+    - "The product of your arrogance..."
+    FailureFiveOrMore:
+    - "Are you even trying?"
+    - "Are you not embarrassed?"
+    - "Are you aiming for a new record?"
+    - "Your luck has finally run out!"
+    - "Your overconfidence seeded your downfall."
+    - "See to it this keeps your ego in check."
+    - "This must feel awfully embarrassing for you..."
+    FirstTimeBossPreIntro:
+    - "Well done, Challenger. But there is one more trial you must complete. Defeat me, and prove"
+    SpawnMonstersFirstTime:
+    - "Your challenge awaits. Prove yourself."
+    - "Challenger... Prove yourself worthy of Chaos."
+    - "Are you ready, Challenger?"
+    StartRunApproachFirstTime:
+    - "It's not too late to turn back, you know..."
+    - "Chaos only favors those who are capable."
+    - "Prove yourself before Chaos, Challenger."
+    - "Approach, Challenger."
+    StartRunApproachOneWin:
+    - "Complacency breeds contempt..."
+    - "Best not rest on your laurels just yet..."
+    - "How far can you go, I wonder?"
+    - "Please don't be another one-win-wonder..."
+    - "Prove your last victory was not mere chance."
+    - "Random chance must dictate you win... occasionally."
+    - "You won. Once. Do not get ahead of yourself."
+    StartRunApproachTwoWins:
+    - "Two wins is barely a reputable streak..."
+    StartRunApproachTwoToFourWins:
+    - "Keep this up and you might earn some respect..."
+    - "Relying on luck can only get you so far..."
+    - "Don't get too complacent..."
+    - "Misfortune strikes when you least expect it..."
+    - "Will this trial cause your downfall?"
+    StartRunApproachFiveOrMoreWins:
+    - "These victories are mere chance..."
+    - "One of these trials you will fail; and I shall be there to witness it."
+    - "You're making a fool of me..."
+    - "I will not abide by this!"
+    - "Are you enjoying this, mortal?"
+    - "This is not amusing."
+    StartRunApproachTookRewardEarly:
+    - "Try to last longer this time..."
+    - "Are you willing to actually complete the Trial this time?"
+    - "Try and finish the trial this time, Challenger..."
+    StartRunApproachTookRewardEarlyLaterRounds:
+    - "You were close to something valuable last time; what a shame..."
+    - "You were so close to completion last time, Challenger."
+    StartRunApproachOneLoss:
+    - "I hope you have learned since your previous attempt."
+    - "Let's not make a habit out of losing."
+    - "Surely things will be different this time around..."
+    - "I hope your next attempt will be more favorable."
+    StartRunApproachTwoToFourLosses:
+    - "There are many ways to improve your chances of victory..."
+    - "Are you aware of the concept of strategy?"
+    - "Have you not learned anything from your previous losses?"
+    StartRunApproachFiveOrMoreLosses:
+    - "I believe these trials may be beyond you; mortal..."
+    - "As much as I'd like to make things easier for you..."
+    StartRunApproachLossAfterThreePlusWinStreak:
+    - "It was only a matter of time..."
+    - "Took long enough..."
+    - "Flew too close to the sun, did you?"
+    - "Overconfidence is an easy path to loss."
+    StartRunApproachLossAfterFivePlusWinStreak:
+    - "Well well well, look who's back..."
+    - "Eager to rectify your mistake?"
+    StartRunApproachLossAfterTenPlusWinStreak:
+    - "Such a shame; You were close to setting a new record..."
+    DaemonOmnitect:
+    - "Atzoatl sends its regards."
+    - "The Omnitect personally pays a visit."
+    DaemonPetrificationStatues:
+    - "Don't stare too closely..."
+    - "Encased in stone; your destiny crumbles..."
+    DaemonHeartTethers:
+    - "Your guilt weighs you down."
+    - "Feel the weight of the damned."
+    - "Straight to the heart of the matter."
+    DaemonStormcallerRunes:
+    - "Lightning descends."
+    - "Lightning always strikes twice."
+    - "Lightning strikes at your heart."
+    DaemonImpendingDoomRings:
+    - "Be careful where you stand."
+    - "Death arrives when and where it pleases."
+    DaemonBloodOrbs:
+    - "Coagulated masses befall you."
+    - "Drown in a sanguine flood."
+    DaemonRotatingPyramid:
+    - "Corruption infects the blood."
+    - "Your blood will boil."
+    DaemonBloodFog:
+    - "A haze invigorates the enemy."
+    - "The choking miasma thickens."
+    - "Dread the path less traveled."
+    DaemonStalkingShade:
+    - "Ruin seeks you."
+    - "Ruin surrounds you."
+    - "Ruin engulfs you."
+    DaemonProjectileTurretsFire:
+    - "Slay them amongst the flames."
+    - "The flames race toward you."
+    - "Flames beget more flames."
+    DaemonProjectileTurretsCold:
+    - "The dead reach out with an icy grip."
+    - "The bitter cold wraps its claws around your neck."
+    - "Death's cold grip is inescapable."
+    DaemonSpikedGround:
+    - "Cruel machinations seek to pierce your flesh."
+    - "Watch your step; it might be your last."
+    - "A complement for the footing of fools."
+    DaemonVolatileOrbs:
+    - "The dead yet chase after you."
+    - "They will not rest until you have perished."
+    - "May the dead speak their final peace."
+    ModSelectionLessAoEProjSpeed:
+    - "Your reach exceeds your grasp."
+    - "Always out of reach..."
+    - "Lacking both depth and perception."
+    ModSelectionLessGlobalDefences:
+    - "Chaos corrodes all."
+    - "Your protection decays..."
+    ModSelectionNoDefences:
+    - "Be stripped bare before Chaos."
+    - "They strike when you are most exposed."
+    ModSelectionLessEleResTier:
+    - "Weather the Elements, at your own risk."
+    - "Suffer the elements."
+    - "Lie in a prismatic coffin of your own choosing."
+    - "The Elements spite you."
+    - "The Elements spurn you."
+    ModSelectionNoFlaskChargesGained:
+    - "A drought for the thirsty."
+    - "Your thirst will never be quenched."
+    ModSelectionIncreasedDamageAsChaosTier:
+    - "They strike with dark intent."
+    - "They bring night's madness."
+    - "Naught stands before them."
+    - "There will be naught but pain."
+    ModSelectionMonsterHitsAlwaysCrit:
+    - "An overwhelming assault."
+    - "They strike for the heart."
+    - "Gossamer flesh and brittle bones."
+    ModSelectionMonsterHitsAlwaysPoisonBleed:
+    - "Jagged edges and coated blades await you."
+    - "They covet you, bleeding and infected."
+    - "Feel their infected caress."
+    ModSelectionMonsterAllEleRes:
+    - "Their skin grows stiff and resilient."
+    - "They adapt to your assault."
+    ModSelectionMonsterCannotBeSlowedStunned:
+    - "Unrelenting and unyielding determination."
+    - "They grow unstoppable."
+    ModSelectionMonsterExtraLifeAsES:
+    - "Their indomitable spirit protects them."
+    - "Their inner demons protect them."
+    ModSelectionMonsterGraspingVineOnHit:
+    - "The flora overwhelms."
+    - "Drown in a sea of vines."
+    - "Vines restrict your every move."
+    ModSelectionBossesEnraged:
+    - "They fall into a crazed frenzy."
+    - "Adversaries plagued with a blood-curdling fever."
+    ModSelectionRareMonstersExtraMod:
+    - "The exceptional are more common than you think."
+    - "Natural Selection breeds the mightiest foes."
+    ModSelectionPeriodicDealNoDamage:
+    - "Despair in your sporadic impotence."
+    - "Struggle with your inadequacies."
+    ModSelectionLessLifeAndESRecoveryTier:
+    - "Fight the slowing of your own heart."
+    - "Your heart beats more slowly."
+    - "Your arteries constrict."
+    - "Death spreads within your veins."
+    ModSelectionBuffExpiryRate:
+    - "Time moves against you..."
+    - "One cannot outrun time..."
+    - "Best be quick..."
+    - "Time is your enemy."
+    ModSelectionExtraProj:
+    - "Their volleys multiply while yours turn against you."
+    - "Your own volleys turn against you."
+    ModSelectionMonsterAttackCastSpeedPerSecond:
+    - "The tide of death is rapid."
+    - "They accelerate beyond reason."
+    ModSelectionDamageTakenIncreasePerSecond:
+    - "Mortality seeks you in kind."
+    - "You are more frail than you know."
+    - "Frailty races through your bones."
+    ModSelectionGeneric:
+    - "A fine choice indeed."
+    - "Think you can handle it?"
+    - "Few dare choose that one..."
+    - "Last time someone picked that they didn't last a single round..."
+    - "My my, aren't you the brave one?"
+    - "Personally wouldn't've picked that one..."
+    - "Your choice, your consequences..."
+    - "Your trial nears its abrupt end..."
+    - "So brave; so naive..."
+    - "I applaud your bravery."
+    - "I've never tested this on anyone before."
+    - "Praise Chaos and pass the inhibitions."
+    - "A song for a soul."
+    - "Drink deep of avarice as you feast on futility."
+    - "Sink into the bowels of nothing!"
+    - "Sluggish are those burdened with choice."
+    - "Desperately grasp for order while you tumble towards chaos."
+    - "Your teeth will be as embers grinding against sanity."
+    EncounterKillAllMonsters:
+    - "Leave naught but corpses."
+    - "Slay them all."
+    - "Kill them all."
+    - "Slay everything."
+    - "Bring death."
+    EncounterSurviveTimer:
+    - "Survive."
+    - "Don't die."
+    - "Hold your ground... if you can."
+    - "Stem the tide."
+    - "Try not to die."
+    - "Outlive my expectations."
+    - "Live."
+    EncounterPowerMonument:
+    - "Powering the monument requires souls..."
+    - "Pillage and Retrieve."
+    - "Ravage and Ransack."
+    - "Seek out the Cores."
+    EncounterKillInCircles:
+    - "Chaos demands sacrifice."
+    - "May their blood fuel your progress."
+    - "The Rituals require blood."
+    - "Blood is the key..."
+    - "Offer up their lives..."
+    EncounterKillAllIdols:
+    - "Crush their objects of worship."
+    - "Their Idols must crumble."
+    - "Crush their effigies."
+    - "Destroy that which you seek."
+    - "Destroy everything."
+    EncounterEscortStoneIdol:
+    - "Follow the path."
+    - "Escort the Idol."
+    - "Stay close or perish."
+    - "Cling to life."
+    - "Don't fall behind..."
+    ApproachPedestalAfterOneRound:
+    - "Don't get overconfident just because you beat the first room..."
+    - "Oh wipe that smile off your face..."
+    ApproachPedestalAfterOneToThreeRounds:
+    - "This is just the beginning."
+    - "We're only getting started..."
+    - "Don't give up so early..."
+    - "This is just a warm up..."
+    ApproachPedestalAfterFourToSixRounds:
+    - "Halfway? Impressive."
+    - "Half completed, or half unfinished?"
+    - "I think you'll like this next one..."
+    - "What? Expecting praise?"
+    - "Almost there; keep it up Mortal."
+    - "Could hardly call that a challenge..."
+    ApproachPedestalAfterSevenPlusRounds:
+    - "Now this is starting to get fun!"
+    - "A Challenger worthy of praise!"
+    - "Not many make it this far, mortal."
+    - "I can practically see your ego swelling."
+    - "Don't expect the next round to be that easy..."
+    - "Took you long enough..."
+    ApproachPedestalGeneric:
+    - "It's understandable if it's getting too difficult."
+    - "None would blame you for leaving now..."
+    - "One misstep and it's all gone, you know..."
+    - "Wouldn't want to lose all your hard earned rewards now would you?"
+    ApproachPedestalLastRoomWasBoss:
+    - "Impressive, normally challengers don't survive those..."
+    - "Understandable if you're a little tired; but the trial yet continues."
+    - "A true display of might."
+    - "You may possess strength after all..."
+    ApproachChimeraBoss:
+    - "I'd be weary of its breath if I were you..."
+    - "A testament to Vaal Engineering; the Chimera!"
+    - "Wild and Wicked, this beast yearns for your blood."
+    - "The Vaal engineered some of the fiercest creatures to ever exist!"
+    ApproachOwlBoss:
+    - "Don't stare for too long, Challenger."
+    - "Chaos will bring you to your end!"
+    - "I suggest you aim for the head... uh, heads."
+    - "Prove your might against this magnificent beast!"
+    ApproachMutantBirdBoss:
+    - "Will this creature be your end?"
+    - "Will you prove to be food or fatal?"
+    - "This one hungers..."
+    - "A bird will do anything to feed its young..."
+    ApproachExtraBoss:
+    - "I hope you have prepared yourself, Challenger."
+    - "I look forward to seeing you struggle."
+    - "Please try to at least put on a good show..."
+    ApproachInRewardRoomUnascended:
+    - "Chaos foresees many paths towards greatness, which will you choose?"
+    - "Chaos shows your destinies; which one will you choose?"
+    - "Choose your destiny, Challenger; become that which you desire."
+    - "Those who best the Trials of Chaos are worthy of shaping their destiny; which will you cho"
+    ApproachInRewardRoomGainMoreAscensionPoints:
+    - "You have proven yourself to Chaos; approach the altar and receive your reward, challenger."
+    - "May the strong grow even stronger."
+    - "Your merits are not without reward; approach the Altar and receive Chaos' blessing."
+    - "A trial well completed; approach the altar and claim your reward."
+    ApproachInRewardRoomNoPointsToGain:
+    - "Chaos applauds your skill, Challenger."
+    - "Well done; for a mortal."
+    - "Satisfied with your result?"
+    - "You mortals never cease to amuse me."
+    - "Impressive; but can you keep it up?"
+    ApproachInRewardRoom100WinsInARow:
+    - "One hundred times? Chaos is amused. Well done."
+    ApproachInRewardRoom1000WinsInARow:
+    - "1000? This is no longer fun. Please stop."
+    ApproachInRewardRoomWinFromLossStreakGeneric:
+    - "You continue to surprise me; Challenger."
+    - "You lose some... You win some..."
+    ApproachInRewardRoomWinFromTwoToFourLossStreak:
+    - "I knew you would prove victorious, eventually..."
+    - "A well earned victory; Challenger."
+    ApproachInRewardRoomWinFromFiveOrMoreLossStreak:
+    - "Well done; I was starting to feel sorry for you...  almost."
+    - "Impressive one such as yourself can snatch victory from the depths of defeat."
+    ApproachInRewardRoomWinFromWinStreakGeneric:
+    - "Do not get so conceited, mortal..."
+    - "Your vanity will be your downfall..."
+    ApproachInRewardRoomWinFromTwoToFourWinStreak:
+    - "Yet another win..."
+    - "I look forward to your inevitable downfall..."
+    ApproachInRewardRoomWinFromFiveOrMoreWinStreak:
+    - "Chance dictates you will lose; eventually..."
+    - "Chaos dictates you will lose; eventually..."
+    - "Take your prize and go."
+    - "This bores me..."
+    OnTakingRewardsEarly:
+    - "A coward's coffer it is then..."
+    - "Where did all that confidence disappear to, Challenger?"
+    - "Missed opportunities..."
+    - "Take your meager prize and leave..."
+    - "How disappointing..."
+    - "The cowardly are not fit to stand before Chaos; begone."
+    InsertKeyToFinalRewardRoom:
+    - "I applaud you Challenger; not many survive this long..."
+    - "I can't wait to crush your ambitions with my own hands!"
+    - "Victory feels better when they are overconfident..."
+    - "I'm going to enjoy this."
+    - "Show me your expression of despair!"
+    - "Your trial is yet over, mortal!"
+    Boss_Emerge:
+    - "Chaos reign!"
+    - "Feel the might of Chaos!"
+    - "Might of Chaos!"
+    - "Your trial ends here!"
+    - "Your final trial begins!"
+    Boss_EmergeFirstTime:
+    - "Well done, Challenger, but there is one more trial you must complete. Defeat me, and prove"
+    Boss_DeathA:
+    - "Ugh... my service is finally over..."
+    Boss_PlayerDeath:
+    - "Maybe next time, avoid that one."
+    - "Better luck next time."
+    - "Ego rushes ahead of aptitude."
+    - "Return when you have improved your skills."
+    - "I tire of this farce."
+    - "Are you even trying?"
+    - "Are you not embarrassed?"
+    - "Your overconfidence seeded your downfall."
+    - "Ooh... this must feel awfully embarrassing for you."
+    FinalEncounterDefeatedRandom:
+    - "My service... is finally over..."

@@ -1,0 +1,251 @@
+{
+ "example": true,
+ "note": "Synthetic example data: a made-up character and trial. At Balbala's merchant.",
+ "state": {
+  "now": 1795233985.0,
+  "mode": "field",
+  "area": "Sanctum_1_Foyer_1",
+  "zoneName": "Sanctum_1_Foyer_1",
+  "act": "Other",
+  "areaLevel": 80,
+  "zoneSeconds": 385.0,
+  "objective": null,
+  "steps": [],
+  "noNotes": false,
+  "routePosition": null,
+  "exits": null,
+  "levelling": null,
+  "tips": [],
+  "layout": null,
+  "yourNote": null,
+  "yourNoteScope": null,
+  "sources": [],
+  "contentRevision": "0.5.5 r5",
+  "contentVersion": {
+   "notesPatch": "0.5.5",
+   "dataVersion": null,
+   "dataPatch": null,
+   "newer": false,
+   "message": "zone notes are for 0.5.5; no game data installed to compare with"
+  },
+  "game": {
+   "lastLine": 1795233981.0,
+   "running": true,
+   "quietSeconds": 0
+  },
+  "filterStage": null,
+  "filterWarning": null,
+  "rewardsToCollect": [],
+  "nextZones": [],
+  "filter": null,
+  "afk": false,
+  "afkSince": null,
+  "afkReason": null,
+  "controller": false,
+  "zoneAfkSeconds": 0.0,
+  "run": null,
+  "buildPlan": null,
+  "sideBosses": [],
+  "upgrades": null,
+  "nextTrial": null,
+  "zoneComplete": false,
+  "leftBehind": null,
+  "lastAct": null,
+  "levelAdvice": null,
+  "visitingAhead": null,
+  "orderHint": null,
+  "goBack": [],
+  "maps": {
+   "kind": "sanctum",
+   "place": "Sanctum 1 Foyer 1",
+   "character": {
+    "name": "ExampleSorceress",
+    "class": "Stormweaver",
+    "level": 82
+   },
+   "map": null,
+   "session": {
+    "maps": 0,
+    "playedSeconds": 445,
+    "perHour": null,
+    "averageSeconds": null,
+    "slowest": null,
+    "deaths": 0,
+    "deathsPerMap": null,
+    "hideoutSeconds": null
+   },
+   "sessionStart": 1795233540.0,
+   "lastMap": null,
+   "xp": {
+    "level": 82,
+    "rate": null,
+    "needed": 86725730,
+    "minutes": null,
+    "levels": 0,
+    "source": "https://poe2db.tw/us/Experience",
+    "note": "experience lost on death is not in the log: the rate is net of it"
+   },
+   "entered": 1795233600.0,
+   "summarySeconds": 20
+  },
+  "bossPrep": null,
+  "trial": {
+   "kind": "sekhema",
+   "phase": "live",
+   "id": 11,
+   "title": "Trial of the Sekhemas",
+   "mode": "endgame",
+   "character": {
+    "name": "ExampleSorceress",
+    "class": "Sorceress",
+    "ascendancy": "Stormweaver",
+    "classWords": "Stormweaver"
+   },
+   "version": "Example League · patch 0.4",
+   "seconds": 385,
+   "running": true,
+   "best": {
+    "overall": 485,
+    "class": 540
+   },
+   "floor": {
+    "index": 1,
+    "number": 1,
+    "name": "Caverns",
+    "boss": "Rattlecage",
+    "seconds": 385,
+    "running": true,
+    "done": false,
+    "best": {
+     "overall": 485,
+     "class": 540
+    }
+   },
+   "floors": 1,
+   "room": {
+    "seq": 6,
+    "type": "merchant",
+    "label": "Merchant",
+    "icon": "merchant",
+    "known": true,
+    "seconds": 33,
+    "running": true,
+    "best": null,
+    "objective": null,
+    "provisional": false
+   },
+   "justDone": null,
+   "rooms": [
+    {
+     "seq": 1,
+     "type": "escape",
+     "key": "escape",
+     "label": "Escape",
+     "icon": "escape",
+     "seconds": 38,
+     "best": 25,
+     "delta": 13,
+     "pb": false,
+     "provisional": null,
+     "events": [],
+     "confidence": "log"
+    },
+    {
+     "seq": 2,
+     "type": "ritual",
+     "key": "ritual",
+     "label": "Ritual",
+     "icon": "ritual",
+     "seconds": 93,
+     "best": 72,
+     "delta": 21,
+     "pb": false,
+     "provisional": null,
+     "events": [
+      "well"
+     ],
+     "confidence": "log"
+    },
+    {
+     "seq": 3,
+     "type": "unknown",
+     "key": "unknown",
+     "label": "Unknown",
+     "icon": "unknown",
+     "seconds": 107,
+     "best": null,
+     "delta": null,
+     "pb": false,
+     "provisional": null,
+     "events": [
+      "key"
+     ],
+     "confidence": null
+    },
+    {
+     "seq": 4,
+     "type": "escape",
+     "key": "escape",
+     "label": "Escape",
+     "icon": "escape",
+     "seconds": 30,
+     "best": 25,
+     "delta": 5,
+     "pb": false,
+     "provisional": null,
+     "events": [],
+     "confidence": "log"
+    },
+    {
+     "seq": 5,
+     "type": "chalice",
+     "key": "chalice",
+     "label": "Chalice",
+     "icon": "chalice",
+     "seconds": 84,
+     "best": 74,
+     "delta": 10,
+     "pb": false,
+     "provisional": null,
+     "events": [],
+     "confidence": "data"
+    }
+   ],
+   "keys": {
+    "bronze": 1
+   },
+   "caches": [],
+   "wells": 1,
+   "deaths": 0
+  },
+  "actDots": [],
+  "hero": {
+   "kind": "push",
+   "big": "Push on",
+   "label": "nothing else here",
+   "icon": "onlevel",
+   "tone": "calm"
+  },
+  "verdict": {
+   "kind": "push",
+   "headline": "Push on",
+   "tone": "calm",
+   "upgrade": null,
+   "level": null,
+   "band": false,
+   "severity": "none",
+   "nextUpgrade": null,
+   "visiting": null
+  },
+  "observation": {
+   "lastLine": 1795233981.0,
+   "ageSeconds": 4.0,
+   "gameRunning": true,
+   "quiet": false,
+   "serverRunning": true,
+   "serverSeen": 1795233985.0
+  },
+  "filterRefresh": null,
+  "mapping": true
+ }
+}

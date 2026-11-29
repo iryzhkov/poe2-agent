@@ -1,0 +1,1041 @@
+"""Trials mode: the Trial of the Sekhemas and the Trial of Chaos, read from the game log.
+
+The log has no line for entering a room. What it has, and what this module reads:
+
+- Sekhemas: every floor is one instance ("Generating level 28 area \"Sanctum_1_Foyer_1\""), with
+  rooms laid out inside it. Balbala, the advisor, says a line when a room is done, and which line
+  says which kind of room (ROOM_COMPLETE). The Death Crystal countdown (": 5 Death Crystals
+  remaining") is the only objective line. Keys picked up, locked caches, the fountain, the merchant
+  and the floor boss have lines of their own.
+- Chaos: every attempt is a fresh G3_10 instance. The Trialmaster announces each modifier chosen,
+  each round's encounter or boss, each round won (at the pedestal) and the end: the reward room, an
+  early cash-out or a failure.
+
+Time model. A room's time runs from the previous room's completion line (or the floor's start) to
+its own completion line, so the walk to a room counts in it. When a room's first own line (its
+countdown, the boss's introduction, the merchant's greeting) comes more than ROOM_WALK_SECONDS
+after the previous room ended, the time before it is an "unknown" segment: a room passed without a
+completion line (a key room, say). A room left with no completion line is an unknown segment too;
+nothing is dropped. A Chaos round runs from its announcement to the pedestal (or the end). A run's
+time runs from the first floor's start to the last boss's death (completed), the death (died) or
+leaving (abandoned); an attempt's from entering G3_10 to its end line or leaving.
+
+Storage: one row per run or attempt in the companion database (trial_runs), with its floors, rooms,
+rounds and events as JSON. Each row carries the league and patch it was played in (league_version)
+and its mode (campaign below ENDGAME_AREA_LEVEL, else endgame); runs are only ever compared within
+the same kind, league, patch and mode. Comparisons: best overall and best for the same class and
+ascendancy, for the whole run, each floor and each room type; the room-type statistics are the
+character's own last HISTORY_TRIALS trials.
+
+Every voice line comes from content/trials.yaml; what each group of lines means is decided here,
+in the constants below, so a mapping found wrong is one change.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import statistics
+import time
+from functools import lru_cache
+from pathlib import Path
+from typing import Any
+
+from .content import CONTENT_DIR, load_yaml
+from .logwatch import _PREFIX, Event, is_town
+from .plan import base_class
+
+LINES_FILE = CONTENT_DIR / "trials.yaml"
+BALBALA = "Balbala, the Advisor"
+TRIALMASTER = "The Trialmaster"
+
+# ---------- areas ----------
+
+# The relic altar room before a Sekhema run (seen in a log, campaign Act 2). Whether the endgame uses
+# the same area is not confirmed; a run starts on any Sanctum floor whatever came before it.
+SEKHEMA_LOBBIES = frozenset({"G2_13"})
+# A floor: Sanctum_<floor>_Foyer_<k>. Sanctum_1_Foyer_1 is seen in a log; the others are in the game
+# data. The Foyer number is not a room number (its meaning is not known).
+SEKHEMA_FLOOR = re.compile(r"^Sanctum_([1-4])(?:_Foyer_([1-3]))?$")
+CHAOS_LOBBIES = frozenset({"G3_10_Airlock", "C_G3_10_Airlock"})  # C_ (endgame) is data only
+CHAOS_AREAS = frozenset({"G3_10"})  # a fresh instance, with a new seed, per attempt (seen in a log)
+ENDGAME_AREA_LEVEL = 65  # trials below this area level are the campaign's (Act 2: 28, Act 3: 38)
+
+# The four Sekhema floors (game data, sanctumfloors).
+FLOORS = {
+    1: {"name": "Caverns", "boss": "Rattlecage"},
+    2: {"name": "Ruins", "boss": "Terracotta Sentinels"},
+    3: {"name": "Depths", "boss": "Ashar"},
+    4: {"name": "Abyss", "boss": "Zarokh"},
+}
+
+# ---------- timing rules ----------
+
+ROOM_WALK_SECONDS = 75  # a room's own first line this long after the last completion splits off an unknown segment
+MIN_SEGMENT_SECONDS = 3  # an open segment shorter than this when a floor ends is not kept
+DONE_HOLD_SECONDS = 10  # the room just completed stays the trial view's main tile this long
+SUMMARY_HOURS = 3  # a finished trial's summary is offered this long after it ended
+HISTORY_TRIALS = 20  # the room-type statistics and charts cover the character's last this many trials
+TREND_MIN_TRIALS = 4  # fewer trials than this give no trend
+TREND_FLAT_SHARE = 0.05  # a change of less than this share of the median (or 3 s) is flat
+
+# ---------- Sekhema room types ----------
+
+ESCAPE, HOURGLASS, RITUAL, CHALICE, GAUNTLET = "escape", "hourglass", "ritual", "chalice", "gauntlet"
+ROOM, BOSS, MERCHANT, UNKNOWN = "room", "boss", "merchant", "unknown"
+
+# Which completion line says which room. Seen in a log: every Death Crystal countdown was followed by a
+# CompleteTimerRoom line ("Impressive endurance.", "Stand tall."), and the guides call the room where
+# one runs to each Death Crystal the Escape room, so CompleteTimerRoom is Escape. CompleteHourglassRoom
+# ("That was close.") has not been seen; it is taken to be the Hourglass room (survive until the sand
+# runs out). To swap the two, change these two constants.
+TIMER_ROOM_TYPE = ESCAPE
+HOURGLASS_ROOM_TYPE = HOURGLASS
+# The room the Death Crystal countdown belongs to, while it runs (its completion line decides after).
+COUNTER_ROOM_TYPE = ESCAPE
+ROOM_COMPLETE = {
+    "CompleteTimerRoom": TIMER_ROOM_TYPE,
+    "CompleteHourglassRoom": HOURGLASS_ROOM_TYPE,
+    "CompleteSummoningRitualRoom": RITUAL,  # "Good riddance." seen in a log
+    "CompleteRareMonsterRoom": CHALICE,  # game data only
+    # Said after any room; it names no type, so the room is "a room" (the Gauntlet probably ends so).
+    "CompleteSanctumRoomGeneric": ROOM,
+}
+# No line is known to mark a Gauntlet (the trap room); its type is drawn but never detected.
+GAUNTLET_GROUPS: tuple[str, ...] = ()
+ROOM_LABELS = {
+    ESCAPE: "Escape", HOURGLASS: "Hourglass", RITUAL: "Ritual", CHALICE: "Chalice", GAUNTLET: "Gauntlet",
+    ROOM: "Room", BOSS: "Boss", MERCHANT: "Merchant", UNKNOWN: "Unknown",
+}
+# How sure the type is: log (its line was seen in a log), data (its line is only in the game data).
+ROOM_CONFIDENCE = {ESCAPE: "log", RITUAL: "log", BOSS: "log", HOURGLASS: "data", CHALICE: "data", ROOM: "data", MERCHANT: "data"}
+
+# The floor bosses' lines: (what, floor). "intro" opens the boss room, "dead" ends the floor.
+BOSS_LINES = {
+    "BeforeRattlecageFight": ("intro", 1), "RattlecageEmerge": ("intro", 1), "AfterRattlecageFight": ("dead", 1),
+    "BeforeSentinelsFight": ("intro", 2), "StatueDuoEmerge": ("intro", 2), "AfterStatueDuoDefeat": ("dead", 2),
+    "BeforeScorpionFight": ("intro", 3), "ScorpionEmerge": ("intro", 3), "ScorpionDefeated": ("dead", 3),
+    "BeforeZarokhFight": ("intro", 4), "ZarokhFirstTaunt": ("intro", 4), "AfterZarokhFight": ("dead", 4),
+}
+BALBALA_EVENTS = {
+    "UseSanctumWell": "well",  # seen in a log; an event inside a room, not a room
+    "GreetingMerchant": "merchant", "CannotAffordPurchase": "merchant",
+    "MinorBoomPurchased": "purchase", "MajorBoonPurchased": "purchase", "RelicPurchased": "purchase",
+    "FarewellMerchantNoPurchase": "farewell", "FarewellMerchantPurchase": "farewell",
+    "PlaceCoin": "coin", "PlacingCoinInsideDoor": "coin",
+    "RunOverLastDeath": "runover", "MultiplayerDeath": "runover",
+}
+COUNTER = re.compile(r"^: (\d+) Death Crystals? remaining$", re.IGNORECASE)
+KEY_COLLECTED = re.compile(r"^: Collected an? (Bronze|Silver|Gold) Key$", re.IGNORECASE)
+KEY_REQUIRED = re.compile(r"^: Requires an? (Bronze|Silver|Gold) Key to open$", re.IGNORECASE)
+KEY_COLOURS = ("bronze", "silver", "gold")
+
+# ---------- Chaos ----------
+
+# Round starts: the encounter the line names. Round 1 was announced by SpawnMonstersFirstTime in both
+# attempts in the log, which does not name the encounter.
+ENCOUNTERS = {
+    "SpawnMonstersFirstTime": "unnamed", "EncounterKillAllMonsters": "kill", "EncounterSurviveTimer": "survive",
+    "EncounterKillInCircles": "circles", "EncounterPowerMonument": "monument", "EncounterKillAllIdols": "idols",
+    "EncounterEscortStoneIdol": "escort",
+}
+CHAOS_BOSSES = {
+    "ApproachChimeraBoss": "chimera", "ApproachOwlBoss": "owl", "ApproachMutantBirdBoss": "bird", "ApproachExtraBoss": "extra",
+    "InsertKeyToFinalRewardRoom": "trialmaster", "FirstTimeBossPreIntro": "trialmaster", "Boss_EmergeFirstTime": "trialmaster",
+    "Boss_Emerge": "trialmaster",
+}
+ENCOUNTER_LABELS = {
+    "unnamed": "Opening round", "kill": "Kill all", "survive": "Survive", "circles": "Kill in circles", "monument": "Power the monument",
+    "idols": "Destroy the idols", "escort": "Escort the idol", "chimera": "Uxmal", "owl": "Chetza", "bird": "Bahlak",
+    "extra": "Boss", "trialmaster": "The Trialmaster",
+}
+BOSS_ENCOUNTERS = frozenset({"chimera", "owl", "bird", "extra", "trialmaster"})
+CAMPAIGN_CHAOS_ROUNDS = 4  # the campaign trial: three encounters and a boss (seen in a log)
+# Modifiers: each ModSelection and Daemon group in plain words, a paraphrase of the group's own name.
+# "Generic" lines do not say which modifier was picked.
+MODIFIERS = {
+    "ModSelectionLessAoEProjSpeed": "Less area and projectile speed",
+    "ModSelectionLessGlobalDefences": "Your defences are lower",
+    "ModSelectionNoDefences": "Your defences can be stripped",
+    "ModSelectionLessEleResTier": "Lower elemental resistances",
+    "ModSelectionNoFlaskChargesGained": "No flask charges gained",
+    "ModSelectionIncreasedDamageAsChaosTier": "Monsters add chaos damage",
+    "ModSelectionMonsterHitsAlwaysCrit": "Monster hits always crit",
+    "ModSelectionMonsterHitsAlwaysPoisonBleed": "Monster hits poison and bleed",
+    "ModSelectionMonsterAllEleRes": "Monsters resist elements",
+    "ModSelectionMonsterCannotBeSlowedStunned": "Monsters cannot be slowed or stunned",
+    "ModSelectionMonsterExtraLifeAsES": "Monsters have extra energy shield",
+    "ModSelectionMonsterGraspingVineOnHit": "Monster hits entangle you in vines",
+    "ModSelectionBossesEnraged": "Bosses are enraged",
+    "ModSelectionRareMonstersExtraMod": "Rare monsters have an extra modifier",
+    "ModSelectionPeriodicDealNoDamage": "You sometimes deal no damage",
+    "ModSelectionLessLifeAndESRecoveryTier": "Less life and energy shield recovery",
+    "ModSelectionBuffExpiryRate": "Your buffs expire faster",
+    "ModSelectionExtraProj": "Monsters fire extra projectiles",
+    "ModSelectionMonsterAttackCastSpeedPerSecond": "Monsters speed up over time",
+    "ModSelectionDamageTakenIncreasePerSecond": "You take more damage over time",
+    "ModSelectionGeneric": "Modifier chosen (the line does not name it)",
+    "DaemonOmnitect": "The Omnitect appears",
+    "DaemonPetrificationStatues": "Petrifying statues",
+    "DaemonHeartTethers": "Heart tethers",
+    "DaemonStormcallerRunes": "Lightning runes",
+    "DaemonImpendingDoomRings": "Doom rings on the ground",
+    "DaemonBloodOrbs": "Falling blood orbs",
+    "DaemonRotatingPyramid": "Corruption pyramid",
+    "DaemonBloodFog": "Blood fog empowers monsters",
+    "DaemonStalkingShade": "A shade of ruin hunts you",
+    "DaemonProjectileTurretsFire": "Fire turrets",
+    "DaemonProjectileTurretsCold": "Cold turrets",
+    "DaemonSpikedGround": "Spiked ground",
+    "DaemonVolatileOrbs": "Volatile orbs chase you",
+}
+CHAOS_PEDESTAL = "ApproachPedestal"  # a round won, back at the pedestal
+CHAOS_WON = "ApproachInRewardRoom"  # the attempt won, in the reward room
+CHAOS_CASHOUT = ("OnTakingRewardsEarly",)  # data only
+CHAOS_FAILED = ("FailureGeneric", "FailureTwoToFourLossStreak", "FailureFiveOrMore", "Boss_PlayerDeath")
+CHAOS_TRIALMASTER_DEAD = ("Boss_DeathA", "FinalEncounterDefeatedRandom")  # data only
+CHAOS_START = "StartRunApproach"
+
+OUTCOME_WORDS = {
+    "completed": "Completed", "died": "Died", "abandoned": "Left early", "won": "Won", "failed": "Failed",
+    "cashed_out": "Cashed out", "active": "In progress",
+}
+
+SCHEMA = """
+create table if not exists trial_runs (
+  id integer primary key, kind text not null, mode text, started real not null, ended real, finish real,
+  outcome text not null default 'active', character text, class text, ascendancy text, league text, patch text,
+  area_level integer, seconds real, deaths integer not null default 0, dismissed integer not null default 0,
+  data text not null
+);
+create index if not exists trial_runs_kind on trial_runs(kind, league, patch, mode);
+"""
+
+
+# ---------- voice lines ----------
+
+
+def normalise(text: str) -> str:
+    """A line compared without case, punctuation or markup ("<i>{jingakh}" is "jingakh")."""
+    text = re.sub(r"<\w+>\{([^}]*)\}", r"\1", text)
+    return " ".join(re.sub(r"[^\w\s]", " ", text.casefold()).split())
+
+
+@lru_cache(maxsize=2)
+def _tables(path: str) -> dict[str, tuple[dict[str, str], list[tuple[str, str]]]]:
+    data = load_yaml(Path(path).read_text(encoding="utf-8")) or {}
+    out = {}
+    for speaker, name in (("balbala", BALBALA), ("trialmaster", TRIALMASTER)):
+        exact: dict[str, str] = {}
+        for group, lines in ((data.get("lines") or {}).get(speaker) or {}).items():
+            for line in lines or []:
+                exact.setdefault(normalise(str(line)), group)
+        # Lines of four words or more also match a logged line that starts with them, or that they start with.
+        long = sorted(((key, group) for key, group in exact.items() if len(key.split()) >= 4), key=lambda item: -len(item[0]))
+        out[name] = (exact, long)
+    return out
+
+
+def classify(speaker: str, text: str, path: Path = LINES_FILE) -> str | None:
+    """The voice-line group of a trial NPC's line, or None."""
+    tables = _tables(str(path)).get(speaker)
+    if not tables:
+        return None
+    exact, long = tables
+    said = normalise(text)
+    if said in exact:
+        return exact[said]
+    if len(said.split()) < 4:
+        return None
+    for key, group in long:
+        if said.startswith(key) or key.startswith(said):
+            return group
+    return None
+
+
+def _payload(line: str) -> str | None:
+    match = _PREFIX.match(line.rstrip("\r\n"))
+    return match.group(8) if match else None
+
+
+# ---------- league version ----------
+
+_VERSION: list[Any] = []  # [checked at, (league, patch)]
+VERSION_CACHE_SECONDS = 600
+
+
+def league_version() -> tuple[str | None, str | None]:
+    """The league (game.league, or the current softcore league from saved data, never fetched here)
+    and the patch (major.minor of the game data installed) a trial is played in. Either may be None
+    when unknown; runs are compared only with runs of the same pair."""
+    if _VERSION and time.time() - _VERSION[0] < VERSION_CACHE_SECONDS:
+        return _VERSION[1]
+    league = patch = None
+    try:
+        from .. import economy
+
+        league = economy.default_league(cache_only=True)
+    except Exception:  # noqa: BLE001 - no saved league list: the league stays unknown
+        league = None
+    try:
+        from .. import gamedata
+        from .unknown import patch_tuple
+
+        numbers = patch_tuple(gamedata.local_game_version())
+        patch = ".".join(str(part) for part in numbers[:2]) if numbers else None
+    except Exception:  # noqa: BLE001 - no game data installed
+        patch = None
+    _VERSION[:] = [time.time(), (league, patch)]
+    return league, patch
+
+
+def version_words(league: str | None, patch: str | None) -> str:
+    return " · ".join(part for part in (league, f"patch {patch}" if patch else None) if part) or "league unknown"
+
+
+# ---------- statistics ----------
+
+
+def spread(values: list[float]) -> float | None:
+    """How far times scatter: the middle half's width (four or more), else the whole range."""
+    if len(values) < 2:
+        return None
+    if len(values) >= 4:
+        quarters = statistics.quantiles(values, n=4)
+        return quarters[2] - quarters[0]
+    return max(values) - min(values)
+
+
+def trend(series: list[float]) -> str | None:
+    """faster, slower or flat: the newer half's median against the older half's. None before
+    TREND_MIN_TRIALS trials."""
+    if len(series) < TREND_MIN_TRIALS:
+        return None
+    half = len(series) // 2
+    older, newer = statistics.median(series[:half]), statistics.median(series[-half:])
+    flat = max(3.0, TREND_FLAT_SHARE * statistics.median(series))
+    change = newer - older
+    return "flat" if abs(change) <= flat else "faster" if change < 0 else "slower"
+
+
+def stats(values: list[float], series: list[float]) -> dict[str, Any]:
+    """count, median, best, spread (with its share of the median: consistency) and trend."""
+    if not values:
+        return {"count": 0, "median": None, "best": None, "spread": None, "consistency": None, "trend": None}
+    middle = statistics.median(values)
+    width = spread(values)
+    share = width / middle if width is not None and middle else None
+    return {
+        "count": len(values),
+        "median": round(middle),
+        "best": round(min(values)),
+        "spread": round(width) if width is not None else None,
+        "consistency": None if share is None else "steady" if share <= 0.15 else "varied" if share <= 0.4 else "erratic",
+        "trend": trend(series),
+    }
+
+
+def _round(value: float | None) -> int | None:
+    return None if value is None else round(value)
+
+
+def _delta(seconds: float | None, best: float | None) -> int | None:
+    return None if seconds is None or best is None else round(seconds - best)
+
+
+# ---------- the store ----------
+
+
+def _new_floor(number: int, index: int, area: str, level: int, seed: str | None, when: float) -> dict[str, Any]:
+    return {
+        "index": index, "number": number, "name": FLOORS.get(number, {}).get("name", f"Floor {number}"), "area": area,
+        "level": level, "seed": seed, "started": when, "cursor": when, "finish": None, "ended": None, "boss": None,
+        "bossIntro": None, "rooms": [], "open": None, "after": [],
+    }
+
+
+class Trials:
+    """Trial runs from the log, stored in the companion database (the tracker's connection)."""
+
+    def __init__(self, tracker: Any, lines: Path = LINES_FILE) -> None:
+        self.tracker = tracker
+        self.lines = lines
+        self.connection = tracker.db  # the connection the table was made on (a replaced file gets a new one)
+        tracker.db.executescript(SCHEMA)
+
+    @property
+    def db(self) -> Any:
+        return self.tracker.db
+
+    # Rows
+
+    def _load(self, row: Any) -> dict[str, Any] | None:
+        if row is None:
+            return None
+        run = dict(row)
+        run["data"] = json.loads(run["data"])
+        return run
+
+    def active(self) -> dict[str, Any] | None:
+        return self._load(self.db.execute("select * from trial_runs where outcome = 'active' order by id desc limit 1").fetchone())
+
+    def get(self, run_id: int) -> dict[str, Any] | None:
+        return self._load(self.db.execute("select * from trial_runs where id = ?", (run_id,)).fetchone())
+
+    def _save(self, run: dict[str, Any]) -> None:
+        self.db.execute(
+            "update trial_runs set ended = ?, finish = ?, outcome = ?, seconds = ?, deaths = ?, data = ? where id = ?",
+            (run["ended"], run["finish"], run["outcome"], run["seconds"], run["deaths"], json.dumps(run["data"]), run["id"]),
+        )
+
+    def recent(self, limit: int = 20) -> list[dict[str, Any]]:
+        rows = self.db.execute("select * from trial_runs order by started desc, id desc limit ?", (limit,)).fetchall()
+        return [{key: row[key] for key in row.keys() if key != "data"} for row in rows]
+
+    def dismiss(self, run_id: int) -> bool:
+        return self.db.execute("update trial_runs set dismissed = 1 where id = ? and outcome != 'active'", (run_id,)).rowcount > 0
+
+    def _start(self, kind: str, area: str, level: int, seed: str | None, when: float, before: str | None) -> dict[str, Any]:
+        meta = self.tracker._meta
+        named = meta("char_class")
+        base = base_class(named)
+        league, patch = league_version()
+        mode = "campaign" if (level or 0) < ENDGAME_AREA_LEVEL else "endgame"
+        data: dict[str, Any] = {"lobby": before, "lastAt": when, "deathTimes": []}
+        if kind == "sekhema":
+            number = int(SEKHEMA_FLOOR.match(area).group(1))  # type: ignore[union-attr]
+            data |= {"floors": [_new_floor(number, 1, area, level, seed, when)], "keys": {}, "runOver": False}
+        else:
+            data |= {"seed": seed, "rounds": [], "open": None, "pending": [], "modifiers": [], "approach": None}
+        cursor = self.db.execute(
+            "insert into trial_runs (kind, mode, started, outcome, character, class, ascendancy, league, patch, area_level, data) "
+            "values (?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?)",
+            (kind, mode, when, meta("char"), base or named, named if base and named != base else None, league, patch, level, json.dumps(data)),
+        )
+        return self.get(int(cursor.lastrowid or 0))  # type: ignore[return-value]
+
+    # Events
+
+    def handle(self, line: str, event: Event | None, when: float | None, area_before: str | None) -> bool:
+        """Apply one (non-chat) log line; True when a trial changed. Called before the tracker sees the
+        line, so area_before is the area the player was in."""
+        if event is not None and event.kind == "zone":
+            return self._zone(event, area_before)
+        if event is not None and event.kind == "game_start":
+            run = self.active()
+            if run is None:
+                return False
+            self._finish(run, run["data"].get("lastAt") or event.time)  # the game restarted mid-trial
+            return True
+        if event is not None and event.kind == "death":
+            run = self.active()
+            if run is None or run["character"] not in (None, event.data.get("character")):
+                return False
+            return self._death(run, event.time)
+        if when is None or not any(mark in line for mark in ("Death Crystal", " Key", BALBALA, TRIALMASTER)):
+            return False
+        body = _payload(line)
+        run = self.active() if body else None
+        if run is None or body is None:
+            return False
+        if run["kind"] == "sekhema":
+            changed = self._sekhema_line(run, body, when)
+        else:
+            changed = self._chaos_line(run, body, when)
+        if changed:
+            run["data"]["lastAt"] = when
+            self._save(run)
+        return changed
+
+    def _zone(self, event: Event, before: str | None) -> bool:
+        area, level, when, seed = event.data["area"], event.data["areaLevel"], event.time, event.data.get("seed")
+        floor = SEKHEMA_FLOOR.match(area)
+        run = self.active()
+        changed = False
+        if run is not None and run["kind"] == "sekhema":
+            if floor:
+                last = run["data"]["floors"][-1]
+                if (last["area"], last["seed"]) == (area, seed):
+                    return False  # the same floor again (a reconnect)
+                self._close_floor(last, when)
+                run["data"]["floors"].append(_new_floor(int(floor.group(1)), len(run["data"]["floors"]) + 1, area, level, seed, when))
+                run["data"]["lastAt"] = when
+                self._save(run)
+                return True
+            self._finish(run, when)
+            changed = True
+        elif run is not None:
+            if area in CHAOS_AREAS and run["data"].get("seed") == seed:
+                return False  # the same attempt's instance again
+            self._finish(run, when)
+            changed = True
+        if floor:
+            self._start("sekhema", area, level, seed, when, before)
+            return True
+        if area in CHAOS_AREAS:
+            self._start("chaos", area, level, seed, when, before)
+            return True
+        return changed
+
+    def _death(self, run: dict[str, Any], when: float) -> bool:
+        data = run["data"]
+        run["deaths"] += 1
+        data["deathTimes"].append(when)
+        data["lastAt"] = when
+        if run["kind"] == "sekhema":
+            floor = data["floors"][-1]
+            if floor["finish"] is None:
+                self._room(floor, when)["events"].append({"kind": "death", "at": when})
+        elif data.get("open"):
+            data["open"]["died"] = True
+        self._save(run)
+        return True
+
+    # Sekhema
+
+    def _room(self, floor: dict[str, Any], when: float) -> dict[str, Any]:
+        """The open segment of a floor, opened at the last completion (or the floor's start)."""
+        if floor["open"] is None:
+            floor["open"] = {
+                "seq": len(floor["rooms"]) + 1, "type": None, "started": floor["cursor"],
+                "quality": "previous" if floor["rooms"] else "floor", "objective": None, "events": [], "lastMerchant": None,
+            }
+        return floor["open"]
+
+    def _close(self, floor: dict[str, Any], room: dict[str, Any], when: float, kind: str) -> None:
+        room["type"] = kind
+        room["ended"] = max(when, room["started"])
+        room["seconds"] = room["ended"] - room["started"]
+        room["seq"] = len(floor["rooms"]) + 1
+        if kind == UNKNOWN and room.get("objective"):
+            room["provisional"] = COUNTER_ROOM_TYPE  # a countdown ran, but no line said which room it was
+        room.pop("lastMerchant", None)
+        floor["rooms"].append(room)
+        floor["open"] = None
+        floor["cursor"] = room["ended"]
+
+    def _own_start(self, floor: dict[str, Any], room: dict[str, Any], when: float) -> dict[str, Any]:
+        """A room's own first line: when it comes long after the last completion, the time before it
+        was another room that said nothing, kept as an unknown segment."""
+        if room["type"] is None and room["objective"] is None and when - room["started"] > ROOM_WALK_SECONDS:
+            self._close(floor, room, when, UNKNOWN)
+            room = self._room(floor, when)
+            room["quality"] = "signal"
+        return room
+
+    def _end_merchant(self, floor: dict[str, Any], when: float) -> None:
+        room = floor["open"]
+        if room is not None and room["type"] == MERCHANT:
+            self._close(floor, room, room.get("lastMerchant") or when, MERCHANT)
+
+    def _sekhema_line(self, run: dict[str, Any], body: str, when: float) -> bool:
+        data = run["data"]
+        floor = data["floors"][-1]
+        if found := COUNTER.match(body):
+            if floor["finish"] is not None:
+                return False
+            left = int(found.group(1))
+            room = floor["open"]
+            if room is not None and room["objective"] and room["objective"]["remaining"] == 0 and left > 0:
+                # The last countdown ended without a completion line: that room ends where it did.
+                self._close(floor, room, room["objective"]["doneAt"] or when, UNKNOWN)
+            self._end_merchant(floor, when)
+            room = self._room(floor, when)
+            if room["objective"] is None:
+                room = self._own_start(floor, room, when)
+                room["objective"] = {"start": left, "remaining": left, "at": when, "doneAt": None}
+            room["objective"]["remaining"] = left
+            if left == 0 and room["objective"]["doneAt"] is None:
+                room["objective"]["doneAt"] = when
+            return True
+        if found := KEY_COLLECTED.match(body):
+            colour = found.group(1).lower()
+            data["keys"][colour] = data["keys"].get(colour, 0) + 1
+            target = floor["after"] if floor["finish"] is not None else self._room(floor, when)["events"]
+            target.append({"kind": "key", "colour": colour, "at": when})
+            return True
+        if found := KEY_REQUIRED.match(body):
+            target = floor["after"] if floor["finish"] is not None else self._room(floor, when)["events"]
+            target.append({"kind": "cache", "colour": found.group(1).lower(), "at": when})
+            return True
+        if not body.startswith(BALBALA + ": "):
+            return False
+        group = classify(BALBALA, body[len(BALBALA) + 2:], self.lines)
+        if group is None:
+            return False
+        if group in ROOM_COMPLETE or group in GAUNTLET_GROUPS:
+            if floor["finish"] is not None:
+                return False
+            self._end_merchant(floor, when)
+            room = self._room(floor, when)
+            self._close(floor, room, when, GAUNTLET if group in GAUNTLET_GROUPS else ROOM_COMPLETE[group])
+            return True
+        if group in BOSS_LINES:
+            what, number = BOSS_LINES[group]
+            boss = FLOORS.get(number, {}).get("boss")
+            if what == "intro":
+                if floor["bossIntro"] is not None or floor["finish"] is not None:
+                    return False
+                self._end_merchant(floor, when)
+                room = self._own_start(floor, self._room(floor, when), when)
+                room["type"] = BOSS
+                floor["bossIntro"], floor["boss"] = when, boss
+                return True
+            if floor["finish"] is not None:
+                return False
+            room = floor["open"]
+            if room is None or room["type"] != BOSS:
+                self._end_merchant(floor, when)
+                room = self._room(floor, when)
+            self._close(floor, room, when, BOSS)
+            floor["finish"], floor["boss"] = when, boss
+            return True
+        what = BALBALA_EVENTS.get(group)
+        if what == "runover":
+            data["runOver"] = True
+            return True
+        if what in (None, "coin"):
+            return False
+        if floor["finish"] is not None:
+            floor["after"].append({"kind": what, "at": when})
+            return True
+        room = floor["open"]
+        if what == "merchant" and (room is None or (room["type"] is None and room["objective"] is None)):
+            room = self._own_start(floor, self._room(floor, when), when)
+            room["type"] = MERCHANT
+        room = self._room(floor, when)
+        room["events"].append({"kind": what, "at": when})
+        if room["type"] == MERCHANT and what in ("merchant", "purchase", "farewell"):
+            room["lastMerchant"] = when
+            if what == "farewell":
+                self._close(floor, room, when, MERCHANT)
+        return True
+
+    def _close_floor(self, floor: dict[str, Any], when: float) -> None:
+        room = floor["open"]
+        if room is not None:
+            if floor["finish"] is not None or when - room["started"] < MIN_SEGMENT_SECONDS:
+                floor["open"] = None  # the reward room after the boss, or nothing at all
+            elif room["type"] == MERCHANT:
+                self._close(floor, room, room.get("lastMerchant") or when, MERCHANT)
+            else:
+                # Left with no completion line: what it was is not known (a countdown may hint at it).
+                self._close(floor, room, when, UNKNOWN)
+        floor["ended"] = when
+        floor["seconds"] = (floor["finish"] or when) - floor["started"]
+
+    # Chaos
+
+    def _chaos_line(self, run: dict[str, Any], body: str, when: float) -> bool:
+        if not body.startswith(TRIALMASTER + ": "):
+            return False
+        group = classify(TRIALMASTER, body[len(TRIALMASTER) + 2:], self.lines)
+        if group is None:
+            return False
+        data = run["data"]
+        current = data.get("open")
+        if group.startswith(CHAOS_START):
+            data["approach"] = group
+            return True
+        if group in MODIFIERS:
+            modifier = {"id": group, "warning": MODIFIERS[group], "kind": "hazard" if group.startswith("Daemon") else "mod",
+                        "at": when, "round": len(data["rounds"]) + (0 if current else 1)}
+            data["pending"].append(modifier)
+            data["modifiers"].append(modifier)
+            return True
+        encounter = ENCOUNTERS.get(group) or CHAOS_BOSSES.get(group)
+        if encounter is not None:
+            if current is not None and current["encounter"] == encounter == "trialmaster":
+                return False  # the Trialmaster's emerge line inside his own round
+            if current is not None:
+                self._end_round(data, when, "unknown")
+            data["open"] = {
+                "n": len(data["rounds"]) + 1, "encounter": encounter, "label": ENCOUNTER_LABELS[encounter],
+                "boss": encounter in BOSS_ENCOUNTERS, "started": when, "modifiers": [m["id"] for m in data["pending"]], "died": False,
+            }
+            data["pending"] = []
+            return True
+        if group.startswith(CHAOS_PEDESTAL) or group in CHAOS_TRIALMASTER_DEAD:
+            if current is None:
+                return False
+            self._end_round(data, when, "won")
+            return True
+        if group.startswith(CHAOS_WON) or group in CHAOS_CASHOUT or group in CHAOS_FAILED:
+            if run["outcome"] != "active" or data.get("result"):
+                return False
+            result = "won" if group.startswith(CHAOS_WON) else "cashed_out" if group in CHAOS_CASHOUT else "failed"
+            if current is not None:
+                self._end_round(data, when, "died" if result == "failed" else "won" if result == "won" else "left")
+            data["result"], data["resultAt"] = result, when
+            return True
+        return False
+
+    def _end_round(self, data: dict[str, Any], when: float, result: str) -> None:
+        current = data["open"]
+        current["ended"] = max(when, current["started"])
+        current["seconds"] = current["ended"] - current["started"]
+        current["result"] = result
+        data["rounds"].append(current)
+        data["open"] = None
+
+    # The end
+
+    def _finish(self, run: dict[str, Any], when: float) -> None:
+        data = run["data"]
+        if run["kind"] == "sekhema":
+            floors = data["floors"]
+            last = floors[-1]
+            # A death after the last room completed (before the open segment is closed below) ended the run.
+            last_room = last["rooms"][-1]["ended"] if last["rooms"] else last["started"]
+            self._close_floor(last, when)
+            died = data.get("runOver") or any(at >= last_room for at in data["deathTimes"])
+            if last["finish"] is not None:
+                outcome, finish = "completed", last["finish"]
+            elif died:
+                outcome, finish = "died", max(data["deathTimes"] or [when])
+            else:
+                outcome, finish = "abandoned", when
+        else:
+            result = data.get("result")
+            if data.get("open"):
+                self._end_round(data, when, "died" if data["open"].get("died") else "left")
+            if result:
+                outcome, finish = result, data["resultAt"]
+            elif data["deathTimes"]:
+                outcome, finish = "failed", max(data["deathTimes"])
+            else:
+                outcome, finish = "abandoned", when
+        run["outcome"], run["finish"], run["ended"] = outcome, finish, when
+        run["seconds"] = max(finish - run["started"], 0)
+        self._save(run)
+
+    # Reading runs back
+
+    def _comparable(self, run: dict[str, Any]) -> list[dict[str, Any]]:
+        """Finished runs of the same kind, league, patch and mode, oldest first (this run included)."""
+        rows = self.db.execute(
+            "select * from trial_runs where kind = ? and coalesce(league, '') = ? and coalesce(patch, '') = ? and coalesce(mode, '') = ? "
+            "and (outcome != 'active' or id = ?) order by started, id",
+            (run["kind"], run["league"] or "", run["patch"] or "", run["mode"] or "", run["id"]),
+        ).fetchall()
+        return [self._load(row) for row in rows]  # type: ignore[misc]
+
+
+# ---------- what a run is made of ----------
+
+
+def segments(run: dict[str, Any]) -> list[dict[str, Any]]:
+    """A run's finished rooms (Sekhemas) or rounds (Chaos) with a stats key: the room type (each
+    floor's boss its own), or the encounter."""
+    out = []
+    if run["kind"] == "sekhema":
+        for floor in run["data"]["floors"]:
+            for room in floor["rooms"]:
+                key = f"boss{floor['number']}" if room["type"] == BOSS else room["type"]
+                out.append({**room, "key": key, "floor": floor["index"], "floorNumber": floor["number"]})
+    else:
+        for round_ in run["data"]["rounds"]:
+            out.append({**round_, "key": round_["encounter"], "type": round_["encounter"]})
+    return out
+
+
+def _timed(segment: dict[str, Any]) -> bool:
+    """Whether a segment's time says how fast its room or round went (not unknown, not the merchant,
+    not a round lost or left)."""
+    if segment.get("type") in (UNKNOWN, MERCHANT):
+        return False
+    return segment.get("result", "won") == "won"
+
+
+def key_label(key: str) -> str:
+    if key.startswith("boss") and key[4:].isdigit():
+        return f"Boss · {FLOORS.get(int(key[4:]), {}).get('boss', 'floor ' + key[4:])}"
+    return ROOM_LABELS.get(key) or ENCOUNTER_LABELS.get(key) or key.title()
+
+
+def key_icon(key: str) -> str:
+    if key.startswith("boss") or key in BOSS_ENCOUNTERS:
+        return "boss"
+    return key
+
+
+def _same_class(run: dict[str, Any], other: dict[str, Any]) -> bool:
+    return bool(run["class"]) and (other["class"], other["ascendancy"]) == (run["class"], run["ascendancy"])
+
+
+def _class_words(run: dict[str, Any]) -> str:
+    return run["ascendancy"] or run["class"] or "this class"
+
+
+def _floors_done(run: dict[str, Any]) -> int:
+    if run["kind"] == "sekhema":
+        return sum(1 for floor in run["data"]["floors"] if floor["finish"] is not None)
+    return len(run["data"]["rounds"])
+
+
+def _whole_ok(run: dict[str, Any]) -> bool:
+    """A finished run whose whole time compares: a completed run, a won attempt."""
+    return run["outcome"] in ("completed", "won")
+
+
+def _best(values: list[float]) -> float | None:
+    return min(values) if values else None
+
+
+class Comparison:
+    """Bests and statistics for one run against the comparable runs (same kind, league, patch and mode)."""
+
+    def __init__(self, run: dict[str, Any], others: list[dict[str, Any]]) -> None:
+        self.run = run
+        self.all = others  # including this run, oldest first
+        self.before = [other for other in others if other["id"] != run["id"]]
+
+    def whole(self, done: int | None = None) -> dict[str, Any]:
+        """The best whole run before this one, overall and for the same class and ascendancy, among
+        runs that finished the same number of floors (rounds): done, or as many as this run did."""
+        done = _floors_done(self.run) if done is None else done
+        pool = [o for o in self.before if _whole_ok(o) and _floors_done(o) == done and o["seconds"]]
+        return {
+            "overall": _round(_best([o["seconds"] for o in pool])),
+            "class": _round(_best([o["seconds"] for o in pool if _same_class(self.run, o)])),
+        }
+
+    def reach(self, index: int) -> dict[str, Any]:
+        """The best time from a run's start to the end of its index-th floor, among earlier runs that
+        got that far: the live run clock's target."""
+        times = []
+        for other in self.before:
+            floors = other["data"].get("floors") or []
+            if len(floors) >= index and floors[index - 1]["finish"] is not None:
+                times.append((other, floors[index - 1]["finish"] - other["started"]))
+        return {"overall": _round(_best([t for _o, t in times])), "class": _round(_best([t for o, t in times if _same_class(self.run, o)]))}
+
+    def floor(self, number: int) -> dict[str, Any]:
+        times = [(o, f["finish"] - f["started"]) for o in self.before for f in o["data"].get("floors") or [] if f["number"] == number and f["finish"] is not None]
+        return {"overall": _round(_best([t for _o, t in times])), "class": _round(_best([t for o, t in times if _same_class(self.run, o)]))}
+
+    def key_best(self, key: str, include_self: bool = False) -> dict[str, Any]:
+        pool = self.all if include_self else self.before
+        times = [(o, s["seconds"]) for o in pool for s in segments(o) if s["key"] == key and _timed(s)]
+        return {"overall": _round(_best([t for _o, t in times])), "class": _round(_best([t for o, t in times if _same_class(self.run, o)]))}
+
+    def history(self) -> list[dict[str, Any]]:
+        """The character's last HISTORY_TRIALS runs, this one last."""
+        mine = [o for o in self.all if o["character"] == self.run["character"]]
+        return mine[-HISTORY_TRIALS:]
+
+    def key_stats(self, keys: list[str]) -> list[dict[str, Any]]:
+        """Per room type (encounter): statistics over the character's last trials and the series of
+        that type's time per trial (the median of its rooms in the trial), this run marked."""
+        history = self.history()
+        out = []
+        for key in keys:
+            values: list[float] = []
+            series = []
+            for other in history:
+                times = [s["seconds"] for s in segments(other) if s["key"] == key and _timed(s)]
+                if times:
+                    values += times
+                    series.append({"id": other["id"], "seconds": round(statistics.median(times)), "current": other["id"] == self.run["id"]})
+            out.append({
+                "key": key, "label": key_label(key), "icon": key_icon(key), **stats(values, [p["seconds"] for p in series]),
+                "trials": len(series), "series": series,
+            })
+        return out
+
+    def whole_series(self) -> dict[str, Any]:
+        """The whole run's time over the character's last trials that compare (completed, the same floors)."""
+        done = _floors_done(self.run)
+        pool = [o for o in self.history() if _whole_ok(o) and _floors_done(o) == done and o["seconds"]]
+        series = [{"id": o["id"], "seconds": round(o["seconds"]), "current": o["id"] == self.run["id"]} for o in pool]
+        times = [p["seconds"] for p in series]
+        return {"key": "run", "label": "Whole run" if self.run["kind"] == "sekhema" else "Whole attempt", "icon": "run",
+                **stats(times, times), "trials": len(series), "series": series}
+
+
+# ---------- the page ----------
+
+
+def _character(run: dict[str, Any]) -> dict[str, Any]:
+    return {"name": run["character"], "class": run["class"], "ascendancy": run["ascendancy"], "classWords": _class_words(run)}
+
+
+def _room_view(room: dict[str, Any], compare: Comparison, floor_number: int) -> dict[str, Any]:
+    key = f"boss{floor_number}" if room["type"] == BOSS else room["type"]
+    best = compare.key_best(key)["overall"] if _timed(room) else None
+    return {
+        "seq": room["seq"], "type": room["type"], "key": key, "label": key_label(key) if room["type"] == BOSS else ROOM_LABELS.get(room["type"], room["type"]),
+        "icon": key_icon(key), "seconds": _round(room["seconds"]), "best": best, "delta": _delta(room["seconds"], best),
+        "pb": best is not None and room["seconds"] < best, "provisional": room.get("provisional"),
+        "events": sorted({event["kind"] for event in room["events"]}), "confidence": ROOM_CONFIDENCE.get(room["type"]),
+    }
+
+
+def live_sekhema(run: dict[str, Any], compare: Comparison, clock: float) -> dict[str, Any]:
+    data = run["data"]
+    floor = data["floors"][-1]
+    room = floor["open"]
+    finished = floor["finish"] is not None
+    done = [_room_view(r, compare, floor["number"]) for r in floor["rooms"]]
+    last = floor["rooms"][-1] if floor["rooms"] else None
+    just = done[-1] if last is not None and clock - last["ended"] <= DONE_HOLD_SECONDS else None
+    if room is not None:
+        kind = room["type"] or (COUNTER_ROOM_TYPE if room["objective"] else None)
+        key = f"boss{floor['number']}" if kind == BOSS else kind
+        best = compare.key_best(key)["overall"] if key else None
+        current = {
+            "seq": len(floor["rooms"]) + 1, "type": kind, "label": key_label(key) if key else "Next room", "icon": key_icon(key) if key else "unknown",
+            "known": kind is not None, "seconds": round(clock - room["started"]), "running": True, "best": best,
+            "objective": {"remaining": room["objective"]["remaining"], "start": room["objective"]["start"]} if room["objective"] else None,
+            "provisional": room["type"] is None and bool(room["objective"]),
+        }
+    elif finished:
+        current = None
+    else:
+        current = {"seq": len(floor["rooms"]) + 1, "type": None, "label": "Next room", "icon": "unknown", "known": False,
+                   "seconds": round(clock - floor["cursor"]), "running": True, "best": None, "objective": None, "provisional": False}
+    whole = compare.reach(floor["index"])
+    floor_best = compare.floor(floor["number"])
+    run_end = floor["finish"] if finished else clock
+    return {
+        "kind": "sekhema", "phase": "live", "id": run["id"], "title": "Trial of the Sekhemas", "mode": run["mode"],
+        "character": _character(run), "version": version_words(run["league"], run["patch"]),
+        "seconds": round(run_end - run["started"]), "running": not finished,
+        # The best time from the start to the end of the floor being played (Comparison.reach).
+        "best": whole,
+        "floor": {
+            "index": floor["index"], "number": floor["number"], "name": floor["name"], "boss": FLOORS.get(floor["number"], {}).get("boss"),
+            "seconds": round(run_end - floor["started"]), "running": not finished, "done": finished, "best": floor_best,
+        },
+        "floors": len(data["floors"]),
+        "room": current,
+        "justDone": just,
+        "rooms": done,
+        "keys": {colour: data["keys"].get(colour, 0) for colour in KEY_COLOURS if data["keys"].get(colour)},
+        "caches": sorted({event["colour"] for event in floor["after"] if event["kind"] == "cache"}),
+        "wells": sum(1 for r in floor["rooms"] + ([room] if room else []) for e in r["events"] if e["kind"] == "well"),
+        "deaths": run["deaths"],
+    }
+
+
+def live_chaos(run: dict[str, Any], compare: Comparison, clock: float) -> dict[str, Any]:
+    data = run["data"]
+    result = data.get("result")
+    end = data["resultAt"] if result else clock
+    current = data.get("open")
+    rounds = []
+    for r in data["rounds"]:
+        best = compare.key_best(r["encounter"])["overall"] if r["result"] == "won" else None
+        rounds.append({"n": r["n"], "encounter": r["encounter"], "label": r["label"], "icon": key_icon(r["encounter"]), "seconds": round(r["seconds"]),
+                       "result": r["result"], "best": best, "delta": _delta(r["seconds"], best), "pb": best is not None and r["seconds"] < best})
+    total = CAMPAIGN_CHAOS_ROUNDS if run["mode"] == "campaign" else None
+    if current is not None:
+        best = compare.key_best(current["encounter"])["overall"]
+        now = {"n": current["n"], "encounter": current["encounter"], "label": current["label"], "icon": key_icon(current["encounter"]),
+               "boss": current["boss"], "seconds": round(end - current["started"]), "running": not result, "best": best}
+    else:
+        now = None
+    last = data["rounds"][-1] if data["rounds"] else None
+    return {
+        "kind": "chaos", "phase": "live", "id": run["id"], "title": "Trial of Chaos", "mode": run["mode"],
+        "character": _character(run), "version": version_words(run["league"], run["patch"]),
+        "seconds": round(end - run["started"]), "running": not result,
+        "best": compare.whole(done=total or max(len(data["rounds"]) + (1 if current else 0), 1)),
+        "result": result, "resultWords": OUTCOME_WORDS.get(result or "active"),
+        "round": now, "roundsTotal": total, "next": len(data["rounds"]) + 1 if current is None and not result else None,
+        "lastRound": rounds[-1] if last is not None and current is None else None,
+        "rounds": rounds,
+        # Newest first: the modifier just chosen leads.
+        "modifiers": [{"id": m["id"], "warning": m["warning"], "kind": m["kind"], "round": m["round"]} for m in reversed(data["modifiers"])],
+        "deaths": run["deaths"],
+    }
+
+
+def summary(run: dict[str, Any], compare: Comparison) -> dict[str, Any]:
+    """The card after a trial: the run against the best overall and for its class and ascendancy,
+    its floors, each room against its type's statistics, and per type the statistics and the chart
+    over the character's last trials."""
+    whole = compare.whole()
+    seconds = _round(run["seconds"])
+    rows = segments(run)
+    keys = list(dict.fromkeys(s["key"] for s in rows if _timed(s)))
+    types = compare.key_stats(keys)
+    by_key = {t["key"]: t for t in types}
+    segments_out = []
+    for s in rows:
+        info = by_key.get(s["key"]) if _timed(s) else None
+        best_before = compare.key_best(s["key"])["overall"] if _timed(s) else None
+        segments_out.append({
+            "seq": s.get("seq") or s.get("n"), "floor": s.get("floor"), "key": s["key"], "type": s["type"],
+            "label": key_label(s["key"]) if s["key"] in by_key or s["key"].startswith("boss") else ROOM_LABELS.get(s["type"], ENCOUNTER_LABELS.get(s["type"], s["type"])),
+            "icon": key_icon(s["key"]), "seconds": _round(s["seconds"]), "median": info["median"] if info else None,
+            "delta": _delta(s["seconds"], info["median"]) if info and info["count"] > 1 else None,
+            "pb": best_before is not None and s["seconds"] < best_before, "result": s.get("result"), "provisional": s.get("provisional"),
+        })
+    floors = []
+    for floor in run["data"].get("floors") or []:
+        best = compare.floor(floor["number"])
+        time_ = floor["finish"] - floor["started"] if floor["finish"] is not None else None
+        floors.append({
+            "index": floor["index"], "number": floor["number"], "name": floor["name"], "boss": FLOORS.get(floor["number"], {}).get("boss"),
+            "seconds": _round(time_ if time_ is not None else floor.get("seconds")), "done": time_ is not None, "best": best,
+            "delta": {"overall": _delta(time_, best["overall"]), "class": _delta(time_, best["class"])},
+        })
+    timed = _whole_ok(run)
+    history = compare.history()
+    return {
+        "kind": run["kind"], "phase": "summary", "id": run["id"],
+        "title": "Trial of the Sekhemas" if run["kind"] == "sekhema" else "Trial of Chaos", "mode": run["mode"],
+        "character": _character(run), "version": version_words(run["league"], run["patch"]),
+        "outcome": run["outcome"], "outcomeWords": OUTCOME_WORDS.get(run["outcome"], run["outcome"]),
+        "seconds": seconds, "ended": run["ended"],
+        "best": whole,
+        "delta": {"overall": _delta(seconds, whole["overall"]) if timed else None, "class": _delta(seconds, whole["class"]) if timed else None},
+        "pb": timed and whole["overall"] is not None and seconds is not None and seconds < whole["overall"],
+        "first": timed and whole["overall"] is None,
+        "floors": floors,
+        "segments": segments_out,
+        "types": types,
+        "whole": compare.whole_series(),
+        "trials": len(history),
+        "deaths": run["deaths"],
+        "keys": run["data"].get("keys") or {},
+        "modifiers": [m["warning"] for m in run["data"].get("modifiers") or []],
+        "historyWords": f"your last {len(history)} trial{'s' if len(history) != 1 else ''} · {version_words(run['league'], run['patch'])}",
+    }
+
+
+def for_tracker(tracker: Any) -> Trials:
+    """The tracker's Trials, made once per database connection (readers such as the MCP tools build
+    the page state without a server)."""
+    found = getattr(tracker, "trials", None)
+    if not isinstance(found, Trials) or found.connection is not tracker.db:
+        found = Trials(tracker)
+        tracker.trials = found
+    return found
+
+
+def trial_state(trials: Trials, now: float) -> dict[str, Any] | None:
+    """What the page shows for the trials: the live trial, else the last trial's summary until it is
+    dismissed or the player goes on to play elsewhere, else None."""
+    tracker = trials.tracker
+    # One query on every page push: the active trial if any, else the one that ended last.
+    row = trials.db.execute(
+        "select * from trial_runs order by outcome = 'active' desc, coalesce(ended, started) desc, id desc limit 1"
+    ).fetchone()
+    last = trials._load(row)
+    if last is None:
+        return None
+    if last["outcome"] == "active":
+        compare = Comparison(last, trials._comparable(last))
+        clock = tracker.cutoff(now)
+        return live_sekhema(last, compare, clock) if last["kind"] == "sekhema" else live_chaos(last, compare, clock)
+    if last["dismissed"] or last["ended"] is None or now - last["ended"] > SUMMARY_HOURS * 3600:
+        return None
+    area = tracker.area or ""
+    # Shown in the lobby, a town, the hideout, or the zone the trial was left for; gone once the
+    # player plays on elsewhere.
+    resting = is_town(area) or area in SEKHEMA_LOBBIES or area in CHAOS_LOBBIES or (tracker.entered or 0) <= last["ended"] + 1
+    if not resting:
+        return None
+    return summary(last, Comparison(last, trials._comparable(last)))

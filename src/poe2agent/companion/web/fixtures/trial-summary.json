@@ -1,0 +1,1167 @@
+{
+ "example": true,
+ "note": "Synthetic example data: a made-up character and trial. After a two-floor run: the summary with ten earlier trials and their charts.",
+ "state": {
+  "now": 1795234748.0,
+  "mode": "field",
+  "area": "G2_13",
+  "zoneName": "Trial of the Sekhemas",
+  "act": "Act II",
+  "areaLevel": 65,
+  "zoneSeconds": 20.0,
+  "objective": "Complete the trial for the first Ascendancy.",
+  "steps": [
+   {
+    "text": "Take the waypoint on the first visit",
+    "kind": "waypoint",
+    "at": "S",
+    "atConfidence": "medium",
+    "index": 0,
+    "id": "0",
+    "status": "current",
+    "auto": false,
+    "marked": null
+   },
+   {
+    "text": "Come back around level 28",
+    "index": 1,
+    "id": "1",
+    "status": "todo",
+    "auto": false,
+    "marked": null
+   },
+   {
+    "text": "Pick the level 28 Djinn Barya, not the level 22 one",
+    "index": 2,
+    "id": "2",
+    "status": "todo",
+    "auto": false,
+    "marked": null
+   },
+   {
+    "text": "Prefer Ritual, then Chalice, Hourglass, Gauntlet rooms",
+    "index": 3,
+    "id": "3",
+    "status": "todo",
+    "auto": false,
+    "marked": null
+   },
+   {
+    "text": "Finish the trial and ascend",
+    "index": 4,
+    "id": "4",
+    "status": "todo",
+    "auto": false,
+    "marked": null
+   }
+  ],
+  "noNotes": false,
+  "routePosition": {
+   "index": 16,
+   "count": 17
+  },
+  "exits": null,
+  "levelling": null,
+  "tips": [
+   "First Ascendancy is a big power spike; most runs take it before Jamanra.",
+   "Hourglass: kill rares to add time."
+  ],
+  "layout": {
+   "shape": "branching",
+   "entrance": "S",
+   "confidence": "medium",
+   "note": "Room-by-room trial; you choose the next room on a small map. Sketch frame: entrance drawn at S; the real zone rotates or mirrors by seed, so read compass points relative to where you enter.",
+   "pois": []
+  },
+  "yourNote": null,
+  "yourNoteScope": null,
+  "sources": [
+   "https://domistae.github.io/poe2-leveling/poe2_act2_guide.html",
+   "https://maxroll.gg/poe2/getting-started/path-of-exile-2-campaign-guide",
+   "https://poe2db.tw/us/Act_2",
+   "https://web.archive.org/web/20260109134343/https://mobalytics.gg/poe-2/guides/campaign-layout-act-2"
+  ],
+  "contentRevision": "0.5.5 r5",
+  "contentVersion": {
+   "notesPatch": "0.5.5",
+   "dataVersion": null,
+   "dataPatch": null,
+   "newer": false,
+   "message": "zone notes are for 0.5.5; no game data installed to compare with"
+  },
+  "game": {
+   "lastLine": 1795234728.0,
+   "running": true,
+   "quietSeconds": 0
+  },
+  "filterStage": null,
+  "filterWarning": null,
+  "rewardsToCollect": [],
+  "nextZones": [
+   {
+    "id": "G2_12",
+    "name": "Dreadnought",
+    "objective": "Kill Jamanra, the Abomination to finish the act.",
+    "levelling": null,
+    "areaLevel": 31
+   }
+  ],
+  "filter": null,
+  "afk": false,
+  "afkSince": null,
+  "afkReason": null,
+  "controller": false,
+  "zoneAfkSeconds": 0.0,
+  "run": null,
+  "buildPlan": null,
+  "sideBosses": [],
+  "upgrades": {
+   "act": "Act II",
+   "items": [
+    {
+     "name": "Kabala, Constrictor Queen",
+     "upgrade": "+2 passives",
+     "kind": "passives",
+     "reward": "+2 Passive Skill Points and 2 Weapon Set Passive Skill Points (Book of Specialisation)",
+     "zone": "G2_4_1",
+     "zoneName": "Keth",
+     "here": false,
+     "status": "open",
+     "progress": "open",
+     "manual": false,
+     "auto": false,
+     "verdict": "must",
+     "confidence": "high",
+     "options": null,
+     "pick": null,
+     "choice": null
+    },
+    {
+     "name": "Relic Altar (Ancient Vows)",
+     "upgrade": "+1 charm slot",
+     "kind": "charm",
+     "reward": "+1 Charm Slot and a charm buff choice",
+     "zone": "G2_6",
+     "zoneName": "Valley of the Titans",
+     "here": false,
+     "status": "open",
+     "progress": "open",
+     "manual": true,
+     "auto": false,
+     "verdict": "must",
+     "confidence": "high",
+     "options": [
+      {
+       "id": "duration",
+       "label": "+30% charm duration",
+       "kind": "charm"
+      },
+      {
+       "id": "other",
+       "label": "other charm buff",
+       "kind": "charm"
+      }
+     ],
+     "pick": "Pick 1 of 2: +30% charm duration · other charm buff",
+     "choice": null
+    },
+    {
+     "name": "Fallen Dekhara (Tradition's Toll)",
+     "upgrade": "+2 passives",
+     "kind": "passives",
+     "reward": "+2 Passive Skill Points and 2 Weapon Set Passive Skill Points (Book of Specialisation)",
+     "zone": "G2_8",
+     "zoneName": "Deshar",
+     "here": false,
+     "status": "open",
+     "progress": "open",
+     "manual": true,
+     "auto": false,
+     "verdict": "must",
+     "confidence": "high",
+     "options": null,
+     "pick": null,
+     "choice": null
+    },
+    {
+     "name": "Sisters of Garukhan",
+     "upgrade": "+10% lightning res",
+     "kind": "lightning",
+     "reward": "+10% Lightning Resistance",
+     "zone": "G2_9_2",
+     "zoneName": "The Spires of Deshar",
+     "here": false,
+     "status": "open",
+     "progress": "open",
+     "manual": true,
+     "auto": false,
+     "verdict": "must",
+     "confidence": "high",
+     "options": null,
+     "pick": null,
+     "choice": null
+    },
+    {
+     "name": "Trial of the Sekhemas",
+     "upgrade": "+2 ascendancy",
+     "kind": "ascendancy",
+     "reward": "2 Ascendancy Passive Skill Points (needs a Djinn Barya)",
+     "zone": "G2_13",
+     "zoneName": "Trial of the Sekhemas",
+     "here": true,
+     "status": "here",
+     "progress": "open",
+     "manual": true,
+     "auto": false,
+     "verdict": "must",
+     "confidence": "high",
+     "options": null,
+     "pick": null,
+     "choice": null
+    }
+   ],
+   "done": 0,
+   "open": 5,
+   "missed": 0,
+   "total": 5,
+   "earlier": [],
+   "earlierMissing": 0,
+   "ascendancy": 0
+  },
+  "nextTrial": null,
+  "zoneComplete": false,
+  "leftBehind": null,
+  "lastAct": null,
+  "levelAdvice": null,
+  "visitingAhead": null,
+  "orderHint": null,
+  "goBack": [],
+  "maps": null,
+  "bossPrep": null,
+  "trial": {
+   "kind": "sekhema",
+   "phase": "summary",
+   "id": 11,
+   "title": "Trial of the Sekhemas",
+   "mode": "endgame",
+   "character": {
+    "name": "ExampleSorceress",
+    "class": "Sorceress",
+    "ascendancy": "Stormweaver",
+    "classWords": "Stormweaver"
+   },
+   "version": "Example League · patch 0.4",
+   "outcome": "completed",
+   "outcomeWords": "Completed",
+   "seconds": 1068,
+   "ended": 1795234728.0,
+   "best": {
+    "overall": 935,
+    "class": 1040
+   },
+   "delta": {
+    "overall": 133,
+    "class": 28
+   },
+   "pb": false,
+   "first": false,
+   "floors": [
+    {
+     "index": 1,
+     "number": 1,
+     "name": "Caverns",
+     "boss": "Rattlecage",
+     "seconds": 562,
+     "done": true,
+     "best": {
+      "overall": 485,
+      "class": 540
+     },
+     "delta": {
+      "overall": 77,
+      "class": 22
+     }
+    },
+    {
+     "index": 2,
+     "number": 2,
+     "name": "Ruins",
+     "boss": "Terracotta Sentinels",
+     "seconds": 461,
+     "done": true,
+     "best": {
+      "overall": 405,
+      "class": 455
+     },
+     "delta": {
+      "overall": 56,
+      "class": 6
+     }
+    }
+   ],
+   "segments": [
+    {
+     "seq": 1,
+     "floor": 1,
+     "key": "escape",
+     "type": "escape",
+     "label": "Escape",
+     "icon": "escape",
+     "seconds": 38,
+     "median": 40,
+     "delta": -2,
+     "pb": false,
+     "result": null,
+     "provisional": null
+    },
+    {
+     "seq": 2,
+     "floor": 1,
+     "key": "ritual",
+     "type": "ritual",
+     "label": "Ritual",
+     "icon": "ritual",
+     "seconds": 93,
+     "median": 98,
+     "delta": -5,
+     "pb": false,
+     "result": null,
+     "provisional": null
+    },
+    {
+     "seq": 3,
+     "floor": 1,
+     "key": "unknown",
+     "type": "unknown",
+     "label": "Unknown",
+     "icon": "unknown",
+     "seconds": 107,
+     "median": null,
+     "delta": null,
+     "pb": false,
+     "result": null,
+     "provisional": null
+    },
+    {
+     "seq": 4,
+     "floor": 1,
+     "key": "escape",
+     "type": "escape",
+     "label": "Escape",
+     "icon": "escape",
+     "seconds": 30,
+     "median": 40,
+     "delta": -10,
+     "pb": false,
+     "result": null,
+     "provisional": null
+    },
+    {
+     "seq": 5,
+     "floor": 1,
+     "key": "chalice",
+     "type": "chalice",
+     "label": "Chalice",
+     "icon": "chalice",
+     "seconds": 84,
+     "median": 98,
+     "delta": -14,
+     "pb": false,
+     "result": null,
+     "provisional": null
+    },
+    {
+     "seq": 6,
+     "floor": 1,
+     "key": "merchant",
+     "type": "merchant",
+     "label": "Merchant",
+     "icon": "merchant",
+     "seconds": 41,
+     "median": null,
+     "delta": null,
+     "pb": false,
+     "result": null,
+     "provisional": null
+    },
+    {
+     "seq": 7,
+     "floor": 1,
+     "key": "hourglass",
+     "type": "hourglass",
+     "label": "Hourglass",
+     "icon": "hourglass",
+     "seconds": 65,
+     "median": 74,
+     "delta": -9,
+     "pb": false,
+     "result": null,
+     "provisional": null
+    },
+    {
+     "seq": 8,
+     "floor": 1,
+     "key": "boss1",
+     "type": "boss",
+     "label": "Boss · Rattlecage",
+     "icon": "boss",
+     "seconds": 104,
+     "median": 124,
+     "delta": -20,
+     "pb": false,
+     "result": null,
+     "provisional": null
+    },
+    {
+     "seq": 1,
+     "floor": 2,
+     "key": "ritual",
+     "type": "ritual",
+     "label": "Ritual",
+     "icon": "ritual",
+     "seconds": 88,
+     "median": 98,
+     "delta": -10,
+     "pb": false,
+     "result": null,
+     "provisional": null
+    },
+    {
+     "seq": 2,
+     "floor": 2,
+     "key": "escape",
+     "type": "escape",
+     "label": "Escape",
+     "icon": "escape",
+     "seconds": 38,
+     "median": 40,
+     "delta": -2,
+     "pb": false,
+     "result": null,
+     "provisional": null
+    },
+    {
+     "seq": 3,
+     "floor": 2,
+     "key": "room",
+     "type": "room",
+     "label": "Room",
+     "icon": "room",
+     "seconds": 49,
+     "median": 56,
+     "delta": -7,
+     "pb": false,
+     "result": null,
+     "provisional": null
+    },
+    {
+     "seq": 4,
+     "floor": 2,
+     "key": "chalice",
+     "type": "chalice",
+     "label": "Chalice",
+     "icon": "chalice",
+     "seconds": 87,
+     "median": 98,
+     "delta": -11,
+     "pb": false,
+     "result": null,
+     "provisional": null
+    },
+    {
+     "seq": 5,
+     "floor": 2,
+     "key": "hourglass",
+     "type": "hourglass",
+     "label": "Hourglass",
+     "icon": "hourglass",
+     "seconds": 60,
+     "median": 74,
+     "delta": -14,
+     "pb": false,
+     "result": null,
+     "provisional": null
+    },
+    {
+     "seq": 6,
+     "floor": 2,
+     "key": "boss2",
+     "type": "boss",
+     "label": "Boss · Terracotta Sentinels",
+     "icon": "boss",
+     "seconds": 139,
+     "median": 157,
+     "delta": -18,
+     "pb": false,
+     "result": null,
+     "provisional": null
+    }
+   ],
+   "types": [
+    {
+     "key": "escape",
+     "label": "Escape",
+     "icon": "escape",
+     "count": 27,
+     "median": 40,
+     "best": 28,
+     "spread": 7,
+     "consistency": "varied",
+     "trend": "faster",
+     "trials": 9,
+     "series": [
+      {
+       "id": 3,
+       "seconds": 52,
+       "current": false
+      },
+      {
+       "id": 4,
+       "seconds": 46,
+       "current": false
+      },
+      {
+       "id": 5,
+       "seconds": 46,
+       "current": false
+      },
+      {
+       "id": 6,
+       "seconds": 42,
+       "current": false
+      },
+      {
+       "id": 7,
+       "seconds": 40,
+       "current": false
+      },
+      {
+       "id": 8,
+       "seconds": 38,
+       "current": false
+      },
+      {
+       "id": 9,
+       "seconds": 36,
+       "current": false
+      },
+      {
+       "id": 10,
+       "seconds": 37,
+       "current": false
+      },
+      {
+       "id": 11,
+       "seconds": 38,
+       "current": true
+      }
+     ]
+    },
+    {
+     "key": "ritual",
+     "label": "Ritual",
+     "icon": "ritual",
+     "count": 18,
+     "median": 98,
+     "best": 81,
+     "spread": 35,
+     "consistency": "varied",
+     "trend": "faster",
+     "trials": 9,
+     "series": [
+      {
+       "id": 3,
+       "seconds": 132,
+       "current": false
+      },
+      {
+       "id": 4,
+       "seconds": 128,
+       "current": false
+      },
+      {
+       "id": 5,
+       "seconds": 118,
+       "current": false
+      },
+      {
+       "id": 6,
+       "seconds": 103,
+       "current": false
+      },
+      {
+       "id": 7,
+       "seconds": 100,
+       "current": false
+      },
+      {
+       "id": 8,
+       "seconds": 88,
+       "current": false
+      },
+      {
+       "id": 9,
+       "seconds": 92,
+       "current": false
+      },
+      {
+       "id": 10,
+       "seconds": 85,
+       "current": false
+      },
+      {
+       "id": 11,
+       "seconds": 90,
+       "current": true
+      }
+     ]
+    },
+    {
+     "key": "chalice",
+     "label": "Chalice",
+     "icon": "chalice",
+     "count": 18,
+     "median": 98,
+     "best": 79,
+     "spread": 31,
+     "consistency": "varied",
+     "trend": "faster",
+     "trials": 9,
+     "series": [
+      {
+       "id": 3,
+       "seconds": 128,
+       "current": false
+      },
+      {
+       "id": 4,
+       "seconds": 121,
+       "current": false
+      },
+      {
+       "id": 5,
+       "seconds": 120,
+       "current": false
+      },
+      {
+       "id": 6,
+       "seconds": 102,
+       "current": false
+      },
+      {
+       "id": 7,
+       "seconds": 94,
+       "current": false
+      },
+      {
+       "id": 8,
+       "seconds": 90,
+       "current": false
+      },
+      {
+       "id": 9,
+       "seconds": 94,
+       "current": false
+      },
+      {
+       "id": 10,
+       "seconds": 83,
+       "current": false
+      },
+      {
+       "id": 11,
+       "seconds": 86,
+       "current": true
+      }
+     ]
+    },
+    {
+     "key": "hourglass",
+     "label": "Hourglass",
+     "icon": "hourglass",
+     "count": 18,
+     "median": 74,
+     "best": 60,
+     "spread": 20,
+     "consistency": "varied",
+     "trend": "faster",
+     "trials": 9,
+     "series": [
+      {
+       "id": 3,
+       "seconds": 92,
+       "current": false
+      },
+      {
+       "id": 4,
+       "seconds": 89,
+       "current": false
+      },
+      {
+       "id": 5,
+       "seconds": 87,
+       "current": false
+      },
+      {
+       "id": 6,
+       "seconds": 74,
+       "current": false
+      },
+      {
+       "id": 7,
+       "seconds": 74,
+       "current": false
+      },
+      {
+       "id": 8,
+       "seconds": 73,
+       "current": false
+      },
+      {
+       "id": 9,
+       "seconds": 68,
+       "current": false
+      },
+      {
+       "id": 10,
+       "seconds": 64,
+       "current": false
+      },
+      {
+       "id": 11,
+       "seconds": 62,
+       "current": true
+      }
+     ]
+    },
+    {
+     "key": "boss1",
+     "label": "Boss · Rattlecage",
+     "icon": "boss",
+     "count": 9,
+     "median": 124,
+     "best": 104,
+     "spread": 32,
+     "consistency": "varied",
+     "trend": "faster",
+     "trials": 9,
+     "series": [
+      {
+       "id": 3,
+       "seconds": 144,
+       "current": false
+      },
+      {
+       "id": 4,
+       "seconds": 137,
+       "current": false
+      },
+      {
+       "id": 5,
+       "seconds": 137,
+       "current": false
+      },
+      {
+       "id": 6,
+       "seconds": 126,
+       "current": false
+      },
+      {
+       "id": 7,
+       "seconds": 124,
+       "current": false
+      },
+      {
+       "id": 8,
+       "seconds": 106,
+       "current": false
+      },
+      {
+       "id": 9,
+       "seconds": 112,
+       "current": false
+      },
+      {
+       "id": 10,
+       "seconds": 104,
+       "current": false
+      },
+      {
+       "id": 11,
+       "seconds": 104,
+       "current": true
+      }
+     ]
+    },
+    {
+     "key": "room",
+     "label": "Room",
+     "icon": "room",
+     "count": 9,
+     "median": 56,
+     "best": 49,
+     "spread": 18,
+     "consistency": "varied",
+     "trend": "faster",
+     "trials": 9,
+     "series": [
+      {
+       "id": 3,
+       "seconds": 73,
+       "current": false
+      },
+      {
+       "id": 4,
+       "seconds": 70,
+       "current": false
+      },
+      {
+       "id": 5,
+       "seconds": 71,
+       "current": false
+      },
+      {
+       "id": 6,
+       "seconds": 58,
+       "current": false
+      },
+      {
+       "id": 7,
+       "seconds": 56,
+       "current": false
+      },
+      {
+       "id": 8,
+       "seconds": 54,
+       "current": false
+      },
+      {
+       "id": 9,
+       "seconds": 50,
+       "current": false
+      },
+      {
+       "id": 10,
+       "seconds": 54,
+       "current": false
+      },
+      {
+       "id": 11,
+       "seconds": 49,
+       "current": true
+      }
+     ]
+    },
+    {
+     "key": "boss2",
+     "label": "Boss · Terracotta Sentinels",
+     "icon": "boss",
+     "count": 9,
+     "median": 157,
+     "best": 127,
+     "spread": 42,
+     "consistency": "varied",
+     "trend": "faster",
+     "trials": 9,
+     "series": [
+      {
+       "id": 3,
+       "seconds": 185,
+       "current": false
+      },
+      {
+       "id": 4,
+       "seconds": 179,
+       "current": false
+      },
+      {
+       "id": 5,
+       "seconds": 176,
+       "current": false
+      },
+      {
+       "id": 6,
+       "seconds": 162,
+       "current": false
+      },
+      {
+       "id": 7,
+       "seconds": 157,
+       "current": false
+      },
+      {
+       "id": 8,
+       "seconds": 144,
+       "current": false
+      },
+      {
+       "id": 9,
+       "seconds": 127,
+       "current": false
+      },
+      {
+       "id": 10,
+       "seconds": 131,
+       "current": false
+      },
+      {
+       "id": 11,
+       "seconds": 139,
+       "current": true
+      }
+     ]
+    }
+   ],
+   "whole": {
+    "key": "run",
+    "label": "Whole run",
+    "icon": "run",
+    "count": 9,
+    "median": 1189,
+    "best": 1040,
+    "spread": 336,
+    "consistency": "varied",
+    "trend": "faster",
+    "trials": 9,
+    "series": [
+     {
+      "id": 3,
+      "seconds": 1497,
+      "current": false
+     },
+     {
+      "id": 4,
+      "seconds": 1436,
+      "current": false
+     },
+     {
+      "id": 5,
+      "seconds": 1397,
+      "current": false
+     },
+     {
+      "id": 6,
+      "seconds": 1239,
+      "current": false
+     },
+     {
+      "id": 7,
+      "seconds": 1189,
+      "current": false
+     },
+     {
+      "id": 8,
+      "seconds": 1105,
+      "current": false
+     },
+     {
+      "id": 9,
+      "seconds": 1093,
+      "current": false
+     },
+     {
+      "id": 10,
+      "seconds": 1040,
+      "current": false
+     },
+     {
+      "id": 11,
+      "seconds": 1068,
+      "current": true
+     }
+    ]
+   },
+   "trials": 9,
+   "deaths": 0,
+   "keys": {
+    "bronze": 1
+   },
+   "modifiers": [],
+   "historyWords": "your last 9 trials · Example League · patch 0.4"
+  },
+  "actDots": [
+   {
+    "zone": "G2_1",
+    "name": "Vastiri Outskirts",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G2_3",
+    "name": "The Halani Gates",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G2_10_1",
+    "name": "Mawdun Quarry",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G2_10_2",
+    "name": "Mawdun Mine",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G2_2",
+    "name": "Traitor's Passage",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G2_5_1",
+    "name": "Mastodon Badlands",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G2_5_2",
+    "name": "The Bone Pits",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G2_4_1",
+    "name": "Keth",
+    "state": "ahead",
+    "mark": "open",
+    "ups": [
+     {
+      "kind": "passives",
+      "upgrade": "+2 passives",
+      "status": "todo"
+     }
+    ]
+   },
+   {
+    "zone": "G2_4_2",
+    "name": "The Lost City",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G2_4_3",
+    "name": "Buried Shrines",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G2_6",
+    "name": "Valley of the Titans",
+    "state": "ahead",
+    "mark": "open",
+    "ups": [
+     {
+      "kind": "charm",
+      "upgrade": "+1 charm slot",
+      "status": "todo"
+     }
+    ]
+   },
+   {
+    "zone": "G2_7",
+    "name": "The Titan Grotto",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G2_8",
+    "name": "Deshar",
+    "state": "ahead",
+    "mark": "open",
+    "ups": [
+     {
+      "kind": "passives",
+      "upgrade": "+2 passives",
+      "status": "todo"
+     }
+    ]
+   },
+   {
+    "zone": "G2_9_1",
+    "name": "Path of Mourning",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G2_9_2",
+    "name": "The Spires of Deshar",
+    "state": "ahead",
+    "mark": "open",
+    "ups": [
+     {
+      "kind": "lightning",
+      "upgrade": "+10% lightning res",
+      "status": "todo"
+     }
+    ]
+   },
+   {
+    "zone": "G2_13",
+    "name": "Trial of the Sekhemas",
+    "state": "current",
+    "mark": "open",
+    "ups": [
+     {
+      "kind": "ascendancy",
+      "upgrade": "+2 ascendancy",
+      "status": "todo"
+     }
+    ]
+   },
+   {
+    "zone": "G2_12",
+    "name": "Dreadnought",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   }
+  ],
+  "hero": {
+   "kind": "upgrade",
+   "big": "+2 ascendancy",
+   "label": "here · Trial of the Sekhemas",
+   "icon": "ascendancy",
+   "tone": "todo"
+  },
+  "verdict": {
+   "kind": "collect",
+   "headline": "+2 ascendancy",
+   "tone": "todo",
+   "upgrade": {
+    "upgrade": "+2 ascendancy",
+    "kind": "ascendancy",
+    "name": "Trial of the Sekhemas",
+    "more": 0
+   },
+   "level": null,
+   "band": false,
+   "severity": "none",
+   "nextUpgrade": null,
+   "visiting": null
+  },
+  "observation": {
+   "lastLine": 1795234728.0,
+   "ageSeconds": 20.0,
+   "gameRunning": true,
+   "quiet": false,
+   "serverRunning": true,
+   "serverSeen": 1795234748.0
+  },
+  "filterRefresh": null,
+  "mapping": false
+ }
+}
