@@ -105,8 +105,13 @@
    "seconds": 785,
    "running": true,
    "best": {
-    "overall": 935,
-    "class": 1040
+    "overall": 871,
+    "class": 994
+   },
+   "pace": {
+    "seconds": -70,
+    "rooms": 9,
+    "band": 53
    },
    "floor": {
     "index": 2,
@@ -117,9 +122,12 @@
     "running": true,
     "done": false,
     "best": {
-     "overall": 405,
-     "class": 455
-    }
+     "overall": 331,
+     "class": 381
+    },
+    "band": 26,
+    "delta": null,
+    "tone": null
    },
    "floors": 2,
    "room": {
@@ -131,18 +139,26 @@
     "seconds": 3,
     "running": true,
     "best": null,
+    "median": null,
+    "band": null,
     "objective": null,
     "provisional": false
    },
    "justDone": {
     "seq": 3,
     "type": "room",
-    "key": "room",
+    "key": "room@2",
     "label": "Room",
     "icon": "room",
     "seconds": 49,
-    "best": 43,
-    "delta": 6,
+    "median": 55,
+    "band": 4,
+    "delta": -6,
+    "tone": "good",
+    "fallback": false,
+    "best": 44,
+    "bestDelta": 5,
+    "bestTone": "bad",
     "pb": false,
     "provisional": null,
     "events": [],
@@ -152,15 +168,22 @@
     {
      "seq": 1,
      "type": "ritual",
-     "key": "ritual",
+     "key": "ritual@2",
      "label": "Ritual",
      "icon": "ritual",
      "seconds": 88,
-     "best": 72,
-     "delta": 16,
+     "median": 95,
+     "band": 8,
+     "delta": -7,
+     "tone": "even",
+     "fallback": false,
+     "best": 70,
+     "bestDelta": 18,
+     "bestTone": "bad",
      "pb": false,
      "provisional": null,
      "events": [
+      "key",
       "well"
      ],
      "confidence": "log"
@@ -168,12 +191,18 @@
     {
      "seq": 2,
      "type": "escape",
-     "key": "escape",
+     "key": "escape@2",
      "label": "Escape",
      "icon": "escape",
      "seconds": 38,
-     "best": 25,
-     "delta": 13,
+     "median": 43,
+     "band": 3,
+     "delta": -5,
+     "tone": "good",
+     "fallback": false,
+     "best": 32,
+     "bestDelta": 6,
+     "bestTone": "bad",
      "pb": false,
      "provisional": null,
      "events": [],
@@ -182,12 +211,18 @@
     {
      "seq": 3,
      "type": "room",
-     "key": "room",
+     "key": "room@2",
      "label": "Room",
      "icon": "room",
      "seconds": 49,
-     "best": 43,
-     "delta": 6,
+     "median": 55,
+     "band": 4,
+     "delta": -6,
+     "tone": "good",
+     "fallback": false,
+     "best": 44,
+     "bestDelta": 5,
+     "bestTone": "bad",
      "pb": false,
      "provisional": null,
      "events": [],
@@ -195,7 +230,9 @@
     }
    ],
    "keys": {
-    "bronze": 1
+    "bronze": 1,
+    "silver": 1,
+    "gold": 1
    },
    "caches": [],
    "wells": 1,

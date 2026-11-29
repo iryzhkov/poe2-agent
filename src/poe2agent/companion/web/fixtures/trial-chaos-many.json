@@ -1,0 +1,572 @@
+{
+ "example": true,
+ "note": "Synthetic example data: a made-up character and trial. Trial of Chaos in the endgame: round 7 with seven modifiers active.",
+ "state": {
+  "now": 1795205596.0,
+  "mode": "field",
+  "area": "G3_10",
+  "zoneName": "The Trial of Chaos",
+  "act": "Act III",
+  "areaLevel": 75,
+  "zoneSeconds": 796.0,
+  "objective": "Complete the trial for the second Ascendancy.",
+  "steps": [
+   {
+    "text": "Choose modifiers you can handle",
+    "index": 0,
+    "id": "0",
+    "status": "current",
+    "auto": false,
+    "marked": null
+   },
+   {
+    "text": "Complete the trial and ascend",
+    "index": 2,
+    "id": "2",
+    "status": "todo",
+    "auto": false,
+    "marked": null
+   }
+  ],
+  "noNotes": false,
+  "routePosition": null,
+  "exits": null,
+  "levelling": null,
+  "tips": [
+   "Soul core skip: dodge roll during placement to fill every socket.",
+   "Second Ascendancy; take it when your build can clear it."
+  ],
+  "layout": {
+   "shape": "arena",
+   "confidence": "medium",
+   "note": "Wave-based rooms rather than a zone to navigate."
+  },
+  "yourNote": null,
+  "yourNoteScope": null,
+  "sources": [
+   "https://domistae.github.io/poe2-leveling/poe2_act3_guide.html",
+   "https://maxroll.gg/poe2/getting-started/path-of-exile-2-campaign-guide",
+   "https://poe2db.tw/us/Act_3"
+  ],
+  "contentRevision": "0.5.5 r5",
+  "contentVersion": {
+   "notesPatch": "0.5.5",
+   "dataVersion": null,
+   "dataPatch": null,
+   "newer": false,
+   "message": "zone notes are for 0.5.5; no game data installed to compare with"
+  },
+  "game": {
+   "lastLine": 1795205551.0,
+   "running": true,
+   "quietSeconds": 0
+  },
+  "filterStage": null,
+  "filterWarning": null,
+  "rewardsToCollect": [],
+  "nextZones": [],
+  "filter": null,
+  "afk": false,
+  "afkSince": null,
+  "afkReason": null,
+  "controller": false,
+  "zoneAfkSeconds": 0.0,
+  "run": null,
+  "buildPlan": null,
+  "sideBosses": [],
+  "upgrades": {
+   "act": "Act III",
+   "items": [
+    {
+     "name": "Mighty Silverfist",
+     "upgrade": "+2 passives",
+     "kind": "passives",
+     "reward": "+2 Passive Skill Points and 2 Weapon Set Passive Skill Points (Book of Specialisation)",
+     "zone": "G3_3",
+     "zoneName": "Jungle Ruins",
+     "here": false,
+     "status": "open",
+     "progress": "open",
+     "manual": false,
+     "auto": false,
+     "verdict": "must",
+     "confidence": "high",
+     "options": null,
+     "pick": null,
+     "choice": null
+    },
+    {
+     "name": "Corpse-snake Venom (The Slithering Dead)",
+     "upgrade": "stun, ailment or mana",
+     "kind": "boon",
+     "reward": "Permanent choice: +25% Stun Threshold, +30% Elemental Ailment Threshold or +25% Mana Regeneration",
+     "zone": "G3_4",
+     "zoneName": "The Venom Crypts",
+     "here": false,
+     "status": "open",
+     "progress": "open",
+     "manual": true,
+     "auto": false,
+     "verdict": "recommended",
+     "confidence": "high",
+     "options": [
+      {
+       "id": "stun",
+       "label": "+25% stun threshold",
+       "kind": "boon"
+      },
+      {
+       "id": "ailment",
+       "label": "+30% ailment threshold",
+       "kind": "boon"
+      },
+      {
+       "id": "mana",
+       "label": "+25% mana regen",
+       "kind": "mana"
+      }
+     ],
+     "pick": "Pick 1 of 3: +25% stun threshold · +30% ailment threshold · +25% mana regen",
+     "choice": null
+    },
+    {
+     "name": "Blackjaw, the Remnant",
+     "upgrade": "+10% fire res",
+     "kind": "fire",
+     "reward": "+10% Fire Resistance",
+     "zone": "G3_6_1",
+     "zoneName": "Jiquani's Machinarium",
+     "here": false,
+     "status": "open",
+     "progress": "open",
+     "manual": false,
+     "auto": false,
+     "verdict": "must",
+     "confidence": "high",
+     "options": null,
+     "pick": null,
+     "choice": null
+    },
+    {
+     "name": "Ignagduk, the Bog Witch",
+     "upgrade": "+30 spirit",
+     "kind": "spirit",
+     "reward": "+30 Spirit and a level 10 Uncut Spirit Gem (from the Gembloom Skull)",
+     "zone": "G3_7",
+     "zoneName": "The Azak Bog",
+     "here": false,
+     "status": "open",
+     "progress": "open",
+     "manual": false,
+     "auto": false,
+     "verdict": "must",
+     "confidence": "high",
+     "options": null,
+     "pick": null,
+     "choice": null
+    },
+    {
+     "name": "Sacrificial Dais (Aggorat)",
+     "upgrade": "+2 passives",
+     "kind": "passives",
+     "reward": "+2 Passive Skill Points and 2 Weapon Set Passive Skill Points (Blood Sacrifice)",
+     "zone": "G3_16",
+     "zoneName": "Aggorat",
+     "here": false,
+     "status": "open",
+     "progress": "open",
+     "manual": true,
+     "auto": false,
+     "verdict": "must",
+     "confidence": "high",
+     "options": null,
+     "pick": null,
+     "choice": null
+    },
+    {
+     "name": "The Trial of Chaos",
+     "upgrade": "+2 ascendancy",
+     "kind": "ascendancy",
+     "reward": "2 Ascendancy Passive Skill Points (needs an Inscribed Ultimatum)",
+     "zone": "G3_10",
+     "zoneName": "The Trial of Chaos",
+     "here": true,
+     "status": "here",
+     "progress": "open",
+     "manual": true,
+     "auto": false,
+     "verdict": "recommended",
+     "confidence": "high",
+     "options": null,
+     "pick": null,
+     "choice": null
+    }
+   ],
+   "done": 0,
+   "open": 6,
+   "missed": 0,
+   "total": 6,
+   "earlier": [],
+   "earlierMissing": 0,
+   "ascendancy": 0
+  },
+  "nextTrial": null,
+  "zoneComplete": false,
+  "leftBehind": null,
+  "lastAct": null,
+  "levelAdvice": null,
+  "visitingAhead": null,
+  "orderHint": null,
+  "goBack": [],
+  "maps": null,
+  "bossPrep": null,
+  "trial": {
+   "kind": "chaos",
+   "phase": "live",
+   "id": 3,
+   "title": "Trial of Chaos",
+   "mode": "endgame",
+   "character": {
+    "name": "ExampleSorceress",
+    "class": "Sorceress",
+    "ascendancy": "Stormweaver",
+    "classWords": "Stormweaver"
+   },
+   "version": "Example League · patch 0.4",
+   "seconds": 796,
+   "running": true,
+   "best": {
+    "overall": 963,
+    "class": 963
+   },
+   "pace": {
+    "seconds": -13,
+    "rooms": 6,
+    "band": 51
+   },
+   "result": null,
+   "resultWords": "In progress",
+   "round": {
+    "n": 7,
+    "encounter": "circles",
+    "label": "Kill in circles",
+    "icon": "circles",
+    "boss": false,
+    "seconds": 45,
+    "running": true,
+    "best": 206,
+    "median": 224,
+    "band": 18
+   },
+   "roundsTotal": null,
+   "next": null,
+   "lastRound": null,
+   "rounds": [
+    {
+     "n": 1,
+     "encounter": "unnamed",
+     "label": "Opening round",
+     "icon": "unnamed",
+     "seconds": 60,
+     "result": "won",
+     "median": 60,
+     "band": 5,
+     "delta": 0,
+     "tone": "even",
+     "fallback": false,
+     "best": 60,
+     "bestDelta": 0,
+     "bestTone": "even",
+     "pb": false
+    },
+    {
+     "n": 2,
+     "encounter": "kill",
+     "label": "Kill all",
+     "icon": "kill",
+     "seconds": 100,
+     "result": "won",
+     "median": 100,
+     "band": 8,
+     "delta": 0,
+     "tone": "even",
+     "fallback": false,
+     "best": 92,
+     "bestDelta": 8,
+     "bestTone": "bad",
+     "pb": false
+    },
+    {
+     "n": 3,
+     "encounter": "survive",
+     "label": "Survive",
+     "icon": "survive",
+     "seconds": 129,
+     "result": "won",
+     "median": 129,
+     "band": 10,
+     "delta": 0,
+     "tone": "even",
+     "fallback": false,
+     "best": 129,
+     "bestDelta": 0,
+     "bestTone": "even",
+     "pb": false
+    },
+    {
+     "n": 4,
+     "encounter": "monument",
+     "label": "Power the monument",
+     "icon": "monument",
+     "seconds": 106,
+     "result": "won",
+     "median": 116,
+     "band": 9,
+     "delta": -10,
+     "tone": "good",
+     "fallback": false,
+     "best": 116,
+     "bestDelta": -10,
+     "bestTone": "good",
+     "pb": true
+    },
+    {
+     "n": 5,
+     "encounter": "idols",
+     "label": "Destroy the idols",
+     "icon": "idols",
+     "seconds": 94,
+     "result": "won",
+     "median": 94,
+     "band": 8,
+     "delta": 0,
+     "tone": "even",
+     "fallback": false,
+     "best": 89,
+     "bestDelta": 5,
+     "bestTone": "even",
+     "pb": false
+    },
+    {
+     "n": 6,
+     "encounter": "escort",
+     "label": "Escort the idol",
+     "icon": "escort",
+     "seconds": 134,
+     "result": "won",
+     "median": 137,
+     "band": 11,
+     "delta": -3,
+     "tone": "even",
+     "fallback": false,
+     "best": 137,
+     "bestDelta": -3,
+     "bestTone": "even",
+     "pb": true
+    }
+   ],
+   "modifiers": [
+    {
+     "id": "ModSelectionMonsterAllEleRes",
+     "warning": "Monsters resist elements",
+     "kind": "mod",
+     "round": 7
+    },
+    {
+     "id": "ModSelectionNoFlaskChargesGained",
+     "warning": "No flask charges gained",
+     "kind": "mod",
+     "round": 6
+    },
+    {
+     "id": "DaemonImpendingDoomRings",
+     "warning": "Doom rings on the ground",
+     "kind": "hazard",
+     "round": 5
+    },
+    {
+     "id": "DaemonProjectileTurretsFire",
+     "warning": "Fire turrets",
+     "kind": "hazard",
+     "round": 4
+    },
+    {
+     "id": "DaemonStormcallerRunes",
+     "warning": "Lightning runes",
+     "kind": "hazard",
+     "round": 3
+    },
+    {
+     "id": "ModSelectionMonsterHitsAlwaysCrit",
+     "warning": "Monster hits always crit",
+     "kind": "mod",
+     "round": 2
+    },
+    {
+     "id": "ModSelectionLessGlobalDefences",
+     "warning": "Your defences are lower",
+     "kind": "mod",
+     "round": 1
+    }
+   ],
+   "deaths": 0
+  },
+  "actDots": [
+   {
+    "zone": "G3_1",
+    "name": "Sandswept Marsh",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G3_3",
+    "name": "Jungle Ruins",
+    "state": "ahead",
+    "mark": "open",
+    "ups": [
+     {
+      "kind": "passives",
+      "upgrade": "+2 passives",
+      "status": "todo"
+     }
+    ]
+   },
+   {
+    "zone": "G3_2_1",
+    "name": "Infested Barrens",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G3_5",
+    "name": "Chimeral Wetlands",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G3_6_1",
+    "name": "Jiquani's Machinarium",
+    "state": "ahead",
+    "mark": "open",
+    "ups": [
+     {
+      "kind": "fire",
+      "upgrade": "+10% fire res",
+      "status": "todo"
+     }
+    ]
+   },
+   {
+    "zone": "G3_6_2",
+    "name": "Jiquani's Sanctum",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G3_2_2",
+    "name": "The Matlan Waterways",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G3_7",
+    "name": "The Azak Bog",
+    "state": "ahead",
+    "mark": "open",
+    "ups": [
+     {
+      "kind": "spirit",
+      "upgrade": "+30 spirit",
+      "status": "todo"
+     }
+    ]
+   },
+   {
+    "zone": "G3_8",
+    "name": "The Drowned City",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G3_11",
+    "name": "Apex of Filth",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G3_12",
+    "name": "Temple of Kopec",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G3_14",
+    "name": "Utzaal",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G3_16",
+    "name": "Aggorat",
+    "state": "ahead",
+    "mark": "open",
+    "ups": [
+     {
+      "kind": "passives",
+      "upgrade": "+2 passives",
+      "status": "todo"
+     }
+    ]
+   },
+   {
+    "zone": "G3_17",
+    "name": "The Black Chambers",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   }
+  ],
+  "hero": {
+   "kind": "upgrade",
+   "big": "+2 ascendancy",
+   "label": "here · The Trial of Chaos",
+   "icon": "ascendancy",
+   "tone": "todo"
+  },
+  "verdict": {
+   "kind": "collect",
+   "headline": "+2 ascendancy",
+   "tone": "todo",
+   "upgrade": {
+    "upgrade": "+2 ascendancy",
+    "kind": "ascendancy",
+    "name": "The Trial of Chaos",
+    "more": 0
+   },
+   "level": null,
+   "band": false,
+   "severity": "none",
+   "nextUpgrade": null,
+   "visiting": null
+  },
+  "observation": {
+   "lastLine": 1795205551.0,
+   "ageSeconds": 45.0,
+   "gameRunning": true,
+   "quiet": false,
+   "serverRunning": true,
+   "serverSeen": 1795205596.0
+  },
+  "filterRefresh": null,
+  "mapping": false
+ }
+}

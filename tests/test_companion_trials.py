@@ -359,7 +359,7 @@ def test_comparisons_are_best_overall_and_best_for_the_class_and_ascendancy(tmp_
     compare = trials.Comparison(fifth, store._comparable(fifth))
     assert compare.whole() == {"overall": 713, "class": 743}, "overall the warrior's, for the class the sorceress's own"
     assert compare.floor(1) == {"overall": 713, "class": 743}
-    assert compare.key_best("ritual") == {"overall": 81, "class": 111}
+    assert compare.key_best("ritual@1") == {"overall": 81, "class": 111}
     view = trials.summary(fifth, compare)
     assert view["delta"] == {"overall": 40, "class": 10} and not view["pb"]
 
@@ -370,18 +370,147 @@ def test_room_type_statistics_cover_the_characters_last_trials(tmp_path):
     fifth = store.get(5)
     view = trials.summary(fifth, trials.Comparison(fifth, store._comparable(fifth)))
     types = {row["key"]: row for row in view["types"]}
-    ritual = types["ritual"]
+    ritual = types["ritual@1"]
     assert ritual["trials"] == 5, "the warrior's run is not this character's"
     assert [point["seconds"] for point in ritual["series"]] == [171, 151, 131, 111, 121]
     assert ritual["series"][-1]["current"] and not ritual["series"][0]["current"]
     assert (ritual["count"], ritual["median"], ritual["best"]) == (5, 131, 111)
     assert ritual["trend"] == "faster"
-    assert types["escape"]["count"] == 20 and types["escape"]["trend"] == "flat"
-    assert "unknown" not in types, "segments that said nothing have no type to compare"
-    assert view["whole"]["series"][-1] == {"id": 5, "seconds": 753, "current": True}
+    assert types["escape@1"]["count"] == 20 and types["escape@1"]["trend"] == "flat"
+    assert not any(key.startswith("unknown") for key in types), "segments that said nothing have no type to compare"
+    assert view["whole"]["series"][-1] == {"id": 5, "seconds": 753, "current": True, "tone": "even"}, "753 against the median 763"
     rows = {row["key"]: row for row in view["segments"]}
-    assert rows["ritual"]["delta"] == -10, "121 against the median 131"
-    assert view["trials"] == 5 and "Example League" in view["historyWords"]
+    assert rows["ritual@1"]["delta"] == -10, "121 against the median 131"
+    assert view["trials"] == 5 and view["historyWords"] == "your last 5 trials" and "Example League" in view["version"]
+
+
+def test_the_summary_colours_every_delta_by_one_band_and_words_spread_and_trend_apart(tmp_path):
+    companion = several(tmp_path)
+    store = companion.trials
+    fifth = store.get(5)
+    view = trials.summary(fifth, trials.Comparison(fifth, store._comparable(fifth)))
+    ritual = {row["key"]: row for row in view["types"]}["ritual@1"]
+    assert ritual["band"] == 10, "8% of the median 131"
+    assert ritual["consistency"] == "loose", "half the middle half (45 s) is 17% of the median"
+    assert ritual["recent"] == {"trials": 5, "low": 111, "high": 171}
+    assert ritual["series"][-1]["tone"] == "even", "the chart's end dot: 121 against 131, inside the band"
+    row = {row["key"]: row for row in view["segments"]}["ritual@1"]
+    assert (row["median"], row["delta"], row["tone"], row["fallback"]) == (131, -10, "even", False)
+    assert view["tone"] == {"overall": "even", "class": "even"}, "40 s and 10 s behind runs of 713 and 743 s"
+    assert view["floors"][0]["tone"]["overall"] == "even"
+    boss = {row["key"]: row for row in view["types"]}["boss1"]
+    assert boss["label"] == "Rattlecage", "the icon says boss; the name stands alone"
+
+
+def test_live_chips_compare_with_the_median_and_the_run_keeps_a_running_pace(tmp_path):
+    log = TrialLog(hours=1)
+    for index, slow in enumerate((60, 40, 20, 0)):
+        log.lines += sekhema(TrialLog(hours=1 + index), slow=slow).lines
+    part = sekhema(TrialLog(hours=6), slow=60)
+    part.lines = part.lines[: next(i for i, line in enumerate(part.lines) if "Good riddance" in line) + 1]
+    log.lines += part.lines
+    companion = companion_for(tmp_path, log)
+    trial = live_state(companion.tracker, SHIPPED, now=stamp("01:21:50", hours=6))["trial"]
+    escape, ritual = trial["rooms"]
+    # The ritual took 171 s; its type's median over the character's trials (this one's included) is
+    # 151, so the chip says +0:20 in red; its best before was 111, which the room just done would show.
+    assert (ritual["seconds"], ritual["median"], ritual["delta"], ritual["band"], ritual["tone"]) == (171, 151, 20, 12, "bad")
+    assert (ritual["best"], ritual["bestDelta"], ritual["bestTone"], ritual["pb"]) == (111, 60, "bad", False)
+    assert (escape["delta"], escape["tone"]) == (0, "even")
+    assert trial["pace"] == {"seconds": 20, "rooms": 2, "band": 15}, "the rooms' deltas summed, the band of their medians' sum"
+    assert trial["room"]["median"] is None and not trial["room"]["known"], "the next room's type is not known yet"
+
+
+def test_a_running_escape_room_carries_its_median_for_the_room_clock(tmp_path):
+    log = TrialLog(hours=1)
+    log.lines += sekhema(TrialLog(hours=1)).lines
+    part = sekhema(TrialLog(hours=3))
+    part.lines = part.lines[: next(i for i, line in enumerate(part.lines) if "03:18:13" in line) + 1]
+    log.lines += part.lines
+    companion = companion_for(tmp_path, log)
+    room = live_state(companion.tracker, SHIPPED, now=stamp("01:18:20", hours=3))["trial"]["room"]
+    assert room["type"] == "escape" and room["median"] == 37 and room["band"] == 3, "the earlier run's four Escape rooms: 41, 89, 30 and 33 s"
+
+
+def endgame_run(hours: int, floor1: list[tuple[str, int]], floor2: list[tuple[str, int]]) -> TrialLog:
+    """A two-floor endgame run from 01:01:00: each floor its rooms (completion line, seconds) and its
+    boss (60 s), then back to the lobby."""
+    log = TrialLog(hours=hours)
+    character(log, "01:00:00", named="Stormweaver", level=80)
+    log.zone("01:00:00", "G2_13", 65)
+    at = 3660
+    clock = lambda s: f"{s // 3600:02d}:{s // 60 % 60:02d}:{s % 60:02d}"  # noqa: E731
+    for number, rooms_, boss in ((1, floor1, BOSS1), (2, floor2, BOSS2)):
+        log.zone(clock(at), f"Sanctum_{number}_Foyer_{number}", 70 + number, seed=hours * 10 + number)
+        for line, seconds in rooms_:
+            at += seconds
+            log.balbala(clock(at), line)
+        log.balbala(clock(at + 10), boss[0])
+        at += 60
+        log.balbala(clock(at), boss[1])
+        at += 30
+    log.zone(clock(at), "G2_13", 65)
+    return log
+
+
+BOSS1 = ("The foe ahead is formidable. Steel yourself.", "I knew you would succeed!")
+BOSS2 = ("Two ancient guardians await you ahead.", "That was an impressive display!")
+
+
+def floors_log(tmp_path: Path) -> Companion:
+    """Two runs with Escape rooms quick on floor 1 and slow on floor 2 and an Hourglass on floor 1
+    only, then a run with an Hourglass on floor 2 too."""
+    log = TrialLog()
+    for hours in (1, 3):
+        log.lines += endgame_run(hours, [("Impressive endurance.", 30), ("That was close.", 50)], [("Impressive endurance.", 90)]).lines
+    log.lines += endgame_run(5, [("Impressive endurance.", 32), ("That was close.", 52)], [("Impressive endurance.", 88), ("That was close.", 70)]).lines
+    return companion_for(tmp_path, log)
+
+
+def test_room_types_are_compared_on_their_own_floor_with_a_marked_fallback(tmp_path):
+    companion = floors_log(tmp_path)
+    store = companion.trials
+    third = store.get(3)
+    compare = trials.Comparison(third, store._comparable(third))
+    assert compare.versus("escape@1", 32)["median"] == 30 and compare.versus("escape@2", 88)["median"] == 90, "each floor its own median"
+    assert compare.resolve("hourglass@2") == ("hourglass", True), "no Hourglass on floor 2 before: all floors"
+    view = trials.summary(third, compare)
+    rows = {(row["floor"], row["key"]): row for row in view["segments"]}
+    hourglass2 = rows[(2, "hourglass@2")]
+    assert hourglass2["fallback"] and hourglass2["median"] == 51, "50, 50, 52 and 70 across floors"
+    assert not rows[(1, "escape@1")]["fallback"]
+    types = [(row["key"], row["floor"], row["fallback"]) for row in view["types"]]
+    assert types == [("escape@1", 1, False), ("hourglass@1", 1, False), ("boss1", 1, False), ("escape@2", 2, False),
+                     ("boss2", 2, False), ("hourglass", None, True)], "grouped by floor, the fallback last"
+
+
+def test_the_lobby_shows_a_route_plan_ranked_by_floor(tmp_path):
+    companion = floors_log(tmp_path)
+    assert live_state(companion.tracker, SHIPPED, now=stamp("01:10:00", hours=5) + 60)["trial"]["phase"] == "summary"
+    for row in companion.trials.recent():
+        companion.trials.dismiss(row["id"])
+    trial = live_state(companion.tracker, SHIPPED, now=stamp("01:10:00", hours=5) + 120)["trial"]
+    assert trial["phase"] == "plan" and trial["mode"] == "endgame" and trial["trials"] == 3
+    floor1, floor2 = trial["floors"]
+    assert [(room["type"], room["median"]) for room in floor1["rooms"]] == [("escape", 30), ("hourglass", 50)], "fastest first"
+    assert floor1["boss"]["label"] == "Rattlecage" and floor1["rooms"][0]["count"] == 3
+    assert [(room["type"], room["median"]) for room in floor2["rooms"]] == [("hourglass", 70), ("escape", 90)]
+
+
+def test_the_lobby_plan_says_plainly_when_there_is_no_history(tmp_path):
+    log = TrialLog()
+    character(log, "01:00:00")
+    log.zone("01:00:10", "G2_13", 22)
+    trial = live_state(companion_for(tmp_path, log).tracker, SHIPPED, now=stamp("01:00:20"))["trial"]
+    assert trial["phase"] == "plan" and trial["mode"] == "campaign" and trial["trials"] == 0 and trial["floors"] == []
+
+
+def test_band_and_tone_are_one_rule_both_ways():
+    assert trials.band(40) == 3 and trials.band(10) == 2 and trials.band(None) is None
+    assert [trials.tone(delta, 3) for delta in (-4, -3, 0, 3, 4)] == ["good", "even", "even", "even", "bad"]
+    assert trials.tone(None, 3) is None
+    assert trials.stats([40, 41, 39, 40], [40, 41, 39, 40])["consistency"] == "tight"
+    assert trials.stats([60, 100, 140, 80], [60, 100, 140, 80])["consistency"] == "loose"
 
 
 def test_runs_of_another_league_version_are_never_compared(tmp_path, monkeypatch):
@@ -444,7 +573,7 @@ def test_trial_fixtures_have_the_shape_the_server_produces(tmp_path):
         doc = json.loads((WEB_DIR / "fixtures" / f"{name}.json").read_text(encoding="utf-8"))
         assert doc["example"] is True
         trial = doc["state"]["trial"]
-        assert trial["phase"] in ("live", "summary") and trial["kind"] in ("sekhema", "chaos")
+        assert trial["phase"] in ("live", "summary", "plan") and trial["kind"] in ("sekhema", "chaos")
         assert trial["character"]["name"].startswith("Example"), "fixtures use made-up characters only"
         if trial["phase"] == "summary" and trial["kind"] == "sekhema":
             assert set(trial) == set(summary), name

@@ -91,6 +91,9 @@ ACCEPTED: dict[tuple[str, str], str] = {
     ("repeat", "li.step.todo > div.tx > div.rw.up"): "the step the upgrade card is about carries the card's reward as its badge, so card and list agree",
     ("repeat", "li.upr.open > span > small.upk"): "the Halls of the Dead's three totem tests each offer the same choice; each row names its own test first",
     ("repeat", "div.amiss > div.amx > b"): "two zones of an act can each give +2 passives; each missed line names its zone under it",
+    ("repeat", "div.tm-cx > div.tm-cap > em.tm-trend.good"): "each room type's chart carries its own trend; two types can move by the same seconds",
+    ("repeat", "div.tm-cx > div.tm-cap > em.tm-trend.bad"): "each room type's chart carries its own trend; two types can move by the same seconds",
+    ("repeat", "div.tm-cx > div.tm-cap > em.tm-trend"): "each room type's chart carries its own trend (flat, or too few trials yet)",
 }
 
 CHECK = r"""(opts) => {

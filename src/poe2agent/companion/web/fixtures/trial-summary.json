@@ -256,12 +256,16 @@
    "seconds": 1068,
    "ended": 1795234728.0,
    "best": {
-    "overall": 935,
-    "class": 1040
+    "overall": 871,
+    "class": 994
    },
    "delta": {
-    "overall": 133,
-    "class": 28
+    "overall": 197,
+    "class": 74
+   },
+   "tone": {
+    "overall": "bad",
+    "class": "even"
    },
    "pb": false,
    "first": false,
@@ -274,12 +278,16 @@
      "seconds": 562,
      "done": true,
      "best": {
-      "overall": 485,
-      "class": 540
+      "overall": 490,
+      "class": 568
      },
      "delta": {
-      "overall": 77,
-      "class": 22
+      "overall": 72,
+      "class": -6
+     },
+     "tone": {
+      "overall": "bad",
+      "class": "even"
      }
     },
     {
@@ -290,12 +298,16 @@
      "seconds": 461,
      "done": true,
      "best": {
-      "overall": 405,
-      "class": 455
+      "overall": 331,
+      "class": 381
      },
      "delta": {
-      "overall": 56,
-      "class": 6
+      "overall": 130,
+      "class": 80
+     },
+     "tone": {
+      "overall": "bad",
+      "class": "bad"
      }
     }
    ],
@@ -303,13 +315,16 @@
     {
      "seq": 1,
      "floor": 1,
-     "key": "escape",
+     "key": "escape@1",
      "type": "escape",
      "label": "Escape",
      "icon": "escape",
      "seconds": 38,
      "median": 40,
+     "band": 3,
      "delta": -2,
+     "tone": "even",
+     "fallback": false,
      "pb": false,
      "result": null,
      "provisional": null
@@ -317,13 +332,16 @@
     {
      "seq": 2,
      "floor": 1,
-     "key": "ritual",
+     "key": "ritual@1",
      "type": "ritual",
      "label": "Ritual",
      "icon": "ritual",
      "seconds": 93,
-     "median": 98,
-     "delta": -5,
+     "median": 103,
+     "band": 8,
+     "delta": -10,
+     "tone": "good",
+     "fallback": false,
      "pb": false,
      "result": null,
      "provisional": null
@@ -331,13 +349,16 @@
     {
      "seq": 3,
      "floor": 1,
-     "key": "unknown",
+     "key": "unknown@1",
      "type": "unknown",
      "label": "Unknown",
      "icon": "unknown",
      "seconds": 107,
      "median": null,
+     "band": null,
      "delta": null,
+     "tone": null,
+     "fallback": false,
      "pb": false,
      "result": null,
      "provisional": null
@@ -345,13 +366,16 @@
     {
      "seq": 4,
      "floor": 1,
-     "key": "escape",
+     "key": "escape@1",
      "type": "escape",
      "label": "Escape",
      "icon": "escape",
      "seconds": 30,
      "median": 40,
+     "band": 3,
      "delta": -10,
+     "tone": "good",
+     "fallback": false,
      "pb": false,
      "result": null,
      "provisional": null
@@ -359,13 +383,16 @@
     {
      "seq": 5,
      "floor": 1,
-     "key": "chalice",
+     "key": "chalice@1",
      "type": "chalice",
      "label": "Chalice",
      "icon": "chalice",
      "seconds": 84,
-     "median": 98,
-     "delta": -14,
+     "median": 88,
+     "band": 7,
+     "delta": -4,
+     "tone": "even",
+     "fallback": false,
      "pb": false,
      "result": null,
      "provisional": null
@@ -373,13 +400,16 @@
     {
      "seq": 6,
      "floor": 1,
-     "key": "merchant",
+     "key": "merchant@1",
      "type": "merchant",
      "label": "Merchant",
      "icon": "merchant",
      "seconds": 41,
      "median": null,
+     "band": null,
      "delta": null,
+     "tone": null,
+     "fallback": false,
      "pb": false,
      "result": null,
      "provisional": null
@@ -387,13 +417,16 @@
     {
      "seq": 7,
      "floor": 1,
-     "key": "hourglass",
+     "key": "hourglass@1",
      "type": "hourglass",
      "label": "Hourglass",
      "icon": "hourglass",
      "seconds": 65,
-     "median": 74,
-     "delta": -9,
+     "median": 77,
+     "band": 6,
+     "delta": -12,
+     "tone": "good",
+     "fallback": false,
      "pb": false,
      "result": null,
      "provisional": null
@@ -403,11 +436,14 @@
      "floor": 1,
      "key": "boss1",
      "type": "boss",
-     "label": "Boss · Rattlecage",
+     "label": "Rattlecage",
      "icon": "boss",
      "seconds": 104,
-     "median": 124,
-     "delta": -20,
+     "median": 118,
+     "band": 9,
+     "delta": -14,
+     "tone": "good",
+     "fallback": false,
      "pb": false,
      "result": null,
      "provisional": null
@@ -415,13 +451,16 @@
     {
      "seq": 1,
      "floor": 2,
-     "key": "ritual",
+     "key": "ritual@2",
      "type": "ritual",
      "label": "Ritual",
      "icon": "ritual",
      "seconds": 88,
-     "median": 98,
-     "delta": -10,
+     "median": 95,
+     "band": 8,
+     "delta": -7,
+     "tone": "even",
+     "fallback": false,
      "pb": false,
      "result": null,
      "provisional": null
@@ -429,13 +468,16 @@
     {
      "seq": 2,
      "floor": 2,
-     "key": "escape",
+     "key": "escape@2",
      "type": "escape",
      "label": "Escape",
      "icon": "escape",
      "seconds": 38,
-     "median": 40,
-     "delta": -2,
+     "median": 43,
+     "band": 3,
+     "delta": -5,
+     "tone": "good",
+     "fallback": false,
      "pb": false,
      "result": null,
      "provisional": null
@@ -443,13 +485,16 @@
     {
      "seq": 3,
      "floor": 2,
-     "key": "room",
+     "key": "room@2",
      "type": "room",
      "label": "Room",
      "icon": "room",
      "seconds": 49,
-     "median": 56,
-     "delta": -7,
+     "median": 55,
+     "band": 4,
+     "delta": -6,
+     "tone": "good",
+     "fallback": false,
      "pb": false,
      "result": null,
      "provisional": null
@@ -457,13 +502,16 @@
     {
      "seq": 4,
      "floor": 2,
-     "key": "chalice",
+     "key": "chalice@2",
      "type": "chalice",
      "label": "Chalice",
      "icon": "chalice",
      "seconds": 87,
-     "median": 98,
-     "delta": -11,
+     "median": 100,
+     "band": 8,
+     "delta": -13,
+     "tone": "good",
+     "fallback": false,
      "pb": false,
      "result": null,
      "provisional": null
@@ -471,13 +519,16 @@
     {
      "seq": 5,
      "floor": 2,
-     "key": "hourglass",
+     "key": "hourglass@2",
      "type": "hourglass",
      "label": "Hourglass",
      "icon": "hourglass",
      "seconds": 60,
-     "median": 74,
-     "delta": -14,
+     "median": 76,
+     "band": 6,
+     "delta": -16,
+     "tone": "good",
+     "fallback": true,
      "pb": false,
      "result": null,
      "provisional": null
@@ -487,11 +538,14 @@
      "floor": 2,
      "key": "boss2",
      "type": "boss",
-     "label": "Boss · Terracotta Sentinels",
+     "label": "Terracotta Sentinels",
      "icon": "boss",
      "seconds": 139,
-     "median": 157,
-     "delta": -18,
+     "median": 149,
+     "band": 12,
+     "delta": -10,
+     "tone": "even",
+     "fallback": false,
      "pb": false,
      "result": null,
      "provisional": null
@@ -499,45 +553,54 @@
    ],
    "types": [
     {
-     "key": "escape",
+     "key": "escape@1",
      "label": "Escape",
      "icon": "escape",
-     "count": 27,
+     "floor": 1,
+     "fallback": false,
+     "count": 18,
      "median": 40,
-     "best": 28,
-     "spread": 7,
-     "consistency": "varied",
+     "best": 30,
+     "spread": 14,
+     "consistency": "loose",
      "trend": "faster",
+     "trendBy": -10,
+     "band": 3,
+     "recent": {
+      "trials": 5,
+      "low": 34,
+      "high": 37
+     },
      "trials": 9,
      "series": [
       {
        "id": 3,
-       "seconds": 52,
+       "seconds": 50,
        "current": false
       },
       {
        "id": 4,
-       "seconds": 46,
+       "seconds": 48,
        "current": false
       },
       {
        "id": 5,
-       "seconds": 46,
+       "seconds": 44,
        "current": false
       },
       {
        "id": 6,
-       "seconds": 42,
-       "current": false
-      },
-      {
-       "id": 7,
        "seconds": 40,
        "current": false
       },
       {
+       "id": 7,
+       "seconds": 36,
+       "current": false
+      },
+      {
        "id": 8,
-       "seconds": 38,
+       "seconds": 37,
        "current": false
       },
       {
@@ -547,100 +610,120 @@
       },
       {
        "id": 10,
-       "seconds": 37,
+       "seconds": 35,
        "current": false
       },
       {
        "id": 11,
-       "seconds": 38,
-       "current": true
+       "seconds": 34,
+       "current": true,
+       "tone": "good"
       }
      ]
     },
     {
-     "key": "ritual",
+     "key": "ritual@1",
      "label": "Ritual",
      "icon": "ritual",
-     "count": 18,
-     "median": 98,
-     "best": 81,
-     "spread": 35,
-     "consistency": "varied",
+     "floor": 1,
+     "fallback": false,
+     "count": 9,
+     "median": 103,
+     "best": 91,
+     "spread": 28,
+     "consistency": "loose",
      "trend": "faster",
+     "trendBy": -28,
+     "band": 8,
+     "recent": {
+      "trials": 5,
+      "low": 91,
+      "high": 103
+     },
      "trials": 9,
      "series": [
       {
        "id": 3,
-       "seconds": 132,
+       "seconds": 140,
        "current": false
       },
       {
        "id": 4,
-       "seconds": 128,
+       "seconds": 124,
        "current": false
       },
       {
        "id": 5,
-       "seconds": 118,
+       "seconds": 125,
        "current": false
       },
       {
        "id": 6,
-       "seconds": 103,
+       "seconds": 114,
        "current": false
       },
       {
        "id": 7,
-       "seconds": 100,
+       "seconds": 102,
        "current": false
       },
       {
        "id": 8,
-       "seconds": 88,
+       "seconds": 103,
        "current": false
       },
       {
        "id": 9,
-       "seconds": 92,
+       "seconds": 91,
        "current": false
       },
       {
        "id": 10,
-       "seconds": 85,
+       "seconds": 99,
        "current": false
       },
       {
        "id": 11,
-       "seconds": 90,
-       "current": true
+       "seconds": 93,
+       "current": true,
+       "tone": "good"
       }
      ]
     },
     {
-     "key": "chalice",
+     "key": "chalice@1",
      "label": "Chalice",
      "icon": "chalice",
-     "count": 18,
-     "median": 98,
-     "best": 79,
-     "spread": 31,
-     "consistency": "varied",
+     "floor": 1,
+     "fallback": false,
+     "count": 9,
+     "median": 88,
+     "best": 84,
+     "spread": 26,
+     "consistency": "loose",
      "trend": "faster",
+     "trendBy": -26,
+     "band": 7,
+     "recent": {
+      "trials": 5,
+      "low": 84,
+      "high": 88
+     },
      "trials": 9,
      "series": [
       {
        "id": 3,
-       "seconds": 128,
+       "seconds": 125,
        "current": false
       },
       {
        "id": 4,
-       "seconds": 121,
+       "seconds": 118,
        "current": false
       },
       {
        "id": 5,
-       "seconds": 120,
+       "seconds": 101,
        "current": false
       },
       {
@@ -650,110 +733,130 @@
       },
       {
        "id": 7,
-       "seconds": 94,
-       "current": false
-      },
-      {
-       "id": 8,
-       "seconds": 90,
-       "current": false
-      },
-      {
-       "id": 9,
-       "seconds": 94,
-       "current": false
-      },
-      {
-       "id": 10,
-       "seconds": 83,
-       "current": false
-      },
-      {
-       "id": 11,
-       "seconds": 86,
-       "current": true
-      }
-     ]
-    },
-    {
-     "key": "hourglass",
-     "label": "Hourglass",
-     "icon": "hourglass",
-     "count": 18,
-     "median": 74,
-     "best": 60,
-     "spread": 20,
-     "consistency": "varied",
-     "trend": "faster",
-     "trials": 9,
-     "series": [
-      {
-       "id": 3,
-       "seconds": 92,
-       "current": false
-      },
-      {
-       "id": 4,
-       "seconds": 89,
-       "current": false
-      },
-      {
-       "id": 5,
        "seconds": 87,
        "current": false
       },
       {
-       "id": 6,
-       "seconds": 74,
-       "current": false
-      },
-      {
-       "id": 7,
-       "seconds": 74,
-       "current": false
-      },
-      {
        "id": 8,
-       "seconds": 73,
+       "seconds": 88,
        "current": false
       },
       {
        "id": 9,
-       "seconds": 68,
+       "seconds": 85,
        "current": false
       },
       {
        "id": 10,
-       "seconds": 64,
+       "seconds": 84,
        "current": false
       },
       {
        "id": 11,
-       "seconds": 62,
-       "current": true
+       "seconds": 84,
+       "current": true,
+       "tone": "even"
+      }
+     ]
+    },
+    {
+     "key": "hourglass@1",
+     "label": "Hourglass",
+     "icon": "hourglass",
+     "floor": 1,
+     "fallback": false,
+     "count": 9,
+     "median": 77,
+     "best": 65,
+     "spread": 22,
+     "consistency": "loose",
+     "trend": "faster",
+     "trendBy": -20,
+     "band": 6,
+     "recent": {
+      "trials": 5,
+      "low": 65,
+      "high": 77
+     },
+     "trials": 9,
+     "series": [
+      {
+       "id": 3,
+       "seconds": 99,
+       "current": false
+      },
+      {
+       "id": 4,
+       "seconds": 94,
+       "current": false
+      },
+      {
+       "id": 5,
+       "seconds": 92,
+       "current": false
+      },
+      {
+       "id": 6,
+       "seconds": 83,
+       "current": false
+      },
+      {
+       "id": 7,
+       "seconds": 72,
+       "current": false
+      },
+      {
+       "id": 8,
+       "seconds": 77,
+       "current": false
+      },
+      {
+       "id": 9,
+       "seconds": 75,
+       "current": false
+      },
+      {
+       "id": 10,
+       "seconds": 71,
+       "current": false
+      },
+      {
+       "id": 11,
+       "seconds": 65,
+       "current": true,
+       "tone": "good"
       }
      ]
     },
     {
      "key": "boss1",
-     "label": "Boss · Rattlecage",
+     "label": "Rattlecage",
      "icon": "boss",
+     "floor": 1,
+     "fallback": false,
      "count": 9,
-     "median": 124,
-     "best": 104,
+     "median": 118,
+     "best": 99,
      "spread": 32,
-     "consistency": "varied",
+     "consistency": "loose",
      "trend": "faster",
+     "trendBy": -32,
+     "band": 9,
+     "recent": {
+      "trials": 5,
+      "low": 99,
+      "high": 118
+     },
      "trials": 9,
      "series": [
       {
        "id": 3,
-       "seconds": 144,
+       "seconds": 140,
        "current": false
       },
       {
        "id": 4,
-       "seconds": 137,
+       "seconds": 142,
        "current": false
       },
       {
@@ -768,146 +871,443 @@
       },
       {
        "id": 7,
-       "seconds": 124,
-       "current": false
-      },
-      {
-       "id": 8,
-       "seconds": 106,
-       "current": false
-      },
-      {
-       "id": 9,
        "seconds": 112,
        "current": false
       },
       {
+       "id": 8,
+       "seconds": 118,
+       "current": false
+      },
+      {
+       "id": 9,
+       "seconds": 110,
+       "current": false
+      },
+      {
        "id": 10,
-       "seconds": 104,
+       "seconds": 99,
        "current": false
       },
       {
        "id": 11,
        "seconds": 104,
-       "current": true
+       "current": true,
+       "tone": "good"
       }
      ]
     },
     {
-     "key": "room",
-     "label": "Room",
-     "icon": "room",
+     "key": "ritual@2",
+     "label": "Ritual",
+     "icon": "ritual",
+     "floor": 2,
+     "fallback": false,
      "count": 9,
-     "median": 56,
-     "best": 49,
-     "spread": 18,
-     "consistency": "varied",
+     "median": 95,
+     "best": 82,
+     "spread": 30,
+     "consistency": "loose",
      "trend": "faster",
+     "trendBy": -30,
+     "band": 8,
+     "recent": {
+      "trials": 5,
+      "low": 82,
+      "high": 95
+     },
      "trials": 9,
      "series": [
       {
        "id": 3,
-       "seconds": 73,
+       "seconds": 116,
        "current": false
       },
       {
        "id": 4,
-       "seconds": 70,
+       "seconds": 124,
        "current": false
       },
       {
        "id": 5,
-       "seconds": 71,
+       "seconds": 119,
        "current": false
       },
       {
        "id": 6,
-       "seconds": 58,
+       "seconds": 109,
        "current": false
       },
       {
        "id": 7,
-       "seconds": 56,
+       "seconds": 95,
        "current": false
       },
       {
        "id": 8,
-       "seconds": 54,
+       "seconds": 86,
        "current": false
       },
       {
        "id": 9,
-       "seconds": 50,
+       "seconds": 89,
        "current": false
       },
       {
        "id": 10,
+       "seconds": 82,
+       "current": false
+      },
+      {
+       "id": 11,
+       "seconds": 88,
+       "current": true,
+       "tone": "even"
+      }
+     ]
+    },
+    {
+     "key": "escape@2",
+     "label": "Escape",
+     "icon": "escape",
+     "floor": 2,
+     "fallback": false,
+     "count": 9,
+     "median": 43,
+     "best": 35,
+     "spread": 10,
+     "consistency": "loose",
+     "trend": "faster",
+     "trendBy": -10,
+     "band": 3,
+     "recent": {
+      "trials": 5,
+      "low": 35,
+      "high": 43
+     },
+     "trials": 9,
+     "series": [
+      {
+       "id": 3,
+       "seconds": 50,
+       "current": false
+      },
+      {
+       "id": 4,
+       "seconds": 51,
+       "current": false
+      },
+      {
+       "id": 5,
+       "seconds": 45,
+       "current": false
+      },
+      {
+       "id": 6,
+       "seconds": 45,
+       "current": false
+      },
+      {
+       "id": 7,
+       "seconds": 43,
+       "current": false
+      },
+      {
+       "id": 8,
+       "seconds": 36,
+       "current": false
+      },
+      {
+       "id": 9,
+       "seconds": 38,
+       "current": false
+      },
+      {
+       "id": 10,
+       "seconds": 35,
+       "current": false
+      },
+      {
+       "id": 11,
+       "seconds": 38,
+       "current": true,
+       "tone": "good"
+      }
+     ]
+    },
+    {
+     "key": "room@2",
+     "label": "Room",
+     "icon": "room",
+     "floor": 2,
+     "fallback": false,
+     "count": 9,
+     "median": 55,
+     "best": 49,
+     "spread": 18,
+     "consistency": "loose",
+     "trend": "faster",
+     "trendBy": -18,
+     "band": 4,
+     "recent": {
+      "trials": 5,
+      "low": 49,
+      "high": 55
+     },
+     "trials": 9,
+     "series": [
+      {
+       "id": 3,
+       "seconds": 78,
+       "current": false
+      },
+      {
+       "id": 4,
+       "seconds": 68,
+       "current": false
+      },
+      {
+       "id": 5,
+       "seconds": 70,
+       "current": false
+      },
+      {
+       "id": 6,
+       "seconds": 59,
+       "current": false
+      },
+      {
+       "id": 7,
        "seconds": 54,
+       "current": false
+      },
+      {
+       "id": 8,
+       "seconds": 53,
+       "current": false
+      },
+      {
+       "id": 9,
+       "seconds": 55,
+       "current": false
+      },
+      {
+       "id": 10,
+       "seconds": 50,
        "current": false
       },
       {
        "id": 11,
        "seconds": 49,
-       "current": true
+       "current": true,
+       "tone": "good"
+      }
+     ]
+    },
+    {
+     "key": "chalice@2",
+     "label": "Chalice",
+     "icon": "chalice",
+     "floor": 2,
+     "fallback": false,
+     "count": 9,
+     "median": 100,
+     "best": 86,
+     "spread": 36,
+     "consistency": "loose",
+     "trend": "faster",
+     "trendBy": -36,
+     "band": 8,
+     "recent": {
+      "trials": 5,
+      "low": 86,
+      "high": 100
+     },
+     "trials": 9,
+     "series": [
+      {
+       "id": 3,
+       "seconds": 129,
+       "current": false
+      },
+      {
+       "id": 4,
+       "seconds": 132,
+       "current": false
+      },
+      {
+       "id": 5,
+       "seconds": 119,
+       "current": false
+      },
+      {
+       "id": 6,
+       "seconds": 104,
+       "current": false
+      },
+      {
+       "id": 7,
+       "seconds": 100,
+       "current": false
+      },
+      {
+       "id": 8,
+       "seconds": 91,
+       "current": false
+      },
+      {
+       "id": 9,
+       "seconds": 86,
+       "current": false
+      },
+      {
+       "id": 10,
+       "seconds": 89,
+       "current": false
+      },
+      {
+       "id": 11,
+       "seconds": 87,
+       "current": true,
+       "tone": "good"
       }
      ]
     },
     {
      "key": "boss2",
-     "label": "Boss · Terracotta Sentinels",
+     "label": "Terracotta Sentinels",
      "icon": "boss",
+     "floor": 2,
+     "fallback": false,
      "count": 9,
-     "median": 157,
-     "best": 127,
-     "spread": 42,
-     "consistency": "varied",
+     "median": 149,
+     "best": 125,
+     "spread": 32,
+     "consistency": "loose",
      "trend": "faster",
+     "trendBy": -32,
+     "band": 12,
+     "recent": {
+      "trials": 5,
+      "low": 125,
+      "high": 149
+     },
      "trials": 9,
      "series": [
       {
        "id": 3,
-       "seconds": 185,
+       "seconds": 186,
        "current": false
       },
       {
        "id": 4,
-       "seconds": 179,
+       "seconds": 169,
        "current": false
       },
       {
        "id": 5,
-       "seconds": 176,
+       "seconds": 174,
        "current": false
       },
       {
        "id": 6,
-       "seconds": 162,
+       "seconds": 160,
        "current": false
       },
       {
        "id": 7,
-       "seconds": 157,
+       "seconds": 149,
        "current": false
       },
       {
        "id": 8,
-       "seconds": 144,
+       "seconds": 140,
        "current": false
       },
       {
        "id": 9,
-       "seconds": 127,
+       "seconds": 145,
        "current": false
       },
       {
        "id": 10,
-       "seconds": 131,
+       "seconds": 125,
        "current": false
       },
       {
        "id": 11,
        "seconds": 139,
-       "current": true
+       "current": true,
+       "tone": "even"
+      }
+     ]
+    },
+    {
+     "key": "hourglass",
+     "label": "Hourglass",
+     "icon": "hourglass",
+     "floor": null,
+     "fallback": true,
+     "count": 10,
+     "median": 76,
+     "best": 60,
+     "spread": 23,
+     "consistency": "loose",
+     "trend": "faster",
+     "trendBy": -20,
+     "band": 6,
+     "recent": {
+      "trials": 5,
+      "low": 62,
+      "high": 77
+     },
+     "trials": 9,
+     "series": [
+      {
+       "id": 3,
+       "seconds": 99,
+       "current": false
+      },
+      {
+       "id": 4,
+       "seconds": 94,
+       "current": false
+      },
+      {
+       "id": 5,
+       "seconds": 92,
+       "current": false
+      },
+      {
+       "id": 6,
+       "seconds": 83,
+       "current": false
+      },
+      {
+       "id": 7,
+       "seconds": 72,
+       "current": false
+      },
+      {
+       "id": 8,
+       "seconds": 77,
+       "current": false
+      },
+      {
+       "id": 9,
+       "seconds": 75,
+       "current": false
+      },
+      {
+       "id": 10,
+       "seconds": 71,
+       "current": false
+      },
+      {
+       "id": 11,
+       "seconds": 62,
+       "current": true,
+       "tone": "good"
       }
      ]
     }
@@ -917,67 +1317,77 @@
     "label": "Whole run",
     "icon": "run",
     "count": 9,
-    "median": 1189,
-    "best": 1040,
-    "spread": 336,
-    "consistency": "varied",
+    "median": 1083,
+    "best": 994,
+    "spread": 272,
+    "consistency": "loose",
     "trend": "faster",
+    "trendBy": -272,
+    "band": 87,
+    "recent": {
+     "trials": 5,
+     "low": 994,
+     "high": 1083
+    },
     "trials": 9,
     "series": [
      {
       "id": 3,
-      "seconds": 1497,
+      "seconds": 1400,
       "current": false
      },
      {
       "id": 4,
-      "seconds": 1436,
+      "seconds": 1345,
       "current": false
      },
      {
       "id": 5,
-      "seconds": 1397,
+      "seconds": 1291,
       "current": false
      },
      {
       "id": 6,
-      "seconds": 1239,
+      "seconds": 1197,
       "current": false
      },
      {
       "id": 7,
-      "seconds": 1189,
+      "seconds": 1083,
       "current": false
      },
      {
       "id": 8,
-      "seconds": 1105,
+      "seconds": 1064,
       "current": false
      },
      {
       "id": 9,
-      "seconds": 1093,
+      "seconds": 1027,
       "current": false
      },
      {
       "id": 10,
-      "seconds": 1040,
+      "seconds": 994,
       "current": false
      },
      {
       "id": 11,
       "seconds": 1068,
-      "current": true
+      "current": true,
+      "tone": "even"
      }
     ]
    },
    "trials": 9,
    "deaths": 0,
    "keys": {
-    "bronze": 1
+    "bronze": 1,
+    "silver": 1,
+    "gold": 1
    },
    "modifiers": [],
-   "historyWords": "your last 9 trials · Example League · patch 0.4"
+   "historyWords": "your last 9 trials"
   },
   "actDots": [
    {

@@ -235,12 +235,16 @@
    "seconds": 505,
    "ended": 1795212595.0,
    "best": {
-    "overall": 514,
-    "class": 514
+    "overall": 522,
+    "class": 522
    },
    "delta": {
-    "overall": -9,
-    "class": -9
+    "overall": -17,
+    "class": -17
+   },
+   "tone": {
+    "overall": "even",
+    "class": "even"
    },
    "pb": true,
    "first": false,
@@ -254,8 +258,11 @@
      "label": "Opening round",
      "icon": "unnamed",
      "seconds": 59,
-     "median": 66,
-     "delta": -7,
+     "median": 67,
+     "band": 5,
+     "delta": -8,
+     "tone": "good",
+     "fallback": false,
      "pb": true,
      "result": "won",
      "provisional": null
@@ -268,8 +275,11 @@
      "label": "Kill in circles",
      "icon": "circles",
      "seconds": 171,
-     "median": 173,
-     "delta": -2,
+     "median": 174,
+     "band": 14,
+     "delta": -3,
+     "tone": "even",
+     "fallback": false,
      "pb": false,
      "result": "won",
      "provisional": null
@@ -282,9 +292,12 @@
      "label": "Kill all",
      "icon": "kill",
      "seconds": 97,
-     "median": 100,
-     "delta": -3,
-     "pb": false,
+     "median": 102,
+     "band": 8,
+     "delta": -5,
+     "tone": "even",
+     "fallback": false,
+     "pb": true,
      "result": "won",
      "provisional": null
     },
@@ -297,7 +310,10 @@
      "icon": "boss",
      "seconds": 104,
      "median": 110,
+     "band": 9,
      "delta": -6,
+     "tone": "even",
+     "fallback": false,
      "pb": true,
      "result": "won",
      "provisional": null
@@ -308,38 +324,48 @@
      "key": "unnamed",
      "label": "Opening round",
      "icon": "unnamed",
+     "floor": null,
+     "fallback": false,
      "count": 5,
-     "median": 66,
+     "median": 67,
      "best": 59,
-     "spread": 16,
-     "consistency": "varied",
+     "spread": 9,
+     "consistency": "tight",
      "trend": "faster",
+     "trendBy": -9,
+     "band": 5,
+     "recent": {
+      "trials": 5,
+      "low": 59,
+      "high": 72
+     },
      "trials": 5,
      "series": [
       {
        "id": 1,
-       "seconds": 76,
+       "seconds": 72,
        "current": false
       },
       {
        "id": 2,
-       "seconds": 76,
+       "seconds": 67,
        "current": false
       },
       {
        "id": 3,
-       "seconds": 62,
+       "seconds": 67,
        "current": false
       },
       {
        "id": 4,
-       "seconds": 66,
+       "seconds": 62,
        "current": false
       },
       {
        "id": 5,
        "seconds": 59,
-       "current": true
+       "current": true,
+       "tone": "good"
       }
      ]
     },
@@ -347,33 +373,43 @@
      "key": "circles",
      "label": "Kill in circles",
      "icon": "circles",
+     "floor": null,
+     "fallback": false,
      "count": 4,
-     "median": 173,
-     "best": 169,
-     "spread": 39,
-     "consistency": "varied",
+     "median": 174,
+     "best": 168,
+     "spread": 25,
+     "consistency": "tight",
      "trend": "faster",
+     "trendBy": -18,
+     "band": 14,
+     "recent": {
+      "trials": 4,
+      "low": 168,
+      "high": 200
+     },
      "trials": 4,
      "series": [
       {
        "id": 2,
-       "seconds": 220,
+       "seconds": 200,
        "current": false
       },
       {
        "id": 3,
-       "seconds": 175,
+       "seconds": 176,
        "current": false
       },
       {
        "id": 4,
-       "seconds": 169,
+       "seconds": 168,
        "current": false
       },
       {
        "id": 5,
        "seconds": 171,
-       "current": true
+       "current": true,
+       "tone": "even"
       }
      ]
     },
@@ -381,33 +417,43 @@
      "key": "kill",
      "label": "Kill all",
      "icon": "kill",
+     "floor": null,
+     "fallback": false,
      "count": 4,
-     "median": 100,
-     "best": 92,
-     "spread": 17,
-     "consistency": "varied",
-     "trend": "faster",
+     "median": 102,
+     "best": 97,
+     "spread": 7,
+     "consistency": "tight",
+     "trend": "flat",
+     "trendBy": -2,
+     "band": 8,
+     "recent": {
+      "trials": 4,
+      "low": 97,
+      "high": 105
+     },
      "trials": 4,
      "series": [
       {
        "id": 2,
-       "seconds": 113,
+       "seconds": 105,
        "current": false
       },
       {
        "id": 3,
-       "seconds": 102,
+       "seconds": 100,
        "current": false
       },
       {
        "id": 4,
-       "seconds": 92,
+       "seconds": 105,
        "current": false
       },
       {
        "id": 5,
        "seconds": 97,
-       "current": true
+       "current": true,
+       "tone": "even"
       }
      ]
     },
@@ -415,22 +461,31 @@
      "key": "chimera",
      "label": "Uxmal",
      "icon": "boss",
+     "floor": null,
+     "fallback": false,
      "count": 4,
      "median": 110,
      "best": 104,
-     "spread": 14,
-     "consistency": "steady",
-     "trend": "flat",
+     "spread": 19,
+     "consistency": "tight",
+     "trend": "faster",
+     "trendBy": -8,
+     "band": 9,
+     "recent": {
+      "trials": 4,
+      "low": 104,
+      "high": 127
+     },
      "trials": 4,
      "series": [
       {
        "id": 2,
-       "seconds": 120,
+       "seconds": 127,
        "current": false
       },
       {
        "id": 3,
-       "seconds": 106,
+       "seconds": 107,
        "current": false
       },
       {
@@ -441,7 +496,8 @@
       {
        "id": 5,
        "seconds": 104,
-       "current": true
+       "current": true,
+       "tone": "even"
       }
      ]
     }
@@ -451,32 +507,40 @@
     "label": "Whole attempt",
     "icon": "run",
     "count": 4,
-    "median": 516,
+    "median": 523,
     "best": 505,
-    "spread": 75,
-    "consistency": "steady",
+    "spread": 52,
+    "consistency": "tight",
     "trend": "faster",
+    "trendBy": -35,
+    "band": 42,
+    "recent": {
+     "trials": 4,
+     "low": 505,
+     "high": 573
+    },
     "trials": 4,
     "series": [
      {
       "id": 2,
-      "seconds": 603,
+      "seconds": 573,
       "current": false
      },
      {
       "id": 3,
-      "seconds": 519,
+      "seconds": 524,
       "current": false
      },
      {
       "id": 4,
-      "seconds": 514,
+      "seconds": 522,
       "current": false
      },
      {
       "id": 5,
       "seconds": 505,
-      "current": true
+      "current": true,
+      "tone": "even"
      }
     ]
    },
@@ -489,7 +553,7 @@
     "Lightning runes",
     "Fire turrets"
    ],
-   "historyWords": "your last 5 trials · Example League · patch 0.4"
+   "historyWords": "your last 5 trials"
   },
   "actDots": [
    {

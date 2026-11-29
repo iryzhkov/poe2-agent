@@ -105,8 +105,13 @@
    "seconds": 161,
    "running": true,
    "best": {
-    "overall": 485,
-    "class": 540
+    "overall": 490,
+    "class": 568
+   },
+   "pace": {
+    "seconds": -12,
+    "rooms": 2,
+    "band": 11
    },
    "floor": {
     "index": 1,
@@ -117,9 +122,12 @@
     "running": true,
     "done": false,
     "best": {
-     "overall": 485,
-     "class": 540
-    }
+     "overall": 490,
+     "class": 568
+    },
+    "band": 39,
+    "delta": null,
+    "tone": null
    },
    "floors": 1,
    "room": {
@@ -131,6 +139,9 @@
     "seconds": 30,
     "running": true,
     "best": null,
+    "median": null,
+    "band": null,
+    "fallback": false,
     "objective": null,
     "provisional": false
    },
@@ -139,12 +150,18 @@
     {
      "seq": 1,
      "type": "escape",
-     "key": "escape",
+     "key": "escape@1",
      "label": "Escape",
      "icon": "escape",
      "seconds": 38,
+     "median": 40,
+     "band": 3,
+     "delta": -2,
+     "tone": "even",
+     "fallback": false,
      "best": 25,
-     "delta": 13,
+     "bestDelta": 13,
+     "bestTone": "bad",
      "pb": false,
      "provisional": null,
      "events": [],
@@ -153,12 +170,18 @@
     {
      "seq": 2,
      "type": "ritual",
-     "key": "ritual",
+     "key": "ritual@1",
      "label": "Ritual",
      "icon": "ritual",
      "seconds": 93,
-     "best": 72,
-     "delta": 21,
+     "median": 103,
+     "band": 8,
+     "delta": -10,
+     "tone": "good",
+     "fallback": false,
+     "best": 76,
+     "bestDelta": 17,
+     "bestTone": "bad",
      "pb": false,
      "provisional": null,
      "events": [

@@ -1307,9 +1307,33 @@ What the log gives, and how it is read:
   area level 65, else endgame), the character, class and ascendancy. Runs are only compared within
   the same kind, league, patch and mode: best overall and best for the same class and ascendancy,
   for the whole run, each floor and each room type (each floor's boss its own type). The summary's
-  statistics per room type cover the character's last 20 trials: count, median, best, spread (the
-  middle half's width, with steady, varied or erratic) and trend (the newer half's median against
-  the older half's, from four trials), each with a line chart of the type's time per trial.
+  statistics per room type cover the character's last 20 trials: count, median, best, spread (half
+  the middle half's width; tight when within 10% of the median, else loose) and trend (the newer
+  half's median against the older half's, from four trials: getting faster, flat or getting
+  slower), each with a line chart of the type's time per trial, the dashed line its median and the
+  range of the last five trials written beside it.
+- **Per floor.** A Sekhema room type plays differently on each floor (an Escape room is easy on the
+  first floor and hard on the fourth), so its medians, bests, chips, colour band, summary
+  statistics and charts are taken for that type on that floor. Only when that floor has no earlier
+  time for the type is the type across all floors used instead; such a delta carries a star and
+  the summary lists the type under "All floors".
+- **Route plan.** In the Sekhema lobby (`G2_13`; whether the endgame uses another area is not
+  confirmed) before a run, once the last summary is closed, the Field view is a route plan: per
+  floor, the room types ranked fastest to slowest by the character's median (its last 20 runs with
+  the same class and ascendancy, in the same league, patch and mode), with best, spread and count,
+  and the floor's boss, so a fast route can be picked on the trial map. With no such run it says so.
+- **Baselines and colours.** Every room (round) chip, live and on the summary, is compared with one
+  baseline: the median of its type (on its floor) over the character's last trials, as in the
+  summary's statistics. The run's pace beside the run clock is the sum of those deltas for the rooms done,
+  plus the running room's time past its median. The best is kept for the room just done (its delta
+  to the best is the tile's second large figure), the floor's and the whole run's results and the
+  records. Every delta is coloured by one rule (`trials.tone`): grey within an even band of 8% of
+  its reference (at least 2 seconds) either way, green faster and red slower outside it. A new best
+  is green with a small "best" tag. The Chaos modifiers are warnings in the companion's danger
+  treatment, the newest one largest.
+- **During a room the log is silent about its type** except for the Escape room (its Death Crystal
+  countdown), the merchant and the floor boss: an Hourglass, Ritual, Chalice or Gauntlet room shows as
+  a room of unknown type until its completion line, and is timed against its type's median from then.
 - **What the log does not say**: honour, the room you are about to enter, a Gauntlet room (no line is
   known), and whether the endgame lobby or the later floors look like the campaign's. The constants
   at the top of `trials.py` hold every mapping so an unconfirmed one is one change.

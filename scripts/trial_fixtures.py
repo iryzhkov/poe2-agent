@@ -77,8 +77,10 @@ PLAN = {
 
 
 def sekhema(log: Log, start: float, hero: str, named: str, pace: float, rng: random.Random, floors: int = 2,
-            plan: dict[int, list[tuple[str, int]]] | None = None, level: int = 82, lobby: str = "G2_13") -> dict[str, Any]:
-    """One Sekhema run's lines from start; returns the moments a fixture may stop at."""
+            plan: dict[int, list[tuple[str, int]]] | None = None, level: int = 82, lobby: str = "G2_13",
+            die: tuple[int, int] | None = None) -> dict[str, Any]:
+    """One Sekhema run's lines from start; returns the moments a fixture may stop at. die: (floor,
+    room index) the hero dies halfway through, which ends the run."""
     plan = plan or PLAN
     marks: dict[str, Any] = {"rooms": []}
     log.at(start - 60, f": {hero} ({named}) is now level {level}")
@@ -88,9 +90,17 @@ def sekhema(log: Log, start: float, hero: str, named: str, pace: float, rng: ran
     for number in range(1, floors + 1):
         log.zone(t, f"Sanctum_{number}_Foyer_{number}", level - 2 if level >= 65 else 28, 100 + number)
         marks[f"floor{number}"] = t
-        for kind, seconds in plan[number]:
+        for index_, (kind, seconds) in enumerate(plan[number]):
             took = max(12, round(seconds * pace * rng.uniform(0.92, 1.08)))
             begin = t
+            # Inside the room, past half its time: what the view shows while the room runs.
+            marks.setdefault(f"in-{kind}", begin + round(took * 0.6))
+            if die == (number, index_):
+                log.at(begin + took // 2, f": {hero} has been slain.")
+                log.balbala(begin + took // 2 + 1, "Be not disheartened.")
+                log.zone(begin + took // 2 + 8, lobby, 65 if level >= 65 else 22, 1)
+                marks["end"] = begin + took // 2 + 8
+                return marks
             if kind == "escape":
                 count = 5
                 first = begin + 4
@@ -120,6 +130,9 @@ def sekhema(log: Log, start: float, hero: str, named: str, pace: float, rng: ran
             else:
                 if kind == "ritual":
                     log.balbala(begin + took // 2, "An oasis in the desert.")
+                    if number == 2:  # two more keys on the second floor: several held at once
+                        log.at(begin + 10, ": Collected a Silver Key")
+                        log.at(begin + 20, ": Collected a Gold Key")
                 log.balbala(begin + took, COMPLETE[kind])
             marks["rooms"].append((kind, begin + took))
             marks.setdefault(f"done-{kind}", begin + took + 3)
@@ -132,7 +145,8 @@ def sekhema(log: Log, start: float, hero: str, named: str, pace: float, rng: ran
 
 
 ENCOUNTER_LINES = {"unnamed": "Challenger... Prove yourself worthy of Chaos.", "kill": "Slay them all.", "survive": "Don't die.",
-                   "circles": "Offer up their lives...", "chimera": "The Vaal engineered some of the fiercest creatures to ever exist!"}
+                   "circles": "Offer up their lives...", "chimera": "The Vaal engineered some of the fiercest creatures to ever exist!",
+                   "monument": "Seek out the Cores.", "idols": "Crush their effigies.", "escort": "Escort the Idol."}
 MODIFIER_LINES = ["Your protection decays...", "An overwhelming assault.", "Lightning descends.", "Slay them amongst the flames."]
 PEDESTAL = ["Oh wipe that smile off your face...", "This is just a warm up...", "This is just the beginning."]
 
@@ -169,7 +183,39 @@ def chaos(log: Log, start: float, hero: str, named: str, pace: float, rng: rando
     return marks
 
 
-def state_at(lines: list[str], now: float, home: Path, name: str, afk: bool = False) -> dict[str, Any]:
+# An endgame attempt of seven rounds, a modifier chosen before each: (encounter, seconds, modifier line).
+LONG_ROUNDS = [
+    ("unnamed", 60, "Your protection decays..."), ("kill", 95, "An overwhelming assault."), ("survive", 120, "Lightning descends."),
+    ("monument", 110, "Slay them amongst the flames."), ("idols", 90, "Be careful where you stand."),
+    ("escort", 130, "A drought for the thirsty."), ("circles", 150, "Their skin grows stiff and resilient."),
+]
+LONG_PEDESTAL = ["Oh wipe that smile off your face...", "This is just a warm up...", "This is just the beginning.", "Halfway? Impressive.",
+                 "Almost there; keep it up Mortal.", "Could hardly call that a challenge..."]
+
+
+def chaos_long(log: Log, start: float, hero: str, named: str, pace: float, rng: random.Random) -> dict[str, Any]:
+    """An endgame Trial of Chaos attempt of seven rounds, won."""
+    marks: dict[str, Any] = {}
+    log.at(start - 60, f": {hero} ({named}) is now level 84")
+    log.zone(start - 20, "G3_10_Airlock", 75, 1)
+    log.zone(start, "G3_10", 75, int(start) % 100000)
+    t = start + 12
+    for n, (encounter, seconds, modifier) in enumerate(LONG_ROUNDS, start=1):
+        log.master(t, modifier)
+        t += 8
+        log.master(t, ENCOUNTER_LINES[encounter])
+        marks[f"round{n}"] = t
+        t += round(seconds * pace * rng.uniform(0.92, 1.08))
+        if n < len(LONG_ROUNDS):
+            log.master(t, LONG_PEDESTAL[n - 1])
+            t += 10
+    log.master(t + 60, "Your merits are not without reward; approach the Altar and receive Chaos' blessing.")
+    log.zone(t + 90, "G3_10_Airlock", 75, 1)
+    marks["end"] = t + 90
+    return marks
+
+
+def state_at(lines: list[str], now: float, home: Path, name: str, afk: bool = False, dismissed: bool = False) -> dict[str, Any]:
     from poe2agent.companion.content import Content
     from poe2agent.companion.server import Companion
     from poe2agent.companion.views import snapshot
@@ -180,6 +226,9 @@ def state_at(lines: list[str], now: float, home: Path, name: str, afk: bool = Fa
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     companion = Companion(db_path=folder / "companion.db", log=path, content=Content())
     companion.catch_up()
+    if dismissed:  # every earlier trial's summary closed, as before a new run
+        for row in companion.trials.recent(1000):
+            companion.trials.dismiss(row["id"])
     if afk:
         companion.tracker.afk = companion.tracker.afk_flag = True
     state = snapshot(companion.tracker, companion.content, now=now)
@@ -206,13 +255,16 @@ def main() -> int:
 
     # Endgame Sekhemas: another character's two fast runs, then the hero's runs getting faster and
     # settling; the last one is the one the fixtures are about.
+    # The earlier runs never met an Hourglass room on the second floor, so this run's is compared
+    # with the Hourglass rooms of all floors (the fallback, marked).
+    earlier = {1: PLAN[1], 2: [room for room in PLAN[2] if room[0] != "hourglass"]}
     history = Log()
     t = base
     for pace in (0.9, 0.88):
-        sekhema(history, t, "ExampleMonk", "Invoker", pace, rng)
+        sekhema(history, t, "ExampleMonk", "Invoker", pace, rng, plan=earlier)
         t += 3600
     for pace in (1.45, 1.36, 1.3, 1.18, 1.12, 1.06, 1.03, 1.02):
-        sekhema(history, t, hero, named, pace, rng)
+        sekhema(history, t, hero, named, pace, rng, plan=earlier)
         t += 3600
     current = Log()
     marks = sekhema(current, t, hero, named, 1.0, random.Random(11))
@@ -222,6 +274,10 @@ def main() -> int:
         state = state_at(lines + current.until(moment), moment, home, name, afk)
         write(args.out, name, state, note)
 
+    # In the lobby before the run, the earlier summaries closed: the route plan from the history.
+    lobby = t - 30
+    write(args.out, "trial-lobby", state_at(lines + current.until(lobby), lobby, home, "trial-lobby", dismissed=True),
+          "In the Sekhema lobby before a run: each floor's room types ranked fastest first from earlier runs.")
     live("trial-escape", marks["escapeMid"][1], "In an Escape room: the Death Crystal countdown is on.")
     live("trial-afk", marks["escapeMid"][1], "The same room while away: the view dims to its clocks.", afk=True)
     live("trial-ritual-done", marks["done-ritual"], "A Ritual room just done: its time against the best for Ritual rooms.")
@@ -232,14 +288,33 @@ def main() -> int:
     live("trial-room-done", marks["done-room"], "A room whose completion line names no type.")
     live("trial-boss", marks["boss1"], "Fighting the floor boss, Rattlecage.")
     live("trial-floor-done", marks["floorDone1"], "Floor 1 done: the reward room, with a key to spend.")
+    # The rooms whose type the log names only when they are done: while they run the view shows a
+    # room of unknown type (no line marks an Hourglass, Ritual, Chalice or Gauntlet room starting).
+    live("trial-hourglass-live", marks["in-hourglass"], "Inside an Hourglass room: no line names it until it is done, so its type is not known yet.")
+    live("trial-ritual-live", marks["in-ritual"], "Inside a Ritual room, after drinking at a fountain: its type shows when it is done.")
+    live("trial-chalice-live", marks["in-chalice"], "Inside a Chalice room: its type shows when it is done.")
+    live("trial-gauntlet-live", marks["in-room"], "Inside a room whose completion line names no type (the Gauntlet's, probably), three keys held.")
     summary_at = marks["end"] + 20
     live("trial-summary", summary_at, "After a two-floor run: the summary with ten earlier trials and their charts.")
+
+    # A run that dies on the second floor: its summary.
+    failed = Log()
+    lost = sekhema(failed, marks["end"] + 3600, hero, named, 1.0, random.Random(13), die=(2, 3))
+    state = state_at(lines + [line for _when, line in current.lines] + failed.until(lost["end"] + 20), lost["end"] + 20, home, "trial-summary-failed")
+    write(args.out, "trial-summary-failed", state, "A run that died on the second floor: no whole-run comparison, its rooms against their medians.")
 
     # A first campaign trial with no history at all.
     first = Log()
     first.zone(base - 7200, "G1_1", 1, 1)
     one = sekhema(first, base, hero, "Sorceress", 1.1, random.Random(3), floors=1, level=26,
                   plan={1: [("escape", 40), ("ritual", 100), ("escape", 36), ("unknown", 120), ("escape", 34), ("boss", 100)]})
+    # An endgame character walking into the lobby with no run of its own (no campaign act change
+    # before it, so no act card).
+    fresh = Log()
+    fresh.at(base - 60, ": ExampleWarrior (Titan) is now level 82")
+    fresh.zone(base - 40, "G2_13", 65, 1)
+    write(args.out, "trial-lobby-first", state_at(fresh.until(base - 30), base - 30, home, "trial-lobby-first"),
+          "In the Sekhema lobby before the character's first run: no history to rank rooms by.")
     state = state_at(first.until(one["end"] + 20), one["end"] + 20, home, "trial-summary-first")
     write(args.out, "trial-summary-first", state, "The first trial of a character in a league: no history, so no bests, trends or charts yet.")
 
@@ -262,6 +337,18 @@ def main() -> int:
     died = chaos(died_log, t, hero, named, 1.0, random.Random(9), die_in=2)
     write(args.out, "trial-chaos-death", state_at(chaos_lines + died_log.until(died["died"]), died["died"], home, "trial-chaos-death"),
           "Trial of Chaos: died in round 2, a moment before being sent back to the temple.")
+
+    # An endgame attempt deep in its rounds, with seven modifiers active, after two earlier ones.
+    long_log = Log()
+    t = base
+    for pace in (1.15, 1.05):
+        chaos_long(long_log, t, hero, named, pace, rng)
+        t += 3600
+    deep = Log()
+    seven = chaos_long(deep, t, hero, named, 1.0, random.Random(17))
+    moment = seven["round7"] + 45
+    write(args.out, "trial-chaos-many", state_at([line for _when, line in long_log.lines] + deep.until(moment), moment, home, "trial-chaos-many"),
+          "Trial of Chaos in the endgame: round 7 with seven modifiers active.")
     return 0
 
 

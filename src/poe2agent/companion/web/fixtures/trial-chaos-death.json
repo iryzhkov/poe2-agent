@@ -236,8 +236,13 @@
    "seconds": 181,
    "running": false,
    "best": {
-    "overall": 514,
-    "class": 514
+    "overall": 522,
+    "class": 522
+   },
+   "pace": {
+    "seconds": -7,
+    "rooms": 1,
+    "band": 5
    },
    "result": "failed",
    "resultWords": "Failed",
@@ -251,8 +256,14 @@
     "icon": "circles",
     "seconds": 83,
     "result": "died",
-    "best": null,
+    "median": null,
+    "band": null,
     "delta": null,
+    "tone": null,
+    "fallback": false,
+    "best": null,
+    "bestDelta": null,
+    "bestTone": null,
     "pb": false
    },
    "rounds": [
@@ -263,8 +274,14 @@
      "icon": "unnamed",
      "seconds": 60,
      "result": "won",
+     "median": 67,
+     "band": 5,
+     "delta": -7,
+     "tone": "good",
+     "fallback": false,
      "best": 62,
-     "delta": -2,
+     "bestDelta": -2,
+     "bestTone": "even",
      "pb": true
     },
     {
@@ -274,8 +291,14 @@
      "icon": "circles",
      "seconds": 83,
      "result": "died",
-     "best": null,
+     "median": null,
+     "band": null,
      "delta": null,
+     "tone": null,
+     "fallback": false,
+     "best": null,
+     "bestDelta": null,
+     "bestTone": null,
      "pb": false
     }
    ],

@@ -2297,7 +2297,8 @@ function render() {
   else if (view === "items" && !searchView) setHtml("items", itemsHtml());
   else if (view === "run") setHtml("run", mapsRunHtml() + runHtml());
   $("scr").classList.toggle("trialmode", trialView);
-  $("scr").classList.toggle("trialsum", trialView && state.trial.phase === "summary");
+  // The summary and the lobby's route plan are cards to read, not clocks.
+  $("scr").classList.toggle("trialsum", trialView && state.trial.phase !== "live");
   $("scr").classList.toggle("mapping", view === "field" && !trialView && mapsActive(state));
   peripheral();
   tick();

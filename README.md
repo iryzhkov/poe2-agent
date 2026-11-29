@@ -84,9 +84,12 @@ assumption ("if the rest is 20% slower: +11:16") in grey.
 
 **Trials.** In the Trial of the Sekhemas and the Trial of Chaos the page becomes a trial view: the
 room (or round) clock large, the room's type with its icon once the log names it, the Death Crystals
-still to reach in amber, keys, deaths, the run clock against your best, and the rooms done so far
-with their times against the best for their type. Chaos shows the round, its encounter and every
-modifier chosen, in plain words. After the trial a summary compares the run with your best overall
+still to reach in amber, keys, deaths, the run clock with your running pace beside it (the rooms
+done so far against your median for their type), and those rooms with their times against the
+same medians, each type taken on its own floor. In the lobby before a run a route plan ranks each
+floor's room types from your fastest to your slowest. Every delta is grey while it is about even, green when faster and red when slower; a
+room just done shows its delta to your best large. Chaos shows the round, its encounter and every
+modifier chosen as a warning, the newest one largest. After the trial a summary compares the run with your best overall
 and your best for the same class and ascendancy, and charts each room type's time over your last 20
 trials in the same league and patch, so you can see the times fall while you tune and then settle.
 

@@ -236,8 +236,13 @@
    "seconds": 326,
    "running": true,
    "best": {
-    "overall": 514,
-    "class": 514
+    "overall": 522,
+    "class": 522
+   },
+   "pace": {
+    "seconds": -11,
+    "rooms": 2,
+    "band": 19
    },
    "result": null,
    "resultWords": "In progress",
@@ -249,7 +254,9 @@
     "boss": false,
     "seconds": 40,
     "running": true,
-    "best": 92
+    "best": 100,
+    "median": 105,
+    "band": 8
    },
    "roundsTotal": 4,
    "next": null,
@@ -262,8 +269,14 @@
      "icon": "unnamed",
      "seconds": 59,
      "result": "won",
+     "median": 67,
+     "band": 5,
+     "delta": -8,
+     "tone": "good",
+     "fallback": false,
      "best": 62,
-     "delta": -3,
+     "bestDelta": -3,
+     "bestTone": "even",
      "pb": true
     },
     {
@@ -273,8 +286,14 @@
      "icon": "circles",
      "seconds": 171,
      "result": "won",
-     "best": 169,
-     "delta": 2,
+     "median": 174,
+     "band": 14,
+     "delta": -3,
+     "tone": "even",
+     "fallback": false,
+     "best": 168,
+     "bestDelta": 3,
+     "bestTone": "even",
      "pb": false
     }
    ],
