@@ -824,7 +824,7 @@ button {
 /* What stays readable: the timers, in town the rewards still to collect, the end-of-act card and the
    known campaign's end card (both are read once, on arrival in town), and the warning about a zone
    left with something still to do. */
-.scr.dim .view > *:not(.hero):not(.cols):not(.actrun):not(.leftbar), .scr.dim .top, .scr.dim .hero .zb, .scr.dim .bar, .scr.dim .eta,
+.scr.dim .view > *:not(.hero):not(.cols):not(.actrun):not(.leftbar):not(.collect), .scr.dim .top, .scr.dim .hero .zb, .scr.dim .bar, .scr.dim .eta,
 .scr.dim .cols > .col:not(:has(.rews)):not(:has(.actrun)), .scr.dim .col:has(.rews) > *:not(.labs):not(.rews),
 .scr.dim .col:has(.actrun) > *:not(.actrun) { opacity: .08; }
 .scr .view > *, .scr .cols > .col, .scr .col > * { transition: opacity 1.2s ease; }
@@ -2080,13 +2080,6 @@ button {
 }
 .big[data-timer], .pchip, .act1 b, .act3 b, .lead b { font-variant-numeric: proportional-nums; }
 
-/* In town on a single-column screen the rewards to collect come straight under the timers. */
-.cols.town.collectfirst { display: none; flex: none; }
-@container app (orientation: portrait) {
-  .cols.town.collectfirst { display: flex; margin-top: 1.4em; }
-  .cols.town.hascollect > .col > :is(.labs:has(+ .rews), .rews) { display: none; }
-}
-
 /* The header's trial chip, shortened on a narrow row to its crown and the key it needs. */
 .trchip .trs { display: none; }
 .trchip.short .trl { display: none; }
@@ -2107,3 +2100,148 @@ button {
   .glance2:has(> .twin.noexit) > .grow.solo > .gslot.prep .prx span { -webkit-line-clamp: 3; line-clamp: 3; }
   .glance2:has(> .grow.solo > .gslot.prep) > .twin.noexit > .tile.texit.line { padding-top: .6em; }
 }
+
+/* ---------- the glance, fifth pass ---------- */
+
+/* In town the first thing to collect is an amber slab across the page under the timers: its errand
+   in the largest type on the screen (two lines at most), the quest and step small under it. Further
+   ones follow as a list. It stays lit when town dims the page. */
+.collect { flex: none; display: flex; flex-direction: column; gap: .7em; margin-top: 1.4em; }
+.collect > .labs { display: flex; align-items: baseline; justify-content: space-between; gap: 1em; }
+.chero { display: flex; align-items: center; gap: 1.8em; min-width: 0; padding: 1.3em 2.2em; border-radius: .8em; background: var(--here); color: #000; cursor: pointer; }
+.chero > .ico { flex: none; width: max(5.4em, 34px); height: max(5.4em, 34px); color: #000; stroke-width: 1.8; }
+.chx { min-width: 0; display: flex; flex-direction: column; gap: .35em; }
+.chx b { font: 800 max(5em, 28px)/1.08 "Inter Tight", Inter, sans-serif; letter-spacing: -.02em; color: #000; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.chx span { font: 700 max(1.7em, 14px)/1.25 Inter, system-ui, sans-serif; color: #000; opacity: .78; }
+.collect .rews .rew { padding: .5em 0; }
+.collect .rews .rew b { font-size: max(2.4em, 17px); }
+.collect .rews .rew span { font-size: max(1.5em, 13px); }
+@container app (orientation: portrait) and (max-width: 600px) {
+  .chero { gap: 1em; padding: 14px 16px; }
+}
+
+/* The step the zone card is about carries the card's reward as an amber badge, also in the short
+   list under the card; other steps' rewards stay a green line. */
+.step .rw.up { display: inline-block; width: fit-content; margin: .25em 0 .1em; padding: .12em .5em; border-radius: .3em; font: 800 max(1.5em, 13px)/1.2 "Inter Tight", Inter, sans-serif; letter-spacing: 0; text-transform: none; color: #000; background: var(--here); }
+.step.peek .rw.up { display: inline-block; font-size: max(1.3em, 12px); margin-top: .15em; }
+.step.todo.peek:has(.rw.up) { min-height: 0; padding: .3em 0; }
+
+/* No upgrade in this zone: one grey line under the exits, in readable type; the exits take the width. */
+.twin.noup { grid-template-areas: "band" "b" "a"; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; }
+.twin.noup.noexit { grid-template-rows: auto auto auto; }
+.tile.tzone.line { container-type: normal; min-height: 0; padding: .7em .2em 0; gap: .9em; text-align: left; flex-direction: row; justify-content: flex-start; }
+.tile.tzone.line > .ico { width: max(2.6em, 22px); height: max(2.6em, 22px); color: #6a6a6a; }
+.tile.tzone.line .tbx { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: .2em 1.2em; }
+.tile.tzone.line .tbx > b.say { font-size: max(2.2em, 16px); line-height: 1.24; letter-spacing: -.01em; color: #8a8a8a; }
+.tile.tzone.line .tbx > span { font: 700 max(1.7em, 15px)/1.3 Inter, system-ui, sans-serif; letter-spacing: .01em; text-transform: none; white-space: normal; color: var(--soft); }
+@container app (orientation: portrait) and (min-width: 601px) {
+  .twin.noup { flex-basis: 30cqh; }
+}
+@container app (orientation: portrait) and (max-width: 600px) {
+  .scr:not(.details) .twin.lined.noup { grid-template-areas: "band" "line" "b" "a"; grid-template-rows: auto auto minmax(0, 1fr) auto; }
+  .tile.tzone.line .tbx { align-items: baseline; }
+}
+@container app (orientation: landscape) and (max-height: 500px) {
+  .twin.noup { grid-template-areas: "band band" "b a"; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr); }
+  .tile.tzone.line { padding: 0 0 0 1em; }
+  .tile.tzone.line .tbx { flex-direction: column; gap: .3em; }
+}
+
+/* The exit to take now with a locked one for later: the exit on one line, the locked one's line in
+   readable white under where it is. */
+.tile.texit.nowexit .tbx { gap: .45em; }
+.tile.texit.nowexit .tbx > b.say { font-size: min(15cqh, 6.2cqw); -webkit-line-clamp: 2; line-clamp: 2; }
+.tile.texit.nowexit .xdir > em { -webkit-line-clamp: 2; line-clamp: 2; }
+.tile.texit.nowexit .tbx > .why { font: 700 max(min(7cqh, 3.2cqw), 15px)/1.25 Inter, system-ui, sans-serif; letter-spacing: .01em; text-transform: none; color: var(--soft); white-space: normal; text-overflow: clip; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+
+/* A single exit's note wraps as far as the tile allows instead of stopping after two lines. */
+.xdir > em { -webkit-line-clamp: 3; line-clamp: 3; }
+@container app (orientation: portrait) and (max-width: 600px) {
+  .xdir > em { -webkit-line-clamp: 5; line-clamp: 5; }
+}
+
+/* A phone's act upgrade rows: the reward on the first line, where it is on a second, never cut; the
+   options of a choice are left to the full list's tooltip. */
+@container app (orientation: portrait) and (max-width: 600px) {
+  .upl .upr { grid-template-columns: 1.4em 2.2em minmax(0, 1fr) auto; grid-template-rows: auto auto; row-gap: .1em; padding-top: .5em; padding-bottom: .5em; }
+  .upl .upr > i, .upl .upr > .ico { grid-row: 1 / span 2; }
+  .upl .upr > b { grid-column: 3; grid-row: 1; white-space: normal; }
+  .upl .upr > span { grid-column: 3; grid-row: 2; white-space: normal; overflow: visible; }
+  .upl .upr > em { grid-column: 4; grid-row: 1 / span 2; }
+  .upl .upr .upk { display: none; }
+  .upr.unknown { grid-template-columns: 2.2em minmax(0, 1fr); grid-template-rows: auto auto; row-gap: .1em; padding-top: .5em; padding-bottom: .5em; }
+  .upr.unknown > .ico { grid-row: 1 / span 2; }
+  .upr.unknown > b { grid-column: 2; grid-row: 1; }
+  .upr.unknown > span { grid-column: 2; grid-row: 2; white-space: normal; overflow: visible; }
+}
+
+/* The phone's row under the tiles is one line: fit() shrinks a long step, and only a step still too
+   long at the smallest size wraps onto a second line. */
+@container app (orientation: portrait) and (max-width: 600px) {
+  .glance2 + .detailsbtn.now > span { display: block; white-space: nowrap; overflow: hidden; text-overflow: clip; }
+  .glance2 + .detailsbtn.now > span.wrap { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+}
+
+/* The strip's caret keeps clear of the timers above it. */
+@container app (min-width: 601px) {
+  .hero.split { padding-bottom: 1.7em; }
+}
+
+/* A zone just left beside a level band: the band's detail stays readable (at least 15 px, lighter). */
+@container app (min-width: 601px) {
+  .leftbar:not([hidden]) ~ .glance2 .uband .ubx span { font-size: max(1.5em, 15px); letter-spacing: .04em; opacity: 1; }
+  .leftbar:not([hidden]) ~ .glance2 .uband:not(.severe):not(.farm):not(.visit) .ubx span { color: #ffb4ae; }
+}
+
+/* The end-of-act card fills the screen, its type scaled from the card's room, and each missed upgrade
+   is its own line under the upgrade count, the zone under it in large type. */
+.actcard { container: actc / size; }
+.actcard .acin { width: 100%; max-width: 140em; min-width: 0; min-height: 72cqh; justify-content: center; gap: 1.6em; font-size: min(2.1cqw, 1.6cqh); }
+.actcard .acin .actb { font-size: 2.2em; }
+.actcard .acin .act3 em { font-size: 1.8em; }
+.actcard .acin .act3 b { font-size: 4.4em; }
+.actcard .acin .act3 small.padx { font-size: 1.9em; }
+.actcard .acin .act2 { font-size: 2.8em; }
+.actcard .acin p { font-size: 2.3em; }
+.actcard .acin > em { font-size: 1.7em; }
+.actcard .acin .cr1 b { font-size: 2.3em; }
+.actcard .acin .cr1 .clost { font-size: 2.2em; }
+.actcard .acin .cr2 { font-size: 1.9em; }
+.actcard .acin .coach .lab { font-size: 1.6em; }
+.amisses { display: flex; flex-direction: column; gap: .8em; }
+.amiss { display: flex; align-items: center; gap: 1.2em; min-width: 0; padding: .7em 1.4em .7em 1.6em; border-radius: .5em; background: #2a0b0b; box-shadow: inset .5em 0 0 var(--bad); }
+.amiss > .ico { flex: none; width: 3.4em; height: 3.4em; color: var(--bad); }
+.amx { min-width: 0; display: flex; flex-direction: column; gap: .25em; }
+.amx b { font: 800 max(3.4em, 14px)/1.1 "Inter Tight", Inter, sans-serif; letter-spacing: -.01em; color: #ff8a80; }
+.amx span { font: 700 max(2.4em, 12px)/1.2 Inter, system-ui, sans-serif; color: var(--ink); }
+.amx .gbw { font: 600 max(1.8em, 10px)/1.3 Inter, system-ui, sans-serif; font-style: normal; color: #e8e8e8; }
+/* In the Run view and on the campaign card (a smaller copy of the card) the missed lines sit side by
+   side as compact tiles, so the report under them keeps its room. */
+.actrun .amisses { display: flex; flex-flow: row wrap; gap: .6em; }
+.actrun .amisses .amiss { gap: .7em; padding: .45em .9em .45em 1.1em; box-shadow: inset .35em 0 0 var(--bad); }
+.actrun .amisses .amiss > .ico { width: 2.2em; height: 2.2em; }
+.actrun .amisses .amiss .amx b { font-size: max(2em, 12px); }
+.actrun .amisses .amiss .amx span { font-size: max(1.6em, 11px); }
+.actrun .amisses .amiss .amx .gbw { font-size: max(1.4em, 10px); }
+/* A short screen (a phone on its side) keeps every line of the card readable. */
+.actcard .acin > em, .actcard .acin .coach .lab { font-size: max(1.7em, 10px); }
+.actcard .acin .act3 em, .actcard .acin .act3 small.padx, .actcard .acin .cr2 { font-size: max(1.9em, 10px); }
+.actcard .act1 { flex-wrap: wrap; row-gap: .2em; }
+/* Several missed upgrades: two to a row on a wide card, and the card's type a step smaller, so the
+   whole card still fits the screen; it scrolls rather than losing its top if it ever does not. */
+.actcard { overflow-y: auto; place-items: safe center; }
+.actcard .acin:has(.amisses > :nth-child(3)), .actcard .acin:has(.coach .crow:nth-child(3)) { font-size: min(1.8cqw, 1.3cqh); }
+@container actc (min-aspect-ratio: 1/1) {
+  .amisses:has(> :nth-child(2)) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.actcard .acin:has(.amisses > :nth-child(4)):has(.coach .crow) { gap: 1em; font-size: min(1.55cqw, 1.08cqh); }
+.amisses:has(> :nth-child(4)) { gap: .6em; }
+.amisses:has(> :nth-child(4)) .amiss { padding-top: .5em; padding-bottom: .5em; }
+.amisses:has(> :nth-child(4)) .amx b { font-size: max(2.6em, 14px); }
+.amisses:has(> :nth-child(4)) .amx span { font-size: max(1.9em, 12px); }
+.amisses:has(> :nth-child(4)) .amx .gbw { font-size: max(1.5em, 10px); }
+.actcard .act2 { flex-wrap: wrap; row-gap: .4em; }
+.actcard .act2 span { white-space: nowrap; }
+.actcard .act3 span { flex-wrap: wrap; row-gap: .2em; }
+.actcard .act3 em { white-space: nowrap; }
+.actcard .act3 small.padx { flex-basis: 100%; }

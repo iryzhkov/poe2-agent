@@ -86,6 +86,10 @@ ACCEPTED: dict[tuple[str, str], str] = {
     ("column", "div.pend > div.row > span"): "a side boss row is a line of text (name, zone, reward), not table cells",
     ("clip", "div.zb > div.zrow > div.zone"): "fit() shrinks the zone name to its floor and then wraps; a 1 px rounding at the floor",
     ("clip", "div.sps > div.sp > i.pb"): "1 px rounding of the PB tag at phone landscape",
+    ("repeat", "li.step.current > div.tx > div.rw.up"): "the step the upgrade card is about carries the card's reward as its badge, so card and list agree",
+    ("repeat", "li.step.todo > div.tx > div.rw.up"): "the step the upgrade card is about carries the card's reward as its badge, so card and list agree",
+    ("repeat", "li.upr.open > span > small.upk"): "the Halls of the Dead's three totem tests each offer the same choice; each row names its own test first",
+    ("repeat", "div.amiss > div.amx > b"): "two zones of an act can each give +2 passives; each missed line names its zone under it",
 }
 
 CHECK = r"""(opts) => {

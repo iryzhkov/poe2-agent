@@ -32,8 +32,10 @@ each went against your baseline, with the upgrade icons on the zones that have o
 
 **Exits, including locked ones.** With one exit left to find, its destination in large type ("Find
 Path of Mourning") with its compass point and how the notes say to find it; with several, how many, with one door per exit: found, to find, or locked until
-an objective is done. With every open exit found and one still locked, what opens it leads in amber
-("Use the Soul Core altar", "Opens Matlan Waterways").
+an objective is done. With every open exit found and one still locked, the exit the route takes now
+leads ("Exit to Infested Barrens") with the locked one in a line under it ("Matlan Waterways locked ·
+return later: use the Large Soul Core on the Stone Altar"); when no open exit is the way on, what
+opens the locked one leads in amber ("Use the Soul Core altar", "Opens Matlan Waterways").
 
 **The next trial.** A small chip in the header: grey until its level is reached, then amber with the
 key still to get ("Trial 22 · needs Barya"). At the trial, or in the zone where its key drops, it is

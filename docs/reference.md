@@ -942,13 +942,20 @@ Under the strip two tiles of the same size never move between zones. The left on
 whether there is a permanent upgrade here: still to do is the one filled tile on the page, solid
 amber with black type, the reward's own glyph and its figure as large as the tile allows ("+2" over
 "passives", then the route's step that gets it, such as "Kill snakes until the Kabala Clan Relic
-drops"; a tap marks it done, which Details spells out); collected is a quiet green "Collected";
-none is a dim "No upgrade" with where the next one is ("next upgrade: 2 zones · Keth"). The right
+drops"; a tap marks it done, which Details spells out); an item that only drops from monsters uses
+the same card, what it is for as the reward line ("+1 charm slot") and the route's step as the
+action; collected is a quiet green "Collected"; with none the exits take the whole width and the
+upgrade side is one grey line under them, "No upgrade here" with where the next one is ("Next
+upgrade: 2 zones · Keth"). The step the card is about carries the card's reward as an amber badge in
+the step list, so the card and the list never disagree about which step gives what. The right
 one, outline only, is the exits: the number still to find as large as the tile's height, with a
 door pip per exit beside it (hollow amber to find, filled dim green found, a padlock while locked;
-at most four, then "+n"). With every open exit found and a locked one left, what opens it leads in
-amber at an exit name's size ("Use the Soul Core altar", or "Exit locked"), where it leads under it
-("Opens Matlan Waterways"), and the count is a small grey note; "All found"
+at most four, then "+n"). With every open exit found and a locked one left, the open exit the route
+goes on through (its next zone) leads ("Exit to Infested Barrens") and the locked one is a line
+under it in the route's words ("Matlan Waterways locked · return later: use the Large Soul Core on
+the Stone Altar"); when no open exit is the way on, what opens the locked one leads in amber at an
+exit name's size ("Use the Soul Core altar", or "Exit locked"), where it leads under it ("Opens
+Matlan Waterways"), and the count is a small grey note; "All found"
 turns green only once every known exit is found. Lit means "to do here": everything clear is quiet,
 at about 40% luminance and without a border. Yellow is only for things to do in the zone.
 
@@ -964,8 +971,9 @@ here is still to do.
 Pace is one chip beside the zone name, the whole run's: "Run 0:35 ahead" (green), "Run 1:10 behind"
 (red), "Run on pace" or "No baseline" (neutral). The deltas under the strip name their scope: the
 last finished zone by its name, the zone being played as "This zone". The zone, act and run clocks
-are near-white, the zone's larger when no pace chip sits beside it; the projected finish is in the
-Run view. Within ten seconds of the baseline is on pace: neutral when level or ahead, a dim red
+are near-white, the zone's larger when no pace chip sits beside it; their figures are proportional
+(two 1s never stand apart) and each clock holds the width of its widest figures, so it never
+changes width as it ticks; the projected finish is in the Run view. Within ten seconds of the baseline is on pace: neutral when level or ahead, a dim red
 when slightly behind (on the strip and the pace bar too). An exit that opens only after an
 objective (`opensAfter: {text, step, boss}` on its step in the act files) is shown locked with what
 opens it and is not counted until that step is done, the boss is heard, or the exit is entered.
@@ -984,7 +992,8 @@ half seconds ("+2 passives" amber, "Farm at Keth" red, "No upgrade · 1 exit" gr
 shrinks into the tiles, or only fades with reduced motion; a tap closes it.
 On a phone, portrait or landscape, the page keeps the strip, the two tiles and the pace bar, and the
 next trial, steps, notes and act list wait behind a Details button. On a portrait phone the Details
-row is the route's current step, and the strip under the tiles, when it says to do something here (a
+row is the route's current step on one line (the next step still to do when the card above already
+says the current one), and the strip under the tiles, when it says to do something here (a
 defence to get before the act boss, a trial key that drops here, the trial itself), stays as one
 amber line between the level band and the tiles.
 
@@ -1005,22 +1014,26 @@ For a tablet the player mostly does not look at, the page also:
   is a grey speaker in the top bar that opens a panel with mute, volume (kept on the device), and
   full screen or the Add to Home Screen hint;
 - warns right after leaving a zone that still had an upgrade not done or a counted exit not found
-  (not a zone the route says to skip): a yellow edge flash and a banner "Left Valley of the Titans:
-  +1 charm slot not done", with "It's done" (confirms those upgrades) and OK;
+  (not a zone the route says to skip): a yellow edge flash and a banner that leads with the loss,
+  "Missed +1 charm slot · Valley of the Titans", anything else left there in a smaller line, with
+  "It's done" (confirms those upgrades) and OK;
 - dims to its timers in town, in a hideout, while AFK or while the log is quiet, keeping the rewards
-  still to collect readable; a tap wakes it for a minute;
+  still to collect lit: in town the first one is an amber slab across the page under the timers, its
+  errand in the largest type ("Get the Verisium Spikes from Dannig"), any others listed under it; a
+  tap wakes it for a minute;
 - draws a thick pace bar along the bottom that fills toward the baseline run's act time, green ahead,
   neutral or dim red on pace, red behind, purple when the projected act beats the best possible act
   (the same colours as the strip's edges);
 - shows a large end-of-act card over an opaque backdrop after entering a new act (act time against
   the baseline, the card's one ahead or behind figure; the run so far; the finish at this run's
   pace with the padded projection and its assumption in grey,
-  upgrades collected, missed upgrades as red chips naming their zone, deaths, and "Where time
+  upgrades collected, each missed upgrade on its own red line ("Missed +1 charm slot", its zone
+  under it), deaths, and "Where time
   went": the zones that lost the most time against the baseline, each with the reasons the log
   shows (re-entries, deaths, under-levelled, AFK, long town trips) and one tip from the zone's
   notes, the same evidence as the agent's run report); a missed upgrade that can still be
-  collected says what a trip back costs inside its chip ("Worth it? ≈2 min via the Spires of
-  Deshar waypoint"); it closes after twelve seconds, on the next zone change, or on a tap. The
+  collected says what a trip back costs on its line ("Worth it? ≈2 min via the Spires of
+  Deshar waypoint"); the card fills the screen, its type scaled to it; it closes after twelve seconds, on the next zone change, or on a tap. The
   known-campaign-done card has no predicted finish;
 - in town, lists missed permanent upgrades still worth going back for under "Worth going back?",
   cheapest first: from town by the nearest waypoint to the upgrade's zone, through the zones
