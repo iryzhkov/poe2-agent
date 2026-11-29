@@ -107,9 +107,10 @@ def test_coaching_reasons_tips_and_long_town_trips():
 def test_boss_prep_says_only_what_the_notes_source_against_the_build_check():
     check = {"level": 12, "verdict": "warn", "resist": "cold", "shortfall": 12}
     gap = boss_prep(SHIPPED, "G1_15", 12, {"check": check}, {})
-    assert gap["state"] == "gap" and gap["words"] == "Count Geonor: cold −12% · level 12 of 14 · get cold res"
-    # The one line read from a metre away leads with what to do, the figures follow.
-    assert (gap["headline"], gap["detail"]) == ("Get cold resistance before Count Geonor", "now: cold −12% · level 12 of 14")
+    assert gap["state"] == "gap" and gap["words"] == "Count Geonor: cold −12% · boss target level 14, you're 12 · get cold res"
+    # The one line read from a metre away leads with what to do, the figures follow; the level the boss
+    # wants is named as the boss's target, apart from the zone level the level band shows.
+    assert (gap["headline"], gap["detail"]) == ("Get cold resistance before Count Geonor", "now: cold −12% · boss target level 14, you're 12")
     ready = boss_prep(SHIPPED, "G1_15", 15, {"check": {**check, "shortfall": 0}}, {})
     assert (ready["state"], ready["words"]) == ("ready", "Count Geonor: ready · cold capped")
     assert (ready["headline"], ready["detail"]) == ("Ready for Count Geonor", "cold capped")

@@ -296,3 +296,31 @@
   .mgrid.folded > .nts:not(.special) > b.say { font-size: 9em; }
   .mgrid.folded > .nts:not(.special) > span { font-size: max(4.6em, 20px); -webkit-line-clamp: 5; line-clamp: 5; }
 }
+
+/* ---------- fifth pass ---------- */
+/* Beside a traced layout the notes' first line reads at the size it has on a map card without one; the
+   tier line is a quiet footer under the drawing. */
+.nts.traced:not(.special) .mtx > span { font-size: max(2.3em, 15px); line-height: 1.3; -webkit-line-clamp: 3; line-clamp: 3; }
+.erow.parts > .elab { display: none; }
+.erow.parts > b { grid-column: 1 / 3; justify-self: start; min-width: 0; max-width: 100%; white-space: normal; }
+@container app (min-width: 601px) and (min-height: 501px) {
+  .hide2 .erow.parts > b { font-size: 2.5em; }
+}
+.mjuice { flex: none; font: 600 max(1.3em, 11px)/1.3 Inter, system-ui, sans-serif; color: var(--dim); text-align: center; }
+@container app (orientation: portrait) and (max-width: 600px) {
+  .nts.traced:not(.special) .mtx > span { font-size: max(3.6em, 17px); }
+  /* The session panel: larger figures and no empty bands between its sections. */
+  .hide2 .hsum { justify-content: space-evenly; }
+  .hide2 .hsum > :not(.hlab) { margin-top: 0; margin-bottom: 0; }
+  .hide2 .hlast .hrow b { font-size: 11cqw; }
+  .hide2 .hclock { font-size: 19cqw; }
+  .hide2 .hsub { font-size: 5cqw; }
+  .hide2 .hstats { row-gap: 3.4em; padding: 3em 0; }
+  .hide2 .hstat span { font-size: 3.4cqw; }
+  .hide2 .hstat b { font-size: 13cqw; }
+  .hide2 .hstat small { font-size: 4.2cqw; }
+  .hide2 .hxp { font-size: 5.4cqw; }
+  /* A band ready to sell without a second line is one line high. */
+  .srow { grid-template-rows: auto; min-height: 44px; padding: .4em 0; }
+  .srow:has(> small:not(:empty)) { grid-template-rows: auto auto; }
+}

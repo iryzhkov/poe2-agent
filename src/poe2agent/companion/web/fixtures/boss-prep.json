@@ -816,15 +816,15 @@
    "boss": "Count Geonor",
    "short": "Count Geonor",
    "headline": "Get cold resistance before Count Geonor",
-   "detail": "now: cold −12% · level 12 of 14",
+   "detail": "now: cold −12% · boss target level 14, you're 12",
    "zone": "G1_15",
    "zoneName": "Ogham Manor",
    "where": "boss",
    "state": "gap",
-   "words": "Count Geonor: cold \u221212% \u00b7 level 12 of 14 \u00b7 get cold res",
+   "words": "Count Geonor: cold \u221212% \u00b7 boss target level 14, you're 12 \u00b7 get cold res",
    "gaps": [
     "cold \u221212%",
-    "level 12 of 14"
+    "boss target level 14, you're 12"
    ],
    "note": "Aim for about level 14 and decent cold resistance before Geonor.",
    "resists": [

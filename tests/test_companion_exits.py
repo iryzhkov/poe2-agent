@@ -67,3 +67,22 @@ def test_shipped_locked_exits():
     state = json.loads((WEB_DIR / "fixtures" / "jungle-locked.json").read_text(encoding="utf-8"))["state"]
     assert state["area"] == "G3_3" and state["exits"]["locked"] == 1
     assert [item["zone"] for item in state["exits"]["items"] if item["locked"]] == ["G3_2_2"]
+
+
+def test_a_locked_exit_names_the_step_that_opens_it():
+    """The page leaves a locked exit's step, and the step that unlocks it, out of "the thing to do now"
+    (app.js laterSteps): the view model must say which step opens the exit (opensAfter.step, a step
+    index) and that the exit is still locked, so the current step is the first one that can be done."""
+    state = json.loads((WEB_DIR / "fixtures" / "jungle-locked.json").read_text(encoding="utf-8"))["state"]
+    steps = state["steps"]
+    gated = [step for step in steps if isinstance(step.get("opensAfter"), dict)]
+    assert [step["zone"] for step in gated] == ["G3_2_2"]
+    gate = next(step for step in steps if step["index"] == gated[0]["opensAfter"]["step"])
+    assert gate["status"] != "done" and gate["text"].startswith("Return later")
+    locked = {item["zone"] for item in state["exits"]["items"] if item["locked"] and not item["found"]}
+    assert gated[0]["zone"] in locked
+    # With the gate and the locked exit set aside, the first step to do is Silverfist's: the one the
+    # zone card leads with.
+    later = {gate["index"], gated[0]["index"]}
+    now = next(step for step in steps if step["status"] != "done" and step["index"] not in later)
+    assert now["text"] == "Kill Mighty Silverfist" and now["reward"] == "+2 passives"

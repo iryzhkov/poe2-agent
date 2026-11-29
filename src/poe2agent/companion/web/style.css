@@ -825,8 +825,8 @@ button {
    known campaign's end card (both are read once, on arrival in town), and the warning about a zone
    left with something still to do. */
 .scr.dim .view > *:not(.hero):not(.cols):not(.actrun):not(.leftbar):not(.collect), .scr.dim .top, .scr.dim .hero .zb, .scr.dim .bar, .scr.dim .eta,
-.scr.dim .cols > .col:not(:has(.rews)):not(:has(.actrun)), .scr.dim .col:has(.rews) > *:not(.labs):not(.rews),
-.scr.dim .col:has(.actrun) > *:not(.actrun) { opacity: .08; }
+.scr.dim .cols > .col:not(:has(.rews)):not(:has(.actrun)):not(:has(.goback)), .scr.dim .col:has(.rews) > *:not(.labs):not(.rews),
+.scr.dim .col:has(.actrun) > *:not(.actrun), .scr.dim .col:has(.goback) > *:not(.labs):not(.goback) { opacity: .08; }
 .scr .view > *, .scr .cols > .col, .scr .col > * { transition: opacity 1.2s ease; }
 .scr.dim .hero .stat { opacity: .55; }
 /* The pace bar: thick, along the bottom edge, filling toward the baseline's act time. */
@@ -2088,18 +2088,8 @@ button {
 /* The end-of-act card covers the page: the page under it is out of sight, not dimly readable. */
 .actcard { background: #030303; }
 
-/* Before an act boss with no exits recorded (a landscape tablet): the upgrade card and the prep strip
-   side by side in the room the exit tile would take, both at their usual type sizes; the exits' one
-   line under them. */
-@container app (orientation: landscape) and (min-height: 501px) {
-  .glance2:has(> .twin.noexit):has(> .grow.solo > .gslot.prep) { flex: 0 1 40cqh; min-height: 30cqh; display: grid; grid-template-areas: "band band" "a s" "b b"; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; column-gap: 1.2em; row-gap: 0; }
-  .glance2:has(> .grow.solo > .gslot.prep) > .twin.noexit { display: contents; }
-  .glance2:has(> .twin.noexit) > .grow.solo:has(> .gslot.prep) { grid-area: s; height: auto; min-height: 0; margin: 0; font-size: .8em; display: grid; grid-template-rows: minmax(0, 1fr); }
-  .glance2:has(> .twin.noexit) > .grow.solo > .gslot.prep { height: 100%; box-sizing: border-box; }
-  .glance2:has(> .twin.noexit) > .grow.solo > .gslot.prep .prx b { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; }
-  .glance2:has(> .twin.noexit) > .grow.solo > .gslot.prep .prx span { -webkit-line-clamp: 3; line-clamp: 3; }
-  .glance2:has(> .grow.solo > .gslot.prep) > .twin.noexit > .tile.texit.line { padding-top: .6em; }
-}
+/* Before an act boss with no exits recorded the upgrade card takes the width and the prep strip is a
+   compact strip under it (sixth pass: the prep advice is secondary to the current step). */
 
 /* ---------- the glance, fifth pass ---------- */
 
@@ -2245,3 +2235,132 @@ button {
 .actcard .act3 span { flex-wrap: wrap; row-gap: .2em; }
 .actcard .act3 em { white-space: nowrap; }
 .actcard .act3 small.padx { flex-basis: 100%; }
+
+/* ---------- the glance, sixth pass: one primary instruction ---------- */
+/* app.js "the one thing to do now": the amber zone card says the current step (with the later step its
+   reward comes from); everything else on the screen is drawn as secondary. */
+
+/* The card's sequence ("Cross the empty first section, then check building bases for the Fallen
+   Dekhara") is longer than one step: a step smaller, up to four lines, never cut mid-sentence. */
+.tile.tzone.todo.doing.seq .tbx > b.say { font-size: min(15cqh, 5.6cqw); -webkit-line-clamp: 4; line-clamp: 4; }
+.tile.tzone.several .tbx > .nowl { display: block; font: 800 max(min(9cqh, 4cqw), 13px)/1.2 "Inter Tight", Inter, sans-serif; letter-spacing: 0; text-transform: none; color: #000; opacity: 1; white-space: normal; }
+
+/* A landscape tablet with no exits recorded: the card keeps its height under a level band and a
+   zone-left banner, with the boss prep or trial strip under it. */
+@container app (orientation: landscape) and (min-height: 501px) {
+  .glance2:has(> .grow.solo) > .twin.noexit { flex-basis: 40cqh; }
+  /* The card is a wide strip there: its words sized from its height, not from its width. */
+  .twin.noexit > .tile.tzone.todo.doing .tbx > strong.rwd { font-size: min(18cqh, 2.6cqw); }
+  .twin.noexit > .tile.tzone.todo.doing .tbx > b.say { font-size: min(30cqh, 4.2cqw); }
+  .twin.noexit > .tile.tzone.todo.doing > .ico { width: min(40cqh, 8cqw); height: min(40cqh, 8cqw); }
+}
+
+/* The exit card beside an amber card is secondary: its headline a size down. */
+.twin:has(> .tile.tzone.todo) .tile.texit.one .tbx > b.say { font-size: min(16cqh, 6.6cqw); }
+.tile.texit .tbx > b.say > .xch { display: none; }
+
+/* The banner about a zone already left: one line, the loss and the zone, a count of the rest. */
+.leftbar { padding-top: .6em; padding-bottom: .6em; }
+.leftbar > .ico { width: 2.6em; height: 2.6em; }
+.leftbar b { white-space: nowrap; overflow: hidden; line-height: 1.24; }
+.leftbar b.wrap { white-space: normal; }
+.leftbar b small { font: 700 max(.62em, 10px)/1 Inter, system-ui, sans-serif; color: var(--soft); }
+
+/* The level band's subtext near-white on the dark red, and the level to reach labelled ("15 zone"). */
+.uband:not(.severe):not(.farm):not(.visit) .ubx span, .leftbar:not([hidden]) ~ .glance2 .uband:not(.severe):not(.farm):not(.visit) .ubx span { color: #f4e9e8; opacity: 1; }
+.gauge b small { font: 700 max(.45em, 10px)/1 Inter, system-ui, sans-serif; letter-spacing: .06em; text-transform: uppercase; }
+/* White at this size is under 4.5:1 on the filled red: the label sits on a dark pill. */
+.uband.severe .gauge b small { padding: .15em .3em; border-radius: .2em; color: #fff; background: rgb(0 0 0 / .5); }
+
+/* Boss prep and the trial are a compact strip under the cards: one line of what to do, one line of
+   figures, both readable, neither as loud as the card above. */
+.glance2 .grow.solo { min-height: 0; }
+.gslot.trial .trw, .gslot.prep .prx b { font-size: 3.1em; }
+.gslot.trial .trd, .gslot.prep .prx span { font-size: max(1.8em, 15px); }
+.gslot.trial .trrow > .ico, .gslot.prep .prow > .ico { width: 3.4em; height: 3.4em; }
+.glance2 .grow.solo > .gslot { padding-top: .9em; padding-bottom: .9em; }
+
+/* A step that waits on a locked exit: in the list, quiet, marked later. */
+.step.waits .st { color: var(--dim); }
+.step.waits .num { border-style: dashed; }
+
+/* The strip's marker for a zone off the act's route (a town, a round trip's zone). */
+.seg.current.off .mk .ico { color: var(--here); }
+
+/* Town: every errand to collect is an amber row, the first the largest. */
+.chrest { display: flex; flex-direction: column; gap: .6em; }
+.chero.sm { gap: 1.2em; padding: .7em 1.8em; }
+.chero.sm > .ico { width: max(3.2em, 24px); height: max(3.2em, 24px); }
+.chero.sm .chx b { font-size: max(3em, 19px); -webkit-line-clamp: 1; line-clamp: 1; }
+.chero.sm .chx span { font-size: max(1.4em, 12px); }
+
+/* A hub town's route order advice dims with the rest of the column (the first Next up zone keeps its
+   medium brightness). */
+.scr.dim .ohint { opacity: .08; }
+
+/* The act's upgrade rows: where it is in readable type; a choice's options are left to the tooltip. */
+.upl .upr .upk { display: none; }
+.upl .upr > span { font-size: max(1.5em, 15px); }
+
+/* A phone. */
+@container app (orientation: portrait) and (max-width: 600px) {
+  /* The exit card left aligned like a tablet's: its compass chip on the headline's row, the note on
+     the line under it, a locked exit's note one muted line. */
+  .tile.texit { align-items: stretch; text-align: left; }
+  .tile.texit .tbx { align-items: flex-start; }
+  .tile.texit.one .tbx > strong { justify-content: flex-start; }
+  .tile.texit.one .tbx > .xdir { justify-content: flex-start; }
+  .tile.texit.one .tbx > .xdir > i { display: none; }
+  .tile.texit.one .tbx > b.say { display: block; }
+  .tile.texit .tbx > b.say > .xch { display: inline-block; margin-right: .3em; padding: .02em .28em; border-radius: .16em; font: inherit; font-style: normal; font-size: .82em; letter-spacing: .02em; vertical-align: .08em; color: #000; background: var(--here); }
+  .tile.texit.nowexit .tbx > .why { font-size: 14px; color: var(--dim); }
+  /* The amber card takes the room; the exit card is as tall as its lines. */
+  .twin:has(> .tile.tzone.todo):not(.noexit):not(.noup) { grid-template-rows: auto minmax(0, 1fr) auto; }
+  .scr:not(.details) .twin.lined:has(> .tile.tzone.todo):not(.noexit):not(.noup) { grid-template-rows: auto auto minmax(0, 1fr) auto; }
+  .tile.texit, .twin:not(:has(> .tile.tzone.todo)) > .tile { container-type: inline-size; }
+  /* A collected (green) zone card beside the exit card that leads: a short card, not a second hero. */
+  .twin:not(:has(> .tile.tzone.todo)) > .tile.tzone:not(.line) { container-type: size; height: 16cqh; }
+  .tile.texit { padding: 1em 14px; }
+  .tile.texit.one .tbx > b.say { text-wrap: balance; }
+  .tile.texit.one .tbx > b.say, .twin:has(> .tile.tzone.todo) .tile.texit.one .tbx > b.say { font-size: min(9.5cqw, 44px); }
+  .tile.texit.one .tbx > strong { font-size: max(4cqw, 13px); }
+  .tile.texit.one .tbx > .xdir { font-size: max(4.6cqw, 16px); }
+  /* With nothing to collect the exit card is the primary: it takes the room, and its headline, chip and
+     note scale with its height (the headline may wrap word by word), so the card is not a small block
+     of text in a tall frame; the next steps under it take what room is left (fit). */
+  .twin:not(:has(> .tile.tzone.todo)):not(.unk) > .tile.texit:not(.line) { container-type: size; justify-content: center; }
+  .twin:not(:has(> .tile.tzone.todo)):not(.noup):not(.noexit):not(.unk) { grid-template-rows: auto auto minmax(0, 1fr); }
+  .scr:not(.details) .twin.lined:not(:has(> .tile.tzone.todo)):not(.noup):not(.noexit):not(.unk) { grid-template-rows: auto auto auto minmax(0, 1fr); }
+  .twin:not(:has(> .tile.tzone.todo)):not(.unk) .tile.texit.one .tbx { gap: 3cqh; }
+  .twin:not(:has(> .tile.tzone.todo)):not(.unk) .tile.texit.one .tbx > b.say { font-size: min(10cqh, 12.5cqw); line-height: 1.05; }
+  /* Neither an upgrade nor an exit here: the two grey lines sit together and the steps follow them. */
+  .twin.noup.noexit { flex: none; min-height: 0; }
+  .glance2:has(> .twin.noup.noexit) { flex: none; }
+  .glance2:has(> .twin.noup.noexit) + .detailsbtn.now { flex: 1 0 auto; align-items: flex-start; padding-top: .8em; }
+  .twin:not(:has(> .tile.tzone.todo)):not(.unk) .tile.texit.one .tbx > strong { font-size: max(min(4.4cqh, 5.4cqw), 13px); }
+  .twin:not(:has(> .tile.tzone.todo)):not(.unk) .tile.texit.one .tbx > .xdir { font-size: max(min(5.4cqh, 6.4cqw), 16px); }
+  .twin:not(:has(> .tile.tzone.todo)):not(.unk) .tile.texit.nowexit .tbx > .why { font-size: max(min(4cqh, 4.6cqw), 14px); }
+  /* The level band's target label under its figure, so the verdict keeps its width. */
+  .uband .gauge b:has(> small) { display: inline-flex; flex-direction: column; align-items: center; line-height: 1; }
+  .uband .gauge b > small { font-size: 10px; margin-top: .15em; }
+  /* Beside a zone-left banner the level band steps down too. */
+  .leftbar:not([hidden]) ~ .glance2 .uband { min-height: 0; padding-top: .35em; padding-bottom: .35em; }
+  .leftbar:not([hidden]) ~ .glance2 .uband .ubx b { font-size: 2.8cqh; }
+  .leftbar:not([hidden]) ~ .glance2 .uband .gauge { font-size: 2.2cqh; }
+  /* The step row: the current step, or the next one labelled "Next"; up to two more under it, quieter. */
+  .glance2 + .detailsbtn.now > .dls { display: flex; flex-direction: column; gap: .45em; white-space: normal; overflow: hidden; }
+  .detailsbtn .dl { display: block; min-width: 0; padding-right: 3px; white-space: nowrap; overflow: hidden; }
+  .detailsbtn .dl.wrap { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+  .detailsbtn .dl.dl2 { color: var(--dim); }
+  .detailsbtn .dl.dl2 i { color: var(--dim); }
+  .tile.tzone.todo.doing.seq .tbx > b.say { font-size: min(12cqh, 8.4cqw); -webkit-line-clamp: 5; line-clamp: 5; }
+  .detailsbtn .dl[hidden] { display: none; }
+  .detailsbtn .nx { margin-right: .55em; font: 800 .78em/1 Inter, system-ui, sans-serif; font-style: normal; letter-spacing: .1em; text-transform: uppercase; color: var(--here); }
+  /* The zone-left banner: its two buttons compact, the words on one line where they fit. */
+  .leftbar { gap: .8em; padding: .5em .8em .5em 1.4em; }
+  .leftbar .btn { min-height: 40px; min-width: 44px; padding-inline: .7em; }
+}
+.detailsbtn .dl.dl2 { display: none; }
+@container app (orientation: portrait) and (max-width: 600px) {
+  .detailsbtn .dl.dl2:not([hidden]) { display: block; }
+}

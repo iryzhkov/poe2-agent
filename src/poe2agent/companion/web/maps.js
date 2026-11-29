@@ -90,8 +90,12 @@ function notesTileHtml(card) {
   if (!notes) return tile(" quiet", `<div class="lab">Map notes</div><b class="say">No notes</b><span>no sourced notes for this map yet</span>`);
   const unsure = notes.confidence === "low" ? " · notes unsure" : "";
   const head = notes.line || notes.note || "";
-  const more = [notes.line ? notes.note : "", notes.juice].filter(Boolean);
-  return tile("", `<div class="lab">Map notes${esc(unsure)}</div>${head ? `<b class="say">${esc(head)}</b>` : ""}${more.map((text) => `<span>${esc(text)}</span>`).join("")}`);
+  const more = [notes.line ? notes.note : "", trace ? "" : notes.juice].filter(Boolean);
+  // Beside a traced layout the first note line keeps the size it has without one; the tier line is a
+  // quiet footer under the drawing.
+  const juice = trace && notes.juice ? `<div class="mjuice">${esc(notes.juice)}</div>` : "";
+  const inner = `<div class="lab">Map notes${esc(unsure)}</div>${head ? `<b class="say">${esc(head)}</b>` : ""}${more.map((text) => `<span>${esc(text)}</span>`).join("")}`;
+  return trace ? `<section class="mtile nts traced"><div class="mtx">${inner}</div>${layoutTrace(card.trace)}${juice}</section>` : tile("", inner);
 }
 
 // The map's layout as our own traced outline (content/map-layouts.yaml), in the game's isometric
@@ -274,9 +278,10 @@ function pulseRowsHtml(pulse) {
   const rows = (pulse && pulse.rows) || [];
   if (!rows.length) return `<div class="erow none"><span>Economy pulse</span><em class="chg none">no data yet</em></div>`;
   return rows.map((row) => {
-    // Mirror · Lock carries both items as parts; the others are one value.
+    // Mirror · Lock carries both items as parts, each value labelled with its item ("Mirror 6,782 ·
+    // Lock 2,139 div"); the others are one value.
     const values = row.parts && row.parts.length
-      ? row.parts.map((part) => ({ label: "", value: part.value, unit: "" }))
+      ? row.parts.map((part) => ({ label: partLabel(part.name), value: part.value, unit: "" }))
       : [{ label: "", value: row.value, unit: UNIT_WORDS[row.unit] || row.unit || "" }];
     const value = values.map((v) => (v.value == null ? `${v.label ? v.label + " " : ""}no data` : `${v.label ? v.label + " " : ""}${num(v.value)} ${v.unit || ""}`.trim())).join(" · ");
     const movers = row.movers && moversOpen === row.key
@@ -284,8 +289,16 @@ function pulseRowsHtml(pulse) {
       : "";
     const tappable = row.movers ? ` data-pulse="${esc(row.key)}"` : "";
     const unit = row.parts ? " div" : "";
-    return `<div class="erow${row.value == null ? " none" : ""}"${tappable}><span class="elab">${esc(row.label)}${row.movers ? " ›" : ""}</span><b>${esc(value + unit)}</b>${changeHtml(row.changePct)}${spark(row.sparkline)}</div>${movers}`;
+    // With its values labelled the row needs no label of its own: the labelled values take its place.
+    return `<div class="erow${row.value == null ? " none" : ""}${row.parts && row.parts.length ? " parts" : ""}"${tappable}><span class="elab">${esc(row.label)}${row.movers ? " ›" : ""}</span><b>${esc(value + unit)}</b>${changeHtml(row.changePct)}${spark(row.sparkline)}</div>${movers}`;
   }).join("");
+}
+
+// An item's name cut to its word that is read ("Mirror of Kalandra" is "Mirror", "Hinekora's Lock"
+// is "Lock").
+function partLabel(name) {
+  const words = String(name || "");
+  return words.includes(" of ") ? words.split(" of ")[0] : words.split(" ").pop();
 }
 
 function sellRowsHtml(sell) {

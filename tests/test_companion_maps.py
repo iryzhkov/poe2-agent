@@ -17,6 +17,13 @@ class MapLog(Log):
         return self
 
 
+def test_a_bare_patch_number_in_the_notes_is_labelled():
+    assert maps.patch_labelled('Abyss tier C, "fan favorite, but inefficient" (0.4)') == 'Abyss tier C, "fan favorite, but inefficient" (patch 0.4)'
+    assert maps.patch_labelled("breach list (S+); Abyss tier B (0.3.1)") == "breach list (S+); Abyss tier B (patch 0.3.1)"
+    assert maps.patch_labelled("no patch here (S+)") == "no patch here (S+)"
+    assert maps.patch_labelled(None) is None
+
+
 def after_campaign() -> MapLog:
     """A character past the campaign: the run finishes on entering the first map."""
     log = MapLog()

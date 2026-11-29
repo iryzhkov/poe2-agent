@@ -47,7 +47,8 @@ def test_an_upgrade_here_is_the_verdict_and_the_level_band_still_says_farm():
 def test_under_level_with_a_levelling_zone_ahead_is_farm_at_that_zone():
     verdict = zone_verdict(SHIPPED, "G2_5_1", state("G2_5_1", 15, 21, exits={"found": 0, "total": 1}))
     assert (verdict["kind"], verdict["headline"], verdict["tone"]) == ("farm-at", "Farm at Keth", "bad")
-    assert verdict["level"]["detail"] == "2 zones ahead" and verdict["level"]["target"] == 21
+    # "in 2 zones": "ahead" is kept for doing well (pace, level), never for distance.
+    assert verdict["level"]["detail"] == "in 2 zones" and verdict["level"]["target"] == 21
 
 
 def test_no_good_xp_zone_left_is_farm_here():

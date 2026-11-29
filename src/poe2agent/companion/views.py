@@ -1095,7 +1095,8 @@ def zone_verdict(content: Content, area: str | None, state: dict[str, Any]) -> d
     at_level = area_level - margin if area_level else None
     if advice and advice["kind"] == "ahead":
         distance = advice["distance"]
-        level = {"kind": "farm-at", "words": f"Farm at {advice['zoneName']}", "detail": f"{distance} zone{'s' if distance != 1 else ''} ahead", "zoneName": advice["zoneName"], "distance": distance, "target": area_level}
+        # "in 2 zones", never "2 zones ahead": on this page "ahead" means doing well (pace, level).
+        level = {"kind": "farm-at", "words": f"Farm at {advice['zoneName']}", "detail": f"in {distance} zone{'s' if distance != 1 else ''}", "zoneName": advice["zoneName"], "distance": distance, "target": area_level}
     elif advice and advice["kind"] == "last":
         level = {"kind": "farm-here", "words": "Farm here", "detail": f"last good XP before {advice['zoneName']}", "farmTo": advice["farmTo"], "target": advice["farmTo"]}
     elif advice and advice["kind"] == "none":
@@ -1580,7 +1581,9 @@ def boss_prep(content: Content, area: str | None, level: int | None, plan: dict[
             fine.append(f"{resist} capped")
     target = prep.get("level")
     if target and level and level < target:
-        shown.append(f"level {level} of {target}")
+        # The boss's own target level, named as such, so it never reads as a second answer beside the
+        # level band's zone level ("Push on 12 → 15 zone").
+        shown.append(f"boss target level {target}, you're {level}")
         actions.append(f"level to {target}")
         todo.append(f"Reach level {target}")
     if check and check.get("verdict") == "danger" and check.get("danger"):

@@ -961,8 +961,10 @@ at about 40% luminance and without a border. Yellow is only for things to do in 
 
 Under level is said once. One or two levels short shows in the level chip ("−2"). From three levels a
 band takes the top of the tile area (the tiles get shorter, nothing below moves): its largest text is
-the levelling verdict ("Farm at Keth"), the deficit second ("−6 levels · 2 zones ahead"), and a
-gauge runs from the character's level to the level to reach ("15 — 21"). Three or four levels short
+the levelling verdict ("Farm at Keth"), the deficit second ("−6 vs zone · in 2 zones"; "ahead" is kept
+for doing well), and a gauge runs from the character's level to the level to reach ("15 — 21 zone",
+labelled "zone" when that is the zone's level). Before an act boss the boss's own level is named as
+its target ("boss target level 14, you're 12"), apart from the zone level. Three or four levels short
 is a dark burgundy band with red type and a fat left bar; five or more is filled red; farming advice
 while on level is amber. The band pulses once when the deficit changes. The page's background takes a
 dark tint for peripheral vision: red while three or more levels under, else amber while an upgrade
@@ -992,10 +994,26 @@ half seconds ("+2 passives" amber, "Farm at Keth" red, "No upgrade · 1 exit" gr
 shrinks into the tiles, or only fades with reduced motion; a tap closes it.
 On a phone, portrait or landscape, the page keeps the strip, the two tiles and the pace bar, and the
 next trial, steps, notes and act list wait behind a Details button. On a portrait phone the Details
-row is the route's current step on one line (the next step still to do when the card above already
-says the current one), and the strip under the tiles, when it says to do something here (a
-defence to get before the act boss, a trial key that drops here, the trial itself), stays as one
-amber line between the level band and the tiles.
+row is the route's current step (the next step still to do, labelled "Next", when the card above
+already says the current one; the next zone when no step here can be done now), with up to two more
+steps under it while the screen has room, and the strip under the tiles, when it says to do something
+here (a defence to get before the act boss, a trial key that drops here, the trial itself), stays as
+one amber line between the level band and the tiles. The exit card is left aligned, its compass chip
+on the headline's row; with nothing to collect it is the card that leads and its type scales with
+its height.
+
+Every state has one primary instruction, chosen by one rule in route order (app.js, "the one thing
+to do now"): the current step is the first step of the zone's route that is not done and can be done
+now (a step through an exit that is still locked, and the step that unlocks it, come later and are
+marked so in the list). The amber zone card says it; when the card's upgrade or drop is earned at a
+later step it says the sequence ("Cross the empty first section, then check building bases for the
+Fallen Dekhara"). Everything else is secondary: the warning about a zone left behind is one line
+(the loss, the zone and "+2 more", the rest in its tooltip), the level band is a slim strip with
+near-white subtext, boss prep and the trial are a compact strip under the cards, and the exit card
+beside an amber card is an outline with a smaller headline. In town every errand to collect is an
+amber row, the first the largest, and the "Worth going back?" offers stay lit while town dims. Off
+the act's route (a town, a round trip's zone) the strip marks where the player is after the last
+zone played, with the round-trip glyph on a trip.
 
 The level chip shows the character's level: a green tick when on or over the zone's level, red with
 the levels short when one or two under. The next trial is a chip in the header, grey until its
@@ -1113,8 +1131,9 @@ while a trip back for one is recommended. In a zone the notes do not know, one g
 unavailable · upgrades and exits unknown") takes the place of the tiles and the list is open.
 
 The upgrade card in a zone leads with what to do for the upgrade, in the route's words ("Check
-building bases for the Fallen Dekhara"), with the reward as one line above it ("+2 passives · +2
-weapon set"). A single exit to find shows its compass point and how the notes say to find it, and
+building bases for the Fallen Dekhara"), after the current step when that comes first ("Cross the
+empty first section, then check building bases…"), with the reward as one line above it ("+2
+passives · +2 weapon set"). A single exit to find shows its compass point and how the notes say to find it, and
 every step's compass point leads its words as a chip.
 
 The permanent upgrades list shows the side objectives of the current act that leave a lasting

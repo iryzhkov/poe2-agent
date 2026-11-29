@@ -76,21 +76,42 @@ function zoneName(id) {
 
 // Steps as drawn: `view` is done, current, todo or skip, and `n` numbers the steps that are real work.
 // Advice to skip something (kind "skip") is never the current step and gets no number or marker.
+// A step that cannot be done yet (`later`, see laterSteps) stays in the list as a todo step but is
+// never the current one: the current step is the first step in route order that can be done now.
 function stepsOf(st) {
   let found = false, shown = 0;
-  return (st.steps || []).map((raw) => {
+  const later = laterSteps(st);
+  return (st.steps || []).map((raw, k) => {
     const step = typeof raw === "string" ? { text: raw } : { ...raw };
     const done = step.status === "done";
     if (step.kind === "skip") {
       step.view = done ? "done" : "skip";
       step.n = null;
     } else {
-      step.view = done ? "done" : found ? "todo" : "current";
-      if (!done) found = true;
+      step.later = !done && later.has(k);
+      step.view = done ? "done" : found || step.later ? "todo" : "current";
+      if (!done && !step.later) found = true;
       step.n = ++shown;
     }
     return step;
   });
+}
+
+// The steps that wait on something the route has not given yet, by their place in st.steps: the step
+// through an exit that is still locked ("Enter The Matlan Waterways"), and the step that unlocks it
+// (opensAfter.step: "Return later: use the Large Soul Core on the Stone Altar") while it stays locked.
+// The route goes on elsewhere first, so neither is the thing to do now.
+function laterSteps(st) {
+  const later = new Set();
+  const raw = (st.steps || []).map((s) => (typeof s === "string" ? { text: s } : s));
+  const locked = ((st.exits && st.exits.items) || []).filter((item) => item.locked && !item.found);
+  raw.forEach((step, k) => {
+    if (!step.opensAfter || step.status === "done" || !locked.some((item) => item.zone && item.zone === step.zone)) return;
+    later.add(k);
+    const gate = typeof step.opensAfter === "object" && step.opensAfter.step != null ? raw.findIndex((s) => s.index === step.opensAfter.step) : -1;
+    if (gate >= 0 && raw[gate].status !== "done") later.add(gate);
+  });
+  return later;
 }
 
 // A zone's short name, which the server sends with the split bar's zones, for places with little room.
@@ -220,7 +241,12 @@ function barHtml(zones, mini, marks) {
       cls += ` m-${mark.status}`;
       tip += mark.tip;
     }
-    if (status === "current") {
+    if (status === "current" && z.off) {
+      // Off the route (placedZones): framed and named, nothing to fill.
+      cls += " off";
+      tip += z.trip ? " · round trip" : " · off the route";
+      inner = mini ? "" : `<span class="sl"><span class="sln">${esc(z.shortName || z.name)}</span>${z.trip ? `<b class="mk">${icon("trip")}</b>` : ""}</span>`;
+    } else if (status === "current") {
       if (z.best != null) cls += " timed";
       // The current zone's glyph sits after its name, so the segment is widened for both (fit).
       inner = `<i data-timer="segfill"></i>${mini ? (mark ? mark.html : "") : `<span class="sl"><span class="sln">${esc(z.shortName || z.name)}</span>${mark ? mark.html : ""}</span>`}`;
@@ -243,6 +269,19 @@ function stripNoteHtml(zones) {
   // "This zone" (the pace chip beside the zone name is the whole run's).
   const now = zones.some((z) => z.status === "current") ? `<span>This zone <b class="delta" data-timer="zonelab"></b></span>` : "";
   return prev || now ? `<span class="snote">${prev}${now}</span>` : "";
+}
+
+// The strip's zones, with a marker for where the player is when the zone is not on the act's route (a
+// town, a side zone on a round trip): framed like the current zone, after the last zone played, with
+// the trip glyph on a round trip, so the strip always shows where the player is.
+function placedZones(st) {
+  const zones = splitsOf(st);
+  if (!zones.length || zones.some((z) => z.status === "current") || !st.zoneName) return zones;
+  let at = 0;
+  zones.forEach((z, k) => { if (z.status === "done") at = k + 1; });
+  const name = String(st.zoneName).replace(/^The /, "");
+  const here = { area: st.area, name: st.zoneName, shortName: name, status: "current", off: true, trip: !!st.chainLink };
+  return [...zones.slice(0, at), here, ...zones.slice(at)];
 }
 
 function stripMarks(st) {
@@ -872,7 +911,7 @@ function heroHtml(st) {
   // words in small grey type, not a pill.
   const chip = run ? `<span class="pchip none" data-timer="pacechip" title="${esc(versus)}">–</span>` : "";
   const note = stripNoteHtml(splitsOf(st));
-  const bar = barHtml(splitsOf(st), false, stripMarks(st)) + (run ? `<div class="eta">${note}</div>` : "");
+  const bar = barHtml(placedZones(st), false, stripMarks(st)) + (run ? `<div class="eta">${note}</div>` : "");
   return `<header class="hero${bar ? " split" : ""}"><div class="zb"><div class="labrow"><span class="lab">${esc(where)}</span>${badge}</div><div class="zrow"><div class="zone" data-news="zone" data-fit="4.4,3">${esc(st.zoneName || "Waiting for the game…")}</div>${chip}</div></div>${stats}</header>${bar}`;
 }
 
@@ -900,8 +939,9 @@ function trialChipHtml(st) {
   const ready = !danger && trial.ready;
   const words = danger ? `Trial: wait${trial.planLevel ? ` to ${trial.planLevel}` : ""}`
     : ready ? `Trial ${at} · ${key && trial.keyHeld !== true ? `needs ${key}` : "ready"}` : `Trial ${at}`;
-  // A short form for a narrow header (fit): the crown and what is still needed ("Barya").
-  const brief = danger ? "wait" : ready && key && trial.keyHeld !== true ? key : String(at);
+  // A short form for a narrow header (fit): the crown and what is still needed ("needs Barya"; the
+  // bare key name alone did not say it was a thing to get).
+  const brief = danger ? "wait" : ready && key && trial.keyHeld !== true ? `needs ${key}` : String(at);
   return `<span class="trchip${danger ? " bad" : ready ? " todo" : ""}" title="${esc(title)}">${icon("ascendancy")}<b class="trl">${esc(words)}</b><b class="trs">${esc(brief)}</b></span>`;
 }
 
@@ -958,10 +998,11 @@ function stepsHtml(st) {
       // the way to go reads with the step instead of in small grey type at the row's far end.
       const dir = !grouped && !skip ? at || "" : "";
       const tag = grouped ? "" : skip ? "skip" : "";
-      const meta = [dir ? "" : at ? COMPASS_NAME[at] : "", KIND_LABEL[step.kind] || "", leadsTo ? "to " + leadsTo : ""].filter(Boolean).join(" · ");
+      const meta = [step.later ? "later" : "", dir ? "" : at ? COMPASS_NAME[at] : "", KIND_LABEL[step.kind] || "", leadsTo ? "to " + leadsTo : ""].filter(Boolean).join(" · ");
       // The current step also says how to find the place it is about, when the layout notes know.
       const hint = status === "current" ? poiHint(st, step) : "";
-      return `<li class="step ${status}${skip ? " skipped" : ""}" data-step="${i}"${step.kind ? ` data-kind="${esc(step.kind)}"` : ""}><span class="num">${step.n ?? "×"}</span><div class="tx"><div class="st">${dir ? `<span class="dir" title="${esc(COMPASS_NAME[dir])}">${dir}</span>` : ""}${esc(step.text)}</div>${reward}${meta ? `<div class="meta">${esc(meta)}</div>` : ""}${hint ? `<div class="hint">${esc(hint)}</div>` : ""}</div>${tag ? `<span class="at">${tag}</span>` : ""}</li>`;
+      // A step that waits on a locked exit says so, quietly: it is not the thing to do now.
+      return `<li class="step ${status}${skip ? " skipped" : ""}${step.later ? " waits" : ""}" data-step="${i}"${step.kind ? ` data-kind="${esc(step.kind)}"` : ""}><span class="num">${step.n ?? "×"}</span><div class="tx"><div class="st">${dir ? `<span class="dir" title="${esc(COMPASS_NAME[dir])}">${dir}</span>` : ""}${esc(step.text)}</div>${reward}${meta ? `<div class="meta">${esc(meta)}</div>` : ""}${hint ? `<div class="hint">${esc(hint)}</div>` : ""}</div>${tag ? `<span class="at">${tag}</span>` : ""}</li>`;
     };
     // The steps after it follow at a lower weight, as many as the column has room for (fit() cuts the
     // rest and the row under the list counts them), so free height shows what comes next.
@@ -1091,8 +1132,11 @@ function twinHtml(st, line = "") {
     // dark band, five or more a filled one; farming advice while on level is amber.
     const short = level.gap > 0;
     const tone = !short ? "farm" : level.severity === "severe" ? "severe" : "warn";
+    // The level to reach says it is the zone's level when it is (push on to it), so it never reads as
+    // a third answer beside the act boss's target level; a level to farm to is in the headline already.
+    const goal = level.target === st.areaLevel ? " zone" : "";
     const gauge = level.level && level.target && level.target > level.level
-      ? `<span class="gauge"><b>${esc(level.level)}</b><s>→</s><i><em style="width:${Math.max(6, Math.min(100, 100 - (level.target - level.level) * 10))}%"></em></i><b>${esc(level.target)}</b></span>`
+      ? `<span class="gauge"><b>${esc(level.level)}</b><s>→</s><i><em style="width:${Math.max(6, Math.min(100, 100 - (level.target - level.level) * 10))}%"></em></i><b>${esc(level.target)}${goal ? `<small>${goal}</small>` : ""}</b></span>`
       : "";
     // The deficit is against the zone's level, the gauge against the level to farm to: each says which,
     // so "−5 vs zone" and "18 → 20" never read as two answers to one question.
@@ -1169,9 +1213,10 @@ function zoneTileHtml(st) {
     const at = (st.steps || []).findIndex((step) => step && step.drop && step.status !== "done");
     const step = at >= 0 ? stepsOf(st)[at] : null;
     const reward = dropReward(st, drop, step);
-    const say = step && step.text ? String(step.text) : `Kill until the ${drop.item} drops`;
+    const say = step && step.text ? sequenceWords(st, step) : `Kill until the ${drop.item} drops`;
+    const seq = !!step && say !== String(step.text);
     const why = [reward.place ? `${drop.item} for ${reward.place}` : drop.item, say.toLowerCase().includes(String(drop.from || "").split(" ")[0].toLowerCase()) ? "" : drop.from].filter(Boolean).join(" · ");
-    return `<section class="tile tzone todo doing drop" data-news="here"${at >= 0 ? ` data-step="${at}"` : ""} title="${esc(drop.long)}">${icon("drop")}<div class="tbx"><strong class="rwd">${esc(reward.line || "Item to find")}</strong><b class="say">${esc(say)}</b><span>${esc(why)}<em class="hint"> · tap when found</em></span></div></section>`;
+    return `<section class="tile tzone todo doing drop${seq ? " seq" : ""}" data-news="here"${at >= 0 ? ` data-step="${at}"` : ""} title="${esc(drop.long)}">${icon("drop")}<div class="tbx"><strong class="rwd">${esc(reward.line || "Item to find")}</strong><b class="say">${esc(say)}</b><span>${esc(why)}<em class="hint"> · tap when found</em></span></div></section>`;
   }
   // A round trip with a link due here, or a return to make right after one.
   const link = st.chainLink;
@@ -1206,7 +1251,11 @@ function zoneTileHtml(st) {
     }).join("");
     const picked = ups.filter((item) => item.choice).map((item) => item.choice.label);
     const choiceLine = picked.length ? `<span class="pick">picked: ${esc(picked.join(" · "))}</span>` : open[0].pick ? `<span class="pick">${esc(open[0].pick)}</span>` : "";
-    return `<section class="tile tzone todo several" data-news="here">${icon(open[0].kind || "boon")}<div class="tbx"><b>${all ? ups.length : `${open.length} of ${ups.length}`}</b><strong>${all ? "upgrades here" : "left here"}</strong><div class="uchips">${chips}</div>${choiceLine}</div></section>`;
+    // The current step leads when it is not one of the upgrades' own steps (rule 2 of the primary).
+    const now = currentStep(st);
+    const owns = now && open.some((item) => (upgradeStep(st, item) || {}).text === now.text);
+    const nowLine = now && !owns ? `<span class="nowl">Now: ${esc(now.text)}</span>` : "";
+    return `<section class="tile tzone todo several" data-news="here">${icon(open[0].kind || "boon")}<div class="tbx"><b>${all ? ups.length : `${open.length} of ${ups.length}`}</b><strong>${all ? "upgrades here" : "left here"}</strong>${nowLine}<div class="uchips">${chips}</div>${choiceLine}</div></section>`;
   }
   if (open.length) {
     const first = open[0];
@@ -1216,7 +1265,9 @@ function zoneTileHtml(st) {
     // What to do for it leads as the headline, in the route's own words ("Kill snakes until the Kabala
     // Clan Relic drops"), or the boss or place to do when no step says; the reward stays prominent as
     // one line above it ("+2 passives · +2 weapon set"), with its glyph, on the amber card.
-    const how = upgradeStepText(st, first);
+    const own = upgradeStep(st, first);
+    const how = own ? sequenceWords(st, own) : "";
+    const seq = !!own && how !== String(own.text || "");
     const action = how || shortBoss(first.name);
     const named = !!how && how.toLowerCase().includes(shortBoss(first.name).toLowerCase());
     const meta = [
@@ -1225,7 +1276,7 @@ function zoneTileHtml(st) {
       first.progress === "encountered" ? "met" : "",
     ].filter(Boolean).join(" · ");
     if (action) {
-      return `<section class="tile tzone todo doing${pick ? " choice" : ""}" data-news="here" data-boss="${esc(first.name)}" data-to="confirmed" title="${esc(first.reward || "")}">${icon(first.kind)}<div class="tbx"><strong class="rwd">${esc(rewardLine(first))}</strong><b class="say">${esc(action)}</b>${pick}<span>${esc(meta)}<em class="hint">${meta ? " · " : ""}tap when done</em></span></div></section>`;
+      return `<section class="tile tzone todo doing${pick ? " choice" : ""}${seq ? " seq" : ""}" data-news="here" data-boss="${esc(first.name)}" data-to="confirmed" title="${esc(first.reward || "")}">${icon(first.kind)}<div class="tbx"><strong class="rwd">${esc(rewardLine(first))}</strong><b class="say">${esc(action)}</b>${pick}<span>${esc(meta)}<em class="hint">${meta ? " · " : ""}tap when done</em></span></div></section>`;
     }
     return `<section class="tile tzone todo${parts.short ? " wordy" : ""}${pick ? " choice" : ""}" data-news="here" data-boss="${esc(first.name)}" data-to="confirmed" title="${esc(first.reward || "")}">${icon(first.kind)}<div class="tbx"><b>${esc(parts.big)}</b>${parts.unit ? `<strong>${esc(parts.unit)}</strong>` : ""}${pick}<span>${esc(meta)}<em class="hint">${meta ? " · " : ""}tap when done</em></span></div></section>`;
   }
@@ -1257,6 +1308,33 @@ function dropReward(st, drop, step) {
   if (item) return { line: rewardLine(item), place: shortBoss(item.name) };
   const match = /^(.*?)\s*\(([^)]+)\)\s*$/.exec(String(drop.neededFor || ""));
   return match ? { line: match[2], place: match[1] } : { line: "", place: String(drop.neededFor || "") };
+}
+
+// ---------- the one thing to do now ----------
+// Every campaign state shows exactly one primary instruction, chosen by one rule in route order:
+//   1. The current step is the first step of the zone's route that is not done and can be done now
+//      (stepsOf; a step waiting on a locked exit comes later, see laterSteps).
+//   2. The amber zone card says it. When the card's upgrade, drop or errand is earned at a later step,
+//      the card says the sequence under its reward line ("Cross the empty first section, then check
+//      building bases for the Fallen Dekhara"), so the card and the highlighted step never disagree.
+//   3. With nothing to collect in the zone the exit card is the primary and takes the width.
+// Everything else is secondary, drawn smaller or quieter: the banner about a zone left behind is one
+// line, the level band a slim strip with its subtext near-white, boss prep and the trial a compact
+// strip under the cards, the exit card beside an amber card an outline, and the phone's step row
+// starts after what the card already says (labelled "Next" when it is not the current step).
+function currentStep(st) {
+  const steps = stepsOf(st);
+  const k = steps.findIndex((step) => step.view === "current");
+  return k >= 0 ? steps[k] : null;
+}
+
+// The words of the card for the step it is about: the step itself when it is the current one, else the
+// current step first and this one after it (rule 2 above).
+function sequenceWords(st, step) {
+  const now = currentStep(st);
+  const text = String((step && step.text) || "");
+  if (!now || !text || now.text === text) return text;
+  return `${now.text}, then ${text.charAt(0).toLowerCase()}${text.slice(1)}`;
 }
 
 // The single upgrade the zone card leads with (zoneTileHtml), or null when the card is something else:
@@ -1293,12 +1371,7 @@ function stepReward(st, step) {
 }
 
 // The step of the route that gets an upgrade: the current step when it carries the reward or names
-// the boss, else the first step still to do that does. Empty when no step says.
-function upgradeStepText(st, item) {
-  const step = upgradeStep(st, item);
-  return step ? String(step.text || "") : "";
-}
-
+// the boss, else the first step still to do that does. Null when no step says.
 function upgradeStep(st, item) {
   const boss = shortBoss(item.name).toLowerCase();
   const reward = String(item.upgrade || "").toLowerCase();
@@ -1307,6 +1380,12 @@ function upgradeStep(st, item) {
   const steps = stepsOf(st);
   const current = steps.find((step) => step.view === "current");
   return (about(current) ? current : steps.find(about)) || null;
+}
+
+// The compass chip again at the start of the exit's headline, for a phone, which puts it on the
+// headline's row (left aligned) and its note on the line under it; a tablet shows it beside the note.
+function headChip(where) {
+  return where ? `<i class="xch" title="${esc(COMPASS_NAME[where.at])}">${esc(where.at)}</i>` : "";
 }
 
 // A locked exit as one line: where it leads and what opens it, in the route's own words when a step
@@ -1347,7 +1426,7 @@ function exitTileHtml(st) {
       // Where it is, when the notes know: a compass chip and how to find it ("N · farthest edge…").
       const where = exitWhere(st, open[0]);
       const dir = where ? `<span class="xdir"><i>${esc(where.at)}</i>${where.note ? `<em>${esc(where.note)}</em>` : `<em>${esc(COMPASS_NAME[where.at].toLowerCase())}</em>`}</span>` : "";
-      return `<section class="tile texit todo one${where ? " withdir" : ""}" data-news="exits"><div class="tbx"><strong>${pips}<em>1 exit to find${esc(lockedNote)}</em></strong><b class="say">Find ${esc(names(open))}</b>${dir}</div></section>`;
+      return `<section class="tile texit todo one${where ? " withdir" : ""}" data-news="exits"><div class="tbx"><strong>${pips}<em>1 exit to find${esc(lockedNote)}</em></strong><b class="say">${headChip(where)}Find ${esc(names(open))}</b>${dir}</div></section>`;
     }
     return `<section class="tile texit todo several" data-news="exits"><div class="xnum"><b>${toFind}</b>${pips}</div><div class="tbx"><strong>to find${esc(lockedNote)}</strong><span class="xnames">${esc(names(open))}</span></div></section>`;
   }
@@ -1359,7 +1438,7 @@ function exitTileHtml(st) {
     if (now) {
       const where = exitWhere(st, now);
       const dir = where ? `<span class="xdir"><i>${esc(where.at)}</i>${where.note ? `<em>${esc(where.note)}</em>` : `<em>${esc(COMPASS_NAME[where.at].toLowerCase())}</em>`}</span>` : "";
-      return `<section class="tile texit todo one nowexit${where ? " withdir" : ""}" data-news="exits"><div class="tbx"><strong>${pips}<em>Exit now · ${locked.length} locked</em></strong><b class="say">Exit to ${esc(names([now]))}</b>${dir}<span class="why">${esc(lockedLine(st, locked[0]))}</span></div></section>`;
+      return `<section class="tile texit todo one nowexit${where ? " withdir" : ""}" data-news="exits"><div class="tbx"><strong>${pips}<em>Exit now · ${locked.length} locked</em></strong><b class="say">${headChip(where)}Exit to ${esc(names([now]))}</b>${dir}<span class="why">${esc(lockedLine(st, locked[0]))}</span></div></section>`;
     }
     // Otherwise what opens it leads, in words at the size of an exit name and in amber ("Use the Soul
     // Core altar"), where it leads under it; the zero is only a note.
@@ -1480,7 +1559,7 @@ function trialHtml(st) {
   const danger = check.verdict === "danger" ? `build check: ${check.danger || "danger"}` : "";
   const detail = [`${trial.name} · area ${trial.areaLevel}`, level, danger, plan, trial.keyHeld === true ? `${key} held` : from].filter(Boolean).join(" · ");
   const cls = check.verdict === "danger" ? " danger" : " todo";
-  return `<section class="gslot trial${cls}" aria-label="Next trial"><div class="trrow">${icon("ascendancy")}<div class="trx2"><b class="trw" data-fit="4.8,2.8">${esc(words)}</b><span class="trd">${esc(detail)}</span></div></div></section>`;
+  return `<section class="gslot trial${cls}" aria-label="Next trial"><div class="trrow">${icon("ascendancy")}<div class="trx2"><b class="trw" data-fit="3.1,2.4">${esc(words)}</b><span class="trd">${esc(detail)}</span></div></div></section>`;
 }
 
 // The strip's large line: "Trial here · needs Djinn Barya", "Trial level reached · Djinn Barya drops here".
@@ -1623,12 +1702,21 @@ function fieldHtml() {
     const all = stepsOf(st);
     const hero = heroStep(st);
     const said = (k) => (!!hero && hero.at === k) || twin.includes(esc(all[k].text));
+    // The steps still to take in route order: the current one, then those that can be done now (a
+    // step waiting on a locked exit is left to the list, where it says so).
     const k0 = all.findIndex((step) => step.view === "current");
-    let k = k0 >= 0 && said(k0) ? all.findIndex((step, j) => j > k0 && step.view === "todo" && !said(j)) : k0;
-    if (k < 0 && k0 >= 0 && !twin.includes(esc(all[k0].text))) k = k0;
-    const now = k >= 0 ? all[k] : null;
-    const label = detailsOpen ? "Hide steps &amp; notes" : now ? `<i>${esc(now.n ?? "")}</i>${esc(now.text)}` : "Steps &amp; notes";
-    const details = `<button class="btn sm detailsbtn${!detailsOpen && now ? " now" : ""}" data-action="details" title="Steps &amp; notes"><span${!detailsOpen && now ? ` data-fit="1.07,.8"` : ""}>${label}</span></button>`;
+    const open = all.map((step, j) => j).filter((j) => j >= k0 && k0 >= 0 && (j === k0 || (all[j].view === "todo" && !all[j].later)));
+    let rows = open.filter((j) => !said(j));
+    if (!rows.length && k0 >= 0 && !twin.includes(esc(all[k0].text))) rows = [k0];
+    // The row says the current step, or the next one ("Next") when the cards already say the current
+    // one; up to two more follow on a phone with room for them (fit() leaves them out otherwise).
+    const stepLine = (j, more) => `<span class="dl${more ? " dl2" : ""}" data-fit="1.07,.8">${j !== k0 && !more ? `<em class="nx">Next</em>` : ""}<i>${esc(all[j].n ?? "")}</i>${esc(all[j].text)}</span>`;
+    // With no step left to take here, the next zone on the route.
+    const zone = (st.nextZones || [])[0];
+    const zoneLine = !rows.length && zone ? `<span class="dl" data-fit="1.07,.8"><em class="nx">Next</em>${esc(zone.name)}${zone.objective ? ` · ${esc(zone.objective)}` : ""}</span>` : "";
+    const lines = rows.slice(0, 3).map((j, n) => stepLine(j, n > 0)).join("") || zoneLine;
+    const label = detailsOpen ? "Hide steps &amp; notes" : lines ? `<span class="dls">${lines}</span>` : "Steps &amp; notes";
+    const details = `<button class="btn sm detailsbtn${!detailsOpen && lines ? " now" : ""}" data-action="details" title="Steps &amp; notes">${!detailsOpen && lines ? label : `<span>${label}</span>`}</button>`;
     // The strip under the tiles shows only when it has something to say; its room goes to the steps.
     const slot = campaignSlotHtml(st) || bossPrepHtml(st) || trialHtml(st);
     return heroHtml(st) + `<div class="glance2${unknown ? " unk" : ""}">${twin}${slot ? `<div class="grow solo">${slot}</div>` : ""}</div>` + (unknown ? "" : details) + (map ? `<div class="main">${left}${sketch(st)}</div>` : `<div class="main withups${unknown ? " unk" : ""}">${left}${right}</div>`) + footHtml(st);
@@ -1861,19 +1949,16 @@ function itemsHtml() {
 
   const rewards = (st.rewardsToCollect || []).slice(0, 5);
   // A round-trip link due in this town is in the same list, with its glyph and its step.
-  const rewardRow = (w) => w.chain
-    ? `<div class="rew trip" data-chain="${esc(w.chain)}" data-link="${w.link}">${icon("trip")}<b>${esc(w.reward)}</b><span>${esc(`${w.name} · step ${w.index} of ${w.total}`)}</span></div>`
-    : `<div class="rew" data-boss="${esc(w.name)}" data-to="collected"><b>${esc(w.reward || "Reward")}</b><span>${esc([w.status === "encountered" ? "Met, unconfirmed" : "", w.name, w.zone].filter(Boolean).join(" · "))}</span></div>`;
   // The first errand is the one thing to do in town: an amber slab across the page under the timers,
   // its words the largest type on the screen (two lines at most), the quest and step small under
-  // them. Any further ones are a list beneath it.
-  const heroRow = (w) => {
+  // them. Any further ones are amber rows beneath it, a size smaller: each is a thing to do here.
+  const heroRow = (w, small) => {
     const attrs = w.chain ? `data-chain="${esc(w.chain)}" data-link="${w.link}"` : `data-boss="${esc(w.name)}" data-to="collected"`;
     const sub = w.chain ? `${w.name} · step ${w.index} of ${w.total}` : [w.status === "encountered" ? "Met, unconfirmed" : "", w.name, w.zone].filter(Boolean).join(" · ");
-    return `<div class="chero" ${attrs}>${icon(w.chain ? "trip" : "boon")}<div class="chx"><b>${esc(w.reward || "Reward")}</b><span>${esc(sub)}</span></div></div>`;
+    return `<div class="chero${small ? " sm" : ""}" ${attrs}>${icon(w.chain ? "trip" : "boon")}<div class="chx"><b>${esc(w.reward || "Reward")}</b><span>${esc(sub)}</span></div></div>`;
   };
   const collect = rewards.length
-    ? `<section class="collect" aria-label="Collect before you leave"><div class="labs"><span class="lab warn">Collect before you leave</span><span class="fine">tap when done</span></div>${heroRow(rewards[0])}${rewards.length > 1 ? `<div class="rews">${rewards.slice(1).map(rewardRow).join("")}</div>` : ""}</section>`
+    ? `<section class="collect" aria-label="Collect before you leave"><div class="labs"><span class="lab warn">Collect before you leave</span><span class="fine">tap when done</span></div>${heroRow(rewards[0])}${rewards.length > 1 ? `<div class="chrest">${rewards.slice(1).map((w) => heroRow(w, true)).join("")}</div>` : ""}</section>`
     : "";
   // With an exported build plan the right-hand column says what it wants at this level; without one
   // the column keeps its placeholder.
@@ -1884,7 +1969,7 @@ function itemsHtml() {
   // A finished item check takes the right-hand column until it is closed.
   const right = itemCheck && itemCheck.checked
     ? itemCheckHtml(itemCheck)
-    : `${back}${planned || `<div class="lab${back ? " gapped" : ""}">Checked item</div><div class="later"><b>Nothing checked yet</b><span>The verdict on a checked item shows here.</span></div>`}`;
+    : `${back}${planned || (back ? "" : `<div class="lab">Checked item</div><div class="later"><b>Nothing checked yet</b><span>The verdict on a checked item shows here.</span></div>`)}`;
   // What to collect comes straight under the timers at every size, full width above the columns.
   return `${heroHtml(st)}${collect}${vendor}${itemCheckBarHtml()}<div class="cols town${planOf(st) ? " planned" : ""}"><div class="col">${summary}</div><div class="col">${middle}</div><div class="col">${right}</div></div>${footHtml(st, true)}`;
 }
@@ -2226,6 +2311,12 @@ function fit() {
     if (trial && row.scrollWidth > row.clientWidth + 1) trial.classList.add("short");
     while (chips.length && row.scrollWidth > row.clientWidth + 1) chips.shift().style.display = "none";
   }
+  // A phone's step row shows up to two more steps under its first while the screen has room for them;
+  // they give way from the last, so the screen never scrolls for them.
+  const extra = [...document.querySelectorAll(".detailsbtn .dl.dl2")];
+  for (const el of extra) el.hidden = false;
+  const screen = $("scr");
+  while (extra.length && extra[0].offsetParent && screen.scrollHeight > screen.clientHeight + 1) extra.pop().hidden = true;
   for (const el of document.querySelectorAll("[data-fit]")) {
     if (!el.offsetParent) continue;
     const [max, min] = el.dataset.fit.split(",").map(Number);
@@ -2993,7 +3084,11 @@ function leftHtml() {
   const rest = [...exits, ...drops, ...links];
   const done = left.upgrades.length ? `<button class="btn sm" data-action="left-done">It's done</button>` : "";
   bar.hidden = false;
-  const html = `${icon("exit")}<div><b>${esc(lead)} · ${esc(String(left.zoneName || "").replace(/^The /, ""))}</b>${rest.length ? `<span>Also left: ${esc(rest.join(" · "))}</span>` : ""}</div>${done}<button class="btn sm quiet" data-action="left-ok">OK</button>`;
+  // The banner is about a zone already left, so it is secondary to this zone's card: one line, the loss
+  // and the zone, with a count of whatever else was left; the whole list is in its tooltip.
+  const where = String(left.zoneName || "").replace(/^The /, "");
+  const title = [`${lead} · ${where}`, rest.length ? `Also left: ${rest.join(" · ")}` : ""].filter(Boolean).join("\n");
+  const html = `${icon("exit")}<div title="${esc(title)}"><b data-fit="2.6,2.2">${esc(lead)} · ${esc(where)}${rest.length ? `<small> · +${rest.length} more</small>` : ""}</b></div>${done}<button class="btn sm quiet" data-action="left-ok">OK</button>`;
   if (drawnHtml.leftbar !== html) {
     bar.innerHTML = html;
     drawnHtml.leftbar = html;
@@ -3097,8 +3192,11 @@ function bossPrepHtml(st) {
   // figures behind it ("now: cold −12% · level 12 of 14") follow, readable. An older server sends
   // only its one line of words.
   const big = prep.headline || prep.words;
-  const detail = [`${head} · ${String(prep.zoneName || "").replace(/^The /, "")}`, prep.headline ? prep.detail : ""].filter(Boolean).join(" · ");
-  return `<section class="gslot prep ${esc(prep.state)}"><div class="prow">${icon(kind)}<div class="prx"><b data-fit="4.8,2.8">${esc(big)}</b><span>${esc(detail)}</span></div></div></section>`;
+  // Under it one readable line: the figures ("now: cold −12% · boss target level 14, you're 12"); in
+  // the zone before the boss, where the boss is first. In the boss's own zone that goes without saying.
+  const where = prep.where === "boss" ? "" : `${head} · ${String(prep.zoneName || "").replace(/^The /, "")}`;
+  const detail = [where, prep.headline ? prep.detail : ""].filter(Boolean).join(" · ") || head;
+  return `<section class="gslot prep ${esc(prep.state)}"><div class="prow">${icon(kind)}<div class="prx"><b data-fit="3.1,2.4">${esc(big)}</b><span>${esc(detail)}</span></div></div></section>`;
 }
 
 // The known campaign done (views.campaign_summary): the final act and the whole run against their

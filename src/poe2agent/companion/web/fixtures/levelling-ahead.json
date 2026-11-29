@@ -966,7 +966,7 @@
    "level": {
     "kind": "farm-at",
     "words": "Farm at Keth",
-    "detail": "2 zones ahead",
+    "detail": "in 2 zones",
     "zoneName": "Keth",
     "distance": 2,
     "target": 21,

@@ -147,6 +147,14 @@ SKETCH_KEYS = {"shape", "entrance", "boss", "note"}
 SHAPES = {"linear", "ring", "arena", "branching", "islands", "open", "maze"}
 
 
+def patch_labelled(text: str | None) -> str | None:
+    """A note's bare patch number in brackets ("Abyss tier B (0.4)") labelled as the patch it is
+    from ("Abyss tier B (patch 0.4)"), so it does not read as a figure."""
+    if not text:
+        return text
+    return re.sub(r"\((\d+\.\d+(?:\.\d+)?)\)", r"(patch \1)", text)
+
+
 def load_notes(content: Content | None = None, path: Path | None = None) -> dict[str, Any]:
     """The map notes file: {patch, maps: {area id: notes}, unsourced: [area ids]}. Every entry must
     cite sources; a sketch only for a map whose notes say its layout is fixed. Empty without the file."""
@@ -418,7 +426,7 @@ def map_card(content: Content, instance: dict[str, Any], past: dict[str, Any] | 
         "notes": {
             "line": " · ".join(lines) if lines else None,
             "note": (entry or {}).get("note"),
-            "juice": (entry or {}).get("juice"),
+            "juice": patch_labelled((entry or {}).get("juice")),
             "confidence": (entry or {}).get("confidence"),
             "sources": (entry or {}).get("sources") or [],
         } if entry else None,
