@@ -129,6 +129,20 @@ def test_classes_and_first_level_come_from_repoe(target_id, vendor_data):
     assert min(found.values()) == target.min_level, sorted(found.items())
 
 
+def test_presets_leave_noisy_targets_opt_in():
+    """Elemental resistance rolls on nearly every armour and jewellery piece, and cast speed, spell
+    damage and mana also light up caster weapons with nothing else: no preset or default picks them,
+    and they stay in the catalogue to tick by hand."""
+    noisy = {"res-ele", "cast-speed", "spell-damage", "mana"}
+    assert noisy <= set(vendor_targets.targets())
+    for name, picks in vendor_targets.presets().items():
+        assert not noisy & set(picks), name
+    assert not noisy & set(vendor_targets.default_picks())
+    known = vendor_targets.targets()
+    assert {pick for pick in vendor_targets.presets()["caster"] if known[pick].group == "caster"} == {
+        "spell-all", "spell-fire", "spell-cold", "spell-lightning"}
+
+
 def test_default_picks_keep_the_profile_search():
     assert vendor_targets.load_picks("Sorceress") is None
     # In catalogue order, like every list of picks.

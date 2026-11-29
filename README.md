@@ -68,7 +68,8 @@ shop shows as a calm visit instead of an under-level warning.
 
 **Town.** The vendor search for your level is ready to copy into the game's shop search, with what
 comes next in the act. **Targets** picks what you are shopping for (boots with movement speed, wands
-with spell levels, an amulet with Spirit, and about twenty more), saved per class.
+with spell levels, an amulet with Spirit, and about twenty more), saved per class. The starting sets
+leave out the noisy ones (elemental resistance, cast speed, spell damage, mana); tick them by hand.
 
 ![Kingsmarch with the vendor search and the islands still to do](docs/images/town-vendor-search-ipad.webp)
 

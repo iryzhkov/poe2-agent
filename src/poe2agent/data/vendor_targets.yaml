@@ -29,11 +29,14 @@ groups:
   - { id: minion, label: Minion }
   - { id: attack, label: Attack }
 
-# The archetype buttons: each replaces the picks with its list.
+# The archetype buttons: each replaces the picks with its list. Elemental resistance is in none of
+# them: it rolls on nearly every armour and jewellery piece, so it highlighted most of the vendor.
+# The caster preset picks only spell levels from its group: cast speed, spell damage and mana also
+# lit up wands, staves and sceptres that had nothing else, so they are opt-in.
 presets:
-  caster: [boots-ms, spell-all, spirit, cast-speed, res-ele, charms]
-  minion: [boots-ms, minion-levels, sceptre-spirit, spirit, res-ele, charms]
-  attack: [boots-ms, projectile-levels, melee-levels, phys-weapon, attack-speed, res-ele, charms]
+  caster: [boots-ms, spell-all, spell-fire, spell-cold, spell-lightning, spirit, charms]
+  minion: [boots-ms, minion-levels, sceptre-spirit, spirit, charms]
+  attack: [boots-ms, projectile-levels, melee-levels, phys-weapon, attack-speed, charms]
 
 targets:
   # ---- all builds ----

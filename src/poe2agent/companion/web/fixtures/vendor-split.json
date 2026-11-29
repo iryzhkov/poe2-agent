@@ -594,9 +594,10 @@
     "picks": [
      "boots-ms",
      "spell-all",
+     "spell-fire",
+     "spell-cold",
+     "spell-lightning",
      "spirit",
-     "cast-speed",
-     "res-ele",
      "charms"
     ]
    },
@@ -608,7 +609,6 @@
      "minion-levels",
      "sceptre-spirit",
      "spirit",
-     "res-ele",
      "charms"
     ]
    },
@@ -621,7 +621,6 @@
      "melee-levels",
      "phys-weapon",
      "attack-speed",
-     "res-ele",
      "charms"
     ]
    }

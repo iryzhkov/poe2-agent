@@ -496,8 +496,13 @@ you are shopping for, such as wands and staves with levels to all spell skills,
 boots with movement speed or an amulet with Spirit. Each target is one tap-sized
 checkbox, grouped as All builds, Caster, Minion and Attack, with the item
 classes it rolls on under its name. **Default**, **Caster**, **Minion** and
-**Attack** replace the ticks with a starting set. Every tap is saved at once,
-the search is rebuilt and, with automatic copying on, copied again.
+**Attack** replace the ticks with a starting set. **Caster** ticks movement
+speed, levels to all, fire, cold and lightning spell skills, Spirit and the
+charms. No starting set ticks elemental resistance, which rolls on nearly every
+armour and jewellery piece, or cast speed, spell damage and maximum mana, which
+also light up wands, staves and sceptres that have nothing else. Those stay in
+the list to tick by hand. Every tap is saved at once, the search is rebuilt
+and, with automatic copying on, copied again.
 
 - **Per class.** The picks are saved per base class in `vendor-targets.json` in
   the data folder, so a Sorceress and a Mercenary keep their own lists. Until you
