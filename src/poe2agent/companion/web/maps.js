@@ -35,7 +35,11 @@ function mapTimer(el, kind, drift) {
   const seconds = card.seconds + drift;
   const pace = mapPace(seconds, card.average);
   for (const name of ["good", "bad", "even"]) el.classList.toggle(name, pace === name);
-  return clock(seconds);
+  // A longer time ("12:40", "1:02:40") steps the type down so it still fits the tile's width.
+  const words = clock(seconds);
+  el.classList.toggle("long", words.length >= 5);
+  el.classList.toggle("longer", words.length >= 7);
+  return words;
 }
 
 function mapsFieldHtml() {
@@ -191,20 +195,20 @@ function summaryHtml(m) {
   const lastHtml = last
     ? `<div class="hlast"><div class="lab">Last map</div><div class="hrow"><b>${esc(last.name)}</b><small>${esc(last.tierWords || "")}</small><span class="hclock ${mapPace(last.seconds, last.average)}">${clock(last.seconds)}</span></div><div class="hsub">${esc([last.average != null ? `avg ${clock(last.average)}` : "first time", last.deaths ? `${last.deaths} death${last.deaths === 1 ? "" : "s"}` : "no deaths"].join(" · "))}</div></div>`
     : `<div class="hlast quiet"><div class="lab">Last map</div><div class="hrow"><b>None yet this session</b></div></div>`;
-  const stat = (label, value, cls = "") => `<div class="hstat${cls ? " " + cls : ""}"><span>${esc(label)}</span><b>${esc(value)}</b></div>`;
+  const stat = (label, value, cls = "", sub = "") => `<div class="hstat${cls ? " " + cls : ""}"><span>${esc(label)}</span><b>${esc(value)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</div>`;
   const stats = [
     stat("Maps", String(s.maps || 0)),
     stat("Per hour", s.perHour != null ? String(s.perHour) : "–"),
     stat("Average", s.averageSeconds != null ? clock(s.averageSeconds) : "–"),
-    stat("Slowest", s.slowest ? `${clock(s.slowest.seconds)}` : "–"),
+    // The slowest map's name sits under its time, not on a line of its own.
+    stat("Slowest", s.slowest ? `${clock(s.slowest.seconds)}` : "–", "", s.slowest ? s.slowest.name : ""),
     stat("Deaths per map", s.deathsPerMap != null ? String(s.deathsPerMap) : "–", s.deaths ? "bad" : ""),
     stat("Hideout between", s.hideoutSeconds != null ? clock(s.hideoutSeconds) : "–"),
   ].join("");
-  const slowest = s.slowest ? `<div class="hsub">slowest: ${esc(s.slowest.name)}</div>` : "";
   const xp = m.xp && m.xp.rate != null
     ? `<div class="hxp" title="${esc(m.xp.note || "")}"><span class="lab">XP</span><b>${esc(m.xp.rateWords)}</b><span>${esc(m.xp.minutes == null ? "" : m.xp.minutes < 1 ? "next level any minute" : `next level ~${Math.round(m.xp.minutes)} min`)}</span></div>`
     : "";
-  return `<div class="lab hlab">Session</div>${lastHtml}<div class="hstats">${stats}</div>${slowest}${xp}`;
+  return `<div class="lab hlab">Session</div>${lastHtml}<div class="hstats">${stats}</div>${xp}`;
 }
 
 // ---------- the Trade panel ----------
@@ -273,7 +277,7 @@ function sellRowsHtml(sell) {
     const stale = band.freshness !== "fresh";
     const age = band.hours != null ? (band.hours < 1 ? "just now" : `${Math.round(band.hours)} h old`) : "";
     return `<button class="srow${stale ? " stale" : ""}" data-band="${esc(band.id)}" data-class="${esc(band.itemClass)}"><span>${esc(band.label)}</span><b>${esc(band.listAt || "")}</b><small>${esc([band.count != null ? `~${band.count}` : "", stale ? age : ""].filter(Boolean).join(" · "))}</small></button>`;
-  }).join("");
+  }).join("") + `<div class="smore" hidden></div>`; // app.js fit() says how many bands found no room
 }
 
 function studyHtml(study) {

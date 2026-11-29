@@ -115,15 +115,16 @@ function zoneEnd(st) {
   return { allDone, complete: told ? false : !owed.length, owed };
 }
 
-// The short note of the point of interest a step is about: one at the step's compass point and of its
-// kind, or one the step's text names.
+// The note of the point of interest a step is about: one at the step's compass point and of its
+// kind, or one the step's text names. The step has room for two lines, so it is the whole note, not
+// the sketch legend's cut-down short form.
 function poiHint(st, step) {
   const text = String(step.text || "").toLowerCase();
   const at = compass(step.at);
   for (const poi of (st.layout && st.layout.pois) || []) {
-    if (!poi.short) continue;
+    if (!poi.short && !poi.note) continue;
     const label = String(poi.label || "").toLowerCase();
-    if ((label && text.includes(label)) || (at && compass(poi.at) === at && poi.kind === step.kind)) return poi.short;
+    if ((label && text.includes(label)) || (at && compass(poi.at) === at && poi.kind === step.kind)) return poi.note || poi.short;
   }
   return "";
 }
@@ -841,11 +842,13 @@ function heroHtml(st) {
     const severity = st.verdict ? st.verdict.severity : null;
     // A brief visit ahead of the route is not under level either: the chip stays plain.
     const banded = !!(st.verdict && ((st.verdict.band && (run.levelGap || 0) > 0) || st.verdict.visiting));
-    const state = banded ? "plain" : severity === "mild" ? "under" : run.levelState === "under" ? "under" : run.levelState;
+    const raw = banded ? "plain" : severity === "mild" ? "under" : run.levelState === "under" ? "under" : run.levelState;
+    // Over the zone's level is nothing to do: the same green tick and level as on level, never "+34".
+    const state = raw === "over" ? "on" : raw;
     const gap = Math.abs(run.levelGap || 0);
     const kind = state === "under" ? "under" : state === "over" ? "over" : state === "on" ? "onlevel" : "";
     const words = state === "under" ? `−${gap}` : state === "over" ? `+${gap}` : String(run.level);
-    const title = `You ${run.level}${LEVEL_LABEL[state] ? " · " + LEVEL_LABEL[state] : ""}`;
+    const title = `You ${run.level}${LEVEL_LABEL[raw] ? " · " + LEVEL_LABEL[raw] : ""}`;
     badge = `<span class="lvl ${esc(state || "")}" data-news="level" title="${esc(title)}">${kind ? icon(kind) : ""}<b>${esc(words)}</b></span>`;
   }
   // Guides call this zone a good place to gain levels; when under-levelled it is the thing to do here.
@@ -881,20 +884,26 @@ function pointsChipHtml(run) {
   return `<button class="ptchip todo" data-action="plan" title="${esc(`${points} unspent passive points${sets ? ` · ${sets} weapon set points` : ""}`)}">${esc(words)}</button>`;
 }
 
-// The next trial while there is nothing to do about it yet: a small chip in the header row ("Trial
-// 22"), red when the build check says wait. Once it can be done, or its key drops here, it is the
-// large strip under the tiles instead (trialHtml).
+// The next trial while there is nothing to do about it in this zone: a small chip in the header row.
+// Grey while its level is not reached ("Trial 22"), amber once it is ("Trial 22 · needs Barya": the
+// key is the thing still to get), red when the build check says wait. At the trial, or where its key
+// drops, it is the large strip under the tiles instead (trialHtml).
 function trialChipHtml(st) {
   const trial = st.nextTrial;
   if (!trial || trialActionable(trial)) return "";
   const danger = trial.check && trial.check.verdict === "danger";
   const at = Math.max(trial.areaLevel, trial.planLevel || 0);
   const title = `${trial.name} · area ${trial.areaLevel}${trial.key ? ` · needs a ${trial.key}` : ""}`;
-  return `<span class="trchip${danger ? " bad" : ""}" title="${esc(title)}">${icon("ascendancy")}<b>${esc(danger ? `Trial: wait${trial.planLevel ? ` to ${trial.planLevel}` : ""}` : `Trial ${at}`)}</b></span>`;
+  const key = String(trial.key || "").split(" ").pop();
+  const ready = !danger && trial.ready;
+  const words = danger ? `Trial: wait${trial.planLevel ? ` to ${trial.planLevel}` : ""}`
+    : ready ? `Trial ${at} · ${key && trial.keyHeld !== true ? `needs ${key}` : "ready"}` : `Trial ${at}`;
+  return `<span class="trchip${danger ? " bad" : ready ? " todo" : ""}" title="${esc(title)}">${icon("ascendancy")}<b>${esc(words)}</b></span>`;
 }
 
+// The trial is something to do in this zone only at the trial itself or where its key drops.
 function trialActionable(trial) {
-  return !!(trial && (trial.now || trial.ready || trial.keyHere));
+  return !!(trial && (trial.now || trial.keyHere));
 }
 
 // The pace verdict in words, for the chip beside the zone name and the Run view's lead line.
@@ -937,15 +946,17 @@ function stepsHtml(st) {
       const tag = grouped ? "" : skip ? "skip" : at || "";
       // The current step also says how to find the place it is about, when the layout notes know.
       const hint = status === "current" ? poiHint(st, step) : "";
-      return `<li class="step ${status}${skip ? " skipped" : ""}" data-step="${i}"><span class="num">${step.n ?? "×"}</span><div class="tx"><div class="st">${esc(step.text)}</div>${reward}${meta ? `<div class="meta">${esc(meta)}</div>` : ""}${hint ? `<div class="hint">${esc(hint)}</div>` : ""}</div>${tag ? `<span class="at">${tag}</span>` : ""}</li>`;
+      return `<li class="step ${status}${skip ? " skipped" : ""}" data-step="${i}"${step.kind ? ` data-kind="${esc(step.kind)}"` : ""}><span class="num">${step.n ?? "×"}</span><div class="tx"><div class="st">${esc(step.text)}</div>${reward}${meta ? `<div class="meta">${esc(meta)}</div>` : ""}${hint ? `<div class="hint">${esc(hint)}</div>` : ""}</div>${tag ? `<span class="at">${tag}</span>` : ""}</li>`;
     };
     // The steps after it follow at a lower weight, as many as the column has room for (fit() cuts the
     // rest and the row under the list counts them), so free height shows what comes next.
     let peeks = 0;
+    // The full list starts with a line that stands for the steps done once fit() folds them away.
+    if (!short) html += `<li class="donel" hidden></li>`;
     if (short) {
       const k = steps.findIndex((s) => s.view === "current");
       if (k >= 0) html += row(steps[k], k, false);
-      for (let i = k + 1; k >= 0 && i < steps.length && peeks < 3; i++) {
+      for (let i = k + 1; k >= 0 && i < steps.length; i++) {
         if (steps[i].view !== "todo") continue;
         html += row(steps[i], i, false, true);
         peeks++;
@@ -1050,7 +1061,7 @@ let detailsOpen = false; // phone: steps and notes shown under the glance
 // carries the levelling advice from the route ahead (views.level_ahead) when there is any. In the
 // last good levelling zone before a stretch that would leave the character under level, the band
 // is yellow even when on level now: farming here is the thing to do.
-function twinHtml(st) {
+function twinHtml(st, line = "") {
   const verdict = st.verdict || {};
   const level = verdict.level;
   let band = "";
@@ -1077,7 +1088,7 @@ function twinHtml(st) {
   }
   // A zone with no exits recorded gives the upgrade tile the whole width and says so in one line.
   const noExits = !st.noNotes && !(st.exits && st.exits.items && st.exits.items.length);
-  return `<div class="twin${band ? " banded" : ""}${noExits ? " noexit" : ""}">${band}${zoneTileHtml(st)}${exitTileHtml(st)}</div>`;
+  return `<div class="twin${band ? " banded" : ""}${noExits ? " noexit" : ""}${line ? " lined" : ""}">${band}${line}${zoneTileHtml(st)}${exitTileHtml(st)}</div>`;
 }
 
 // An upgrade's words as a large figure and its unit: "+2 passives" is "+2" over "passives".
@@ -1138,12 +1149,20 @@ function zoneTileHtml(st) {
   if (open.length) {
     const first = open[0];
     const parts = upgradeParts(first.upgrade);
-    const more = open.length > 1 ? ` · +${open.length - 1} more` : "";
-    const ws = first.kind === "passives" ? " · + weapon set" : "";
-    const met = first.progress === "encountered" ? " · met" : "";
     // A choice upgrade says its options in one short line under the figure.
     const pick = first.pick ? `<span class="pick">${esc(first.pick)}</span>` : "";
-    return `<section class="tile tzone todo${parts.short ? " wordy" : ""}${pick ? " choice" : ""}" data-news="here" data-boss="${esc(first.name)}" data-to="confirmed" title="${esc(first.reward || "")}">${icon(first.kind)}<div class="tbx"><b>${esc(parts.big)}</b>${parts.unit ? `<strong>${esc(parts.unit)}</strong>` : ""}${pick}<span>${esc(shortBoss(first.name))}${esc(ws)}${esc(more)}${esc(met)}<em class="hint"> · tap when done</em></span></div></section>`;
+    // What to do for it, in the route's own words ("Kill snakes until the Kabala Clan Relic drops"),
+    // so the card says the action and not only the reward. The boss's name is not said twice.
+    const how = upgradeStepText(st, first);
+    const named = !!how && how.toLowerCase().includes(shortBoss(first.name).toLowerCase());
+    const meta = [
+      named ? "" : shortBoss(first.name),
+      first.kind === "passives" ? "+ weapon set" : "",
+      open.length > 1 ? `+${open.length - 1} more` : "",
+      first.progress === "encountered" ? "met" : "",
+    ].filter(Boolean).join(" · ");
+    const howHtml = how ? `<span class="how">${esc(how)}</span>` : "";
+    return `<section class="tile tzone todo${parts.short ? " wordy" : ""}${pick ? " choice" : ""}${how ? " withhow" : ""}" data-news="here" data-boss="${esc(first.name)}" data-to="confirmed" title="${esc(first.reward || "")}">${icon(first.kind)}<div class="tbx"><b>${esc(parts.big)}</b>${parts.unit ? `<strong>${esc(parts.unit)}</strong>` : ""}${pick}${howHtml}<span>${esc(meta)}<em class="hint">${meta ? " · " : ""}tap when done</em></span></div></section>`;
   }
   if (ups.length) {
     // Collected; a choice upgrade says which option was picked.
@@ -1154,6 +1173,19 @@ function zoneTileHtml(st) {
   const where = next ? String(next.zoneName).replace(/^The /, "") : "";
   const ahead = !next ? "no more upgrades this act" : next.distance ? `next upgrade: ${next.distance} zone${next.distance === 1 ? "" : "s"} · ${where}` : `next upgrade: ${where}`;
   return `<section class="tile tzone none" data-news="here">${next ? icon(next.kind) : icon("onlevel")}<div class="tbx"><b class="say">No upgrade</b><span>${esc(ahead)}</span></div></section>`;
+}
+
+// The step of the route that gets an upgrade: the current step when it carries the reward or names
+// the boss, else the first step still to do that does. Empty when no step says.
+function upgradeStepText(st, item) {
+  const boss = shortBoss(item.name).toLowerCase();
+  const reward = String(item.upgrade || "").toLowerCase();
+  const about = (step) => !!step && step.view !== "done" && step.kind !== "skip"
+    && ((!!step.reward && String(step.reward).toLowerCase() === reward) || (!!boss && String(step.text || "").toLowerCase().includes(boss)));
+  const steps = stepsOf(st);
+  const current = steps.find((step) => step.view === "current");
+  const step = about(current) ? current : steps.find(about);
+  return step ? String(step.text || "") : "";
 }
 
 // The exits tile is outline only, never filled, so it is never taken for the upgrade tile. The number
@@ -1184,8 +1216,13 @@ function exitTileHtml(st) {
     return `<section class="tile texit todo several" data-news="exits"><div class="xnum"><b>${toFind}</b>${pips}</div><div class="tbx"><strong>to find${esc(lockedNote)}</strong><span class="xnames">${esc(names(open))}</span></div></section>`;
   }
   if (locked.length) {
-    // What opens the locked exit is read whole: it wraps onto a second line instead of being cut.
-    return `<section class="tile texit wait" data-news="exits"><div class="xnum"><b>0</b>${pips}</div><div class="tbx"><strong>open left · ${locked.length} locked</strong><span class="why">${esc(names(locked))} opens after ${esc(locked[0].opensAfter || "an objective")}</span></div></section>`;
+    // Every open exit is found and one is locked: what opens it leads, in words at the size of an exit
+    // name and in amber ("Use the Soul Core altar"), where it leads under it; the zero is only a note.
+    const gate = String(locked[0].opensAfter || "");
+    const thing = /^the /i.test(gate);
+    const lead = thing ? `Use ${gate}` : "Exit locked";
+    const opens = thing || !gate ? `Opens ${names(locked)}` : `Opens ${names(locked)} after ${gate}`;
+    return `<section class="tile texit todo one locked" data-news="exits"><div class="tbx"><strong><em>0 open to find · ${locked.length} locked</em></strong><b class="say">${esc(lead)}</b><span class="why">${esc(opens)}</span></div></section>`;
   }
   return `<section class="tile texit clear" data-news="exits"><div class="xnum">${pips}</div><div class="tbx"><b class="say">All found</b><span>${esc(names(counted))}</span></div></section>`;
 }
@@ -1287,11 +1324,7 @@ function trialHtml(st) {
   if (!trialActionable(trial)) return "";
   const check = trial.check || {};
   const key = trial.key || "";
-  const needs = key && trial.keyHeld !== true ? ` · needs ${key}` : "";
-  let words;
-  if (trial.now) words = trial.ready ? `Trial here${needs || " · ready"}` : `Trial here · level ${trial.areaLevel}`;
-  else if (trial.ready) words = !needs ? "Trial ready" : trial.keyHere ? `Trial level reached · ${key} drops here` : `Trial level reached${needs}`;
-  else words = `${key || "Trial key"} drops here`;
+  const words = trialWords(trial);
   const from = key ? `${key}: ${trial.keyFrom || "key item"}` : "";
   const level = trial.ready ? "" : `trial at ${Math.max(trial.areaLevel, trial.planLevel || 0)}, you're ${trial.level ?? "?"}`;
   const plan = trial.planLevel ? `plan: points at ${trial.planLevel}` : "";
@@ -1299,6 +1332,31 @@ function trialHtml(st) {
   const detail = [`${trial.name} · area ${trial.areaLevel}`, level, danger, plan, trial.keyHeld === true ? `${key} held` : from].filter(Boolean).join(" · ");
   const cls = check.verdict === "danger" ? " danger" : " todo";
   return `<section class="gslot trial${cls}" aria-label="Next trial"><div class="trrow">${icon("ascendancy")}<div class="trx2"><b class="trw" data-fit="4.8,2.8">${esc(words)}</b><span class="trd">${esc(detail)}</span></div></div></section>`;
+}
+
+// The strip's large line: "Trial here · needs Djinn Barya", "Trial level reached · Djinn Barya drops here".
+function trialWords(trial) {
+  const key = trial.key || "";
+  const needs = key && trial.keyHeld !== true ? ` · needs ${key}` : "";
+  if (trial.now) return trial.ready ? `Trial here${needs || " · ready"}` : `Trial here · level ${trial.areaLevel}`;
+  if (trial.ready) return !needs ? "Trial ready" : trial.keyHere ? `Trial level reached · ${key} drops here` : `Trial level reached${needs}`;
+  return `${key || "Trial key"} drops here`;
+}
+
+// On a phone the strip under the tiles waits behind Details, so what it says to do here stays on the
+// first screen as one amber line between the level band and the tiles: the defence to get before the
+// act boss, the trial key that drops here, the trial itself (red when the build check says wait).
+function glanceLineHtml(st) {
+  if (campaignSlotHtml(st)) return "";
+  const prep = st.bossPrep;
+  if (bossPrepHtml(st) && prep.state === "gap") {
+    const words = prep.headline || prep.words;
+    return `<section class="gline todo">${icon((prep.resists || [])[0] || "defences")}<b data-fit="1.15,.85">${esc(words)}</b></section>`;
+  }
+  const trial = st.nextTrial;
+  if (bossPrepHtml(st) || !trialActionable(trial)) return "";
+  const danger = trial.check && trial.check.verdict === "danger";
+  return `<section class="gline ${danger ? "danger" : "todo"}">${icon("ascendancy")}<b data-fit="1.15,.85">${esc(trialWords(trial))}</b></section>`;
 }
 
 function upgradesHtml(st) {
@@ -1403,10 +1461,18 @@ function fieldHtml() {
     const left = `<div class="left">${stepsHtml(st)}${map ? `<div class="info">${infoHtml(st)}</div>` : ""}</div>`;
     const right = `<div class="aside">${actLineHtml(st)}${actOpen ? upgradesHtml(st) : ""}<div class="info">${infoHtml(st)}</div></div>`;
     // On a phone the steps, tips and act list wait behind a Details button (shown there only).
-    const details = `<button class="btn sm detailsbtn" data-action="details"><span>${detailsOpen ? "Hide steps & notes" : "Steps & notes"}</span></button>`;
+    // Closed, the button is the route's current step ("1 Floor 1: cross the bridge…"), so the first
+    // screen still says what to do next.
+    // A tile that already says the current step (the upgrade's own step, a trip's work here) keeps
+    // the plain label, so the sentence is not said twice.
+    const twin = twinHtml(st, glanceLineHtml(st));
+    const found = stepsOf(st).find((step) => step.view === "current");
+    const now = found && !twin.includes(esc(found.text)) ? found : null;
+    const label = detailsOpen ? "Hide steps &amp; notes" : now ? `<i>${esc(now.n ?? "")}</i>${esc(now.text)}` : "Steps &amp; notes";
+    const details = `<button class="btn sm detailsbtn${!detailsOpen && now ? " now" : ""}" data-action="details" title="Steps &amp; notes"><span>${label}</span></button>`;
     // The strip under the tiles shows only when it has something to say; its room goes to the steps.
     const slot = campaignSlotHtml(st) || bossPrepHtml(st) || trialHtml(st);
-    return heroHtml(st) + `<div class="glance2">${twinHtml(st)}${slot ? `<div class="grow solo">${slot}</div>` : ""}</div>` + details + (map ? `<div class="main">${left}${sketch(st)}</div>` : `<div class="main withups">${left}${right}</div>`) + footHtml(st);
+    return heroHtml(st) + `<div class="glance2">${twin}${slot ? `<div class="grow solo">${slot}</div>` : ""}</div>` + details + (map ? `<div class="main">${left}${sketch(st)}</div>` : `<div class="main withups">${left}${right}</div>`) + footHtml(st);
   }
   const main = st.layout
     ? `<div class="main"><div class="left">${stepsHtml(st)}<div class="info">${infoHtml(st)}</div></div>${sketch(st)}</div>`
@@ -2069,10 +2135,29 @@ function fit() {
     for (const cut of left.querySelectorAll(".step.cut")) cut.classList.remove("cut");
     if (more) more.hidden = true;
     sayRest(0);
+    // The sketch beside or under the list is shown whole or not at all: under a portrait screen's
+    // list it needs a fifth of the screen's height, which the list makes room for by getting denser
+    // (folding the steps done into one line); when even that leaves too little, it is left out.
+    const map = main.querySelector(":scope > .map");
+    const board = map && map.querySelector(".board");
+    if (map) map.hidden = false;
+    const roomy = () => !board || map.hidden || board.getBoundingClientRect().height >= Math.max(180, innerHeight / 5);
     const fits = () => left.scrollHeight <= left.clientHeight + 1;
-    for (let density = 0; density <= 6; density++) {
-      main.dataset.d = density;
-      if (fits()) break;
+    // From the density that hides the steps done, one line counts them ("3 done").
+    const doneLine = left.querySelector(".donel");
+    const doneCount = left.querySelectorAll(".step.done:not(.skipped)").length;
+    if (doneLine) doneLine.textContent = `${doneCount} done`;
+    const densify = () => {
+      for (let density = 0; density <= 6; density++) {
+        main.dataset.d = density;
+        if (doneLine) doneLine.hidden = !(density >= 4 && doneCount);
+        if (fits() && roomy()) break;
+      }
+    };
+    densify();
+    if (!roomy()) {
+      map.hidden = true;
+      densify();
     }
     // Still too tall at the last level: nothing scrolls, so the list is cut from the end instead and
     // a line says how many steps are left out. They come back into view as the steps before them are done.
@@ -2084,11 +2169,51 @@ function fit() {
       if (!stepx) more.hidden = false;
       let hidden = 0;
       while (rows.length && !fits()) {
-        rows.pop().classList.add("cut");
+        // The act boss's step goes last: it is what the zone leads to.
+        let k = rows.length - 1;
+        while (k > 0 && rows[k].dataset.kind === "boss") k--;
+        rows.splice(k, 1)[0].classList.add("cut");
         more.textContent = `+ ${++hidden} more step${hidden === 1 ? "" : "s"}`;
         sayRest(hidden);
       }
       if (!hidden) more.hidden = true;
+    }
+  }
+  // A Run view that scrolls (a portrait screen) ends its first screen on a section boundary: a
+  // section the screen's lower edge would cut through starts just under that edge instead.
+  const scr = $("scr");
+  for (const sub of document.querySelectorAll("#run .sub[data-fold]")) {
+    sub.style.marginTop = "";
+    delete sub.dataset.fold;
+  }
+  if (currentView() === "run" && scr.scrollHeight > scr.clientHeight + 1) {
+    const origin = scr.getBoundingClientRect().top - scr.scrollTop;
+    for (const sub of document.querySelectorAll("#run .sub")) {
+      const box = sub.getBoundingClientRect();
+      const y = box.top - origin;
+      if (y < scr.clientHeight && y + box.height > scr.clientHeight) {
+        sub.style.marginTop = `${parseFloat(getComputedStyle(sub).marginTop) + scr.clientHeight - y}px`;
+        sub.dataset.fold = "1";
+        break;
+      }
+    }
+  }
+  // The bands ready to sell give up whole rows from the end when the Trade panel is short, and a
+  // last line says how many are not shown.
+  for (const sells of document.querySelectorAll(".hide2 .sells")) {
+    const rows = [...sells.querySelectorAll(".srow")];
+    const more = sells.querySelector(".smore");
+    for (const row of rows) row.hidden = false;
+    if (!more) continue;
+    more.hidden = true;
+    if (!sells.offsetParent) continue;
+    const fits = () => sells.scrollHeight <= sells.clientHeight + 1;
+    let left = 0;
+    while (rows.length > 1 && !fits()) {
+      rows.pop().hidden = true;
+      left++;
+      more.hidden = false;
+      more.textContent = `+${left} more ready to sell`;
     }
   }
   // A list in a box that clips (the zones after this one, the split table, a town column, the steps)

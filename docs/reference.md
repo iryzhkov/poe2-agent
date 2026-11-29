@@ -939,11 +939,14 @@ zone (under level with a levelling zone one to three zones ahead), or push on.
 Under the strip two tiles of the same size never move between zones. The left one answers only
 whether there is a permanent upgrade here: still to do is the one filled tile on the page, solid
 amber with black type, the reward's own glyph and its figure as large as the tile allows ("+2" over
-"passives"; a tap marks it done, which Details spells out); collected is a quiet green "Collected";
+"passives", then the route's step that gets it, such as "Kill snakes until the Kabala Clan Relic
+drops"; a tap marks it done, which Details spells out); collected is a quiet green "Collected";
 none is a dim "No upgrade" with where the next one is ("next upgrade: 2 zones · Keth"). The right
 one, outline only, is the exits: the number still to find as large as the tile's height, with a
 door pip per exit beside it (hollow amber to find, filled dim green found, a padlock while locked;
-at most four, then "+n"). With a locked exit left it reads "0 open left · 1 locked"; "All found"
+at most four, then "+n"). With every open exit found and a locked one left, what opens it leads in
+amber at an exit name's size ("Use the Soul Core altar", or "Exit locked"), where it leads under it
+("Opens Matlan Waterways"), and the count is a small grey note; "All found"
 turns green only once every known exit is found. Lit means "to do here": everything clear is quiet,
 at about 40% luminance and without a border. Yellow is only for things to do in the zone.
 
@@ -976,7 +979,18 @@ reduced motion. A live zone change shows the zone's verdict full screen in its c
 half seconds ("+2 passives" amber, "Farm at Keth" red, "No upgrade · 1 exit" grey), which then
 shrinks into the tiles, or only fades with reduced motion; a tap closes it.
 On a phone, portrait or landscape, the page keeps the strip, the two tiles and the pace bar, and the
-next trial, steps, notes and act list wait behind a Details button.
+next trial, steps, notes and act list wait behind a Details button. On a portrait phone the Details
+row is the route's current step, and the strip under the tiles, when it says to do something here (a
+defence to get before the act boss, a trial key that drops here, the trial itself), stays as one
+amber line between the level band and the tiles.
+
+The level chip shows the character's level: a green tick when on or over the zone's level, red with
+the levels short when one or two under. The next trial is a chip in the header, grey until its
+level is reached and amber after ("Trial 22 · needs Barya"), and a strip under the tiles at the
+trial or where its key drops. Under the current step the following steps fill the room left, the
+act boss's step kept to the last; on a portrait screen with the zone's sketch, the steps done fold
+into one line ("3 done") to make room for it, and the sketch is left out whole when there is still
+too little.
 
 For a tablet the player mostly does not look at, the page also:
 

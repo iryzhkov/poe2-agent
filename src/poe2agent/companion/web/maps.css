@@ -206,3 +206,56 @@
   .hide2 .srow > small { font-size: 1.5em; }
   .hide2 .study { font-size: 1.7em; }
 }
+
+/* ---------- third pass ---------- */
+/* The slowest map's name under its time; the bands that found no room counted on a last line. */
+.hstat small { font: 600 max(1.3em, 10px)/1.2 Inter, system-ui, sans-serif; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.srow[hidden], .smore[hidden] { display: none; }
+.smore { flex: none; padding: .6em 0; font: 700 max(1.5em, 11px)/1.2 Inter, system-ui, sans-serif; color: var(--soft); }
+@container app (min-width: 601px) and (min-height: 501px) {
+  .hide2 .hstat small { font-size: 1.6em; }
+  .hide2 .smore { font-size: 1.8em; }
+}
+/* The experience rate's figure starts on its label's left edge (the digit's side bearing given back). */
+.mtile > b { margin-left: -.08em; }
+/* Beside a traced layout the run count and the deaths are two left-aligned lines, never a wrap. */
+.mgrid:has(.nts.traced) .mrow { flex-direction: column; flex-wrap: nowrap; align-items: flex-start; gap: .3em; padding-left: 1.1em; padding-right: 1.1em; }
+.mgrid:has(.nts.traced) .mrow .mdth { margin-left: 0; }
+.mgrid:has(.nts.traced) .mrow > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+
+/* A portrait tablet: the Session panel is tighter, so the Trade panel keeps its bands to sell. */
+@container app (orientation: portrait) and (min-width: 601px) {
+  .hide2 .hpanel { gap: 1em; padding-top: 1.4em; padding-bottom: 1.4em; }
+  .hide2 .hstats { gap: 1.2em 2em; padding: 1.2em 0; }
+  .hide2 .hstat b { font-size: 4.4em; }
+  .hide2 .hclock { font-size: 6.4em; }
+  .hide2 .hlast .hrow b { font-size: 4.6em; }
+  .hide2 .erow { min-height: 6em; }
+  .hide2 .srow { padding: .8em 0; }
+}
+
+/* A phone: the timer as large as the width allows, the notes given the height it does not need; in
+   the hideout the Session panel fills the screen with figures read from a metre away. */
+@container app (orientation: portrait) and (max-width: 600px) {
+  .mgrid { grid-template-rows: minmax(0, 1.3fr) auto auto minmax(0, 1fr); }
+  .mtime .mclock { font-size: min(52cqh, 40cqw); }
+  .mtime .mclock.long { font-size: min(52cqh, 31cqw); }
+  .mtime .mclock.longer { font-size: min(52cqh, 22cqw); }
+  .mgrid > .nts:not(.traced) { justify-content: center; gap: .8em; }
+  .nts:not(.traced) > b.say { font-size: 5em; }
+  .nts:not(.traced) > span { font-size: max(1.9em, 15px); -webkit-line-clamp: 3; line-clamp: 3; }
+  .scr.mapping[data-view="field"] #field { flex: 1 0 auto; }
+  .hide2 { flex: 1 0 auto; grid-template-rows: minmax(0, 1fr) auto; align-content: stretch; }
+  .hide2 .hsum { justify-content: flex-start; gap: 1.2em; }
+  .hide2 .hsum > :not(.hlab) { margin-top: auto; margin-bottom: auto; }
+  .hide2 .hlast .hrow b { font-size: 9cqw; }
+  .hide2 .hlast .hrow small { font-size: 3.8cqw; }
+  .hide2 .hclock { font-size: 15cqw; line-height: 1; }
+  .hide2 .hsub { font-size: 4.2cqw; }
+  .hide2 .hstats { gap: 2.4em 3cqw; padding: 2.4em 0; }
+  .hide2 .hstat { gap: .6em; }
+  .hide2 .hstat span { font-size: 3cqw; letter-spacing: .05em; white-space: normal; }
+  .hide2 .hstat b { font-size: 10cqw; }
+  .hide2 .hstat small { font-size: 3.6cqw; }
+  .hide2 .hxp { font-size: 4.6cqw; flex-wrap: wrap; }
+}

@@ -31,11 +31,14 @@ each went against your baseline, with the upgrade icons on the zones that have o
 
 **Exits, including locked ones.** With one exit left to find, its destination in large type ("Find
 Path of Mourning"); with several, how many, with one door per exit: found, to find, or locked until
-an objective is done ("0 open left · 1 locked", with what opens it).
+an objective is done. With every open exit found and one still locked, what opens it leads in amber
+("Use the Soul Core altar", "Opens Matlan Waterways").
 
-**The next trial.** A small chip in the header until the trial can be done; then a strip under the
-tiles. The log cannot see the trial's key item, so it says "Trial level reached · needs Djinn Barya"
-unless the kill that gives the key was confirmed.
+**The next trial.** A small chip in the header: grey until its level is reached, then amber with the
+key still to get ("Trial 22 · needs Barya"). At the trial, or in the zone where its key drops, it is
+a strip under the tiles ("Trial level reached · Djinn Barya drops here"), and on a phone one amber
+line above them. The log cannot see the trial's key item, so it says the key is needed unless the
+kill that gives the key was confirmed.
 
 ![Jungle Ruins with one exit found and one locked](docs/images/field-exits-locked-ipad.webp)
 

@@ -1932,3 +1932,86 @@ button {
   .labrow { column-gap: .6em; height: max(3.4em, 26px); }
   .labrow > .lvl, .labrow > .lvl.under, .labrow > .xp, .labrow > .ptchip, .labrow > .trchip { font-size: max(1.6em, 11px); }
 }
+
+/* ---------- the glance, third pass ---------- */
+
+/* Left out whole by app.js fit(). */
+.map[hidden], .donel[hidden], .tiny.stepx[hidden] { display: none; }
+/* The steps done, folded into one line once the list needs their room ("3 done"). */
+.donel { flex: none; padding: .3em 0 .5em 4.1em; font: 700 max(1.3em, 10px)/1.2 Inter, system-ui, sans-serif; letter-spacing: .1em; text-transform: uppercase; color: var(--faint); }
+.main:is([data-d="4"], [data-d="5"], [data-d="6"]) .grp.done { display: none; }
+
+/* The upgrade card says what to do for it, in the route's words, under the reward. */
+.tile.tzone .tbx > span.how { font: 700 max(min(8cqh, 3.4cqw), 13px)/1.25 Inter, system-ui, sans-serif; letter-spacing: 0; text-transform: none; white-space: normal; text-overflow: clip; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.tile.tzone.todo .tbx > span.how { color: #000; opacity: 1; }
+.tile.tzone.todo.withhow:not(.wordy) .tbx > b { font-size: min(40cqh, 19cqw); }
+/* The tile never gives its last line to the edge. */
+.tile.tzone { padding-top: .6em; padding-bottom: .6em; }
+
+/* A locked exit with every open one found: what opens it leads, in amber at an exit name's size, and
+   where it leads follows in readable type; the count is a small grey note. */
+.tile.texit.locked .tbx > strong { color: var(--dim); }
+.tile.texit.locked .tbx > .why { font: 700 max(min(8cqh, 3.6cqw), 20px)/1.25 Inter, system-ui, sans-serif; letter-spacing: .01em; text-transform: none; color: var(--ink); white-space: normal; text-overflow: clip; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+
+/* The trial chip once its level is reached: amber, the key is the thing still to get. */
+.trchip.todo { color: var(--here); background: #1c1a10; box-shadow: inset 0 0 0 .1em var(--here); }
+
+/* The strip under the tiles: its detail wraps onto a second line rather than being cut, and the strip
+   is as tall as its lines. */
+.glance2 .grow.solo { height: auto; min-height: 11.5em; grid-template-rows: auto; }
+.glance2 .grow.solo > .gslot { height: auto; }
+.gslot.trial .trd, .gslot.prep .prx span { white-space: normal; text-overflow: clip; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+
+/* The steps after the current one are rows to read and tap, a little lower than a full step row, so
+   one more of them finds room under the glance. */
+.main.withups .step.todo.peek { min-height: max(3.4em, 36px); }
+
+/* The current step's note on how to find its place: two lines, never cut mid-sentence. */
+.step .hint { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+
+/* A zone just left with something undone and a level band at once: the band steps down to one slim
+   line, so the tiles under both keep their height. */
+@container app (min-width: 601px) {
+  .leftbar:not([hidden]) ~ .glance2 .uband { height: auto; min-height: 0; padding-top: .45em; padding-bottom: .45em; }
+  .leftbar:not([hidden]) ~ .glance2 .uband > .ico { width: 2.6cqh; height: 2.6cqh; }
+  .leftbar:not([hidden]) ~ .glance2 .uband .ubx { flex-direction: row; align-items: baseline; gap: 1em; }
+  .leftbar:not([hidden]) ~ .glance2 .uband .ubx b { flex: none; font-size: 2.6cqh; }
+  .leftbar:not([hidden]) ~ .glance2 .uband .ubx span { min-width: 0; font-size: max(1.4cqh, 11px); white-space: normal; text-overflow: clip; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+  .leftbar:not([hidden]) ~ .glance2 .uband .gauge { font-size: 1.9cqh; }
+  .leftbar:not([hidden]) ~ .glance2 .uband .gauge i { height: .8cqh; }
+  .leftbar:not([hidden]) ~ .glance2 .twin.banded { min-height: 24cqh; }
+}
+
+/* The one line a phone keeps from the strip under the tiles, between the level band and the tiles. */
+.gline { display: none; }
+@container app (orientation: portrait) and (max-width: 600px) {
+  .scr:not(.details) .gline { grid-area: line; display: flex; align-items: center; gap: .6em; min-width: 0; min-height: 44px; box-sizing: border-box; padding: .25em .9em .25em 1.1em; border-radius: .45em; font-size: 16px; color: var(--here); background: #1c1a10; box-shadow: inset .3em 0 0 var(--here), inset 0 0 0 2px #4a3f1a; }
+  .gline > .ico { flex: none; width: 1.5em; height: 1.5em; stroke-width: 2; color: inherit; }
+  .gline b { min-width: 0; padding-right: .15em; font: 800 1em/1.2 "Inter Tight", Inter, sans-serif; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; }
+  .gline b.wrap { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+  .gline.danger { color: var(--bad); background: #1c0e0e; box-shadow: inset .3em 0 0 var(--bad), inset 0 0 0 2px #4a1a1a; }
+  .scr:not(.details) .twin.lined { grid-template-areas: "band" "line" "a" "b"; grid-template-rows: auto auto minmax(0, 1fr) minmax(0, 1fr); min-height: 44cqh; }
+  .scr:not(.details) .twin.lined.noexit { grid-template-rows: auto auto minmax(0, 1fr) auto; }
+  /* Closed, the Details row is the route's current step, its number in amber. */
+  .glance2 + .detailsbtn.now { min-height: 44px; padding: .35em .2em; }
+  .glance2 + .detailsbtn.now > span { min-width: 0; flex: 1; text-align: left; font: 700 15px/1.25 Inter, system-ui, sans-serif; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+  .glance2 + .detailsbtn.now i { font-style: normal; font-weight: 800; color: var(--here); margin-right: .55em; }
+  /* The level band's advice wraps onto a second line instead of ending in an ellipsis. */
+  .uband { height: auto; min-height: 7cqh; padding-top: .5em; padding-bottom: .5em; }
+  .uband .ubx span { white-space: normal; text-overflow: clip; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+}
+
+/* A portrait screen with the zone's sketch (no upgrades from the server, or the sketch opened): the
+   view fits the screen, the steps first and the sketch in the room left; app.js fit() folds the steps
+   done and leaves the sketch out whole when that room is too small. */
+@container app (orientation: portrait) {
+  .scr[data-view="field"]:has(#field > .main > .map) { overflow-y: hidden; }
+  .scr[data-view="field"]:has(#field > .main > .map) #field { flex: 1 1 auto; min-height: 0; }
+  #field > .main:has(> .map) { flex: 1 1 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+  #field > .main:has(> .map) > .left { flex: 0 1 auto; min-height: 0; overflow: hidden; }
+  #field > .main:has(> .map) > .map { flex: 1 1 0; min-height: 0; }
+  #field > .main:has(> .map) .board { flex: 1 1 0; min-height: 0; aspect-ratio: auto; }
+  /* The pace bar has its own strip under the page, so the page's last row is never under it. */
+  .pace { position: fixed; }
+  .scr:has(> .pace:not([hidden])) { bottom: max(1em, 10px); }
+}
