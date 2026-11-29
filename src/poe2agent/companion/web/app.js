@@ -222,7 +222,7 @@ function barHtml(zones, mini, marks) {
     if (status === "current") {
       if (z.best != null) cls += " timed";
       // The current zone's glyph sits after its name, so the segment is widened for both (fit).
-      inner = `<i data-timer="segfill"></i>${mini ? (mark ? mark.html : "") : `<span class="sl">${esc(z.shortName || z.name)}${mark ? mark.html : ""}</span>`}`;
+      inner = `<i data-timer="segfill"></i>${mini ? (mark ? mark.html : "") : `<span class="sl"><span class="sln">${esc(z.shortName || z.name)}</span>${mark ? mark.html : ""}</span>`}`;
     } else if (mark) inner += mark.html;
     html += `<div class="${cls}" title="${esc(tip)}">${inner}</div>`;
   }
@@ -855,6 +855,7 @@ function heroHtml(st) {
   const xp = st.levelling;
   badge += `<span class="xp${xp ? "" : " off"}"${xp ? ` title="Good for levelling: ${esc(xp.reason || "")}"` : ` aria-hidden="true"`}>${icon("xp")}<b>XP</b></span>`;
   badge += pointsChipHtml(run);
+  badge += trialChipHtml(st);
   // The zone, its clocks small and grey, and one pace verdict beside the zone name.
   const away = !!st.afk || st.zoneAfkSeconds >= 1 || !!(run && run.afkSeconds >= 1);
   const stat = (label, timer, afk) => `<div class="stat"><div class="lab">${label}</div><div class="big" data-timer="${timer}">–</div>${away ? `<div class="aux">${afk ? `<span data-timer="${afk}"></span>` : ""}</div>` : ""}</div>`;
@@ -862,20 +863,38 @@ function heroHtml(st) {
   if (st.zoneSeconds != null) stats += stat("Zone", "zone", "zoneafk");
   if (run) stats += stat("Act", "act", "actafk") + stat("Run", "run", "runafk");
   const versus = run && run.baselineClass ? `against the best ${run.baselineMatch === "same-class" ? "" : "run of any class · "}${run.baselineClass} run` : "against the best run";
-  const chip = run ? `<span class="pchip" data-timer="pacechip" title="${esc(versus)}">–</span>` : "";
+  // Ahead or behind is a filled chip (a full-width strip on a phone); without a baseline it is a few
+  // words in small grey type, not a pill.
+  const chip = run ? `<span class="pchip none" data-timer="pacechip" title="${esc(versus)}">–</span>` : "";
   const note = stripNoteHtml(splitsOf(st));
   const bar = barHtml(splitsOf(st), false, stripMarks(st)) + (run ? `<div class="eta">${note}</div>` : "");
   return `<header class="hero${bar ? " split" : ""}"><div class="zb"><div class="labrow"><span class="lab">${esc(where)}</span>${badge}</div><div class="zrow"><div class="zone" data-news="zone" data-fit="4.4,3">${esc(st.zoneName || "Waiting for the game…")}</div>${chip}</div></div>${stats}</header>${bar}`;
 }
 
-// Unspent passive points beside the level chip, neutral (yellow is for things to do in the zone).
-// A tap opens the build plan in Items.
+// Unspent passive points beside the level chip, in words ("14 unspent", "2 weapon set"), amber: points
+// waiting to be spent are a thing to do. A tap opens the build plan in Items.
 function pointsChipHtml(run) {
   const points = run && run.passivePoints ? run.passivePoints.unspent : 0;
   const sets = (run && run.passivePoints && run.passivePoints.weaponSet && run.passivePoints.weaponSet.unspent) || 0;
   if (!(points > 0 || sets > 0)) return "";
-  const words = [points > 0 ? `${points} pt${points === 1 ? "" : "s"}` : "", sets > 0 ? `${sets} ws` : ""].filter(Boolean).join(" · ");
-  return `<button class="ptchip" data-action="plan" title="${esc(`${points} unspent passive points${sets ? ` · ${sets} weapon set points` : ""}`)}">${esc(words)}</button>`;
+  const words = [points > 0 ? `${points} unspent` : "", sets > 0 ? `${sets} weapon set` : ""].filter(Boolean).join(" · ");
+  return `<button class="ptchip todo" data-action="plan" title="${esc(`${points} unspent passive points${sets ? ` · ${sets} weapon set points` : ""}`)}">${esc(words)}</button>`;
+}
+
+// The next trial while there is nothing to do about it yet: a small chip in the header row ("Trial
+// 22"), red when the build check says wait. Once it can be done, or its key drops here, it is the
+// large strip under the tiles instead (trialHtml).
+function trialChipHtml(st) {
+  const trial = st.nextTrial;
+  if (!trial || trialActionable(trial)) return "";
+  const danger = trial.check && trial.check.verdict === "danger";
+  const at = Math.max(trial.areaLevel, trial.planLevel || 0);
+  const title = `${trial.name} · area ${trial.areaLevel}${trial.key ? ` · needs a ${trial.key}` : ""}`;
+  return `<span class="trchip${danger ? " bad" : ""}" title="${esc(title)}">${icon("ascendancy")}<b>${esc(danger ? `Trial: wait${trial.planLevel ? ` to ${trial.planLevel}` : ""}` : `Trial ${at}`)}</b></span>`;
+}
+
+function trialActionable(trial) {
+  return !!(trial && (trial.now || trial.ready || trial.keyHere));
 }
 
 // The pace verdict in words, for the chip beside the zone name and the Run view's lead line.
@@ -907,9 +926,9 @@ function stepsHtml(st) {
     const lastExit = movedExit ? steps.reduce((found, step, k) => (step.kind === "zone-exit" && compass(step.at) ? k : found), -1) : -1;
     const stepAt = (step) => (steps.indexOf(step) === lastExit ? movedExit : compass(step.at));
     const placeOf = (step) => (step.kind === "skip" ? null : stepAt(step));
-    const row = (step, i, grouped) => {
+    const row = (step, i, grouped, peek) => {
       const at = stepAt(step);
-      const status = step.view;
+      const status = step.view + (peek ? " peek" : "");
       const skip = step.kind === "skip";
       const leadsTo = step.zone ? zoneName(step.zone) : "";
       const meta = [at ? COMPASS_NAME[at] : "", KIND_LABEL[step.kind] || "", leadsTo ? "to " + leadsTo : ""].filter(Boolean).join(" · ");
@@ -920,9 +939,17 @@ function stepsHtml(st) {
       const hint = status === "current" ? poiHint(st, step) : "";
       return `<li class="step ${status}${skip ? " skipped" : ""}" data-step="${i}"><span class="num">${step.n ?? "×"}</span><div class="tx"><div class="st">${esc(step.text)}</div>${reward}${meta ? `<div class="meta">${esc(meta)}</div>` : ""}${hint ? `<div class="hint">${esc(hint)}</div>` : ""}</div>${tag ? `<span class="at">${tag}</span>` : ""}</li>`;
     };
+    // The steps after it follow at a lower weight, as many as the column has room for (fit() cuts the
+    // rest and the row under the list counts them), so free height shows what comes next.
+    let peeks = 0;
     if (short) {
       const k = steps.findIndex((s) => s.view === "current");
       if (k >= 0) html += row(steps[k], k, false);
+      for (let i = k + 1; k >= 0 && i < steps.length && peeks < 3; i++) {
+        if (steps[i].view !== "todo") continue;
+        html += row(steps[i], i, false, true);
+        peeks++;
+      }
     }
     // Steps that follow each other at the same compass point are one visit: they share a bracket and
     // one compass tag instead of repeating it on every row. Each row is still its own step to tap.
@@ -949,10 +976,17 @@ function stepsHtml(st) {
     // Filled in by fit() when the list is cut short: how many steps are not shown.
     html += `<li class="more" hidden></li></ol>`;
     if (st.upgrades && (others || stepsOpen)) {
-      html += `<button class="tiny stepx" data-action="steps">${stepsOpen ? "Show the current step only" : `${plural(others, "more step")}${done ? ` · ${done} done` : ""}`}</button>`;
+      // Its count is set by fit(), which knows how many of the following steps found room.
+      const rest = others - peeks;
+      html += `<button class="tiny stepx" data-action="steps" data-rest="${rest}" data-done="${done}"${!stepsOpen && !rest && !done ? " hidden" : ""}>${stepsOpen ? "Show the current step only" : restWords(rest, done)}</button>`;
     }
   }
   return html;
+}
+
+// The row that opens the whole step list: the steps not shown, then the ones done.
+function restWords(rest, done) {
+  return rest ? `${plural(rest, "more step")}${done ? ` · ${done} done` : ""}` : `${done} done · show all`;
 }
 
 // ---------- glance ----------
@@ -983,6 +1017,9 @@ const ICON_PATHS = {
   under: `<path d="M6 6.5l6 6 6-6M6 12.5l6 6 6-6"/>`,
   over: `<path d="M6 17.5l6-6 6 6M6 11.5l6-6 6 6"/>`,
   onlevel: `<path d="M4.5 12.5l5 5L19.5 7"/>`,
+  // Keep moving: two chevrons pointing on. Stay and farm: a loop.
+  push: `<path d="M5 6l6 6-6 6M12 6l6 6-6 6"/>`,
+  farm: `<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.8 3.5v4h-4"/>`,
   speaker: `<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>`,
   muted: `<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/>`,
   lock: `<rect x="5" y="10.5" width="14" height="10" rx="1.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/>`,
@@ -1032,9 +1069,15 @@ function twinHtml(st) {
       ? `<span class="gauge"><b>${esc(level.level)}</b><s>→</s><i><em style="width:${Math.max(6, Math.min(100, 100 - (level.target - level.level) * 10))}%"></em></i><b>${esc(level.target)}</b></span>`
       : "";
     const deficit = short ? `−${level.gap} level${level.gap === 1 ? "" : "s"}` : "";
-    band = `<section class="uband ${tone}" data-news="level" title="${esc([level.words, deficit, level.detail].filter(Boolean).join(" · "))}">${icon(short ? "under" : "xp")}<div class="ubx"><b>${esc(level.words)}</b><span>${esc([deficit, level.detail].filter(Boolean).join(" · "))}</span></div>${gauge}</section>`;
+    // The colour says how far under level (red) or that farming is the thing to do here (amber); the
+    // icon says which advice it is, so "Push on" (keep moving, a forward arrow) never reads as "Farm
+    // here" (stay, a loop) at the same colour.
+    const action = level.kind === "push" ? "push" : "farm";
+    band = `<section class="uband ${tone} a-${action}" data-news="level" title="${esc([level.words, deficit, level.detail].filter(Boolean).join(" · "))}">${icon(action)}<div class="ubx"><b>${esc(level.words)}</b><span>${esc([deficit, level.detail].filter(Boolean).join(" · "))}</span></div>${gauge}</section>`;
   }
-  return `<div class="twin${band ? " banded" : ""}">${band}${zoneTileHtml(st)}${exitTileHtml(st)}</div>`;
+  // A zone with no exits recorded gives the upgrade tile the whole width and says so in one line.
+  const noExits = !st.noNotes && !(st.exits && st.exits.items && st.exits.items.length);
+  return `<div class="twin${band ? " banded" : ""}${noExits ? " noexit" : ""}">${band}${zoneTileHtml(st)}${exitTileHtml(st)}</div>`;
 }
 
 // An upgrade's words as a large figure and its unit: "+2 passives" is "+2" over "passives".
@@ -1059,6 +1102,13 @@ function zoneTileHtml(st) {
   }
   // A round trip with a link due here, or a return to make right after one.
   const link = st.chainLink;
+  // The return comes after what is left to do here: the zone's current step leads, the trip back
+  // follows under it.
+  const doing = link && link.when !== "now" ? stepsOf(st).find((s) => s.view === "current") : null;
+  if (doing) {
+    const back = String(link.words).replace(/^Then: /, "");
+    return `<section class="tile tzone todo wordy trip then" data-news="here" title="${esc(link.words)}">${icon("trip")}<div class="tbx"><strong>Now</strong><b class="say">${esc(doing.text)}</b><span class="thn">Then ${esc(back.charAt(0).toLowerCase() + back.slice(1))}</span><span>${esc(link.quest)} · step ${link.index} of ${link.total}</span></div></section>`;
+  }
   if (link) {
     const head = link.when === "now" ? (st.mode === "items" ? "Before you leave" : "Now") : "Then";
     const words = link.when === "now" ? link.do : String(link.words).replace(/^Then: /, "");
@@ -1116,7 +1166,7 @@ function exitTileHtml(st) {
     return `<section class="tile texit none" data-news="exits"><div class="tbx"><b class="say">Exits unknown</b><span>no notes for this zone yet</span></div></section>`;
   }
   if (!exits || !exits.items || !exits.items.length) {
-    return `<section class="tile texit none" data-news="exits"><div class="tbx"><b class="say">No exits</b><span>none recorded for this zone</span></div></section>`;
+    return `<section class="tile texit none line" data-news="exits"><div class="tbx"><b class="say">No exits</b><span>none recorded for this zone</span></div></section>`;
   }
   const toFind = Math.max(exits.total - exits.found, 0);
   const counted = exits.items.filter((item) => !item.optional);
@@ -1127,10 +1177,15 @@ function exitTileHtml(st) {
   const locked = counted.filter((item) => item.locked && !item.found);
   if (toFind > 0) {
     const lockedNote = locked.length ? ` · ${locked.length} locked` : "";
-    return `<section class="tile texit todo" data-news="exits"><div class="xnum"><b>${toFind}</b>${pips}</div><div class="tbx"><strong>to find</strong><span>${esc(names(open))}${esc(lockedNote)}</span></div></section>`;
+    // One exit to find: its destination leads in large type ("Find Bone Pits"), the count is small.
+    if (open.length === 1) {
+      return `<section class="tile texit todo one" data-news="exits"><div class="tbx"><strong>${pips}<em>1 exit to find${esc(lockedNote)}</em></strong><b class="say">Find ${esc(names(open))}</b></div></section>`;
+    }
+    return `<section class="tile texit todo several" data-news="exits"><div class="xnum"><b>${toFind}</b>${pips}</div><div class="tbx"><strong>to find${esc(lockedNote)}</strong><span class="xnames">${esc(names(open))}</span></div></section>`;
   }
   if (locked.length) {
-    return `<section class="tile texit wait" data-news="exits"><div class="xnum"><b>0</b>${pips}</div><div class="tbx"><strong>open left · ${locked.length} locked</strong><span>${esc(names(locked))} opens after ${esc(locked[0].opensAfter || "an objective")}</span></div></section>`;
+    // What opens the locked exit is read whole: it wraps onto a second line instead of being cut.
+    return `<section class="tile texit wait" data-news="exits"><div class="xnum"><b>0</b>${pips}</div><div class="tbx"><strong>open left · ${locked.length} locked</strong><span class="why">${esc(names(locked))} opens after ${esc(locked[0].opensAfter || "an objective")}</span></div></section>`;
   }
   return `<section class="tile texit clear" data-news="exits"><div class="xnum">${pips}</div><div class="tbx"><b class="say">All found</b><span>${esc(names(counted))}</span></div></section>`;
 }
@@ -1223,21 +1278,27 @@ function actLineHtml(st) {
 // The next ascendancy trial as one large line read from a metre away ("Trial ready", "Trial at 22 ·
 // you're 18"), the crown coloured by the same verdict; which trial, its key item and the plan follow
 // in small type for when the player actually looks.
+// Only while it is something to do: the trial can be taken (level reached), the player is at it, or
+// its key drops in this zone; otherwise it is a small chip in the header (trialChipHtml). Amber, the
+// colour of a thing to do here. The log cannot see the key item, so level reached is not "ready"
+// unless the server knows the key is held (keyHeld): it says the key is still needed.
 function trialHtml(st) {
   const trial = st.nextTrial;
-  if (!trial) return `<section class="gslot trial quiet"><div class="trrow">${icon("ascendancy")}<b class="trw">No trial ahead</b></div></section>`;
+  if (!trialActionable(trial)) return "";
   const check = trial.check || {};
+  const key = trial.key || "";
+  const needs = key && trial.keyHeld !== true ? ` · needs ${key}` : "";
   let words;
-  if (trial.now) words = trial.ready ? "Trial here · ready" : "Trial here";
-  else if (trial.ready) words = "Trial ready";
-  else if (check.verdict === "danger") words = `Trial: wait${trial.planLevel ? ` to ~${trial.planLevel}` : ""}`;
-  else words = `Trial at ${Math.max(trial.areaLevel, trial.planLevel || 0)} · you're ${trial.level ?? "?"}`;
-  const key = trial.key ? `needs a ${trial.key}${trial.keyFrom ? ` — ${trial.keyFrom}` : ""}` : "";
+  if (trial.now) words = trial.ready ? `Trial here${needs || " · ready"}` : `Trial here · level ${trial.areaLevel}`;
+  else if (trial.ready) words = !needs ? "Trial ready" : trial.keyHere ? `Trial level reached · ${key} drops here` : `Trial level reached${needs}`;
+  else words = `${key || "Trial key"} drops here`;
+  const from = key ? `${key}: ${trial.keyFrom || "key item"}` : "";
+  const level = trial.ready ? "" : `trial at ${Math.max(trial.areaLevel, trial.planLevel || 0)}, you're ${trial.level ?? "?"}`;
   const plan = trial.planLevel ? `plan: points at ${trial.planLevel}` : "";
   const danger = check.verdict === "danger" ? `build check: ${check.danger || "danger"}` : "";
-  const detail = [`${trial.name} · area ${trial.areaLevel}`, danger, plan, key].filter(Boolean).join(" · ");
-  const cls = `${trial.now ? " now" : ""}${trial.ready ? " ready" : ""}${check.verdict === "danger" ? " danger" : ""}`;
-  return `<section class="gslot trial${cls}" aria-label="Next trial"><div class="trrow">${icon("ascendancy")}<b class="trw">${esc(words)}</b><span class="trd">${esc(detail)}</span></div></section>`;
+  const detail = [`${trial.name} · area ${trial.areaLevel}`, level, danger, plan, trial.keyHeld === true ? `${key} held` : from].filter(Boolean).join(" · ");
+  const cls = check.verdict === "danger" ? " danger" : " todo";
+  return `<section class="gslot trial${cls}" aria-label="Next trial"><div class="trrow">${icon("ascendancy")}<div class="trx2"><b class="trw" data-fit="4.8,2.8">${esc(words)}</b><span class="trd">${esc(detail)}</span></div></div></section>`;
 }
 
 function upgradesHtml(st) {
@@ -1343,7 +1404,9 @@ function fieldHtml() {
     const right = `<div class="aside">${actLineHtml(st)}${actOpen ? upgradesHtml(st) : ""}<div class="info">${infoHtml(st)}</div></div>`;
     // On a phone the steps, tips and act list wait behind a Details button (shown there only).
     const details = `<button class="btn sm detailsbtn" data-action="details"><span>${detailsOpen ? "Hide steps & notes" : "Steps & notes"}</span></button>`;
-    return heroHtml(st) + `<div class="glance2">${twinHtml(st)}<div class="grow solo">${campaignSlotHtml(st) || bossPrepHtml(st) || trialHtml(st)}</div></div>` + details + (map ? `<div class="main">${left}${sketch(st)}</div>` : `<div class="main withups">${left}${right}</div>`) + footHtml(st);
+    // The strip under the tiles shows only when it has something to say; its room goes to the steps.
+    const slot = campaignSlotHtml(st) || bossPrepHtml(st) || trialHtml(st);
+    return heroHtml(st) + `<div class="glance2">${twinHtml(st)}${slot ? `<div class="grow solo">${slot}</div>` : ""}</div>` + details + (map ? `<div class="main">${left}${sketch(st)}</div>` : `<div class="main withups">${left}${right}</div>`) + footHtml(st);
   }
   const main = st.layout
     ? `<div class="main"><div class="left">${stepsHtml(st)}<div class="info">${infoHtml(st)}</div></div>${sketch(st)}</div>`
@@ -1557,7 +1620,8 @@ function itemsHtml() {
   const grouped = (st.nextZones || []).filter((z) => z.anyOrder);
   const next = grouped.length ? (st.nextZones || []) : (st.nextZones || []).slice(0, 3);
   let middle = `<div class="lab">${grouped.length ? `Next up · ${grouped.length} island${grouped.length === 1 ? "" : "s"} in any order` : "Next up"}</div>`;
-  const zoneRow = (z) => `<div class="nz${z.anyOrder ? " anyo" : ""}"><div class="n">${esc(z.name)}${z.areaLevel ? ` <small>${esc(z.areaLevel)}</small>` : ""}</div>${z.objective && !grouped.length ? `<div class="o">${esc(z.objective)}</div>` : ""}</div>`;
+  // The first zone is marked: in dimmed town it stays at medium brightness (style.css).
+  const zoneRow = (z, i) => `<div class="nz${z.anyOrder ? " anyo" : ""}${i === 0 ? " first" : ""}"><div class="n">${esc(z.name)}${z.areaLevel ? ` <small>${esc(z.areaLevel)}</small>` : ""}</div>${z.objective && !grouped.length ? `<div class="o">${esc(z.objective)}</div>` : ""}</div>`;
   middle += next.length
     ? `<div>${next.map(zoneRow).join("")}</div>${st.orderHint ? `<p class="ohint">${esc(capital(st.orderHint))}</p>` : ""}`
     : `<div class="empty">${esc(st.objective || "Nothing queued. Take a breath.")}</div>`;
@@ -1685,10 +1749,12 @@ function runHtml() {
   const lead = (label, time, words, cls, timers) => `<div class="lead"><span>${label}</span><b${timers ? ` data-timer="${timers[0]}"` : ""}>${time}</b><em class="${cls}"${timers ? ` data-timer="${timers[1]}"` : ""}>${words}</em></div>`;
   let leads = live
     ? lead("Now", "–", "–", "", ["run", "pacewords"])
-    : lead("Total", clock(run.seconds), paceWords(paceDelta), paceClass(paceDelta) === "good" || paceClass(paceDelta) === "bad" ? paceClass(paceDelta) : "");
+    : lead("Total", clock(run.seconds), paceWords(paceDelta), paceDelta == null ? "none" : paceClass(paceDelta) === "good" || paceClass(paceDelta) === "bad" ? paceClass(paceDelta) : "");
+  // One verdict leads (where the run is now); the projection is labelled as one, so "ahead now" and
+  // a projected loss read as two different things.
   if (proj && proj.run && proj.run.eta != null) {
     const vs = proj.run.baseline ? proj.run.eta - proj.run.baseline : null;
-    leads += lead("Projected finish", clock(proj.run.eta), vs == null ? "no baseline total" : `(${paceWords(vs)})`, ["good", "bad"].includes(paceClass(vs)) ? paceClass(vs) : "");
+    leads += lead("Finish", clock(proj.run.eta), vs == null ? "no baseline total" : `projected ${signed(vs)}`, vs == null ? "none" : ["good", "bad"].includes(paceClass(vs)) ? paceClass(vs) : "");
   } else if (r.sumOfBest) leads += lead("Sum of best", clock(r.sumOfBest), "", "");
   const hero = `<header class="hero runhead"><div class="zb"><div class="labrow"><span class="lab">${esc(where)}</span></div><div class="zone" data-fit="4.4,3">${esc(runTitle(run))}</div></div><div class="leads">${leads}</div></header>`;
 
@@ -1884,16 +1950,24 @@ function fitTop() {
 // Shrinks one-line headings until they fit, then loosens the step list if it is taller than its column.
 // [box, its rows] for fit(): boxes that clip their lists at the bottom.
 const CUT_ROWS = [
-  [".main .aside", ".then, .tips p"],
-  [".main .left", ".step, .more, .then"],
+  [".main .aside", ".actline, .boss, .thens, .then, .tips p"],
+  [".main .left", ".step, .more, .then, .stepx"],
   [".plan", ".pn, .pg"],
   [".gslot", ".trk, .tra"],
   [".sps", ".sp"],
-  [".cols .col", ".kv, .pend .row, .rew, .nz, .pact"],
+  [".cols .col", ".kv, .pend .row, .rew, .nz, .pact, .gb, .btns > .btn, .pend .actline"],
+  [".hide2 .sells", ".srow"],
 ];
 
 function fit() {
   fitTop();
+  // The header's chip row is one line: on a narrow screen the chips that do not fit are left out
+  // whole, the trial chip first (it is also in the strip behind Details), never cut through.
+  for (const row of document.querySelectorAll(".hero .labrow")) {
+    const chips = [...row.querySelectorAll(":scope > .trchip"), ...row.querySelectorAll(":scope > .xp:not(.off)")];
+    for (const chip of chips) chip.style.display = "";
+    while (chips.length && row.scrollWidth > row.clientWidth + 1) chips.shift().style.display = "none";
+  }
   for (const el of document.querySelectorAll("[data-fit]")) {
     if (!el.offsetParent) continue;
     const [max, min] = el.dataset.fit.split(",").map(Number);
@@ -1908,18 +1982,23 @@ function fit() {
   }
   // The current zone's segment is made wide enough for its label, the zone's short name, as long as
   // that takes no more than a quarter of the bar; the other segments give up the room between them.
+  // On a narrow bar (a phone) it may take up to two fifths; a name still longer than that is cut with
+  // an ellipsis, so the current segment never stands empty.
   for (const label of document.querySelectorAll(".bar:not(.mini) .seg.current .sl")) {
     const seg = label.parentElement;
     seg.style.minWidth = "";
-    const wanted = label.offsetWidth + 22;
-    if (label.offsetWidth && wanted > seg.clientWidth && wanted <= seg.parentElement.clientWidth / 4) seg.style.minWidth = wanted + "px";
+    label.classList.remove("off", "ell");
+    const whole = label.scrollWidth;
+    const wanted = whole + 22;
+    const bar = seg.parentElement.clientWidth;
+    const share = bar < 600 ? 0.4 : 0.25;
+    if (whole && wanted > seg.clientWidth) seg.style.minWidth = Math.min(wanted, bar * share) + "px";
+    if (whole && wanted > seg.clientWidth + 1) label.classList.add("ell");
   }
-  // A split bar segment shows its label only when the whole label fits inside it.
-  for (const label of document.querySelectorAll(".seg .sl")) {
+  // Any other split bar segment shows its label only when the whole label fits inside it.
+  for (const label of document.querySelectorAll(".seg:not(.current) .sl")) {
     const room = label.parentElement.clientWidth;
-    // The current segment's frame takes more of its edge than a plain segment's padding does.
-    const edge = label.parentElement.classList.contains("current") ? 18 : 8;
-    if (room) label.classList.toggle("off", label.offsetWidth > room - edge);
+    if (room) label.classList.toggle("off", label.offsetWidth > room - 8);
   }
   // The note under the sketch is made of parts, the exit rule first. A part that would be cut off is
   // left out whole, last part first, so the note never ends in the middle of a sentence it could finish.
@@ -1927,18 +2006,6 @@ function fit() {
     const parts = [...note.children];
     for (const part of parts) part.hidden = false;
     while (parts.length > 1 && note.scrollHeight > note.clientHeight + 1) parts.pop().hidden = true;
-  }
-  // A list in a box that clips (the zones after this one, the split table, a town column, the steps)
-  // shows whole rows only: a row the box would cut through is hidden but keeps its place, so nothing
-  // under or beside it moves.
-  for (const [box, rows] of CUT_ROWS) {
-    for (const el of document.querySelectorAll(box)) {
-      const list = [...el.querySelectorAll(rows)];
-      for (const row of list) row.style.visibility = "";
-      if (!el.offsetParent || getComputedStyle(el).overflowY !== "hidden") continue;
-      const bottom = el.getBoundingClientRect().bottom;
-      for (const row of list) if (row.getBoundingClientRect().bottom > bottom + 1) row.style.visibility = "hidden";
-    }
   }
   // The footer is one line. When something in it is cut short, the filter's next change gives way; the
   // line about the build is cut short itself only when the footer is still too long without that.
@@ -1991,10 +2058,19 @@ function fit() {
   const left = main && main.querySelector(".left");
   if (left && left.offsetParent) {
     const more = left.querySelector(".more");
+    // Under the glance tiles the row that opens the whole list counts the steps left out instead.
+    const stepx = stepsOpen ? null : left.querySelector(".stepx");
+    const sayRest = (hidden) => {
+      if (!stepx) return;
+      const rest = Number(stepx.dataset.rest || 0) + hidden, done = Number(stepx.dataset.done || 0);
+      stepx.textContent = restWords(rest, done);
+      stepx.hidden = !rest && !done;
+    };
     for (const cut of left.querySelectorAll(".step.cut")) cut.classList.remove("cut");
     if (more) more.hidden = true;
+    sayRest(0);
     const fits = () => left.scrollHeight <= left.clientHeight + 1;
-    for (let density = 0; density <= 5; density++) {
+    for (let density = 0; density <= 6; density++) {
       main.dataset.d = density;
       if (fits()) break;
     }
@@ -2004,14 +2080,27 @@ function fit() {
       // The steps after the current one, in list order; some sit inside a group of their own.
       const all = [...left.querySelectorAll(".step")];
       const from = all.findIndex((el) => el.classList.contains("current"));
-      const rows = from < 0 ? [] : all.slice(from + 1);
-      more.hidden = false;
+      const rows = from < 0 ? [] : all.slice(from + 1).filter((el) => !el.classList.contains("go"));
+      if (!stepx) more.hidden = false;
       let hidden = 0;
       while (rows.length && !fits()) {
         rows.pop().classList.add("cut");
         more.textContent = `+ ${++hidden} more step${hidden === 1 ? "" : "s"}`;
+        sayRest(hidden);
       }
       if (!hidden) more.hidden = true;
+    }
+  }
+  // A list in a box that clips (the zones after this one, the split table, a town column, the steps)
+  // shows whole rows only: a row the box would cut through is hidden but keeps its place, so nothing
+  // under or beside it moves. Last, once the step list has found its density.
+  for (const [box, rows] of CUT_ROWS) {
+    for (const el of document.querySelectorAll(box)) {
+      const list = [...el.querySelectorAll(rows)];
+      for (const row of list) row.style.visibility = "";
+      if (!el.offsetParent || getComputedStyle(el).overflowY !== "hidden") continue;
+      const bottom = el.getBoundingClientRect().bottom;
+      for (const row of list) if (row.getBoundingClientRect().bottom > bottom + 1) row.style.visibility = "hidden";
     }
   }
 }
@@ -2061,11 +2150,14 @@ function tick() {
       for (const name of ["good", "bad", "even", "slow"]) el.classList.toggle(name, pace === name);
     }
     else if (kind === "pacechip" || kind === "pacewords") {
-      // Ahead and behind are filled; on pace and no baseline stay neutral.
-      text = paceWords(delta);
+      // Ahead and behind are filled; on pace stays neutral, and no baseline is quiet small type.
+      // In the Run view's lead line the verdict says it is about now, so a projection beside it
+      // cannot read as a contradiction.
+      text = paceWords(delta) + (kind === "pacewords" && delta != null ? " now" : "");
       const pace = paceClass(delta);
       el.classList.toggle("good", pace === "good");
       el.classList.toggle("bad", pace === "bad");
+      el.classList.toggle("none", delta == null);
     }
     else if (kind === "zoneafk") text = afkText(state.zoneAfkSeconds || 0);
     else if (kind === "actafk") text = afkText(run && run.actAfkSeconds != null ? run.actAfkSeconds : null);
@@ -2648,7 +2740,12 @@ function bossPrepHtml(st) {
   if (!prep || (prep.where === "before" && st.nextTrial && st.nextTrial.now)) return "";
   const kind = (prep.resists || [])[0] || "defences";
   const head = prep.where === "boss" ? "Act boss here" : "Act boss next";
-  return `<section class="gslot prep ${esc(prep.state)}"><div class="lab">${esc(head)} · ${esc(String(prep.zoneName || "").replace(/^The /, ""))}</div><div class="prow">${icon(kind)}<div class="prx"><b>${esc(prep.words)}</b></div></div></section>`;
+  // What to do before the fight leads in large type ("Get cold resistance before Count Geonor"); the
+  // figures behind it ("now: cold −12% · level 12 of 14") follow, readable. An older server sends
+  // only its one line of words.
+  const big = prep.headline || prep.words;
+  const detail = [`${head} · ${String(prep.zoneName || "").replace(/^The /, "")}`, prep.headline ? prep.detail : ""].filter(Boolean).join(" · ");
+  return `<section class="gslot prep ${esc(prep.state)}"><div class="prow">${icon(kind)}<div class="prx"><b data-fit="4.8,2.8">${esc(big)}</b><span>${esc(detail)}</span></div></div></section>`;
 }
 
 // The known campaign done (views.campaign_summary): the final act and the whole run against their

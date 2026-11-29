@@ -118,6 +118,7 @@ sideBosses:
     areaLevel: 38
     key: Inscribed Ultimatum
     keyFrom: Xyclucian in the Chimeral Wetlands
+    keyZones: [G3_5]
     near: [G3_5, G3_10_Airlock, G3_10]
   verdict: recommended
   reason: The second Ascendancy, or the first if the Trial of the Sekhemas was skipped; take it when the build can clear it.

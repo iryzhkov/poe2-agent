@@ -14,7 +14,24 @@
 .mclock.bad { color: var(--bad); }
 .msub { font: 600 1.5em/1 Inter, system-ui, sans-serif; color: var(--dim); }
 
-.mgrid { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); gap: 1.4em; margin-top: 1.6em; }
+/* The map card: the live timer the hero, the experience rate beside it, a compact row of how often
+   the map was run and the deaths in it, and the notes (or the traced layout) in the rest. */
+.mgrid { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1.4fr) auto minmax(0, 1fr); grid-template-areas: "time xp" "row row" "notes notes"; gap: 1.4em; margin-top: 1.6em; }
+.mgrid > .mtime { grid-area: time; }
+.mgrid > .xpt { grid-area: xp; }
+.mgrid > .mrow { grid-area: row; }
+.mgrid > .nts { grid-area: notes; }
+.mtime { container-type: size; min-width: 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: center; gap: .3em; padding: 1em 2em; border-radius: .8em; background: #111; box-shadow: inset 0 0 0 2px #262626; }
+.mtime .mclock { font-size: min(60cqh, 30cqw); line-height: 1.05; }
+.mtime .msub { font-size: max(2em, 12px); }
+.mclock.even { color: var(--ink); }
+.mrow { display: flex; flex-wrap: wrap; align-items: baseline; gap: .4em 3em; padding: .8em 2em; border-radius: .8em; background: #111; box-shadow: inset 0 0 0 2px #262626; font: 600 max(1.8em, 12px)/1.3 Inter, system-ui, sans-serif; color: var(--dim); }
+.mrow b { font: 800 1.25em/1.1 "Inter Tight", Inter, sans-serif; color: var(--soft); }
+.mrow .mdth { margin-left: auto; }
+.mrow .mdth b { color: #8a8a8a; }
+/* Deaths in this map gain weight: red, larger. */
+.mrow .mdth.bad { color: var(--bad); }
+.mrow .mdth.bad b { color: var(--bad); font-size: 1.8em; }
 .mtile { min-width: 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: center; gap: .6em; padding: 1.4em 2em; border-radius: .8em; background: #111; box-shadow: inset 0 0 0 2px #262626; }
 .mtile > b { font: 800 5.6em/1 "Inter Tight", Inter, sans-serif; letter-spacing: -.02em; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 .mtile > b.say, .mtx > b.say { font-size: 3em; line-height: 1.1; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
@@ -35,8 +52,7 @@
    tablet with the other tiles stacked on the left, the notes' words on top and the walkable area
    below as a lighter grey shape with a soft outline, readable from a metre away but in the tile's
    own greys, and a caption saying which patch and source it shows. */
-.mgrid:has(.nts.traced) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); grid-template-rows: repeat(3, minmax(0, 1fr)); }
-.mgrid .nts.traced { grid-column: 2; grid-row: 1 / span 3; }
+.mgrid:has(.nts.traced) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); grid-template-rows: minmax(0, 1.5fr) minmax(0, 1fr) auto; grid-template-areas: "time notes" "xp notes" "row notes"; }
 .mgrid:has(.nts.traced) .mtile:not(.nts) { padding-top: 1em; padding-bottom: 1em; gap: .4em; }
 .mtile.nts.traced { flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 1em; }
 .nts.traced .mtx { flex: none; }
@@ -109,13 +125,21 @@
 @container app (orientation: portrait) {
   .mname { font-size: 6em; }
   .mclock { font-size: 6em; }
-  .mgrid { grid-template-columns: minmax(0, 1fr); grid-template-rows: repeat(4, 16em); }
+  /* The Field view in mapping mode fills the screen, so the timer and the panels take the height. */
+  .scr.mapping[data-view="field"] #field { flex: 1 0 auto; }
+  .mgrid { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(24em, 1.5fr) minmax(0, .8fr) auto minmax(0, 1fr); grid-template-areas: "time" "xp" "row" "notes"; }
   /* With a traced layout: two small tiles, the map tile in all the room left, then experience. */
-  .mgrid:has(.nts.traced) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: 16em minmax(58em, 1fr) 16em; }
-  .mgrid .nts.traced, .mgrid:has(.nts.traced) .xpt { grid-column: 1 / -1; grid-row: auto; }
-  .hide2 { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; }
-  .hpanel { grid-area: 1 / 1; opacity: 0; pointer-events: none; }
-  .hide2[data-lead="summary"] .hsum, .hide2[data-lead="trade"] .htrade { opacity: 1; pointer-events: auto; }
+  .mgrid:has(.nts.traced) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: minmax(20em, auto) auto minmax(50em, 1fr); grid-template-areas: "time xp" "row row" "notes notes"; }
+  /* Both hideout panels, one under the other, the one in focus framed; on a tablet the two fit the
+     screen, the list of bands giving up whole rows. */
+  .hide2 { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .hide2 .erow { min-height: 5.8em; }
+}
+
+/* A portrait tablet: the map card and the hideout panels fit the screen; nothing scrolls. */
+@container app (orientation: portrait) and (min-width: 601px) {
+  .scr.mapping[data-view="field"] { overflow-y: hidden; }
+  .scr.mapping[data-view="field"] #field { flex: 1 1 auto; min-height: 0; }
 }
 
 /* Phone: the panels stack; Trade is one line (the divine rate, bands ready) that opens on a tap. */
@@ -123,12 +147,15 @@
   .mhero { flex-wrap: wrap; gap: 1em; }
   .mzb { flex: 0 0 100%; }
   .mstat { align-items: flex-start; }
-  .mgrid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: 14em 16em; }
-  .mgrid .nts, .mgrid .xpt { grid-column: 1 / -1; }
-  .mgrid { grid-template-rows: 14em 16em 14em; }
+  .mgrid { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto auto auto; grid-template-areas: "time" "xp" "row" "notes"; }
+  .mgrid > .nts:not(.traced) { padding-top: 1em; padding-bottom: 1em; }
+  .erow { grid-template-columns: minmax(0, 1fr) auto auto max(5.6em, 36px); column-gap: .8em; }
   .mtile > b { font-size: 4.6em; }
-  /* The phone has room below the tiles: a traced layout takes it. */
-  .mgrid:has(.nts.traced) { grid-template-rows: 14em minmax(56em, 1fr) 14em; }
+  .mtime { padding: 1em 1.6em; }
+  .mtime .mclock { font-size: min(62cqh, 34cqw); }
+  .mrow { padding: .8em 1.6em; gap: .4em 2em; }
+  /* A traced layout takes the room under the timer. */
+  .mgrid:has(.nts.traced) { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto auto minmax(0, 1.5fr); grid-template-areas: "time" "xp" "row" "notes"; }
   .hpanel, .hide2 .hpanel { grid-area: auto; opacity: 1; pointer-events: auto; box-shadow: inset 0 0 0 2px #262626; }
   .hide2 { flex: none; grid-template-rows: auto auto; align-content: start; }
   .hpanel { overflow: visible; }

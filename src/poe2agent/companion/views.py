@@ -1564,9 +1564,10 @@ def boss_prep(content: Content, area: str | None, level: int | None, plan: dict[
     base = {"boss": boss["name"], "short": name, "zone": boss_zone, "zoneName": content.zone_name(boss_zone), "where": "boss" if here == boss_zone else "before"}
     prep = boss.get("prep")
     if not isinstance(prep, dict):
-        return {**base, "state": "neutral", "words": f"{name}: no prep notes", "gaps": [], "note": None, "resists": []}
+        return {**base, "state": "neutral", "words": f"{name}: no prep notes", "headline": f"{name} {'here' if here == boss_zone else 'next'}", "detail": "no prep notes", "gaps": [], "note": None, "resists": []}
     check = (plan or {}).get("check") or None
-    shown, actions, fine, unknown = [], [], [], []
+    # todo: what to do before the fight, in words read from a metre away ("Get cold resistance").
+    shown, actions, todo, fine, unknown = [], [], [], [], []
     for resist in prep.get("resist") or []:
         shortfall = _resist_shortfall(check, resist)
         if shortfall is None:
@@ -1574,21 +1575,28 @@ def boss_prep(content: Content, area: str | None, level: int | None, plan: dict[
         elif shortfall > 0:
             shown.append(f"{resist} −{round(shortfall)}%")
             actions.append(f"get {resist} res")
+            todo.append(f"Get {resist} resistance")
         else:
             fine.append(f"{resist} capped")
     target = prep.get("level")
     if target and level and level < target:
         shown.append(f"level {level} of {target}")
         actions.append(f"level to {target}")
+        todo.append(f"Reach level {target}")
     if check and check.get("verdict") == "danger" and check.get("danger"):
         shown.append(f"build check: {check['danger']}")
+        todo.append("Fix the build check")
+    # headline is the one line read from a distance, detail the figures behind it.
     if shown:
         state, words = "gap", f"{name}: {' · '.join(shown + actions[:1])}"
+        headline, detail = f"{todo[0]} before {name}", "now: " + " · ".join(shown)
     elif unknown:
         state, words = "unknown", f"{name}: {' · '.join(unknown)} · no build check"
+        headline, detail = f"{unknown[0][0].upper()}{unknown[0][1:]} for {name}", "no build check to compare"
     else:
         state, words = "ready", f"{name}: ready" + (f" · {', '.join(fine)}" if fine else "")
-    return {**base, "state": state, "words": words, "gaps": shown, "note": prep.get("note"), "resists": list(prep.get("resist") or [])}
+        headline, detail = f"Ready for {name}", ", ".join(fine)
+    return {**base, "state": state, "words": words, "headline": headline, "detail": detail, "gaps": shown, "note": prep.get("note"), "resists": list(prep.get("resist") or [])}
 
 
 def pace_bar(act_elapsed: float | None, baseline: float | None, delta: float | None, eta: float | None, best_possible: float | None) -> dict[str, Any] | None:
@@ -2115,6 +2123,10 @@ def next_trial(
         check = (plan or {}).get("check") or {}
         here = content.canonical(area) if area else ""
         ready = bool(level) and level >= trial["areaLevel"] and (plan_level is None or level >= plan_level) and check.get("verdict") != "danger"
+        # The log cannot see the key item: only a confirmed kill of a side boss that gives it says the
+        # player holds one; otherwise possession is unknown (None), never assumed.
+        bosses = {b["name"]: b for act in content.acts for b in act.get("sideBosses") or []}
+        held = any(boss_progress(bosses.get(name) or {}, seen.get(name)) in ("confirmed", "collected") for name in trial.get("keyBosses") or [])
         return {
             "name": boss["name"],
             "zone": content.canonical(boss["zone"]),
@@ -2122,6 +2134,8 @@ def next_trial(
             "areaLevel": trial["areaLevel"],
             "key": trial.get("key"),
             "keyFrom": trial.get("keyFrom"),
+            "keyHeld": True if held else None,
+            "keyHere": bool(here) and here in {content.canonical(zone_id) for zone_id in trial.get("keyZones") or []},
             "number": done + 1,
             "level": level,
             "planLevel": plan_level,

@@ -112,10 +112,14 @@ sideBosses:
   ascendancy: 2
   # Area level from PoB's WorldAreas (0.5.5); the key and where it drops from this act's own notes
   # (Balbala's reward, and the Deshar steps and tips). near: where the trial is one step away.
+  # keyZones: where the key drops; keyBosses: side bosses whose kill gives it (the log cannot see
+  # the key itself, so only a confirmed kill says the player has it).
   trial:
     areaLevel: 22
     key: Djinn Barya
     keyFrom: Balbala in the Traitor's Passage, or the two vultures in Deshar
+    keyZones: [G2_2, G2_8]
+    keyBosses: ['Balbala, the Traitor']
     near: [G2_town, G2_13]
   verdict: must
   reason: The first Ascendancy is the biggest power spike of the campaign; the Trial of Chaos in Act III is the other way in.

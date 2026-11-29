@@ -15,7 +15,7 @@ let tradeAt = 0;
 let tradeLoading = false;
 let hideoutPick = { entered: null, pick: null }; // a tap's choice of panel for this hideout visit
 let hideoutTimer = null;
-let tradeOpen = false; // phone: the one-line Trade panel expanded
+let tradeOpen = null; // phone: the one-line Trade panel expanded by a tap; null follows the panel that leads
 let moversOpen = null; // the pulse row showing its movers
 
 function mapsActive(st) {
@@ -46,17 +46,21 @@ function mapsFieldHtml() {
 
 // ---------- in a map ----------
 
+// The live timer is the hero: as large as its tile allows, coloured against the player's own average
+// for this map, with the experience rate beside it. How often the map was run and the deaths in it
+// are one compact row (deaths gain weight only when there are any); the notes or the traced layout
+// take the rest.
 function mapCardHtml(m) {
   const card = m.map;
   const tag = card.special ? `<span class="mtag ${esc(card.special)}">${card.special === "pinnacle" ? "Pinnacle" : "Unique map"}</span>` : "";
-  const head = `<header class="mhero"><div class="mzb"><div class="labrow"><span class="lab">${esc(["Map", card.tierWords].filter(Boolean).join(" · "))}</span>${tag}</div><div class="mname">${esc(card.name)}</div></div>`
-    + `<div class="mstat"><div class="lab">This map</div><div class="big mclock" data-timer="mapclock">–</div><div class="msub">${esc(card.average != null ? `avg ${clock(card.average)}` : "no time yet")}</div></div></header>`;
+  const head = `<header class="mhero"><div class="mzb"><div class="labrow"><span class="lab">${esc(["Map", card.tierWords].filter(Boolean).join(" · "))}</span>${tag}</div><div class="mname">${esc(card.name)}</div></div></header>`;
+  const timer = `<section class="mtime"><div class="lab">This map</div><div class="mclock" data-timer="mapclock">–</div><div class="msub">${esc(card.average != null ? `your average ${clock(card.average)}` : "no time yet")}</div></section>`;
   const times = card.count ? `avg ${clock(card.average)} · best ${clock(card.best)}` : "first time this league";
-  const record = `<section class="mtile rec"><div class="lab">Run before</div><b>${esc(ordinalWord(card.ordinal))}</b><span>${esc(times)}</span></section>`;
-  const deaths = `<section class="mtile dth${card.deaths ? " bad" : ""}"><div class="lab">Deaths here</div><b>${esc(card.deaths)}</b><span>${esc(card.deaths ? "in this map" : "none")}</span></section>`;
+  const record = `<span class="mrec"><b>${esc(ordinalWord(card.ordinal))}</b> ${esc(times)}</span>`;
+  const deaths = `<span class="mdth${card.deaths ? " bad" : ""}"><b>${esc(card.deaths)}</b> ${card.deaths === 1 ? "death" : "deaths"} here</span>`;
   const notes = card.special ? specialTileHtml(card) : notesTileHtml(card);
   const xp = xpTileHtml(m.xp);
-  return `${head}<div class="mgrid">${record}${deaths}${notes}${xp}</div>${sessionStripHtml(m)}`;
+  return `${head}<div class="mgrid">${timer}${xp}<div class="mrow">${record}${deaths}</div>${notes}</div>${sessionStripHtml(m)}`;
 }
 
 function ordinalWord(number) {
@@ -134,7 +138,13 @@ function sessionStripHtml(m) {
 
 function hideoutHtml(m) {
   loadTrade();
-  return `${hideoutHeadHtml(m)}<div class="hide2" data-lead="${esc(hideoutLead(m))}"><section class="hpanel hsum" data-hpanel="summary">${summaryHtml(m)}</section><section class="hpanel htrade${tradeOpen ? " open" : ""}" data-hpanel="trade">${tradeHtml()}</section></div>`;
+  const lead = hideoutLead(m);
+  return `${hideoutHeadHtml(m)}<div class="hide2" data-lead="${esc(lead)}"><section class="hpanel hsum" data-hpanel="summary">${summaryHtml(m)}</section><section class="hpanel htrade${tradeExpanded(lead) ? " open" : ""}" data-hpanel="trade">${tradeHtml(lead)}</section></div>`;
+}
+
+// On a phone the Trade panel is one line until it leads (after the summary's time) or is opened.
+function tradeExpanded(lead) {
+  return tradeOpen ?? lead === "trade";
 }
 
 function hideoutHeadHtml(m) {
@@ -160,7 +170,11 @@ function hideoutLead(m) {
 // The lead is set on the existing element, so the change cross-fades instead of redrawing.
 function applyHideoutLead() {
   const box = document.querySelector(".hide2");
-  if (box && state && state.maps) box.dataset.lead = hideoutLead(state.maps);
+  if (!box || !state || !state.maps) return;
+  const lead = hideoutLead(state.maps);
+  // A phone's Trade panel that follows the lead opens with it: that needs a redraw.
+  if (tradeOpen == null && box.dataset.lead !== lead) return void render();
+  box.dataset.lead = lead;
 }
 
 function toggleHideoutLead() {
@@ -268,18 +282,18 @@ function studyHtml(study) {
 }
 
 // Phone: the Trade panel collapses to one line, the divine rate and how many bands are ready.
-function tradeLineHtml(data) {
+function tradeLineHtml(data, lead) {
   const rows = (data && data.pulse && data.pulse.rows) || [];
   const divine = rows.find((row) => row.key === "divine");
   const rate = divine && divine.value != null ? `1 div = ${num(divine.value)} ex` : "Trade";
   const ready = data && data.sell ? data.sell.ready : 0;
-  return `<button class="tline" data-trade-toggle><span>${esc(rate)}</span>${divine ? changeHtml(divine.changePct) : ""}<span>· ${ready} band${ready === 1 ? "" : "s"} ready</span><i>${tradeOpen ? "▾" : "›"}</i></button>`;
+  return `<button class="tline" data-trade-toggle><span>${esc(rate)}</span>${divine ? changeHtml(divine.changePct) : ""}<span>· ${ready} band${ready === 1 ? "" : "s"} ready</span><i>${tradeExpanded(lead) ? "▾" : "›"}</i></button>`;
 }
 
-function tradeHtml() {
+function tradeHtml(lead) {
   const data = tradeData;
-  if (!data) return `${tradeLineHtml(null)}<div class="tbody"><div class="lab hlab">Trade</div><div class="empty">Reading prices…</div></div>`;
-  return `${tradeLineHtml(data)}<div class="tbody"><div class="lab hlab">Trade</div><div class="epulse">${pulseRowsHtml(data.pulse)}</div><div class="lab hlab">Ready to sell <span class="fine">tap to copy the search</span></div><div class="sells">${sellRowsHtml(data.sell)}</div>${studyHtml(data.study)}</div>`;
+  if (!data) return `${tradeLineHtml(null, lead)}<div class="tbody"><div class="lab hlab">Trade</div><div class="empty">Reading prices…</div></div>`;
+  return `${tradeLineHtml(data, lead)}<div class="tbody"><div class="lab hlab">Trade</div><div class="epulse">${pulseRowsHtml(data.pulse)}</div><div class="lab hlab">Ready to sell <span class="fine">tap to copy the search</span></div><div class="sells">${sellRowsHtml(data.sell)}</div>${studyHtml(data.study)}</div>`;
 }
 
 async function copyBand(id, itemClass) {
@@ -311,7 +325,7 @@ document.addEventListener("click", (event) => {
   if (band) return void copyBand(band.dataset.band, band.dataset.class);
   const toggle = target.closest("[data-trade-toggle]");
   if (toggle) {
-    tradeOpen = !tradeOpen;
+    tradeOpen = !tradeExpanded(hideoutLead(state.maps));
     return void render();
   }
   const pulse = target.closest("[data-pulse]");

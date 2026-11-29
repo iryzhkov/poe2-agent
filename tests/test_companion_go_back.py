@@ -108,13 +108,17 @@ def test_boss_prep_says_only_what_the_notes_source_against_the_build_check():
     check = {"level": 12, "verdict": "warn", "resist": "cold", "shortfall": 12}
     gap = boss_prep(SHIPPED, "G1_15", 12, {"check": check}, {})
     assert gap["state"] == "gap" and gap["words"] == "Count Geonor: cold −12% · level 12 of 14 · get cold res"
+    # The one line read from a metre away leads with what to do, the figures follow.
+    assert (gap["headline"], gap["detail"]) == ("Get cold resistance before Count Geonor", "now: cold −12% · level 12 of 14")
     ready = boss_prep(SHIPPED, "G1_15", 15, {"check": {**check, "shortfall": 0}}, {})
     assert (ready["state"], ready["words"]) == ("ready", "Count Geonor: ready · cold capped")
+    assert (ready["headline"], ready["detail"]) == ("Ready for Count Geonor", "cold capped")
     # Per-element figures win over the weakest element: fire is short, cold is capped.
     mixed = boss_prep(SHIPPED, "G1_15", 15, {"check": {**check, "resist": "fire", "shortfall": 20, "resists": {"fire": 20, "cold": 0, "lightning": 5}}}, {})
     assert mixed["state"] == "ready"
     blind = boss_prep(SHIPPED, "G1_15", 15, None, {})
     assert (blind["state"], blind["words"]) == ("unknown", "Count Geonor: cold res matters · no build check")
+    assert blind["headline"] == "Cold res matters for Count Geonor"
     danger = boss_prep(SHIPPED, "G1_15", 15, {"check": {**check, "shortfall": 0, "verdict": "danger", "danger": "EHP below the boss's hit"}}, {})
     assert danger["state"] == "gap" and "build check: EHP below the boss's hit" in danger["words"]
     # Unsourced bosses stay neutral, and nothing is said once the boss is beaten or far away.

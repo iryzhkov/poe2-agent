@@ -29,8 +29,13 @@ each went against your baseline, with the upgrade icons on the zones that have o
 |---|---|
 | ![An upgrade still to do in Deshar](docs/images/field-upgrade-ipad.webp) | ![The same on a phone](docs/images/field-upgrade-phone.webp) |
 
-**Exits, including locked ones.** The number of exits still to find, with one door per exit: found,
-to find, or locked until an objective is done ("0 open left · 1 locked").
+**Exits, including locked ones.** With one exit left to find, its destination in large type ("Find
+Path of Mourning"); with several, how many, with one door per exit: found, to find, or locked until
+an objective is done ("0 open left · 1 locked", with what opens it).
+
+**The next trial.** A small chip in the header until the trial can be done; then a strip under the
+tiles. The log cannot see the trial's key item, so it says "Trial level reached · needs Djinn Barya"
+unless the kill that gives the key was confirmed.
 
 ![Jungle Ruins with one exit found and one locked](docs/images/field-exits-locked-ipad.webp)
 

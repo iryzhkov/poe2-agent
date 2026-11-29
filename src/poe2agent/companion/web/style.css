@@ -614,11 +614,14 @@ button {
 .main:not([data-d="0"]) .tips p + p { display: none; }
 .main:not([data-d="0"]) .tips p { -webkit-line-clamp: 1; line-clamp: 1; }
 .main:not(:is([data-d="0"], [data-d="1"])) .tips { display: none; }
-.main:is([data-d="3"], [data-d="4"], [data-d="5"]) .step.todo { padding: .2em 0; }
-.main:is([data-d="3"], [data-d="4"], [data-d="5"]) .step.todo .st { font-size: 1.75em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.main:is([data-d="3"], [data-d="4"], [data-d="5"]) .step.current { margin-top: .3em; margin-bottom: .3em; }
-.main:is([data-d="4"], [data-d="5"]) .step.done { display: none; }
-.main[data-d="5"] .obj { display: none; }
+.main:is([data-d="3"], [data-d="4"], [data-d="5"], [data-d="6"]) .step.todo { padding: .2em 0; }
+.main:is([data-d="3"], [data-d="4"], [data-d="5"], [data-d="6"]) .step.todo .st { font-size: 1.75em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.main:is([data-d="3"], [data-d="4"], [data-d="5"], [data-d="6"]) .step.current { margin-top: .3em; margin-bottom: .3em; }
+.main:is([data-d="4"], [data-d="5"], [data-d="6"]) .step.done { display: none; }
+.main:is([data-d="5"], [data-d="6"]) .obj { display: none; }
+/* 6, the last: the current step keeps only its words and reward, never its place on the screen. */
+.main[data-d="6"] .step.current :is(.meta, .hint) { display: none; }
+.main[data-d="6"] .step.current { padding-top: .4em; padding-bottom: .4em; }
 .step.cut { display: none; }
 .more { flex: none; padding: .5em 0 .2em 4.1em; font: 700 1.2em/1 Inter, system-ui, sans-serif; letter-spacing: .12em; text-transform: uppercase; color: var(--faint); white-space: nowrap; }
 .more[hidden] { display: none; }
@@ -1735,7 +1738,7 @@ button {
 .kv.noted small { font-size: max(.8em, 9px); }
 .step.skipped .st { font-size: max(1.55em, 9px); }
 .main.nomap[data-d="0"] .step.skipped .st { font-size: max(1.8em, 9px); }
-.main:is([data-d="3"], [data-d="4"], [data-d="5"]) .step.todo .st { font-size: max(1.75em, 9px); }
+.main:is([data-d="3"], [data-d="4"], [data-d="5"], [data-d="6"]) .step.todo .st { font-size: max(1.75em, 9px); }
 /* A footer part's label keeps its width; only the words after it are cut short. */
 .foot .shrink > .lab { flex: none; }
 /* ---------- several upgrades in one zone ---------- */
@@ -1775,4 +1778,157 @@ button {
   .runhead .leads { align-items: flex-start; }
   /* Air between the last column's box (the checked-item placeholder) and the footer's rule. */
   .cols.town, .cols.report { padding-bottom: 1.6em; }
+}
+
+/* ---------- the glance, second pass ---------- */
+/* Colour language, everywhere on the page: amber is a thing to do in this zone, red is under level
+   or behind, green is ahead or all clear, grey is nothing to do. */
+
+/* Header chips: one row, one height, one gap, one type size. Points waiting to be spent are a thing to
+   do (amber); the trial chip is grey until the trial can be done (then it is the strip under the
+   tiles). A zone that is not good for levelling has no XP tag at all, so no gap is left for it. */
+.labrow { column-gap: .8em; }
+/* A tile that leads with words gives them its whole width, so a short line never wraps early. */
+.tile.tzone.wordy .tbx, .tile.texit.one .tbx { width: 100%; }
+/* A line-clamped box is sized to its content, not stretched: it is given the width explicitly. */
+.tile.tzone.wordy .tbx > b, .tile.texit.one .tbx > b { width: 100%; }
+.labrow > .lab { margin-right: .4em; }
+.labrow > .lvl, .labrow > .lvl.under, .labrow > .xp, .labrow > .ptchip, .labrow > .trchip {
+  box-sizing: border-box; display: inline-flex; align-items: center; gap: .35em; height: 1.75em; padding: 0 .5em;
+  border-radius: .3em; font: 800 max(1.6em, 9px)/1 "Inter Tight", Inter, sans-serif; letter-spacing: .03em; white-space: nowrap;
+}
+.labrow > .lvl.under { box-shadow: none; }
+.labrow .ico { width: 1.15em; height: 1.15em; stroke-width: 2.2; }
+.labrow > .xp.off { display: none; }
+.ptchip.todo { text-transform: none; color: var(--here); background: #1c1a10; box-shadow: inset 0 0 0 .1em var(--here); }
+.trchip { color: #8a8a8a; box-shadow: inset 0 0 0 .1em #444; }
+.trchip .ico { color: inherit; }
+.trchip.bad { color: var(--bad); box-shadow: inset 0 0 0 .1em var(--bad); }
+
+/* No baseline is a note, not a state: small grey words where the pace chip would be. */
+.pchip.none { padding: 0; background: none; font: 700 max(1.3em, 11px)/1.3 Inter, system-ui, sans-serif; letter-spacing: .1em; color: var(--faint); }
+.lead em.none { font: 700 max(1.4em, 11px)/1.3 Inter, system-ui, sans-serif; letter-spacing: .1em; color: var(--faint); }
+
+/* The current zone's name on the strip is cut with an ellipsis when the segment cannot hold it whole. */
+.seg.current .sl.ell { display: flex; align-items: center; max-width: calc(100% - 1.6em); }
+.seg.current .sl.ell .sln { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.seg.current .sl.ell .mk { flex: none; }
+
+/* The twin gives way before the steps do: the current step always keeps its room under it. */
+.glance2 { flex: 0 1 auto; min-height: 0; }
+.twin { flex: 0 1 34cqh; height: auto; min-height: 20cqh; }
+.twin.banded { min-height: 28cqh; } /* the band takes its share; the tiles keep room for their lines */
+.main.withups { min-height: 17em; }
+/* Room under the list for the 44 px hit area of the row that opens it, so its overhang never reads as
+   a list too tall for its column (app.js fit). */
+.main.withups .left { padding-bottom: 18px; }
+
+/* No exits recorded: the upgrade tile takes the width, and the exits say so in one quiet line. */
+.twin.noexit { grid-template-areas: "band" "a" "b"; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; }
+.tile.texit.line { container-type: normal; min-height: 0; padding: .5em .2em 0; text-align: left; }
+.tile.texit.line .tbx { flex-direction: row; align-items: baseline; gap: 1.2em; }
+.tile.texit.line .tbx > b.say { font-size: max(2em, 14px); line-height: 1.24; color: #8a8a8a; }
+.tile.texit.line .tbx > span { font-size: max(1.2em, 10px); }
+
+/* One exit to find: "Find Bone Pits" in large amber type, the count small above it. */
+.tile.texit.one .tbx { gap: .6em; }
+.tile.texit.one .tbx > strong { display: flex; align-items: center; gap: .7em; font: 800 max(min(9cqh, 4.4cqw), 12px)/1.2 Inter, system-ui, sans-serif; letter-spacing: .08em; color: var(--here); }
+.tile.texit.one .tbx > strong em { font-style: normal; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tile.texit.one .pips { display: flex; gap: .35em; }
+.tile.texit.one .pip { width: .75em; height: 1.05em; border-radius: .2em .2em .05em .05em; box-shadow: inset 0 0 0 .14em var(--here); }
+.tile.texit.one .pip.on { box-shadow: none; }
+.tile.texit.one .pip.locked { box-shadow: inset 0 0 0 .14em #5a5a5a; }
+.tile.texit.one .tbx > b.say { font-size: min(21cqh, 8.5cqw); line-height: 1.1; color: var(--here); white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+/* Several: the count is smaller and the names are white and readable. */
+.tile.texit.several .xnum > b { font-size: 58cqh; }
+.tile.texit.several .tbx > .xnames { font: 700 max(min(8cqh, 3.6cqw), 13px)/1.25 Inter, system-ui, sans-serif; letter-spacing: .02em; text-transform: none; color: var(--ink); white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+/* A locked exit's condition wraps onto two lines, left aligned, and is never cut mid-word. */
+.tile.texit.wait .tbx > .why { white-space: normal; text-align: left; letter-spacing: .04em; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+
+/* A return trip after work in this zone: the work leads, "Then return to …" follows in bold. */
+.tile.tzone.todo.trip.then .tbx > .thn { font: 800 max(min(9cqh, 4.2cqw), 12px)/1.2 "Inter Tight", Inter, sans-serif; letter-spacing: .02em; text-transform: none; opacity: 1; -webkit-line-clamp: 1; line-clamp: 1; }
+
+/* An upgrade figure fits its tile's width too, so three characters ("+20", "+30%") are never cut. */
+.tile.tzone.todo .tbx > b { padding-right: .06em; }
+.tile.tzone.todo:not(.wordy) .tbx > b { font-size: min(50cqh, 19cqw); }
+
+/* The strip under the tiles: one large line of what to do and, under it, the detail at a size that
+   reads (at least 16 px). Amber while it is a thing to do, red when the build check says wait. */
+.glance2 .grow.solo { height: 11.5em; }
+.gslot.trial .trrow > .ico, .gslot.prep .prow > .ico { width: 5em; height: 5em; }
+.gslot.trial .trx2, .gslot.prep .prx { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: .25em; }
+.gslot.trial .trw, .gslot.prep .prx b { max-width: none; font: 800 4.8em/1.15 "Inter Tight", Inter, sans-serif; letter-spacing: -.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gslot.trial .trd, .gslot.prep .prx span { flex: none; align-self: stretch; font: 600 max(2.2em, 16px)/1.25 Inter, system-ui, sans-serif; color: var(--soft); display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gslot.trial.todo, .gslot.prep.gap { background: #1c1a10; box-shadow: inset .5em 0 0 var(--here), inset 0 0 0 2px #4a3f1a; padding-left: 1.6em; }
+.gslot.trial.todo .trrow > .ico, .gslot.trial.todo .trw { color: var(--here); }
+.gslot.trial.danger { box-shadow: inset .5em 0 0 var(--bad), inset 0 0 0 2px #4a1a1a; padding-left: 1.6em; }
+.gslot.trial.danger .trrow > .ico, .gslot.trial.danger .trw { color: var(--bad); }
+
+/* Under the current step the next ones follow at a lower weight while the column has room. */
+.step.todo.peek { min-height: max(3.8em, 44px); padding: .1em 0; }
+.step.peek .st { font: 600 max(1.9em, 9px)/1.15 Inter, system-ui, sans-serif; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.step.peek .num { border-color: #555; color: var(--dim); font-size: max(1.3em, 9px); }
+.step.peek .rw { display: none; }
+.main.withups .step.current { margin-bottom: .4em; }
+
+/* In dimmed town the first zone of "Next up" stays at medium brightness: where to go is still read. */
+.scr.dim .cols > .col:has(.nz.first):not(:has(.rews)):not(:has(.actrun)) { opacity: 1; }
+.scr.dim .cols > .col:has(.nz.first):not(:has(.rews)):not(:has(.actrun)) > *:not(:has(.nz.first)) { opacity: .08; }
+.scr.dim .nz:not(.first) { opacity: .08; }
+.scr.dim .nz.first { opacity: 1; }
+.scr.dim .nz.first .n { color: #9a9a9a; }
+.scr.dim .nz.first :is(.o, small) { opacity: .08; }
+
+/* The Run view on a portrait screen reads top to bottom: pace by act, then the splits of the act
+   picked, so the split list sits within the first screen; the predicted finish, where time went and
+   the upgrades and runs follow. */
+@container app (orientation: portrait) {
+  .cols.report { row-gap: 0; }
+  .cols.report > .col { display: contents; }
+  .cols.report > .col > .sub { order: 1; }
+  .cols.report > .col:last-child > * { order: 2; }
+  .cols.report > .col:nth-child(2) > :first-child, .cols.report > .col:last-child > :first-child { margin-top: 3em; }
+}
+
+/* A short landscape window (a phone on its side) keeps its own twin: it takes the height left. */
+@container app (orientation: landscape) and (max-height: 500px) {
+  .glance2 { flex: 1 1 auto; }
+  .twin, .twin.banded { flex: 1 1 auto; min-height: 0; }
+  /* No room for a line under the tile: "No exits" sits beside it. */
+  .twin.noexit { grid-template-areas: "band band" "a b"; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr); }
+  .tile.texit.line { padding: 0 0 0 1em; }
+  .tile.texit.line .tbx { flex-direction: column; gap: .3em; }
+}
+
+/* A portrait tablet: the Field view fits one screen and never scrolls. The tiles have a capped
+   height, the strip under them a fixed one, and the steps and notes take what is left; whole rows
+   and sections give way (app.js fit) rather than being cut through. */
+@container app (orientation: portrait) and (min-width: 601px) {
+  .scr[data-view="field"]:has(#field > .main.withups) { overflow-y: hidden; }
+  .scr[data-view="field"]:has(#field > .main.withups) #field { flex: 1 1 auto; min-height: 0; }
+  .twin { flex: 0 1 40cqh; height: auto; min-height: 22cqh; }
+  .twin.banded { min-height: 28cqh; }
+  .twin.noexit { flex-basis: 30cqh; grid-template-rows: auto minmax(0, 1fr) auto; }
+  .main.withups { flex: 1 1 0; min-height: 20em; overflow: hidden; }
+  .main.withups .left { flex: 0 1 auto; min-height: 0; overflow: hidden; }
+  .main.withups .aside { flex: 1 1 0; min-height: 0; overflow: hidden; }
+}
+
+/* A phone: ahead or behind the best run is a full-width coloured strip under the zone name; the
+   tiles below give up the height. The strip's caret keeps clear of the timers above it. */
+@container app (orientation: portrait) and (max-width: 600px) {
+  .zrow { flex-wrap: wrap; row-gap: 1em; }
+  .pchip:not(.none) { flex: 0 0 100%; order: 2; box-sizing: border-box; padding: .3em .4em; border-radius: .3em; text-align: center; font-size: 3.4em; }
+  .glance2 { flex: 1 0 auto; }
+  .twin { flex: 1 0 auto; min-height: 50cqh; }
+  .twin.noexit { grid-template-rows: auto minmax(0, 1fr) auto; }
+  .hero.split { padding-bottom: 2.4em; }
+  .tile.texit.line { justify-content: center; padding-top: .8em; }
+  .tile.texit.one .tbx > b.say { font-size: min(14cqh, 11cqw); }
+  .tile.tzone.todo.wordy .tbx > b { font-size: min(14cqh, 11cqw); }
+  .tile.texit.several .xnum > b { font-size: 36cqh; }
+  .tile.tzone.todo:not(.wordy) .tbx > b { font-size: min(38cqh, 27cqw); }
+  .tile.texit.wait .tbx { align-items: stretch; }
+  .labrow { column-gap: .6em; height: max(3.4em, 26px); }
+  .labrow > .lvl, .labrow > .lvl.under, .labrow > .xp, .labrow > .ptchip, .labrow > .trchip { font-size: max(1.6em, 11px); }
 }

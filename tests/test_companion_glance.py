@@ -158,6 +158,23 @@ def test_next_trial_says_where_when_and_with_what():
     assert next_trial(shipped, "G3_5", {}, [*visits, {"area": "G3_10", "entered": 20}], 4, 45, None) is None, "both trials done"
 
 
+def test_next_trial_says_where_the_key_drops_and_never_assumes_it_is_held():
+    from poe2agent.companion.views import next_trial
+
+    shipped = Content()
+    town = next_trial(shipped, "G2_town", {}, [], 0, 25, None)
+    assert town is not None and town["ready"] is True
+    assert (town["keyHeld"], town["keyHere"]) == (None, False), "level reached says nothing about the Djinn Barya"
+    for zone in ("G2_2", "G2_8"):
+        here = next_trial(shipped, zone, {}, [], 0, 20, None)
+        assert here is not None and here["keyHere"] is True, zone
+    killed = {"Balbala, the Traitor": {"status": "confirmed", "confirmed": 1}}
+    held = next_trial(shipped, "G2_town", killed, [], 0, 25, None)
+    assert held is not None and held["keyHeld"] is True, "a confirmed Balbala kill gives the key"
+    chaos = next_trial(shipped, "G3_5", {}, [{"area": "G2_13", "entered": 10}], 2, 33, None)
+    assert chaos is not None and (chaos["keyHere"], chaos["keyHeld"]) == (True, None), "Xyclucian drops the Ultimatum in the Chimeral Wetlands"
+
+
 def test_projection_adds_the_baselines_remaining_splits_made_worse():
     from poe2agent.companion.views import PROJECTION_FACTOR, project_act
 

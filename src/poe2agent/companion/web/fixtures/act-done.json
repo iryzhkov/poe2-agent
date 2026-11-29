@@ -768,6 +768,8 @@
    "areaLevel": 22,
    "key": "Djinn Barya",
    "keyFrom": "Balbala in the Traitor's Passage, or the two vultures in Deshar",
+   "keyHeld": true,
+   "keyHere": false,
    "number": 1,
    "level": 28,
    "planLevel": null,
