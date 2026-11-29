@@ -1,0 +1,1622 @@
+{
+ "example": true,
+ "note": "Synthetic example data: a made-up character and trial. After a run in a stretch of runs getting slower: the trends say so in red.",
+ "state": {
+  "now": 1795227739.0,
+  "mode": "field",
+  "area": "G2_13",
+  "zoneName": "Trial of the Sekhemas",
+  "act": "Act II",
+  "areaLevel": 65,
+  "zoneSeconds": 20.0,
+  "objective": "Complete the trial for the first Ascendancy.",
+  "steps": [
+   {
+    "text": "Take the waypoint on the first visit",
+    "kind": "waypoint",
+    "at": "S",
+    "atConfidence": "medium",
+    "index": 0,
+    "id": "0",
+    "status": "current",
+    "auto": false,
+    "marked": null
+   },
+   {
+    "text": "Come back around level 28",
+    "index": 1,
+    "id": "1",
+    "status": "todo",
+    "auto": false,
+    "marked": null
+   },
+   {
+    "text": "Pick the level 28 Djinn Barya, not the level 22 one",
+    "index": 2,
+    "id": "2",
+    "status": "todo",
+    "auto": false,
+    "marked": null
+   },
+   {
+    "text": "Prefer Ritual, then Chalice, Hourglass, Gauntlet rooms",
+    "index": 3,
+    "id": "3",
+    "status": "todo",
+    "auto": false,
+    "marked": null
+   },
+   {
+    "text": "Finish the trial and ascend",
+    "index": 4,
+    "id": "4",
+    "status": "todo",
+    "auto": false,
+    "marked": null
+   }
+  ],
+  "noNotes": false,
+  "routePosition": {
+   "index": 16,
+   "count": 17
+  },
+  "exits": null,
+  "levelling": null,
+  "tips": [
+   "First Ascendancy is a big power spike; most runs take it before Jamanra.",
+   "Hourglass: kill rares to add time."
+  ],
+  "layout": {
+   "shape": "branching",
+   "entrance": "S",
+   "confidence": "medium",
+   "note": "Room-by-room trial; you choose the next room on a small map. Sketch frame: entrance drawn at S; the real zone rotates or mirrors by seed, so read compass points relative to where you enter.",
+   "pois": []
+  },
+  "yourNote": null,
+  "yourNoteScope": null,
+  "sources": [
+   "https://domistae.github.io/poe2-leveling/poe2_act2_guide.html",
+   "https://maxroll.gg/poe2/getting-started/path-of-exile-2-campaign-guide",
+   "https://poe2db.tw/us/Act_2",
+   "https://web.archive.org/web/20260109134343/https://mobalytics.gg/poe-2/guides/campaign-layout-act-2"
+  ],
+  "contentRevision": "0.5.5 r5",
+  "contentVersion": {
+   "notesPatch": "0.5.5",
+   "dataVersion": null,
+   "dataPatch": null,
+   "newer": false,
+   "message": "zone notes are for 0.5.5; no game data installed to compare with"
+  },
+  "game": {
+   "lastLine": 1795227719.0,
+   "running": true,
+   "quietSeconds": 0
+  },
+  "filterStage": null,
+  "filterWarning": null,
+  "rewardsToCollect": [],
+  "nextZones": [
+   {
+    "id": "G2_12",
+    "name": "Dreadnought",
+    "objective": "Kill Jamanra, the Abomination to finish the act.",
+    "levelling": null,
+    "areaLevel": 31
+   }
+  ],
+  "filter": null,
+  "afk": false,
+  "afkSince": null,
+  "afkReason": null,
+  "controller": false,
+  "zoneAfkSeconds": 0.0,
+  "run": null,
+  "buildPlan": null,
+  "sideBosses": [],
+  "upgrades": {
+   "act": "Act II",
+   "items": [
+    {
+     "name": "Kabala, Constrictor Queen",
+     "upgrade": "+2 passives",
+     "kind": "passives",
+     "reward": "+2 Passive Skill Points and 2 Weapon Set Passive Skill Points (Book of Specialisation)",
+     "zone": "G2_4_1",
+     "zoneName": "Keth",
+     "here": false,
+     "status": "open",
+     "progress": "open",
+     "manual": false,
+     "auto": false,
+     "verdict": "must",
+     "confidence": "high",
+     "options": null,
+     "pick": null,
+     "choice": null
+    },
+    {
+     "name": "Relic Altar (Ancient Vows)",
+     "upgrade": "+1 charm slot",
+     "kind": "charm",
+     "reward": "+1 Charm Slot and a charm buff choice",
+     "zone": "G2_6",
+     "zoneName": "Valley of the Titans",
+     "here": false,
+     "status": "open",
+     "progress": "open",
+     "manual": true,
+     "auto": false,
+     "verdict": "must",
+     "confidence": "high",
+     "options": [
+      {
+       "id": "duration",
+       "label": "+30% charm duration",
+       "kind": "charm"
+      },
+      {
+       "id": "other",
+       "label": "other charm buff",
+       "kind": "charm"
+      }
+     ],
+     "pick": "Pick 1 of 2: +30% charm duration · other charm buff",
+     "choice": null
+    },
+    {
+     "name": "Fallen Dekhara (Tradition's Toll)",
+     "upgrade": "+2 passives",
+     "kind": "passives",
+     "reward": "+2 Passive Skill Points and 2 Weapon Set Passive Skill Points (Book of Specialisation)",
+     "zone": "G2_8",
+     "zoneName": "Deshar",
+     "here": false,
+     "status": "open",
+     "progress": "open",
+     "manual": true,
+     "auto": false,
+     "verdict": "must",
+     "confidence": "high",
+     "options": null,
+     "pick": null,
+     "choice": null
+    },
+    {
+     "name": "Sisters of Garukhan",
+     "upgrade": "+10% lightning res",
+     "kind": "lightning",
+     "reward": "+10% Lightning Resistance",
+     "zone": "G2_9_2",
+     "zoneName": "The Spires of Deshar",
+     "here": false,
+     "status": "open",
+     "progress": "open",
+     "manual": true,
+     "auto": false,
+     "verdict": "must",
+     "confidence": "high",
+     "options": null,
+     "pick": null,
+     "choice": null
+    },
+    {
+     "name": "Trial of the Sekhemas",
+     "upgrade": "+2 ascendancy",
+     "kind": "ascendancy",
+     "reward": "2 Ascendancy Passive Skill Points (needs a Djinn Barya)",
+     "zone": "G2_13",
+     "zoneName": "Trial of the Sekhemas",
+     "here": true,
+     "status": "here",
+     "progress": "open",
+     "manual": true,
+     "auto": false,
+     "verdict": "must",
+     "confidence": "high",
+     "options": null,
+     "pick": null,
+     "choice": null
+    }
+   ],
+   "done": 0,
+   "open": 5,
+   "missed": 0,
+   "total": 5,
+   "earlier": [],
+   "earlierMissing": 0,
+   "ascendancy": 0
+  },
+  "nextTrial": null,
+  "zoneComplete": false,
+  "leftBehind": null,
+  "lastAct": null,
+  "levelAdvice": null,
+  "visitingAhead": null,
+  "orderHint": null,
+  "goBack": [],
+  "maps": null,
+  "bossPrep": null,
+  "trial": {
+   "kind": "sekhema",
+   "phase": "summary",
+   "id": 9,
+   "title": "Trial of the Sekhemas",
+   "mode": "endgame",
+   "character": {
+    "name": "ExampleSorceress",
+    "class": "Sorceress",
+    "ascendancy": "Stormweaver",
+    "classWords": "Stormweaver"
+   },
+   "version": "Example League · patch 0.4",
+   "outcome": "completed",
+   "outcomeWords": "Completed",
+   "seconds": 1259,
+   "ended": 1795227719.0,
+   "best": {
+    "overall": 971,
+    "class": 971
+   },
+   "delta": {
+    "overall": 288,
+    "class": 288
+   },
+   "tone": {
+    "overall": "bad",
+    "class": "bad"
+   },
+   "pb": false,
+   "pbClass": false,
+   "first": false,
+   "par": {
+    "median": 1078,
+    "band": 86,
+    "delta": 181,
+    "tone": "bad"
+   },
+   "floors": [
+    {
+     "index": 1,
+     "number": 1,
+     "name": "Caverns",
+     "boss": "Rattlecage",
+     "seconds": 721,
+     "done": true,
+     "best": {
+      "overall": 554,
+      "class": 554
+     },
+     "delta": {
+      "overall": 167,
+      "class": 167
+     },
+     "tone": {
+      "overall": "bad",
+      "class": "bad"
+     },
+     "par": {
+      "median": 602,
+      "band": 48,
+      "delta": 119,
+      "tone": "bad"
+     }
+    },
+    {
+     "index": 2,
+     "number": 2,
+     "name": "Ruins",
+     "boss": "Terracotta Sentinels",
+     "seconds": 493,
+     "done": true,
+     "best": {
+      "overall": 372,
+      "class": 372
+     },
+     "delta": {
+      "overall": 121,
+      "class": 121
+     },
+     "tone": {
+      "overall": "bad",
+      "class": "bad"
+     },
+     "par": {
+      "median": 431,
+      "band": 34,
+      "delta": 62,
+      "tone": "bad"
+     }
+    }
+   ],
+   "segments": [
+    {
+     "seq": 1,
+     "floor": 1,
+     "key": "escape@1",
+     "type": "escape",
+     "label": "Escape",
+     "icon": "escape",
+     "seconds": 51,
+     "median": 39,
+     "band": 3,
+     "delta": 12,
+     "tone": "bad",
+     "fallback": false,
+     "pb": false,
+     "result": null,
+     "provisional": null
+    },
+    {
+     "seq": 2,
+     "floor": 1,
+     "key": "ritual@1",
+     "type": "ritual",
+     "label": "Ritual",
+     "icon": "ritual",
+     "seconds": 125,
+     "median": 100,
+     "band": 8,
+     "delta": 25,
+     "tone": "bad",
+     "fallback": false,
+     "pb": false,
+     "result": null,
+     "provisional": null
+    },
+    {
+     "seq": 3,
+     "floor": 1,
+     "key": "unknown@1",
+     "type": "unknown",
+     "label": "Unknown",
+     "icon": "unknown",
+     "seconds": 129,
+     "median": null,
+     "band": null,
+     "delta": null,
+     "tone": null,
+     "fallback": false,
+     "pb": false,
+     "result": null,
+     "provisional": null
+    },
+    {
+     "seq": 4,
+     "floor": 1,
+     "key": "escape@1",
+     "type": "escape",
+     "label": "Escape",
+     "icon": "escape",
+     "seconds": 40,
+     "median": 39,
+     "band": 3,
+     "delta": 1,
+     "tone": "even",
+     "fallback": false,
+     "pb": false,
+     "result": null,
+     "provisional": null
+    },
+    {
+     "seq": 5,
+     "floor": 1,
+     "key": "chalice@1",
+     "type": "chalice",
+     "label": "Chalice",
+     "icon": "chalice",
+     "seconds": 107,
+     "median": 95,
+     "band": 8,
+     "delta": 12,
+     "tone": "bad",
+     "fallback": false,
+     "pb": false,
+     "result": null,
+     "provisional": null
+    },
+    {
+     "seq": 6,
+     "floor": 1,
+     "key": "merchant@1",
+     "type": "merchant",
+     "label": "Merchant",
+     "icon": "merchant",
+     "seconds": 56,
+     "median": null,
+     "band": null,
+     "delta": null,
+     "tone": null,
+     "fallback": false,
+     "pb": false,
+     "result": null,
+     "provisional": null
+    },
+    {
+     "seq": 7,
+     "floor": 1,
+     "key": "hourglass@1",
+     "type": "hourglass",
+     "label": "Hourglass",
+     "icon": "hourglass",
+     "seconds": 85,
+     "median": 77,
+     "band": 6,
+     "delta": 8,
+     "tone": "bad",
+     "fallback": false,
+     "pb": false,
+     "result": null,
+     "provisional": null
+    },
+    {
+     "seq": 8,
+     "floor": 1,
+     "key": "boss1",
+     "type": "boss",
+     "label": "Rattlecage",
+     "icon": "boss",
+     "seconds": 128,
+     "median": 109,
+     "band": 9,
+     "delta": 19,
+     "tone": "bad",
+     "fallback": false,
+     "pb": false,
+     "result": null,
+     "provisional": null
+    },
+    {
+     "seq": 1,
+     "floor": 2,
+     "key": "ritual@2",
+     "type": "ritual",
+     "label": "Ritual",
+     "icon": "ritual",
+     "seconds": 108,
+     "median": 94,
+     "band": 8,
+     "delta": 14,
+     "tone": "bad",
+     "fallback": false,
+     "pb": false,
+     "result": null,
+     "provisional": null
+    },
+    {
+     "seq": 2,
+     "floor": 2,
+     "key": "escape@2",
+     "type": "escape",
+     "label": "Escape",
+     "icon": "escape",
+     "seconds": 45,
+     "median": 40,
+     "band": 3,
+     "delta": 5,
+     "tone": "bad",
+     "fallback": false,
+     "pb": false,
+     "result": null,
+     "provisional": null
+    },
+    {
+     "seq": 3,
+     "floor": 2,
+     "key": "room@2",
+     "type": "room",
+     "label": "Other room",
+     "icon": "room",
+     "seconds": 66,
+     "median": 57,
+     "band": 5,
+     "delta": 9,
+     "tone": "bad",
+     "fallback": false,
+     "pb": false,
+     "result": null,
+     "provisional": null
+    },
+    {
+     "seq": 4,
+     "floor": 2,
+     "key": "chalice@2",
+     "type": "chalice",
+     "label": "Chalice",
+     "icon": "chalice",
+     "seconds": 113,
+     "median": 102,
+     "band": 8,
+     "delta": 11,
+     "tone": "bad",
+     "fallback": false,
+     "pb": false,
+     "result": null,
+     "provisional": null
+    },
+    {
+     "seq": 5,
+     "floor": 2,
+     "key": "boss2",
+     "type": "boss",
+     "label": "Terracotta Sentinels",
+     "icon": "boss",
+     "seconds": 161,
+     "median": 135,
+     "band": 11,
+     "delta": 26,
+     "tone": "bad",
+     "fallback": false,
+     "pb": false,
+     "result": null,
+     "provisional": null
+    }
+   ],
+   "types": [
+    {
+     "key": "escape@1",
+     "label": "Escape",
+     "icon": "escape",
+     "floor": 1,
+     "fallback": false,
+     "count": 18,
+     "median": 39,
+     "best": 27,
+     "spread": 13,
+     "consistency": "loose",
+     "trend": "slower",
+     "trendBy": 10,
+     "band": 3,
+     "recent": {
+      "trials": 5,
+      "low": 36,
+      "high": 46,
+      "spread": 5,
+      "consistent": false
+     },
+     "trials": 9,
+     "series": [
+      {
+       "id": 1,
+       "seconds": 34,
+       "rooms": 2,
+       "current": false
+      },
+      {
+       "id": 2,
+       "seconds": 32,
+       "rooms": 2,
+       "current": false
+      },
+      {
+       "id": 3,
+       "seconds": 36,
+       "rooms": 2,
+       "current": false
+      },
+      {
+       "id": 4,
+       "seconds": 34,
+       "rooms": 2,
+       "current": false
+      },
+      {
+       "id": 5,
+       "seconds": 36,
+       "rooms": 2,
+       "current": false
+      },
+      {
+       "id": 6,
+       "seconds": 40,
+       "rooms": 2,
+       "current": false
+      },
+      {
+       "id": 7,
+       "seconds": 42,
+       "rooms": 2,
+       "current": false
+      },
+      {
+       "id": 8,
+       "seconds": 46,
+       "rooms": 2,
+       "current": false
+      },
+      {
+       "id": 9,
+       "seconds": 46,
+       "rooms": 2,
+       "current": true,
+       "tone": "bad"
+      }
+     ]
+    },
+    {
+     "key": "ritual@1",
+     "label": "Ritual",
+     "icon": "ritual",
+     "floor": 1,
+     "fallback": false,
+     "count": 9,
+     "median": 100,
+     "best": 90,
+     "spread": 14,
+     "consistency": "tight",
+     "trend": "slower",
+     "trendBy": 14,
+     "band": 8,
+     "recent": {
+      "trials": 5,
+      "low": 97,
+      "high": 125,
+      "spread": 14,
+      "consistent": false
+     },
+     "trials": 9,
+     "series": [
+      {
+       "id": 1,
+       "seconds": 97,
+       "rooms": 1,
+       "current": false
+      },
+      {
+       "id": 2,
+       "seconds": 95,
+       "rooms": 1,
+       "current": false
+      },
+      {
+       "id": 3,
+       "seconds": 90,
+       "rooms": 1,
+       "current": false
+      },
+      {
+       "id": 4,
+       "seconds": 100,
+       "rooms": 1,
+       "current": false
+      },
+      {
+       "id": 5,
+       "seconds": 100,
+       "rooms": 1,
+       "current": false
+      },
+      {
+       "id": 6,
+       "seconds": 97,
+       "rooms": 1,
+       "current": false
+      },
+      {
+       "id": 7,
+       "seconds": 108,
+       "rooms": 1,
+       "current": false
+      },
+      {
+       "id": 8,
+       "seconds": 111,
+       "rooms": 1,
+       "current": false
+      },
+      {
+       "id": 9,
+       "seconds": 125,
+       "rooms": 1,
+       "current": true,
+       "tone": "bad"
+      }
+     ]
+    },
+    {
+     "key": "chalice@1",
+     "label": "Chalice",
+     "icon": "chalice",
+     "floor": 1,
+     "fallback": false,
+     "count": 9,
+     "median": 95,
+     "best": 81,
+     "spread": 20,
+     "consistency": "loose",
+     "trend": "slower",
+     "trendBy": 20,
+     "band": 8,
+     "recent": {
+      "trials": 5,
+      "low": 95,
+      "high": 107,
+      "spread": 6,
+      "consistent": true
+     },
+     "trials": 9,
+     "series": [
+      {
+       "id": 1,
+       "seconds": 84,
+       "rooms": 1,
+       "current": false
+      },
+      {
+       "id": 2,
+       "seconds": 87,
+       "rooms": 1,
+       "current": false
+      },
+      {
+       "id": 3,
+       "seconds": 82,
+       "rooms": 1,
+       "current": false
+      },
+      {
+       "id": 4,
+       "seconds": 81,
+       "rooms": 1,
+       "current": false
+      },
+      {
+       "id": 5,
+       "seconds": 95,
+       "rooms": 1,
+       "current": false
+      },
+      {
+       "id": 6,
+       "seconds": 101,
+       "rooms": 1,
+       "current": false
+      },
+      {
+       "id": 7,
+       "seconds": 100,
+       "rooms": 1,
+       "current": false
+      },
+      {
+       "id": 8,
+       "seconds": 105,
+       "rooms": 1,
+       "current": false
+      },
+      {
+       "id": 9,
+       "seconds": 107,
+       "rooms": 1,
+       "current": true,
+       "tone": "bad"
+      }
+     ]
+    },
+    {
+     "key": "hourglass@1",
+     "label": "Hourglass",
+     "icon": "hourglass",
+     "floor": 1,
+     "fallback": false,
+     "count": 9,
+     "median": 77,
+     "best": 63,
+     "spread": 18,
+     "consistency": "loose",
+     "trend": "slower",
+     "trendBy": 18,
+     "band": 6,
+     "recent": {
+      "trials": 5,
+      "low": 77,
+      "high": 91,
+      "spread": 7,
+      "consistent": false
+     },
+     "trials": 9,
+     "series": [
+      {
+       "id": 1,
+       "seconds": 67,
+       "rooms": 1,
+       "current": false
+      },
+      {
+       "id": 2,
+       "seconds": 63,
+       "rooms": 1,
+       "current": false
+      },
+      {
+       "id": 3,
+       "seconds": 68,
+       "rooms": 1,
+       "current": false
+      },
+      {
+       "id": 4,
+       "seconds": 68,
+       "rooms": 1,
+       "current": false
+      },
+      {
+       "id": 5,
+       "seconds": 77,
+       "rooms": 1,
+       "current": false
+      },
+      {
+       "id": 6,
+       "seconds": 83,
+       "rooms": 1,
+       "current": false
+      },
+      {
+       "id": 7,
+       "seconds": 87,
+       "rooms": 1,
+       "current": false
+      },
+      {
+       "id": 8,
+       "seconds": 91,
+       "rooms": 1,
+       "current": false
+      },
+      {
+       "id": 9,
+       "seconds": 85,
+       "rooms": 1,
+       "current": true,
+       "tone": "bad"
+      }
+     ]
+    },
+    {
+     "key": "boss1",
+     "label": "Rattlecage",
+     "icon": "boss",
+     "floor": 1,
+     "fallback": false,
+     "count": 9,
+     "median": 109,
+     "best": 96,
+     "spread": 23,
+     "consistency": "loose",
+     "trend": "slower",
+     "trendBy": 23,
+     "band": 9,
+     "recent": {
+      "trials": 5,
+      "low": 108,
+      "high": 138,
+      "spread": 15,
+      "consistent": false
+     },
+     "trials": 9,
+     "series": [
+      {
+       "id": 1,
+       "seconds": 96,
+       "rooms": 1,
+       "current": false
+      },
+      {
+       "id": 2,
+       "seconds": 109,
+       "rooms": 1,
+       "current": false
+      },
+      {
+       "id": 3,
+       "seconds": 108,
+       "rooms": 1,
+       "current": false
+      },
+      {
+       "id": 4,
+       "seconds": 108,
+       "rooms": 1,
+       "current": false
+      },
+      {
+       "id": 5,
+       "seconds": 108,
+       "rooms": 1,
+       "current": false
+      },
+      {
+       "id": 6,
+       "seconds": 124,
+       "rooms": 1,
+       "current": false
+      },
+      {
+       "id": 7,
+       "seconds": 134,
+       "rooms": 1,
+       "current": false
+      },
+      {
+       "id": 8,
+       "seconds": 138,
+       "rooms": 1,
+       "current": false
+      },
+      {
+       "id": 9,
+       "seconds": 128,
+       "rooms": 1,
+       "current": true,
+       "tone": "bad"
+      }
+     ]
+    },
+    {
+     "key": "ritual@2",
+     "label": "Ritual",
+     "icon": "ritual",
+     "floor": 2,
+     "fallback": false,
+     "count": 9,
+     "median": 94,
+     "best": 80,
+     "spread": 20,
+     "consistency": "loose",
+     "trend": "slower",
+     "trendBy": 20,
+     "band": 8,
+     "recent": {
+      "trials": 5,
+      "low": 94,
+      "high": 115,
+      "spread": 10,
+      "consistent": false
+     },
+     "trials": 9,
+     "series": [
+      {
+       "id": 1,
+       "seconds": 80,
+       "rooms": 1,
+       "current": false
+      },
+      {
+       "id": 2,
+       "seconds": 87,
+       "rooms": 1,
+       "current": false
+      },
+      {
+       "id": 3,
+       "seconds": 87,
+       "rooms": 1,
+       "current": false
+      },
+      {
+       "id": 4,
+       "seconds": 93,
+       "rooms": 1,
+       "current": false
+      },
+      {
+       "id": 5,
+       "seconds": 94,
+       "rooms": 1,
+       "current": false
+      },
+      {
+       "id": 6,
+       "seconds": 105,
+       "rooms": 1,
+       "current": false
+      },
+      {
+       "id": 7,
+       "seconds": 99,
+       "rooms": 1,
+       "current": false
+      },
+      {
+       "id": 8,
+       "seconds": 115,
+       "rooms": 1,
+       "current": false
+      },
+      {
+       "id": 9,
+       "seconds": 108,
+       "rooms": 1,
+       "current": true,
+       "tone": "bad"
+      }
+     ]
+    },
+    {
+     "key": "escape@2",
+     "label": "Escape",
+     "icon": "escape",
+     "floor": 2,
+     "fallback": false,
+     "count": 9,
+     "median": 40,
+     "best": 35,
+     "spread": 7,
+     "consistency": "tight",
+     "trend": "slower",
+     "trendBy": 7,
+     "band": 3,
+     "recent": {
+      "trials": 5,
+      "low": 40,
+      "high": 47,
+      "spread": 4,
+      "consistent": false
+     },
+     "trials": 9,
+     "series": [
+      {
+       "id": 1,
+       "seconds": 35,
+       "rooms": 1,
+       "current": false
+      },
+      {
+       "id": 2,
+       "seconds": 37,
+       "rooms": 1,
+       "current": false
+      },
+      {
+       "id": 3,
+       "seconds": 36,
+       "rooms": 1,
+       "current": false
+      },
+      {
+       "id": 4,
+       "seconds": 36,
+       "rooms": 1,
+       "current": false
+      },
+      {
+       "id": 5,
+       "seconds": 41,
+       "rooms": 1,
+       "current": false
+      },
+      {
+       "id": 6,
+       "seconds": 41,
+       "rooms": 1,
+       "current": false
+      },
+      {
+       "id": 7,
+       "seconds": 40,
+       "rooms": 1,
+       "current": false
+      },
+      {
+       "id": 8,
+       "seconds": 47,
+       "rooms": 1,
+       "current": false
+      },
+      {
+       "id": 9,
+       "seconds": 45,
+       "rooms": 1,
+       "current": true,
+       "tone": "bad"
+      }
+     ]
+    },
+    {
+     "key": "room@2",
+     "label": "Other room",
+     "icon": "room",
+     "floor": 2,
+     "fallback": false,
+     "count": 9,
+     "median": 57,
+     "best": 49,
+     "spread": 12,
+     "consistency": "loose",
+     "trend": "slower",
+     "trendBy": 12,
+     "band": 5,
+     "recent": {
+      "trials": 5,
+      "low": 57,
+      "high": 66,
+      "spread": 4,
+      "consistent": false
+     },
+     "trials": 9,
+     "series": [
+      {
+       "id": 1,
+       "seconds": 49,
+       "rooms": 1,
+       "current": false
+      },
+      {
+       "id": 2,
+       "seconds": 53,
+       "rooms": 1,
+       "current": false
+      },
+      {
+       "id": 3,
+       "seconds": 53,
+       "rooms": 1,
+       "current": false
+      },
+      {
+       "id": 4,
+       "seconds": 52,
+       "rooms": 1,
+       "current": false
+      },
+      {
+       "id": 5,
+       "seconds": 57,
+       "rooms": 1,
+       "current": false
+      },
+      {
+       "id": 6,
+       "seconds": 64,
+       "rooms": 1,
+       "current": false
+      },
+      {
+       "id": 7,
+       "seconds": 63,
+       "rooms": 1,
+       "current": false
+      },
+      {
+       "id": 8,
+       "seconds": 65,
+       "rooms": 1,
+       "current": false
+      },
+      {
+       "id": 9,
+       "seconds": 66,
+       "rooms": 1,
+       "current": true,
+       "tone": "bad"
+      }
+     ]
+    },
+    {
+     "key": "chalice@2",
+     "label": "Chalice",
+     "icon": "chalice",
+     "floor": 2,
+     "fallback": false,
+     "count": 9,
+     "median": 102,
+     "best": 85,
+     "spread": 21,
+     "consistency": "loose",
+     "trend": "slower",
+     "trendBy": 21,
+     "band": 8,
+     "recent": {
+      "trials": 5,
+      "low": 102,
+      "high": 117,
+      "spread": 8,
+      "consistent": false
+     },
+     "trials": 9,
+     "series": [
+      {
+       "id": 1,
+       "seconds": 88,
+       "rooms": 1,
+       "current": false
+      },
+      {
+       "id": 2,
+       "seconds": 97,
+       "rooms": 1,
+       "current": false
+      },
+      {
+       "id": 3,
+       "seconds": 85,
+       "rooms": 1,
+       "current": false
+      },
+      {
+       "id": 4,
+       "seconds": 90,
+       "rooms": 1,
+       "current": false
+      },
+      {
+       "id": 5,
+       "seconds": 104,
+       "rooms": 1,
+       "current": false
+      },
+      {
+       "id": 6,
+       "seconds": 107,
+       "rooms": 1,
+       "current": false
+      },
+      {
+       "id": 7,
+       "seconds": 102,
+       "rooms": 1,
+       "current": false
+      },
+      {
+       "id": 8,
+       "seconds": 117,
+       "rooms": 1,
+       "current": false
+      },
+      {
+       "id": 9,
+       "seconds": 113,
+       "rooms": 1,
+       "current": true,
+       "tone": "bad"
+      }
+     ]
+    },
+    {
+     "key": "boss2",
+     "label": "Terracotta Sentinels",
+     "icon": "boss",
+     "floor": 2,
+     "fallback": false,
+     "count": 9,
+     "median": 135,
+     "best": 120,
+     "spread": 34,
+     "consistency": "loose",
+     "trend": "slower",
+     "trendBy": 34,
+     "band": 11,
+     "recent": {
+      "trials": 5,
+      "low": 135,
+      "high": 175,
+      "spread": 20,
+      "consistent": false
+     },
+     "trials": 9,
+     "series": [
+      {
+       "id": 1,
+       "seconds": 120,
+       "rooms": 1,
+       "current": false
+      },
+      {
+       "id": 2,
+       "seconds": 129,
+       "rooms": 1,
+       "current": false
+      },
+      {
+       "id": 3,
+       "seconds": 125,
+       "rooms": 1,
+       "current": false
+      },
+      {
+       "id": 4,
+       "seconds": 132,
+       "rooms": 1,
+       "current": false
+      },
+      {
+       "id": 5,
+       "seconds": 135,
+       "rooms": 1,
+       "current": false
+      },
+      {
+       "id": 6,
+       "seconds": 147,
+       "rooms": 1,
+       "current": false
+      },
+      {
+       "id": 7,
+       "seconds": 160,
+       "rooms": 1,
+       "current": false
+      },
+      {
+       "id": 8,
+       "seconds": 175,
+       "rooms": 1,
+       "current": false
+      },
+      {
+       "id": 9,
+       "seconds": 161,
+       "rooms": 1,
+       "current": true,
+       "tone": "bad"
+      }
+     ]
+    }
+   ],
+   "whole": {
+    "key": "run",
+    "label": "Whole run",
+    "icon": "run",
+    "count": 9,
+    "median": 1078,
+    "best": 971,
+    "spread": 224,
+    "consistency": "loose",
+    "trend": "slower",
+    "trendBy": 224,
+    "band": 86,
+    "recent": {
+     "trials": 5,
+     "low": 1078,
+     "high": 1273,
+     "spread": 98,
+     "consistent": false
+    },
+    "trials": 9,
+    "series": [
+     {
+      "id": 1,
+      "seconds": 971,
+      "current": false
+     },
+     {
+      "id": 2,
+      "seconds": 1005,
+      "current": false
+     },
+     {
+      "id": 3,
+      "seconds": 988,
+      "current": false
+     },
+     {
+      "id": 4,
+      "seconds": 1008,
+      "current": false
+     },
+     {
+      "id": 5,
+      "seconds": 1078,
+      "current": false
+     },
+     {
+      "id": 6,
+      "seconds": 1152,
+      "current": false
+     },
+     {
+      "id": 7,
+      "seconds": 1181,
+      "current": false
+     },
+     {
+      "id": 8,
+      "seconds": 1273,
+      "current": false
+     },
+     {
+      "id": 9,
+      "seconds": 1259,
+      "current": true,
+      "tone": "bad"
+     }
+    ]
+   },
+   "trials": 9,
+   "deaths": 0,
+   "keys": {
+    "bronze": 1,
+    "silver": 1,
+    "gold": 1
+   },
+   "modifiers": [],
+   "historyWords": "your last 9 trials"
+  },
+  "actDots": [
+   {
+    "zone": "G2_1",
+    "name": "Vastiri Outskirts",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G2_3",
+    "name": "The Halani Gates",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G2_10_1",
+    "name": "Mawdun Quarry",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G2_10_2",
+    "name": "Mawdun Mine",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G2_2",
+    "name": "Traitor's Passage",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G2_5_1",
+    "name": "Mastodon Badlands",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G2_5_2",
+    "name": "The Bone Pits",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G2_4_1",
+    "name": "Keth",
+    "state": "ahead",
+    "mark": "open",
+    "ups": [
+     {
+      "kind": "passives",
+      "upgrade": "+2 passives",
+      "status": "todo"
+     }
+    ]
+   },
+   {
+    "zone": "G2_4_2",
+    "name": "The Lost City",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G2_4_3",
+    "name": "Buried Shrines",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G2_6",
+    "name": "Valley of the Titans",
+    "state": "ahead",
+    "mark": "open",
+    "ups": [
+     {
+      "kind": "charm",
+      "upgrade": "+1 charm slot",
+      "status": "todo"
+     }
+    ]
+   },
+   {
+    "zone": "G2_7",
+    "name": "The Titan Grotto",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G2_8",
+    "name": "Deshar",
+    "state": "ahead",
+    "mark": "open",
+    "ups": [
+     {
+      "kind": "passives",
+      "upgrade": "+2 passives",
+      "status": "todo"
+     }
+    ]
+   },
+   {
+    "zone": "G2_9_1",
+    "name": "Path of Mourning",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G2_9_2",
+    "name": "The Spires of Deshar",
+    "state": "ahead",
+    "mark": "open",
+    "ups": [
+     {
+      "kind": "lightning",
+      "upgrade": "+10% lightning res",
+      "status": "todo"
+     }
+    ]
+   },
+   {
+    "zone": "G2_13",
+    "name": "Trial of the Sekhemas",
+    "state": "current",
+    "mark": "open",
+    "ups": [
+     {
+      "kind": "ascendancy",
+      "upgrade": "+2 ascendancy",
+      "status": "todo"
+     }
+    ]
+   },
+   {
+    "zone": "G2_12",
+    "name": "Dreadnought",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   }
+  ],
+  "hero": {
+   "kind": "upgrade",
+   "big": "+2 ascendancy",
+   "label": "here · Trial of the Sekhemas",
+   "icon": "ascendancy",
+   "tone": "todo"
+  },
+  "verdict": {
+   "kind": "collect",
+   "headline": "+2 ascendancy",
+   "tone": "todo",
+   "upgrade": {
+    "upgrade": "+2 ascendancy",
+    "kind": "ascendancy",
+    "name": "Trial of the Sekhemas",
+    "more": 0
+   },
+   "level": null,
+   "band": false,
+   "severity": "none",
+   "nextUpgrade": null,
+   "visiting": null
+  },
+  "observation": {
+   "lastLine": 1795227719.0,
+   "ageSeconds": 20.0,
+   "gameRunning": true,
+   "quiet": false,
+   "serverRunning": true,
+   "serverSeen": 1795227739.0
+  },
+  "filterRefresh": null,
+  "mapping": false
+ }
+}

@@ -17,17 +17,22 @@
 .tm-name > .ico { width: .82em; height: .82em; stroke-width: 2; }
 .tm-hero.failed .tm-name { color: var(--bad); }
 .tm-stat { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: .4em; }
-/* The run's pace (its rooms against their medians) beside the run clock at half its size. */
-.tm-clocks { display: flex; align-items: flex-end; gap: 1.8em; }
-.tm-pc, .tm-rc { display: flex; flex-direction: column; align-items: flex-end; gap: .4em; }
-.tm-pc:has(.tm-pace:empty) { display: none; }
-.tm-pace { font: 800 3.8em/.95 "Inter Tight", Inter, sans-serif; font-variant-numeric: tabular-nums; letter-spacing: -.01em; color: var(--even); }
+/* Two figures of one size and one colour rule beside the run clock: the run against its best (at the
+   latest boundary both runs have) and against its medians; each says what it is above and where or
+   what under it. The run clock's caption is the best run's time to the floor's end. */
+.tm-clocks { display: flex; align-items: flex-end; gap: 2.4em; }
+.tm-figs { display: flex; align-items: flex-end; gap: 2em; }
+.tm-pc, .tm-rc { display: flex; flex-direction: column; align-items: flex-end; gap: .35em; min-width: 0; }
+.tm-pc > small, .tm-rc > small { font: 600 max(1.4em, 11px)/1.15 Inter, system-ui, sans-serif; color: var(--dim); white-space: nowrap; }
+.tm-rc > small:empty { visibility: hidden; }
+.tm-rc > small:empty::before { content: "–"; }
+.tm-pc > .lab { white-space: nowrap; }
+.tm-pace { font: 800 4.4em/.95 "Inter Tight", Inter, sans-serif; font-variant-numeric: tabular-nums; letter-spacing: -.01em; color: var(--even); }
 .tm-pace.good { color: var(--good); }
 .tm-pace.bad { color: var(--bad); }
+.tm-pace.none { color: #5a5a5a; }
 .tm-clock { font: 800 7.2em/.9 "Inter Tight", Inter, sans-serif; font-variant-numeric: tabular-nums; letter-spacing: -.02em; color: var(--ink); }
 .tm-sub { font: 600 max(1.6em, 11px)/1.25 Inter, system-ui, sans-serif; color: var(--dim); }
-/* The run against the best run at its latest boundary: neutral words, the gap a little brighter. */
-.tm-target b { font-weight: 800; font-variant-numeric: tabular-nums; color: var(--soft); }
 /* The eyebrow's short form, for narrow screens. */
 .tm-short { display: none; }
 /* Large figures are proportional, as the campaign's timers are, so a 1 never stands apart ("4:1 1");
@@ -97,6 +102,25 @@
 .tm-next { display: flex; align-items: baseline; gap: .8em; margin-top: .4em; font: 700 max(2.4em, 13px)/1 Inter, system-ui, sans-serif; color: var(--dim); }
 .tm-next b { font: 800 1.2em/1 "Inter Tight", Inter, sans-serif; font-variant-numeric: tabular-nums; color: var(--soft); }
 .tm-next b.over { color: var(--bad); }
+/* The next room's clock runs: a small pulsing dot before "now · room 4". */
+.tm-live { flex: none; align-self: center; width: .55em; height: .55em; border-radius: 50%; background: var(--soft); animation: tm-pulse 1.6s ease-in-out infinite; }
+@keyframes tm-pulse { 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .tm-live { animation: none; } }
+/* The unknown room's ladder: the types it may be, fastest first, best and median to pass. A time the
+   room clock has passed greys; a type passed at its median greys whole. */
+.tm-tile.main.lad { justify-content: flex-start; }
+.tm-tile.main.lad .tm-big { font-size: min(30cqh, 26cqw); }
+.tm-ladder { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; column-gap: .7em; row-gap: .35em; margin-top: .6em; font: 700 max(2.6em, 15px)/1.15 Inter, system-ui, sans-serif; color: var(--soft); }
+.tm-lr { display: contents; }
+.tm-lr[hidden] { display: none; }
+.tm-lr > .ico { width: 1.15em; height: 1.15em; }
+.tm-lr > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+.tm-lr > b { font: 800 1.1em/1 "Inter Tight", Inter, sans-serif; font-variant-numeric: tabular-nums; color: var(--ink); text-align: right; transition: color .5s; }
+.tm-lr > b.md { color: var(--soft); }
+.tm-lr > b.passed { color: #858585; text-decoration: line-through; text-decoration-thickness: .08em; }
+.tm-lr.past > span, .tm-lr.past > .ico { color: #858585; }
+.tm-lh > span { font: 700 max(.5em, 10px)/1.2 Inter, system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); }
+.tm-lh > span:nth-child(n+3) { text-align: right; }
 .tm-tile.side { justify-content: flex-start; gap: 1.4em; }
 .tm-row { display: flex; align-items: center; gap: .6em; min-width: 0; font: 700 max(2.8em, 14px)/1.2 Inter, system-ui, sans-serif; color: var(--soft); }
 .tm-row > .ico { width: 1.25em; height: 1.25em; }
@@ -140,6 +164,10 @@
 .tm-none { font: 600 max(1.6em, 11px)/1.2 Inter, system-ui, sans-serif; color: var(--dim); }
 .tm-strip { flex: none; display: flex; align-items: center; gap: 1.4em; min-width: 0; margin-top: 1.4em; padding-top: 1em; border-top: 2px solid var(--rule); }
 .tm-strip > .lab { flex: none; }
+/* Live, the strip holds two rows of chips from the first room on, so the room clock never moves. */
+.tm-strip.live .tm-chips { min-height: calc(2 * max(3.65em, 25px) + .7em); align-content: flex-start; flex: 1 1 auto; }
+.tm-strip.live { align-items: flex-start; }
+.tm-strip.live > .lab { padding-top: .9em; }
 .tm-vsm { color: var(--faint); }
 .tm-chips { min-width: 0; display: flex; flex-wrap: wrap; gap: .7em; }
 .tm-chip { display: inline-flex; align-items: center; gap: .35em; padding: .35em .7em; border-radius: .5em; background: #171717; font: 700 max(1.9em, 13px)/1 Inter, system-ui, sans-serif; color: var(--soft); white-space: nowrap; }
@@ -210,8 +238,8 @@
 .tm-seg > em { text-align: right; font-size: .9em; }
 .tm-seg.dim, .tm-seg.dim > b { color: var(--dim); }
 .tm-key { flex: none; margin-top: 1.2em; font: 600 max(1.4em, 11px)/1.2 Inter, system-ui, sans-serif; color: var(--dim); }
-.tm-fhead { flex: none; display: flex; align-items: baseline; gap: .8em; min-width: 0; margin-top: 1em; font: 700 max(2em, 14px)/1.1 Inter, system-ui, sans-serif; }
-.tm-fhead > .lab { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: .62em; line-height: 1.3; }
+.tm-fhead { flex: none; display: flex; flex-wrap: wrap; align-items: baseline; gap: .2em .8em; min-width: 0; margin-top: 1em; font: 700 max(2em, 14px)/1.1 Inter, system-ui, sans-serif; }
+.tm-fhead > .lab { flex: 0 0 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: .62em; line-height: 1.3; }
 .tm-fhead > b { font: 800 1.2em/1 "Inter Tight", Inter, sans-serif; font-variant-numeric: tabular-nums; color: var(--ink); }
 .tm-fhead > b.dim { color: var(--dim); }
 .tm-fhead > small { margin-left: auto; font: 600 .7em/1 Inter, system-ui, sans-serif; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
@@ -240,24 +268,43 @@
 .tm-cap { display: flex; gap: .2em .8em; min-width: 0; font: 700 max(1.3em, 10px)/1.1 Inter, system-ui, sans-serif; color: var(--dim); white-space: nowrap; }
 .tm-cap > * { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .tm-trend { font-style: normal; color: var(--even); }
+/* How the last few trials scatter, over the same window as the range beside it. */
+.tm-cons { font-style: normal; font-weight: 800; color: var(--even); white-space: nowrap; }
+.tm-cons.good { color: var(--good); }
+/* The best, neutral, at the caption's right end. */
+.tm-agg { margin-left: auto; color: var(--faint); }
+/* This run's end value, "avg of 2" under it when it had several rooms of the type. */
+.tm-end { display: flex; flex-direction: column; align-items: flex-end; gap: .15em; }
+.tm-end > small { font: 700 max(.8em, 9px)/1 Inter, system-ui, sans-serif; color: var(--faint); white-space: nowrap; }
+.tm-stats:not(.dense) .tm-sx > small { white-space: normal; }
+.tm-keyico { width: 1.2em; height: 1.2em; vertical-align: -.25em; }
 .tm-arrow { width: 1em; height: 1em; margin-right: .3em; vertical-align: -.12em; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .tm-trend.good { color: var(--good); }
 .tm-trend.bad { color: var(--bad); }
-.tm-stat-row.whole > b { font-size: 3.2em; }
+.tm-stat-row.whole > b { font-size: 2.7em; }
 .tm-chart { display: block; width: 100%; height: 5.4em; overflow: visible; }
 .tm-cx.none .tm-cap { justify-content: flex-end; }
 /* The summary's room types, grouped by floor. */
 .tm-sfloor { flex: none; margin-top: .8em; padding-bottom: .2em; font: 700 max(1.2em, 10px)/1.2 Inter, system-ui, sans-serif; letter-spacing: .1em; text-transform: uppercase; color: var(--faint); }
 .tm-stats.dense .tm-sfloor { margin-top: .5em; }
-.tm-stats.dense .tm-stat-row { padding: .2em 0; }
 .tm-stats.dense .tm-sx { gap: .1em .8em; }
 .tm-stats.dense .tm-sx > span { font-size: max(1.7em, 14px); -webkit-line-clamp: 1; line-clamp: 1; }
 .tm-stats.dense .tm-sx > small { font-size: max(1.25em, 10px); }
 .tm-stats.dense .tm-stat-row > b { font-size: 2.4em; }
 .tm-stats.dense .tm-stat-row.whole > b { font-size: 2.6em; }
 .tm-stats.dense .tm-stat-row > .ico { width: 2.2em; height: 2.2em; }
-.tm-stats.dense .tm-cx { gap: .1em; }
-.tm-stats.dense .tm-chart { height: 3.3em; }
+/* Dense: the chart's caption (the trend, short, and the best) stands beside the chart, not under it. */
+@container app (min-width: 601px) {
+  .tm-stats.dense .tm-stat-row, .tm-stats.dense .tm-stat-head { grid-template-columns: 2.2em minmax(0, 1.3fr) max(6.4em, 46px) minmax(16em, 1.4fr); column-gap: 1em; }
+  .tm-stats.dense .tm-stat-row { padding: .3em 0; }
+}
+.tm-stats:not(.dense) .tm-cap { flex-wrap: wrap; white-space: normal; }
+.tm-stats.dense .tm-cx { flex-direction: row; align-items: center; gap: .6em; }
+.tm-stats.dense .tm-cw { flex: 1 1 auto; }
+.tm-stats.dense .tm-cap { flex: none; width: 8.8em; flex-direction: column; align-items: flex-end; gap: .25em; }
+.tm-stats.dense .tm-agg { margin-left: 0; }
+.tm-stats.dense .tm-tw { display: none; }
+.tm-stats.dense .tm-chart { height: 3.2em; }
 .tm-stats.dense .tm-cap { font-size: max(1.2em, 10px); }
 /* The star on a delta taken against the type across all floors. */
 .tm-fb { margin-left: .1em; font-size: .7em; color: var(--dim); }
@@ -299,9 +346,9 @@
   .tm-name { font-size: 6em; }
   .tm-clock { font-size: 6em; }
   .tm-grid, .tm-grid.chaos { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(34em, 1.6fr) minmax(0, auto); }
-  /* Chaos: the modifiers come straight under the round's name, above the round clock. */
-  .tm-grid.chaos { grid-template-rows: auto minmax(26em, 1fr); }
-  .tm-grid.chaos > .side { order: -1; }
+  /* Chaos: the round clock is anchored straight under the round's name, at a fixed height, and the
+     modifiers grow downward under it, the newest first; the clock never moves as they pile up. */
+  .tm-grid.chaos { grid-template-rows: 30em minmax(0, auto); }
   .tm-big { font-size: min(42cqh, 30cqw); }
   .tm-sgrid { flex: none; grid-template-columns: minmax(0, 1fr); gap: 2em; }
   .tm-scol { overflow: visible; }
@@ -314,9 +361,16 @@
   .scr.trialmode:not(.trialsum)[data-view="field"] { overflow-y: hidden; }
   .scr.trialmode:not(.trialsum)[data-view="field"] #field { flex: 1 1 auto; min-height: 0; }
   .tm-grid { grid-template-rows: minmax(0, 1fr) auto; }
-  .tm-grid.chaos { grid-template-rows: auto minmax(0, 1fr); }
-  /* The comparison line under the run clock wraps rather than squeeze the room's name. */
-  .tm-stat > .tm-target { max-width: 16em; text-align: right; }
+  .tm-grid.chaos { grid-template-rows: 30em minmax(0, 1fr); }
+  /* The header in two rows: the name across the screen, then the figures and the run clock. */
+  .tm-hero:not(.sum) { flex-wrap: wrap; gap: .8em 2em; align-items: flex-end; }
+  .tm-hero:not(.sum) > .tm-zb { flex: 1 0 100%; }
+  .tm-hero:not(.sum) > .tm-stat { flex: 1 0 100%; align-items: stretch; }
+  .tm-hero:not(.sum) .tm-clocks { justify-content: space-between; }
+  .tm-hero:not(.sum) .tm-pc { align-items: flex-start; }
+  .tm-hero:not(.sum) .tm-figs { align-items: flex-end; }
+  .tm-strip.live { flex-direction: column; gap: .6em; }
+  .tm-strip.live > .lab { padding-top: 0; }
   /* The header in two rows: the run's time and Done, then the bests, each on one line. */
   .tm-hero.sum { flex-wrap: wrap; gap: .8em 1.4em; padding-bottom: .9em; }
   .tm-hero.sum .tm-zb { flex: 1 1 0; }
@@ -360,6 +414,10 @@
   .scr.trialsum[data-view="field"] #field { flex: none; }
   .tm-sgrid { flex: none; }
   .tm-scol, .tm-segs, .tm-stats { overflow: visible; }
+  /* Too short to hold the strip's second row in reserve; the many modifiers set smaller. */
+  .tm-strip.live .tm-chips { min-height: 0; }
+  .tm-mods.many .tm-mod.new { font-size: max(3.4em, 18px); }
+  .tm-mods.many .tm-mod:not(.new) { font-size: max(1.5em, 12px); }
 }
 
 /* Phone: the header wraps, the run clock under the room's name; type floors keep everything readable. */
@@ -367,12 +425,19 @@
   .tm-hero { flex-wrap: wrap; gap: 1em; align-items: flex-start; }
   .tm-zb > .lab, .tm-lab { white-space: normal; line-height: 1.3; }
   .tm-zb { flex: 0 0 100%; }
-  /* The run clock first, its pace beside it, the target under them. */
+  /* The run clock first, the two figures beside it. */
   .tm-stat { flex: 0 1 100%; min-width: 0; flex-direction: row; flex-wrap: wrap; align-items: flex-end; gap: .4em 1.4em; }
-  .tm-clocks { gap: 1.4em; }
+  .tm-clocks { gap: 1.6em; flex-wrap: wrap; }
+  .tm-figs { gap: 1.6em; }
   .tm-pc, .tm-rc { align-items: flex-start; }
+  /* A label on two lines ("vs best Stormweaver") leaves the figures and captions level. */
+  .tm-figs { align-items: flex-end; }
   .tm-rc { order: -1; }
-  .tm-stat > .tm-sub { flex: 0 0 100%; }
+  /* "vs best Stormweaver" goes to two lines, each figure as wide as its longest word, and the two
+     figures drop under the run clock when they do not fit beside it. */
+  .tm-pc > .lab { white-space: nowrap; }
+  .tm-pc .tm-who { display: block; }
+  .tm-pc { min-width: auto; }
   .tm-name { font-size: max(7.6em, 30px); }
   .tm-clock { font-size: max(7.6em, 30px); }
   .tm-pace { font-size: max(4.2em, 18px); }
@@ -381,7 +446,7 @@
      rest of the screen goes to the side tile and the finished rooms, set larger. */
   .scr.trialmode:not(.trialsum)[data-view="field"] #field { min-height: 100%; }
   .tm-grid { flex: none; grid-template-rows: max(40cqh, 300px) auto; gap: 1.2em; }
-  .tm-grid.chaos { grid-template-rows: auto max(34cqh, 260px); }
+  .tm-grid.chaos { grid-template-rows: max(24cqh, 190px) auto; }
   .tm-tile { padding: 1.4em 1.8em; }
   .tm-big { font-size: min(36cqh, 40cqw); }
   .tm-big.long { font-size: min(30cqh, 30cqw); }
@@ -392,8 +457,9 @@
   .tm-mod.new { font-size: max(5.4em, 26px); }
   .tm-hero.sum .tm-name { flex-direction: column; align-items: flex-start; }
   .tm-hero.sum > .tm-bests { order: 3; flex: 0 0 100%; margin-left: 0; }
-  .tm-mods.many .tm-older { grid-template-columns: minmax(0, 1fr); }
-  .tm-mods.many .tm-mod:not(.new) { font-size: max(2em, 15px); }
+  .tm-mods.many .tm-older { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tm-mods.many .tm-mod:not(.new) { font-size: max(1.8em, 14px); }
+  .tm-strip.live .tm-chips { min-height: 0; }
   .tm-pgrid { grid-template-columns: minmax(0, 1fr); }
   .tm-stats.dense .tm-stat-row > b, .tm-stats.dense .tm-stat-row.whole > b { font-size: max(2.4em, 18px); }
   .tm-stats.dense .tm-stat-row > .ico { width: max(2.2em, 20px); height: max(2.2em, 20px); }

@@ -1,0 +1,336 @@
+{
+ "example": true,
+ "note": "Synthetic example data: a made-up character and trial. Inside a room of unknown type in a slow run: the run behind its median and its best, the ladder of types it may be mostly passed.",
+ "state": {
+  "now": 1795234059.0,
+  "mode": "field",
+  "area": "Sanctum_1_Foyer_1",
+  "zoneName": "Sanctum_1_Foyer_1",
+  "act": "Other",
+  "areaLevel": 80,
+  "zoneSeconds": 459.0,
+  "objective": null,
+  "steps": [],
+  "noNotes": false,
+  "routePosition": null,
+  "exits": null,
+  "levelling": null,
+  "tips": [],
+  "layout": null,
+  "yourNote": null,
+  "yourNoteScope": null,
+  "sources": [],
+  "contentRevision": "0.5.5 r5",
+  "contentVersion": {
+   "notesPatch": "0.5.5",
+   "dataVersion": null,
+   "dataPatch": null,
+   "newer": false,
+   "message": "zone notes are for 0.5.5; no game data installed to compare with"
+  },
+  "game": {
+   "lastLine": 1795233964.0,
+   "running": true,
+   "quietSeconds": 0
+  },
+  "filterStage": null,
+  "filterWarning": null,
+  "rewardsToCollect": [],
+  "nextZones": [],
+  "filter": null,
+  "afk": false,
+  "afkSince": null,
+  "afkReason": null,
+  "controller": false,
+  "zoneAfkSeconds": 0.0,
+  "run": null,
+  "buildPlan": null,
+  "sideBosses": [],
+  "upgrades": null,
+  "nextTrial": null,
+  "zoneComplete": false,
+  "leftBehind": null,
+  "lastAct": null,
+  "levelAdvice": null,
+  "visitingAhead": null,
+  "orderHint": null,
+  "goBack": [],
+  "maps": {
+   "kind": "sanctum",
+   "place": "Sanctum 1 Foyer 1",
+   "character": {
+    "name": "ExampleSorceress",
+    "class": "Stormweaver",
+    "level": 82
+   },
+   "map": null,
+   "session": {
+    "maps": 0,
+    "playedSeconds": 519,
+    "perHour": null,
+    "averageSeconds": null,
+    "slowest": null,
+    "deaths": 0,
+    "deathsPerMap": null,
+    "hideoutSeconds": null
+   },
+   "sessionStart": 1795233540.0,
+   "lastMap": null,
+   "xp": {
+    "level": 82,
+    "rate": null,
+    "needed": 86725730,
+    "minutes": null,
+    "levels": 0,
+    "source": "https://poe2db.tw/us/Experience",
+    "note": "experience lost on death is not in the log: the rate is net of it"
+   },
+   "entered": 1795233600.0,
+   "summarySeconds": 20
+  },
+  "bossPrep": null,
+  "trial": {
+   "kind": "sekhema",
+   "phase": "live",
+   "id": 11,
+   "title": "Trial of the Sekhemas",
+   "mode": "endgame",
+   "character": {
+    "name": "ExampleSorceress",
+    "class": "Sorceress",
+    "ascendancy": "Stormweaver",
+    "classWords": "Stormweaver"
+   },
+   "version": "Example League · patch 0.4",
+   "seconds": 459,
+   "running": true,
+   "best": {
+    "overall": 490,
+    "class": 568
+   },
+   "pace": {
+    "seconds": 45,
+    "rooms": 3,
+    "band": 16,
+    "tone": "bad"
+   },
+   "checkpoint": {
+    "label": "room 4 exit",
+    "seconds": 364,
+    "best": 276,
+    "delta": 88,
+    "band": 22,
+    "tone": "bad",
+    "which": "class",
+    "whichWords": "best Stormweaver"
+   },
+   "target": {
+    "label": "floor end",
+    "seconds": 568,
+    "which": "class",
+    "whichWords": "best Stormweaver"
+   },
+   "floor": {
+    "index": 1,
+    "number": 1,
+    "name": "Caverns",
+    "boss": "Rattlecage",
+    "seconds": 459,
+    "running": true,
+    "done": false,
+    "best": {
+     "overall": 490,
+     "class": 568
+    },
+    "band": 39,
+    "delta": null,
+    "tone": null,
+    "par": {
+     "median": null,
+     "band": null,
+     "delta": null,
+     "tone": null
+    }
+   },
+   "floors": 1,
+   "room": {
+    "seq": 5,
+    "type": null,
+    "label": "Next room",
+    "icon": "unknown",
+    "known": false,
+    "seconds": 95,
+    "running": true,
+    "best": null,
+    "median": null,
+    "band": null,
+    "objective": null,
+    "provisional": false,
+    "ladder": [
+     {
+      "type": "room",
+      "label": "Other room",
+      "icon": "room",
+      "best": 50,
+      "median": 57,
+      "count": 8,
+      "fallback": true,
+      "until": null
+     },
+     {
+      "type": "hourglass",
+      "label": "Hourglass",
+      "icon": "hourglass",
+      "best": 71,
+      "median": 80,
+      "count": 8,
+      "fallback": false,
+      "until": null
+     },
+     {
+      "type": "chalice",
+      "label": "Chalice",
+      "icon": "chalice",
+      "best": 84,
+      "median": 94,
+      "count": 8,
+      "fallback": false,
+      "until": null
+     },
+     {
+      "type": "ritual",
+      "label": "Ritual",
+      "icon": "ritual",
+      "best": 91,
+      "median": 114,
+      "count": 9,
+      "fallback": false,
+      "until": null
+     }
+    ]
+   },
+   "justDone": null,
+   "rooms": [
+    {
+     "seq": 1,
+     "type": "escape",
+     "key": "escape@1",
+     "label": "Escape",
+     "icon": "escape",
+     "seconds": 50,
+     "median": 42,
+     "band": 3,
+     "delta": 8,
+     "tone": "bad",
+     "fallback": false,
+     "best": 25,
+     "bestDelta": 25,
+     "bestTone": "bad",
+     "pb": false,
+     "provisional": null,
+     "events": [],
+     "confidence": "log"
+    },
+    {
+     "seq": 2,
+     "type": "ritual",
+     "key": "ritual@1",
+     "label": "Ritual",
+     "icon": "ritual",
+     "seconds": 133,
+     "median": 114,
+     "band": 9,
+     "delta": 19,
+     "tone": "bad",
+     "fallback": false,
+     "best": 76,
+     "bestDelta": 57,
+     "bestTone": "bad",
+     "pb": false,
+     "provisional": null,
+     "events": [
+      "well"
+     ],
+     "confidence": "log"
+    },
+    {
+     "seq": 3,
+     "type": "unknown",
+     "key": "unknown@1",
+     "label": "Unknown",
+     "icon": "unknown",
+     "seconds": 121,
+     "median": null,
+     "band": null,
+     "delta": null,
+     "tone": null,
+     "fallback": false,
+     "best": null,
+     "bestDelta": null,
+     "bestTone": null,
+     "pb": false,
+     "provisional": null,
+     "events": [
+      "key"
+     ],
+     "confidence": null
+    },
+    {
+     "seq": 4,
+     "type": "escape",
+     "key": "escape@1",
+     "label": "Escape",
+     "icon": "escape",
+     "seconds": 60,
+     "median": 42,
+     "band": 3,
+     "delta": 18,
+     "tone": "bad",
+     "fallback": false,
+     "best": 25,
+     "bestDelta": 35,
+     "bestTone": "bad",
+     "pb": false,
+     "provisional": null,
+     "events": [],
+     "confidence": "log"
+    }
+   ],
+   "keys": {
+    "bronze": 1
+   },
+   "caches": [],
+   "wells": 1,
+   "deaths": 0
+  },
+  "actDots": [],
+  "hero": {
+   "kind": "push",
+   "big": "Push on",
+   "label": "nothing else here",
+   "icon": "onlevel",
+   "tone": "calm"
+  },
+  "verdict": {
+   "kind": "push",
+   "headline": "Push on",
+   "tone": "calm",
+   "upgrade": null,
+   "level": null,
+   "band": false,
+   "severity": "none",
+   "nextUpgrade": null,
+   "visiting": null
+  },
+  "observation": {
+   "lastLine": 1795233964.0,
+   "ageSeconds": 95.0,
+   "gameRunning": true,
+   "quiet": false,
+   "serverRunning": true,
+   "serverSeen": 1795234059.0
+  },
+  "filterRefresh": null,
+  "mapping": true
+ }
+}

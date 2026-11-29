@@ -266,7 +266,9 @@
        "best": 30,
        "spread": 13,
        "consistency": "loose",
-       "band": 3
+       "band": 3,
+       "rank": 1,
+       "tied": false
       },
       {
        "key": "hourglass@1",
@@ -278,7 +280,9 @@
        "best": 71,
        "spread": 21,
        "consistency": "loose",
-       "band": 6
+       "band": 6,
+       "rank": 2,
+       "tied": false
       },
       {
        "key": "chalice@1",
@@ -290,7 +294,9 @@
        "best": 84,
        "spread": 28,
        "consistency": "loose",
-       "band": 8
+       "band": 8,
+       "rank": 3,
+       "tied": false
       },
       {
        "key": "ritual@1",
@@ -302,7 +308,9 @@
        "best": 91,
        "spread": 25,
        "consistency": "loose",
-       "band": 9
+       "band": 9,
+       "rank": 4,
+       "tied": false
       }
      ],
      "boss": {
@@ -333,19 +341,9 @@
        "best": 35,
        "spread": 12,
        "consistency": "loose",
-       "band": 4
-      },
-      {
-       "key": "chalice@2",
-       "type": "chalice",
-       "label": "Chalice",
-       "icon": "chalice",
-       "count": 8,
-       "median": 102,
-       "best": 86,
-       "spread": 37,
-       "consistency": "loose",
-       "band": 8
+       "band": 4,
+       "rank": 1,
+       "tied": false
       },
       {
        "key": "ritual@2",
@@ -357,7 +355,23 @@
        "best": 82,
        "spread": 32,
        "consistency": "loose",
-       "band": 8
+       "band": 8,
+       "rank": 2,
+       "tied": true
+      },
+      {
+       "key": "chalice@2",
+       "type": "chalice",
+       "label": "Chalice",
+       "icon": "chalice",
+       "count": 8,
+       "median": 102,
+       "best": 86,
+       "spread": 37,
+       "consistency": "loose",
+       "band": 8,
+       "rank": 2,
+       "tied": true
       }
      ],
      "boss": {

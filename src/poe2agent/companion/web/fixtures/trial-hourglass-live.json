@@ -117,8 +117,18 @@
    "checkpoint": {
     "label": "room 6 exit",
     "seconds": 393,
-    "best": 339,
-    "delta": 54
+    "best": 398,
+    "delta": -5,
+    "band": 32,
+    "tone": "even",
+    "which": "class",
+    "whichWords": "best Stormweaver"
+   },
+   "target": {
+    "label": "floor end",
+    "seconds": 568,
+    "which": "class",
+    "whichWords": "best Stormweaver"
    },
    "floor": {
     "index": 1,
@@ -155,7 +165,49 @@
     "median": null,
     "band": null,
     "objective": null,
-    "provisional": false
+    "provisional": false,
+    "ladder": [
+     {
+      "type": "room",
+      "label": "Other room",
+      "icon": "room",
+      "best": 50,
+      "median": 57,
+      "count": 8,
+      "fallback": true,
+      "until": null
+     },
+     {
+      "type": "hourglass",
+      "label": "Hourglass",
+      "icon": "hourglass",
+      "best": 71,
+      "median": 80,
+      "count": 8,
+      "fallback": false,
+      "until": null
+     },
+     {
+      "type": "chalice",
+      "label": "Chalice",
+      "icon": "chalice",
+      "best": 84,
+      "median": 88,
+      "count": 9,
+      "fallback": false,
+      "until": null
+     },
+     {
+      "type": "ritual",
+      "label": "Ritual",
+      "icon": "ritual",
+      "best": 91,
+      "median": 103,
+      "count": 9,
+      "fallback": false,
+      "until": null
+     }
+    ]
    },
    "justDone": null,
    "rooms": [

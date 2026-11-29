@@ -241,6 +241,12 @@
    },
    "pace": null,
    "checkpoint": null,
+   "target": {
+    "label": "attempt",
+    "seconds": 522,
+    "which": "class",
+    "whichWords": "best Stormweaver"
+   },
    "failedRound": 2,
    "result": "failed",
    "resultWords": "Failed",

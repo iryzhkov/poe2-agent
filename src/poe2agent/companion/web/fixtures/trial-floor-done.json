@@ -117,8 +117,18 @@
    "checkpoint": {
     "label": "floor 1 end",
     "seconds": 562,
-    "best": 490,
-    "delta": 72
+    "best": 568,
+    "delta": -6,
+    "band": 45,
+    "tone": "even",
+    "which": "class",
+    "whichWords": "best Stormweaver"
+   },
+   "target": {
+    "label": "floor end",
+    "seconds": 568,
+    "which": "class",
+    "whichWords": "best Stormweaver"
    },
    "floor": {
     "index": 1,

@@ -86,15 +86,17 @@ assumption ("if the rest is 20% slower: +11:16") in grey.
 
 **Trials.** In the Trial of the Sekhemas and the Trial of Chaos the page becomes a trial view: the
 room (or round) clock large, the room's type with its icon once the log names it, the Death Crystals
-still to reach in amber, keys, deaths, the run clock with your running pace beside it (the rooms
-done so far against your median for their type) and, under it, where the run stands against your
-best run at the last room exit, and those rooms with their times against the same medians, each
-type taken on its own floor. The room clock counts down to your best for the room's type ("0:12 to
-best") and is green while you can still beat it, white up to the median and red past it. In the
-lobby before a run a route plan ranks each floor's room types from your fastest to your slowest.
-Every coloured delta is against your median: grey while it is about even, green when faster and red
-when slower; bests are plain words, with a green tag on a new one. A room just done shows its delta
-to the median large. Chaos shows the round, its encounter and every modifier chosen as a warning,
+still to reach in amber, keys, deaths, and beside the run clock two figures of one size: the run
+against your best run at the last room exit (your best with the same ascendancy when there is one,
+named: "vs best Stormweaver") and against your medians (the rooms done so far against your median
+for their type); the rooms done sit along the bottom with their times against the same medians,
+each type taken on its own floor. The room clock counts down to your best for the room's type ("0:12
+to best") and is green while you can still beat it, white up to the median and red past it. A room
+whose type the log names only when it is done shows the types it may be on this floor with their
+best and median times, each greyed as the clock passes it. In the lobby before a run a route plan
+ranks each floor's room types from your fastest to your slowest. Every coloured delta is grey while
+it is about even, green when faster and red when slower; a new best gets a green tag. A room just
+done shows its delta to the median large. Chaos shows the round, its encounter and every modifier chosen as a warning,
 the newest one largest. After the trial a summary compares the run with its median and with your
 best overall and for the same class and ascendancy, and charts each room type's time over your last
 20 trials in the same league and patch, so you can see the times fall while you tune and then settle.

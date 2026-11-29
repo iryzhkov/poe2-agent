@@ -117,8 +117,18 @@
    "checkpoint": {
     "label": "room 5 exit",
     "seconds": 352,
-    "best": 304,
-    "delta": 48
+    "best": 360,
+    "delta": -8,
+    "band": 29,
+    "tone": "even",
+    "which": "class",
+    "whichWords": "best Stormweaver"
+   },
+   "target": {
+    "label": "floor end",
+    "seconds": 568,
+    "which": "class",
+    "whichWords": "best Stormweaver"
    },
    "floor": {
     "index": 1,
@@ -156,7 +166,8 @@
     "band": null,
     "fallback": false,
     "objective": null,
-    "provisional": false
+    "provisional": false,
+    "ladder": null
    },
    "justDone": null,
    "rooms": [

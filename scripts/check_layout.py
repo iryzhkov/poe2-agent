@@ -94,6 +94,8 @@ ACCEPTED: dict[tuple[str, str], str] = {
     ("repeat", "div.tm-cx > div.tm-cap > em.tm-trend.good"): "each room type's chart carries its own trend; two types can move by the same seconds",
     ("repeat", "div.tm-cx > div.tm-cap > em.tm-trend.bad"): "each room type's chart carries its own trend; two types can move by the same seconds",
     ("repeat", "div.tm-cx > div.tm-cap > em.tm-trend"): "each room type's chart carries its own trend (flat, or too few trials yet)",
+    ("repeat", "div.tm-sx > small > em.tm-cons"): "each room type says how its own last trials scatter; two types can vary by the same seconds",
+    ("repeat", "div.tm-sx > small > em.tm-cons.good"): "each room type says how its own last trials scatter; several can be consistent",
     ("repeat", "button.vt-row > span.vt-t > small"): "vendor targets that roll on the same item classes say so on each row",
     ("repeat", "button.vt-row.on > span.vt-t > small"): "vendor targets that roll on the same item classes say so on each row",
     ("repeat", "button.vt-row.wait > span.vt-t > small"): "vendor targets that roll on the same item classes say so on each row",

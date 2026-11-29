@@ -249,7 +249,17 @@
     "label": "round 3 end",
     "seconds": 383,
     "best": 391,
-    "delta": -8
+    "delta": -8,
+    "band": 31,
+    "tone": "even",
+    "which": "class",
+    "whichWords": "best Stormweaver"
+   },
+   "target": {
+    "label": "attempt",
+    "seconds": 522,
+    "which": "class",
+    "whichWords": "best Stormweaver"
    },
    "failedRound": null,
    "result": null,

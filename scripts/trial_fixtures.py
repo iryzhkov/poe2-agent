@@ -74,6 +74,12 @@ PLAN = {
     1: [("escape", 38), ("ritual", 92), ("unknown", 96), ("escape", 34), ("chalice", 84), ("merchant", 40), ("hourglass", 68), ("boss", 104)],
     2: [("ritual", 86), ("escape", 36), ("room", 52), ("chalice", 90), ("hourglass", 64), ("boss", 132)],
 }
+# The same rooms played badly: every room slower than the character's median, the second Escape room
+# slowest of all (the behind-pace fixtures are cut from it).
+SLOW_PLAN = {
+    1: [("escape", 50), ("ritual", 132), ("unknown", 110), ("escape", 64), ("chalice", 104), ("merchant", 40), ("hourglass", 92), ("boss", 130)],
+    2: [("ritual", 110), ("escape", 48), ("room", 66), ("chalice", 112), ("hourglass", 80), ("boss", 160)],
+}
 
 
 def sekhema(log: Log, start: float, hero: str, named: str, pace: float, rng: random.Random, floors: int = 2,
@@ -93,6 +99,7 @@ def sekhema(log: Log, start: float, hero: str, named: str, pace: float, rng: ran
         for index_, (kind, seconds) in enumerate(plan[number]):
             took = max(12, round(seconds * pace * rng.uniform(0.92, 1.08)))
             begin = t
+            marks.setdefault("begins", []).append((number, kind, begin))
             # Inside the room, past half its time: what the view shows while the room runs.
             marks.setdefault(f"in-{kind}", begin + round(took * 0.6))
             if die == (number, index_):
@@ -296,6 +303,33 @@ def main() -> int:
     live("trial-gauntlet-live", marks["in-room"], "Inside a room whose completion line names no type (the Gauntlet's, probably), three keys held.")
     summary_at = marks["end"] + 20
     live("trial-summary", summary_at, "After a two-floor run: the summary with ten earlier trials and their charts.")
+
+    # The same history, then a bad run: behind its medians and its best, room by room.
+    slow = Log()
+    bad = sekhema(slow, t, hero, named, 1.0, random.Random(11), plan=SLOW_PLAN)
+    second_escape = [begin for number, kind, begin in bad["begins"] if (number, kind) == (1, "escape")][1]
+
+    def behind(name: str, moment: float, note: str) -> None:
+        write(args.out, name, state_at(lines + slow.until(moment), moment, home, name), note)
+
+    behind("trial-escape-over-best", second_escape + 35, "A slow run's second Escape room, past its best but inside its median: the clock turns white, \"over best\".")
+    behind("trial-escape-over-median", second_escape + 52, "The same Escape room later, past its median: the room clock is red.")
+    behind("trial-ritual-slow", bad["done-ritual"], "A Ritual room just done well behind its median.")
+    chalice = [begin for number, kind, begin in bad["begins"] if (number, kind) == (1, "chalice")][0]
+    behind("trial-behind", chalice + 95, "Inside a room of unknown type in a slow run: the run behind its median and its best, the ladder of types it may be mostly passed.")
+    behind("trial-floor-behind", bad["floorDone1"], "Floor 1 done in a slow run: behind the best run at the floor's finish and behind the median floor.")
+
+    # A character getting slower (a worse build, say): the summary's trends point the wrong way.
+    worse = Log()
+    w = base
+    worse_rng = random.Random(23)  # its own, so the fixtures after it keep their numbers
+    for pace in (0.98, 1.0, 1.0, 1.03, 1.08, 1.14, 1.2, 1.26):
+        sekhema(worse, w, hero, named, pace, worse_rng, plan=earlier)
+        w += 3600
+    last = sekhema(worse, w, hero, named, 1.3, random.Random(19), plan=earlier)
+    moment = last["end"] + 20
+    write(args.out, "trial-summary-slower", state_at(worse.until(moment), moment, home, "trial-summary-slower"),
+          "After a run in a stretch of runs getting slower: the trends say so in red.")
 
     # A run that dies on the second floor: its summary.
     failed = Log()

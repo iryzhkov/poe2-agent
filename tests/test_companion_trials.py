@@ -396,7 +396,7 @@ def test_the_summary_colours_every_delta_by_one_band_and_words_spread_and_trend_
     ritual = {row["key"]: row for row in view["types"]}["ritual@1"]
     assert ritual["band"] == 10, "8% of the median 131"
     assert ritual["consistency"] == "loose", "half the middle half (45 s) is 17% of the median"
-    assert ritual["recent"] == {"trials": 5, "low": 111, "high": 171}
+    assert ritual["recent"] == {"trials": 5, "low": 111, "high": 171, "spread": 30, "consistent": False}
     assert ritual["series"][-1]["tone"] == "even", "the chart's end dot: 121 against 131, inside the band"
     row = {row["key"]: row for row in view["segments"]}["ritual@1"]
     assert (row["median"], row["delta"], row["tone"], row["fallback"]) == (131, -10, "even", False)
@@ -440,8 +440,10 @@ def test_the_live_run_is_compared_with_the_best_run_at_its_last_room_exit(tmp_pa
     trial = live_state(companion.tracker, SHIPPED, now=stamp("01:21:50", hours=6))["trial"]
     # The fastest earlier run to the floor's end (the slow=0 one) left its second room 152 s in; this
     # run left it at 212 s.
-    assert trial["checkpoint"] == {"label": "room 2 exit", "seconds": 212, "best": 152, "delta": 60}
-    assert trial["best"]["overall"] == 743, "the floor-end target stays alongside"
+    assert trial["checkpoint"] == {"label": "room 2 exit", "seconds": 212, "best": 152, "delta": 60, "band": 12, "tone": "bad",
+                                   "which": "class", "whichWords": "best Sorceress"}
+    assert trial["best"]["overall"] == 743
+    assert trial["target"] == {"label": "run", "seconds": 743, "which": "class", "whichWords": "best Sorceress"}, "the floor-end caption"
 
 
 def test_a_finished_floor_is_compared_with_the_best_run_at_the_floor_end_and_its_median(tmp_path):
@@ -454,9 +456,102 @@ def test_a_finished_floor_is_compared_with_the_best_run_at_the_floor_end_and_its
     companion = companion_for(tmp_path, log)
     trial = live_state(companion.tracker, SHIPPED, now=stamp("01:30:40", hours=6))["trial"]
     assert trial["floor"]["done"]
-    assert trial["checkpoint"] == {"label": "floor 1 end", "seconds": 753, "best": 743, "delta": 10}
+    assert trial["checkpoint"] == {"label": "floor 1 end", "seconds": 753, "best": 743, "delta": 10, "band": 59, "tone": "even",
+                                   "which": "class", "whichWords": "best Sorceress"}
     # The floor's coloured result is against the median floor (803, 783, 763, 743 and this 753).
     assert trial["floor"]["par"] == {"median": 763, "band": 61, "delta": -10, "tone": "even"}
+
+
+def test_vs_best_prefers_the_best_run_of_the_same_class_and_says_which(tmp_path):
+    log = TrialLog(hours=1)
+    for index, slow in enumerate((60, 40, 20, 0)):
+        log.lines += sekhema(TrialLog(hours=1 + index), slow=slow).lines
+    log.lines += sekhema(TrialLog(hours=5), slow=-30, hero="ExampleWarrior", named="Warrior").lines
+    mine = sekhema(TrialLog(hours=7), slow=60)
+    mine.lines = mine.lines[: next(i for i, line in enumerate(mine.lines) if "Good riddance" in line) + 1]
+    companion = companion_for(tmp_path / "b", _joined(log, mine))
+    trial = live_state(companion.tracker, SHIPPED, now=stamp("01:21:50", hours=7))["trial"]
+    # The warrior's run left room 2 at 122 s, faster than any sorceress run (152 s), but a run of the
+    # same class is preferred and named.
+    assert (trial["checkpoint"]["best"], trial["checkpoint"]["which"], trial["checkpoint"]["whichWords"]) == (152, "class", "best Sorceress")
+    assert trial["target"]["seconds"] == 743
+    # A character of a class with no earlier run is compared with the best run overall.
+    monk = sekhema(TrialLog(hours=7), slow=60, hero="ExampleMonk", named="Monk")
+    monk.lines = monk.lines[: next(i for i, line in enumerate(monk.lines) if "Good riddance" in line) + 1]
+    other = companion_for(tmp_path / "c", _joined(log, monk))
+    trial = live_state(other.tracker, SHIPPED, now=stamp("01:21:50", hours=7))["trial"]
+    assert (trial["checkpoint"]["best"], trial["checkpoint"]["which"], trial["checkpoint"]["whichWords"]) == (122, "overall", "best overall")
+    assert trial["target"] == {"label": "run", "seconds": 713, "which": "overall", "whichWords": "best overall"}
+
+
+def _joined(*logs: TrialLog) -> TrialLog:
+    out = TrialLog()
+    for log in logs:
+        out.lines += log.lines
+    return out
+
+
+def test_a_room_of_unknown_type_carries_a_ladder_of_the_types_it_may_be(tmp_path):
+    companion = floors_log(tmp_path)
+    store = companion.trials
+    third = store.get(3)
+    compare = trials.Comparison(third, store._comparable(third))
+    first = trials.ladder(compare, 1, 5)
+    assert [(row["type"], row["best"], row["median"], row["fallback"]) for row in first] == [
+        ("escape", 30, 30, False), ("hourglass", 50, 50, False)], "this floor's types, fastest median first"
+    assert first[0]["until"] == trials.ESCAPE_GRACE_SECONDS and first[1]["until"] is None
+    assert [row["type"] for row in trials.ladder(compare, 1, trials.ESCAPE_GRACE_SECONDS + 1)] == ["hourglass"], "no countdown came: not an Escape room"
+    second = trials.ladder(compare, 2, 5)
+    assert [(row["type"], row["median"], row["fallback"]) for row in second] == [("hourglass", 51, True), ("escape", 90, False)], \
+        "no Hourglass on floor 2 before this run: all floors, marked"
+
+
+def test_the_live_view_puts_the_ladder_on_an_unknown_room_only(tmp_path):
+    log = TrialLog(hours=1)
+    for index, slow in enumerate((60, 40, 20, 0)):
+        log.lines += sekhema(TrialLog(hours=1 + index), slow=slow).lines
+    part = sekhema(TrialLog(hours=6), slow=60)
+    part.lines = part.lines[: next(i for i, line in enumerate(part.lines) if "Good riddance" in line) + 1]
+    log.lines += part.lines
+    trial = live_state(companion_for(tmp_path, log).tracker, SHIPPED, now=stamp("01:21:50", hours=6))["trial"]
+    ladder = trial["room"]["ladder"]
+    assert [row["type"] for row in ladder] == ["ritual"], "Escape is out after the grace; Ritual is the only other type timed"
+    escape = sekhema(TrialLog(hours=6))
+    escape.lines = escape.lines[: next(i for i, line in enumerate(escape.lines) if "06:18:13" in line) + 1]
+    room = live_state(companion_for(tmp_path / "b", escape).tracker, SHIPPED, now=stamp("01:18:20", hours=6))["trial"]["room"]
+    assert room["type"] == "escape" and room["ladder"] is None, "a countdown names it: no ladder"
+
+
+def test_a_type_repeated_in_a_run_is_charted_as_its_rooms_average(tmp_path):
+    companion = several(tmp_path)
+    store = companion.trials
+    fifth = store.get(5)
+    view = trials.summary(fifth, trials.Comparison(fifth, store._comparable(fifth)))
+    point = {row["key"]: row for row in view["types"]}["escape@1"]["series"][-1]
+    assert (point["seconds"], point["rooms"], point["current"]) == (48, 4, True), "41, 89, 30 and 33 s averaged"
+
+
+def test_consistency_and_the_range_beside_a_chart_use_one_window():
+    steady = trials.recent_window([100, 140, 90, 120, 100, 60, 61, 60, 62, 61])
+    assert steady == {"trials": 5, "low": 60, "high": 62, "spread": 1, "consistent": True}, "older scatter does not count"
+    assert trials.recent_window([60, 70, 60, 70, 60])["consistent"] is False, "±5 s on 60 s varies"
+    assert trials.recent_window([60])["consistent"] is None and trials.recent_window([]) is None
+    row = trials.stats([100, 140, 90, 120, 100, 60, 61, 60, 62, 61], [100, 140, 90, 120, 100, 60, 61, 60, 62, 61])
+    assert row["recent"] == steady
+
+
+def test_the_route_plan_shares_a_rank_on_a_tie_and_lists_the_steadier_first(tmp_path):
+    log = TrialLog()
+    log.lines += endgame_run(1, [("Impressive endurance.", 30), ("That was close.", 30)], [("Impressive endurance.", 90)]).lines
+    log.lines += endgame_run(3, [("Impressive endurance.", 20), ("That was close.", 30)], [("Impressive endurance.", 90)]).lines
+    log.lines += endgame_run(5, [("Impressive endurance.", 40), ("That was close.", 30)], [("Impressive endurance.", 90)]).lines
+    companion = companion_for(tmp_path, log)
+    for row in companion.trials.recent():
+        companion.trials.dismiss(row["id"])
+    trial = live_state(companion.tracker, SHIPPED, now=stamp("01:10:00", hours=5) + 120)["trial"]
+    rooms = trial["floors"][0]["rooms"]
+    assert [(row["type"], row["median"], row["rank"], row["tied"]) for row in rooms] == [
+        ("hourglass", 30, 1, True), ("escape", 30, 1, True)], "the same median: the steadier Hourglass first, both 1="
 
 
 def test_a_running_escape_room_carries_its_median_for_the_room_clock(tmp_path):

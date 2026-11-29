@@ -344,33 +344,40 @@
      "recent": {
       "trials": 5,
       "low": 59,
-      "high": 72
+      "high": 72,
+      "spread": 6,
+      "consistent": false
      },
      "trials": 5,
      "series": [
       {
        "id": 1,
        "seconds": 72,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 2,
        "seconds": 67,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 3,
        "seconds": 67,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 4,
        "seconds": 62,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 5,
        "seconds": 59,
+       "rooms": 1,
        "current": true,
        "tone": "good",
        "pb": true
@@ -394,28 +401,34 @@
      "recent": {
       "trials": 4,
       "low": 168,
-      "high": 200
+      "high": 200,
+      "spread": 16,
+      "consistent": false
      },
      "trials": 4,
      "series": [
       {
        "id": 2,
        "seconds": 200,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 3,
        "seconds": 176,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 4,
        "seconds": 168,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 5,
        "seconds": 171,
+       "rooms": 1,
        "current": true,
        "tone": "even"
       }
@@ -438,28 +451,34 @@
      "recent": {
       "trials": 4,
       "low": 97,
-      "high": 105
+      "high": 105,
+      "spread": 4,
+      "consistent": true
      },
      "trials": 4,
      "series": [
       {
        "id": 2,
        "seconds": 105,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 3,
        "seconds": 100,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 4,
        "seconds": 105,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 5,
        "seconds": 97,
+       "rooms": 1,
        "current": true,
        "tone": "even",
        "pb": true
@@ -483,28 +502,34 @@
      "recent": {
       "trials": 4,
       "low": 104,
-      "high": 127
+      "high": 127,
+      "spread": 12,
+      "consistent": false
      },
      "trials": 4,
      "series": [
       {
        "id": 2,
        "seconds": 127,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 3,
        "seconds": 107,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 4,
        "seconds": 113,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 5,
        "seconds": 104,
+       "rooms": 1,
        "current": true,
        "tone": "even",
        "pb": true
@@ -527,7 +552,9 @@
     "recent": {
      "trials": 4,
      "low": 505,
-     "high": 573
+     "high": 573,
+     "spread": 34,
+     "consistent": false
     },
     "trials": 4,
     "series": [

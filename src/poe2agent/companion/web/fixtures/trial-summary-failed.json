@@ -554,58 +554,70 @@
      "recent": {
       "trials": 5,
       "low": 34,
-      "high": 37
+      "high": 37,
+      "spread": 2,
+      "consistent": true
      },
      "trials": 10,
      "series": [
       {
        "id": 3,
        "seconds": 50,
+       "rooms": 2,
        "current": false
       },
       {
        "id": 4,
        "seconds": 48,
+       "rooms": 2,
        "current": false
       },
       {
        "id": 5,
        "seconds": 44,
+       "rooms": 2,
        "current": false
       },
       {
        "id": 6,
        "seconds": 40,
+       "rooms": 2,
        "current": false
       },
       {
        "id": 7,
        "seconds": 36,
+       "rooms": 2,
        "current": false
       },
       {
        "id": 8,
        "seconds": 37,
+       "rooms": 2,
        "current": false
       },
       {
        "id": 9,
        "seconds": 36,
+       "rooms": 2,
        "current": false
       },
       {
        "id": 10,
        "seconds": 35,
+       "rooms": 2,
        "current": false
       },
       {
        "id": 11,
        "seconds": 34,
+       "rooms": 2,
        "current": false
       },
       {
        "id": 12,
        "seconds": 34,
+       "rooms": 2,
        "current": true,
        "tone": "good"
       }
@@ -628,58 +640,70 @@
      "recent": {
       "trials": 5,
       "low": 91,
-      "high": 103
+      "high": 103,
+      "spread": 6,
+      "consistent": false
      },
      "trials": 10,
      "series": [
       {
        "id": 3,
        "seconds": 140,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 4,
        "seconds": 124,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 5,
        "seconds": 125,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 6,
        "seconds": 114,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 7,
        "seconds": 102,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 8,
        "seconds": 103,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 9,
        "seconds": 91,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 10,
        "seconds": 99,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 11,
        "seconds": 93,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 12,
        "seconds": 95,
+       "rooms": 1,
        "current": true,
        "tone": "even"
       }
@@ -702,58 +726,70 @@
      "recent": {
       "trials": 5,
       "low": 80,
-      "high": 88
+      "high": 88,
+      "spread": 4,
+      "consistent": true
      },
      "trials": 10,
      "series": [
       {
        "id": 3,
        "seconds": 125,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 4,
        "seconds": 118,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 5,
        "seconds": 101,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 6,
        "seconds": 102,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 7,
        "seconds": 87,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 8,
        "seconds": 88,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 9,
        "seconds": 85,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 10,
        "seconds": 84,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 11,
        "seconds": 84,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 12,
        "seconds": 80,
+       "rooms": 1,
        "current": true,
        "tone": "good",
        "pb": true
@@ -777,58 +813,70 @@
      "recent": {
       "trials": 5,
       "low": 64,
-      "high": 77
+      "high": 77,
+      "spread": 6,
+      "consistent": false
      },
      "trials": 10,
      "series": [
       {
        "id": 3,
        "seconds": 99,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 4,
        "seconds": 94,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 5,
        "seconds": 92,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 6,
        "seconds": 83,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 7,
        "seconds": 72,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 8,
        "seconds": 77,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 9,
        "seconds": 75,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 10,
        "seconds": 71,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 11,
        "seconds": 65,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 12,
        "seconds": 64,
+       "rooms": 1,
        "current": true,
        "tone": "good",
        "pb": true
@@ -852,58 +900,70 @@
      "recent": {
       "trials": 5,
       "low": 99,
-      "high": 118
+      "high": 118,
+      "spread": 10,
+      "consistent": false
      },
      "trials": 10,
      "series": [
       {
        "id": 3,
        "seconds": 140,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 4,
        "seconds": 142,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 5,
        "seconds": 137,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 6,
        "seconds": 126,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 7,
        "seconds": 112,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 8,
        "seconds": 118,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 9,
        "seconds": 110,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 10,
        "seconds": 99,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 11,
        "seconds": 104,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 12,
        "seconds": 99,
+       "rooms": 1,
        "current": true,
        "tone": "good"
       }
@@ -926,58 +986,70 @@
      "recent": {
       "trials": 5,
       "low": 82,
-      "high": 89
+      "high": 89,
+      "spread": 4,
+      "consistent": true
      },
      "trials": 10,
      "series": [
       {
        "id": 3,
        "seconds": 116,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 4,
        "seconds": 124,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 5,
        "seconds": 119,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 6,
        "seconds": 109,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 7,
        "seconds": 95,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 8,
        "seconds": 86,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 9,
        "seconds": 89,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 10,
        "seconds": 82,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 11,
        "seconds": 88,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 12,
        "seconds": 89,
+       "rooms": 1,
        "current": true,
        "tone": "even"
       }
@@ -1000,58 +1072,70 @@
      "recent": {
       "trials": 5,
       "low": 34,
-      "high": 38
+      "high": 38,
+      "spread": 2,
+      "consistent": true
      },
      "trials": 10,
      "series": [
       {
        "id": 3,
        "seconds": 50,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 4,
        "seconds": 51,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 5,
        "seconds": 45,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 6,
        "seconds": 45,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 7,
        "seconds": 43,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 8,
        "seconds": 36,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 9,
        "seconds": 38,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 10,
        "seconds": 35,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 11,
        "seconds": 38,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 12,
        "seconds": 34,
+       "rooms": 1,
        "current": true,
        "tone": "good",
        "pb": true
@@ -1075,58 +1159,70 @@
      "recent": {
       "trials": 5,
       "low": 49,
-      "high": 55
+      "high": 55,
+      "spread": 3,
+      "consistent": true
      },
      "trials": 10,
      "series": [
       {
        "id": 3,
        "seconds": 78,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 4,
        "seconds": 68,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 5,
        "seconds": 70,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 6,
        "seconds": 59,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 7,
        "seconds": 54,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 8,
        "seconds": 53,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 9,
        "seconds": 55,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 10,
        "seconds": 50,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 11,
        "seconds": 49,
+       "rooms": 1,
        "current": false
       },
       {
        "id": 12,
        "seconds": 52,
+       "rooms": 1,
        "current": true,
        "tone": "even"
       }

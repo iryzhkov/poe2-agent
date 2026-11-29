@@ -1355,14 +1355,16 @@ What the log gives, and how it is read:
   area level 65, else endgame), the character, class and ascendancy. Runs are only compared within
   the same kind, league, patch and mode: best overall and best for the same class and ascendancy,
   for the whole run, each floor and each room type (each floor's boss its own type). The summary's
-  statistics per room type cover the character's last 20 trials: count, median, best, spread (half
-  the middle half's width; tight when within 10% of the median, else loose) and trend (the newer
-  half's median against the older half's, from four trials: getting faster, flat or getting
-  slower), each with a line chart of the type's time per trial: the dashed line its median, the
-  first and last trials' times at its ends, this run the large dot (green on a new best), and the
-  range of the last five trials under the type's name. The summary's headline is the run against
-  its median, each floor's time against that floor's median; the bests are neutral cards
-  ("previous best" when this run beat one).
+  statistics per room type cover the character's last 20 trials: count, median, best and trend (the
+  newer half's median against the older half's, from four trials: getting faster, flat or getting
+  slower), each with a line chart of the type's time per trial (the average of the trial's rooms of
+  that type; this run's end point says "avg of 2" when it had several): the dashed line its median,
+  the first and last trials' times at its ends, this run the large dot (green on a new best). Under
+  the type's name the range of the last five trials and, over the same five, "consistent" (green;
+  half the range within 6% of their median) or "varies ±0:14". The whole run's row sits under the
+  rooms in the left column. The summary's headline is the run against its median, each floor's
+  time against that floor's median; the bests are cards ("previous best" when this run beat one,
+  its gain in green).
 - **Per floor.** A Sekhema room type plays differently on each floor (an Escape room is easy on the
   first floor and hard on the fourth), so its medians, bests, chips, colour band, summary
   statistics and charts are taken for that type on that floor. Only when that floor has no earlier
@@ -1372,21 +1374,27 @@ What the log gives, and how it is read:
   confirmed) before a run, once the last summary is closed, the Field view is a route plan: per
   floor, the room types ranked fastest to slowest by the character's median (its last 20 runs with
   the same class and ascendancy, in the same league, patch and mode), with best, spread ("consistent"
-  when tight) and count, and the floor's boss, so a fast route can be picked on the trial map. Rooms
+  when within 10% of the median) and how many rooms the median is of, and the floor's boss; types
+  with the same median share their rank ("2="), the steadier one first, so a fast route can be picked on the trial map. Rooms
   that only said they were done are not ranked (no map node is called that): they are a grey
   footnote, "Other (likely Gauntlet)". With no such run it says so.
 - **Baselines and colours.** Every coloured delta has one kind of baseline, a median over the
   character's last trials: a room (round) chip, live and on the summary, and the room just done
   against the median of its type on its floor; a finished floor against that floor's median; the
-  summary's headline against the whole run's median. The run's pace beside the run clock is the sum
-  of the room deltas for the rooms done, plus the running room's time past its median. Every delta
-  is coloured by one rule (`trials.tone`): grey within an even band of 8% of its reference (at least
-  2 seconds) either way, green faster and red slower outside it. Bests are neutral words, with two
-  exceptions: the running room's countdown to its type's best beside the room clock (the clock is
-  green while under the best, white up to the median's band, red past it), and a small green
-  "best" tag on a new best. Under the run clock, in neutral words, the run's time at its latest
-  room exit (or floor end, or Chaos round end) against the same point in the best comparable run
-  (`checkpoint`), with the floor-end target beside it. A failed Chaos attempt shows "Failed in
+  summary's headline against the whole run's median. The header's "vs median" figure is the sum
+  of the room deltas for the rooms done, plus the running room's time past its median (on a floor
+  done, the floor against its median, the same value as the reward room's tile). Beside it at the
+  same size, "vs best" is the run's time at its latest room exit (or floor end, or Chaos round end)
+  against the same point in the best comparable run (`checkpoint`), preferring the best run of the
+  same class and ascendancy and naming which ("vs best Stormweaver" or "vs best overall"); that
+  run's time to the floor's end is a caption under the run clock (`target`). On a floor done the
+  reward room leads with the run at the floor's finish against that best, the median second. Every
+  delta is coloured by one rule (`trials.tone`): grey within an even band of 8% of its reference
+  (at least 2 seconds) either way, green faster and red slower outside it. The running room's clock
+  counts down to its type's best (green while under the best, white up to the median's band, red
+  past it); a room of unknown type instead lists the types it may be on its floor (`ladder`: their
+  best and median, fastest first, each greyed as the clock passes it; the Escape room drops out 12
+  seconds in without a countdown). A new best gets a small green tag. A failed Chaos attempt shows "Failed in
   round N" with its final time and no pace. The Chaos modifiers are warnings in the companion's
   danger treatment, the newest one largest, the deaths row kept at the foot of their tile.
 - **During a room the log is silent about its type** except for the Escape room (its Death Crystal

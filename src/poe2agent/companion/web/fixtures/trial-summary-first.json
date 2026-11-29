@@ -1167,14 +1167,17 @@
      "band": 3,
      "recent": {
       "trials": 1,
-      "low": 39,
-      "high": 39
+      "low": 38,
+      "high": 38,
+      "spread": null,
+      "consistent": null
      },
      "trials": 1,
      "series": [
       {
        "id": 1,
-       "seconds": 39,
+       "seconds": 38,
+       "rooms": 3,
        "current": true
       }
      ]
@@ -1196,13 +1199,16 @@
      "recent": {
       "trials": 1,
       "low": 111,
-      "high": 111
+      "high": 111,
+      "spread": null,
+      "consistent": null
      },
      "trials": 1,
      "series": [
       {
        "id": 1,
        "seconds": 111,
+       "rooms": 1,
        "current": true
       }
      ]
@@ -1224,13 +1230,16 @@
      "recent": {
       "trials": 1,
       "low": 102,
-      "high": 102
+      "high": 102,
+      "spread": null,
+      "consistent": null
      },
      "trials": 1,
      "series": [
       {
        "id": 1,
        "seconds": 102,
+       "rooms": 1,
        "current": true
       }
      ]
@@ -1251,7 +1260,9 @@
     "recent": {
      "trials": 1,
      "low": 466,
-     "high": 466
+     "high": 466,
+     "spread": null,
+     "consistent": null
     },
     "trials": 1,
     "series": [
