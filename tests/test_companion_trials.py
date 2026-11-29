@@ -333,6 +333,10 @@ def test_a_chaos_death_shows_as_failed_until_the_player_is_ejected(tmp_path):
     trial = live_state(companion.tracker, SHIPPED, now=stamp("01:31:52"))["trial"]
     assert trial["result"] == "failed" and trial["deaths"] == 1 and not trial["running"]
     assert trial["lastRound"]["result"] == "died"
+    # The header says where it failed and shows the attempt's final time, with no pace: round 1's
+    # delta stays on its own chip only.
+    assert trial["failedRound"] == 2 and trial["pace"] is None and trial["checkpoint"] is None
+    assert trial["seconds"] == 325, "entering to the death, the clock stopped"
 
 
 # ---------- storage, comparisons and statistics ----------
@@ -398,6 +402,10 @@ def test_the_summary_colours_every_delta_by_one_band_and_words_spread_and_trend_
     assert (row["median"], row["delta"], row["tone"], row["fallback"]) == (131, -10, "even", False)
     assert view["tone"] == {"overall": "even", "class": "even"}, "40 s and 10 s behind runs of 713 and 743 s"
     assert view["floors"][0]["tone"]["overall"] == "even"
+    # The coloured headline is against the median (the whole-run chart's dashed line), not the best.
+    assert view["par"] == {"median": 763, "band": 61, "delta": -10, "tone": "even"}, "753 against 803, 783, 763, 743 and 753"
+    assert view["floors"][0]["par"]["delta"] == -10 and view["floors"][0]["par"]["tone"] == "even"
+    assert not view["pb"] and not view["pbClass"]
     boss = {row["key"]: row for row in view["types"]}["boss1"]
     assert boss["label"] == "Rattlecage", "the icon says boss; the name stands alone"
 
@@ -417,8 +425,38 @@ def test_live_chips_compare_with_the_median_and_the_run_keeps_a_running_pace(tmp
     assert (ritual["seconds"], ritual["median"], ritual["delta"], ritual["band"], ritual["tone"]) == (171, 151, 20, 12, "bad")
     assert (ritual["best"], ritual["bestDelta"], ritual["bestTone"], ritual["pb"]) == (111, 60, "bad", False)
     assert (escape["delta"], escape["tone"]) == (0, "even")
-    assert trial["pace"] == {"seconds": 20, "rooms": 2, "band": 15}, "the rooms' deltas summed, the band of their medians' sum"
+    assert trial["pace"] == {"seconds": 20, "rooms": 2, "band": 15, "tone": "bad"}, "the rooms' deltas summed, the band of their medians' sum"
     assert trial["room"]["median"] is None and not trial["room"]["known"], "the next room's type is not known yet"
+
+
+def test_the_live_run_is_compared_with_the_best_run_at_its_last_room_exit(tmp_path):
+    log = TrialLog(hours=1)
+    for index, slow in enumerate((60, 40, 20, 0)):
+        log.lines += sekhema(TrialLog(hours=1 + index), slow=slow).lines
+    part = sekhema(TrialLog(hours=6), slow=60)
+    part.lines = part.lines[: next(i for i, line in enumerate(part.lines) if "Good riddance" in line) + 1]
+    log.lines += part.lines
+    companion = companion_for(tmp_path, log)
+    trial = live_state(companion.tracker, SHIPPED, now=stamp("01:21:50", hours=6))["trial"]
+    # The fastest earlier run to the floor's end (the slow=0 one) left its second room 152 s in; this
+    # run left it at 212 s.
+    assert trial["checkpoint"] == {"label": "room 2 exit", "seconds": 212, "best": 152, "delta": 60}
+    assert trial["best"]["overall"] == 743, "the floor-end target stays alongside"
+
+
+def test_a_finished_floor_is_compared_with_the_best_run_at_the_floor_end_and_its_median(tmp_path):
+    log = TrialLog(hours=1)
+    for index, slow in enumerate((60, 40, 20, 0)):
+        log.lines += sekhema(TrialLog(hours=1 + index), slow=slow).lines
+    part = sekhema(TrialLog(hours=6), slow=10)
+    part.lines = part.lines[: next(i for i, line in enumerate(part.lines) if "I knew you would succeed" in line) + 1]
+    log.lines += part.lines
+    companion = companion_for(tmp_path, log)
+    trial = live_state(companion.tracker, SHIPPED, now=stamp("01:30:40", hours=6))["trial"]
+    assert trial["floor"]["done"]
+    assert trial["checkpoint"] == {"label": "floor 1 end", "seconds": 753, "best": 743, "delta": 10}
+    # The floor's coloured result is against the median floor (803, 783, 763, 743 and this 753).
+    assert trial["floor"]["par"] == {"median": 763, "band": 61, "delta": -10, "tone": "even"}
 
 
 def test_a_running_escape_room_carries_its_median_for_the_room_clock(tmp_path):
@@ -495,6 +533,31 @@ def test_the_lobby_shows_a_route_plan_ranked_by_floor(tmp_path):
     assert [(room["type"], room["median"]) for room in floor1["rooms"]] == [("escape", 30), ("hourglass", 50)], "fastest first"
     assert floor1["boss"]["label"] == "Rattlecage" and floor1["rooms"][0]["count"] == 3
     assert [(room["type"], room["median"]) for room in floor2["rooms"]] == [("hourglass", 70), ("escape", 90)]
+
+
+def test_a_room_that_names_no_type_is_another_room_and_a_footnote_in_the_plan(tmp_path):
+    assert trials.key_label("room@2") == "Other room", "no map node is called 'Room'"
+    log = TrialLog()
+    for hours in (1, 3):
+        log.lines += endgame_run(hours, [("Impressive endurance.", 30), ("Onward!", 40), ("That was close.", 50)], [("Impressive endurance.", 90)]).lines
+    companion = companion_for(tmp_path, log)
+    for row in companion.trials.recent():
+        companion.trials.dismiss(row["id"])
+    trial = live_state(companion.tracker, SHIPPED, now=stamp("01:10:00", hours=3) + 120)["trial"]
+    floor1 = trial["floors"][0]
+    assert [room["type"] for room in floor1["rooms"]] == ["escape", "hourglass"], "not ranked with the named types"
+    assert floor1["other"]["label"] == "Other (likely Gauntlet)" and floor1["other"]["median"] == 40
+    assert floor1["other"]["confidence"] == "data" and trial["floors"][1]["other"] is None
+
+
+def test_a_new_best_point_on_a_chart_is_marked(tmp_path):
+    companion = several(tmp_path)
+    store = companion.trials
+    fourth = store.get(4)
+    view = trials.summary(fourth, trials.Comparison(fourth, store._comparable(fourth)))
+    point = next(p for p in view["whole"]["series"] if p["current"])
+    assert point["seconds"] == 743 and point["pb"], "faster than 803, 783 and 763 before it"
+    assert not view["pb"] and view["pbClass"], "the warrior's 713 is the best overall; 743 is this class's best"
 
 
 def test_the_lobby_plan_says_plainly_when_there_is_no_history(tmp_path):

@@ -239,11 +239,9 @@
     "overall": 522,
     "class": 522
    },
-   "pace": {
-    "seconds": -7,
-    "rooms": 1,
-    "band": 5
-   },
+   "pace": null,
+   "checkpoint": null,
+   "failedRound": 2,
    "result": "failed",
    "resultWords": "Failed",
    "round": null,

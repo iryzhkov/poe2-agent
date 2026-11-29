@@ -247,7 +247,14 @@
     "class": "even"
    },
    "pb": true,
+   "pbClass": true,
    "first": false,
+   "par": {
+    "median": 523,
+    "band": 42,
+    "delta": -18,
+    "tone": "even"
+   },
    "floors": [],
    "segments": [
     {
@@ -365,7 +372,8 @@
        "id": 5,
        "seconds": 59,
        "current": true,
-       "tone": "good"
+       "tone": "good",
+       "pb": true
       }
      ]
     },
@@ -453,7 +461,8 @@
        "id": 5,
        "seconds": 97,
        "current": true,
-       "tone": "even"
+       "tone": "even",
+       "pb": true
       }
      ]
     },
@@ -497,7 +506,8 @@
        "id": 5,
        "seconds": 104,
        "current": true,
-       "tone": "even"
+       "tone": "even",
+       "pb": true
       }
      ]
     }
@@ -540,7 +550,8 @@
       "id": 5,
       "seconds": 505,
       "current": true,
-      "tone": "even"
+      "tone": "even",
+      "pb": true
      }
     ]
    },

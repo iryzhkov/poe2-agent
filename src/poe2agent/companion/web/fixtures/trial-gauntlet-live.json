@@ -111,7 +111,14 @@
    "pace": {
     "seconds": -64,
     "rooms": 8,
-    "band": 48
+    "band": 48,
+    "tone": "good"
+   },
+   "checkpoint": {
+    "label": "room 2 exit",
+    "seconds": 733,
+    "best": 643,
+    "delta": 90
    },
    "floor": {
     "index": 2,
@@ -127,7 +134,13 @@
     },
     "band": 26,
     "delta": null,
-    "tone": null
+    "tone": null,
+    "par": {
+     "median": null,
+     "band": null,
+     "delta": null,
+     "tone": null
+    }
    },
    "floors": 2,
    "room": {

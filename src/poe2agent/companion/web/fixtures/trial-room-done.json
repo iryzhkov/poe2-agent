@@ -111,7 +111,14 @@
    "pace": {
     "seconds": -70,
     "rooms": 9,
-    "band": 53
+    "band": 53,
+    "tone": "good"
+   },
+   "checkpoint": {
+    "label": "room 3 exit",
+    "seconds": 782,
+    "best": 687,
+    "delta": 95
    },
    "floor": {
     "index": 2,
@@ -127,7 +134,13 @@
     },
     "band": 26,
     "delta": null,
-    "tone": null
+    "tone": null,
+    "par": {
+     "median": null,
+     "band": null,
+     "delta": null,
+     "tone": null
+    }
    },
    "floors": 2,
    "room": {
@@ -148,7 +161,7 @@
     "seq": 3,
     "type": "room",
     "key": "room@2",
-    "label": "Room",
+    "label": "Other room",
     "icon": "room",
     "seconds": 49,
     "median": 55,
@@ -212,7 +225,7 @@
      "seq": 3,
      "type": "room",
      "key": "room@2",
-     "label": "Room",
+     "label": "Other room",
      "icon": "room",
      "seconds": 49,
      "median": 55,

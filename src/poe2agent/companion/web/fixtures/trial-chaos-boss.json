@@ -242,8 +242,16 @@
    "pace": {
     "seconds": -16,
     "rooms": 3,
-    "band": 27
+    "band": 27,
+    "tone": "even"
    },
+   "checkpoint": {
+    "label": "round 3 end",
+    "seconds": 383,
+    "best": 391,
+    "delta": -8
+   },
+   "failedRound": null,
    "result": null,
    "resultWords": "In progress",
    "round": {

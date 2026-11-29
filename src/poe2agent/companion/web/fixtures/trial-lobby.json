@@ -316,7 +316,8 @@
       "spread": 29,
       "consistency": "loose",
       "band": 10
-     }
+     },
+     "other": null
     },
     {
      "number": 2,
@@ -333,18 +334,6 @@
        "spread": 12,
        "consistency": "loose",
        "band": 4
-      },
-      {
-       "key": "room@2",
-       "type": "room",
-       "label": "Room",
-       "icon": "room",
-       "count": 8,
-       "median": 57,
-       "best": 50,
-       "spread": 16,
-       "consistency": "loose",
-       "band": 5
       },
       {
        "key": "chalice@2",
@@ -382,6 +371,19 @@
       "spread": 32,
       "consistency": "loose",
       "band": 12
+     },
+     "other": {
+      "key": "room@2",
+      "type": "room",
+      "label": "Other (likely Gauntlet)",
+      "icon": "room",
+      "count": 8,
+      "median": 57,
+      "best": 50,
+      "spread": 16,
+      "consistency": "loose",
+      "band": 5,
+      "confidence": "data"
      }
     }
    ]

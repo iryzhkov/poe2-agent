@@ -105,15 +105,19 @@ ROOM_COMPLETE = {
     "CompleteHourglassRoom": HOURGLASS_ROOM_TYPE,
     "CompleteSummoningRitualRoom": RITUAL,  # "Good riddance." seen in a log
     "CompleteRareMonsterRoom": CHALICE,  # game data only
-    # Said after any room; it names no type, so the room is "a room" (the Gauntlet probably ends so).
+    # Said after any room; it names no type, so the room is "another room" (the Gauntlet probably
+    # ends so). No map node is called that, so it is never ranked with the named types in the plan.
     "CompleteSanctumRoomGeneric": ROOM,
 }
 # No line is known to mark a Gauntlet (the trap room); its type is drawn but never detected.
 GAUNTLET_GROUPS: tuple[str, ...] = ()
 ROOM_LABELS = {
     ESCAPE: "Escape", HOURGLASS: "Hourglass", RITUAL: "Ritual", CHALICE: "Chalice", GAUNTLET: "Gauntlet",
-    ROOM: "Room", BOSS: "Boss", MERCHANT: "Merchant", UNKNOWN: "Unknown",
+    ROOM: "Other room", BOSS: "Boss", MERCHANT: "Merchant", UNKNOWN: "Unknown",
 }
+# The generic room in the lobby's route plan, where it is a footnote under the ranked types: what it
+# most likely is, said with its doubt.
+OTHER_ROOM_PLAN_LABEL = "Other (likely Gauntlet)"
 # How sure the type is: log (its line was seen in a log), data (its line is only in the game data).
 ROOM_CONFIDENCE = {ESCAPE: "log", RITUAL: "log", BOSS: "log", HOURGLASS: "data", CHALICE: "data", ROOM: "data", MERCHANT: "data"}
 
@@ -898,6 +902,34 @@ class Comparison:
                 times.append((other, floors[index - 1]["finish"] - other["started"]))
         return {"overall": _round(_best([t for _o, t in times])), "class": _round(_best([t for o, t in times if _same_class(self.run, o)]))}
 
+    def leader(self, index: int) -> dict[str, Any] | None:
+        """The earlier run with the best time from its start to the end of its index-th floor (the
+        run behind reach()'s overall best): the run the live checkpoints are compared with."""
+        found: tuple[dict[str, Any], float] | None = None
+        for other in self.before:
+            floors = other["data"].get("floors") or []
+            if len(floors) >= index and floors[index - 1]["finish"] is not None:
+                took = floors[index - 1]["finish"] - other["started"]
+                if found is None or took < found[1]:
+                    found = (other, took)
+        return found[0] if found else None
+
+    def leader_attempt(self, done: int) -> dict[str, Any] | None:
+        """The earlier attempt behind whole(done)'s overall best: the Chaos checkpoints' reference."""
+        pool = [o for o in self.before if _whole_ok(o) and _floors_done(o) == done and o["seconds"]]
+        return min(pool, key=lambda o: o["seconds"]) if pool else None
+
+    def floor_versus(self, number: int, seconds: float | None) -> dict[str, Any]:
+        """A floor's time against the median of that floor's times over the character's last trials
+        (this run's included, so it needs another beside it): the floor's coloured delta."""
+        times = [f["finish"] - f["started"] for o in self.history() for f in o["data"].get("floors") or []
+                 if f["number"] == number and f["finish"] is not None]
+        if len(times) < 2 or seconds is None:
+            return {"median": None, "band": None, "delta": None, "tone": None}
+        middle = statistics.median(times)
+        delta = _delta(seconds, middle)
+        return {"median": round(middle), "band": band(middle), "delta": delta, "tone": tone(delta, band(middle))}
+
     def floor(self, number: int) -> dict[str, Any]:
         times = [(o, f["finish"] - f["started"]) for o in self.before for f in o["data"].get("floors") or [] if f["number"] == number and f["finish"] is not None]
         return {"overall": _round(_best([t for _o, t in times])), "class": _round(_best([t for o, t in times if _same_class(self.run, o)]))}
@@ -969,9 +1001,13 @@ class Comparison:
 def _mark_current(series: list[dict[str, Any]], row: dict[str, Any]) -> None:
     """This trial's point on a chart gets the tone of its time against the median (with another
     trial beside it), so the chart's end dot follows the colour band."""
-    for point in series:
+    for index, point in enumerate(series):
         if point["current"] and len(series) > 1 and row["median"] is not None:
             point["tone"] = tone(point["seconds"] - row["median"], row["band"])
+            # Faster than every earlier point: a best, which the chart's end dot shows in green.
+            earlier = [p["seconds"] for p in series[:index]]
+            if earlier and point["seconds"] < min(earlier):
+                point["pb"] = True
 
 
 # ---------- the page ----------
@@ -994,7 +1030,52 @@ def _pace(items: list[dict[str, Any]]) -> dict[str, Any] | None:
     counted = [item for item in items if item.get("delta") is not None]
     if not counted:
         return None
-    return {"seconds": sum(item["delta"] for item in counted), "rooms": len(counted), "band": band(sum(item["median"] for item in counted))}
+    seconds = sum(item["delta"] for item in counted)
+    width = band(sum(item["median"] for item in counted))
+    return {"seconds": seconds, "rooms": len(counted), "band": width, "tone": tone(seconds, width)}
+
+
+def _split(label: str, mine: float, theirs: float) -> dict[str, Any]:
+    return {"label": label, "seconds": round(mine), "best": round(theirs), "delta": round(mine) - round(theirs)}
+
+
+def _sekhema_checkpoint(run: dict[str, Any], compare: Comparison) -> dict[str, Any] | None:
+    """The run's time at its latest completed boundary (a room's exit, a floor's end) against the
+    same boundary in the best comparable run (the one the floor-end target comes from): "room 3 exit,
+    4 s behind the best run there". None when that run has no such boundary."""
+    floors = run["data"]["floors"]
+    floor = floors[-1]
+    leader = compare.leader(floor["index"])
+    if leader is None:
+        return None
+    theirs = leader["data"]["floors"]
+    if floor["finish"] is not None:
+        label, mine, best = f"floor {floor['index']} end", floor["finish"], theirs[floor["index"] - 1]["finish"]
+    elif floor["rooms"]:
+        count = len(floor["rooms"])
+        rooms = theirs[floor["index"] - 1]["rooms"]
+        if len(rooms) < count:
+            return None
+        label, mine, best = f"room {count} exit", floor["rooms"][-1]["ended"], rooms[count - 1]["ended"]
+    elif floor["index"] > 1 and floors[-2]["finish"] is not None and theirs[floor["index"] - 2]["finish"] is not None:
+        label, mine, best = f"floor {floor['index'] - 1} end", floors[-2]["finish"], theirs[floor["index"] - 2]["finish"]
+    else:
+        return None
+    return _split(label, mine - run["started"], best - leader["started"])
+
+
+def _chaos_checkpoint(run: dict[str, Any], compare: Comparison, done: int) -> dict[str, Any] | None:
+    """The attempt's time at the end of its last round won against the same round's end in the best
+    comparable attempt; None before a round is won, after a failure, or when that attempt is shorter."""
+    rounds = run["data"]["rounds"]
+    leader = compare.leader_attempt(done)
+    if leader is None or not rounds or rounds[-1]["result"] != "won" or run["data"].get("result") == "failed":
+        return None
+    theirs = leader["data"]["rounds"]
+    if len(theirs) < len(rounds):
+        return None
+    count = len(rounds)
+    return _split(f"round {count} end", rounds[-1]["ended"] - run["started"], theirs[count - 1]["ended"] - leader["started"])
 
 
 def _room_view(room: dict[str, Any], compare: Comparison, floor_number: int) -> dict[str, Any]:
@@ -1044,6 +1125,8 @@ def live_sekhema(run: dict[str, Any], compare: Comparison, clock: float) -> dict
     run_end = floor["finish"] if finished else clock
     floor_seconds = round(run_end - floor["started"])
     floor_delta = _delta(floor_seconds, floor_best["overall"]) if finished else None
+    # A floor done: its time against the median of that floor's times, the reward room's headline.
+    floor_par = compare.floor_versus(floor["number"], floor_seconds if finished else None)
     return {
         "kind": "sekhema", "phase": "live", "id": run["id"], "title": "Trial of the Sekhemas", "mode": run["mode"],
         "character": _character(run), "version": version_words(run["league"], run["patch"]),
@@ -1053,10 +1136,13 @@ def live_sekhema(run: dict[str, Any], compare: Comparison, clock: float) -> dict
         # The run's pace: its finished rooms against their types' medians (the browser adds the
         # running room's time past its median).
         "pace": _pace(every),
+        # The run against the best comparable run at the latest boundary both have (neutral words).
+        "checkpoint": _sekhema_checkpoint(run, compare),
         "floor": {
             "index": floor["index"], "number": floor["number"], "name": floor["name"], "boss": FLOORS.get(floor["number"], {}).get("boss"),
             "seconds": floor_seconds, "running": not finished, "done": finished, "best": floor_best,
             "band": band(floor_best["overall"]), "delta": floor_delta, "tone": tone(floor_delta, band(floor_best["overall"])),
+            "par": floor_par,
         },
         "floors": len(data["floors"]),
         "room": current,
@@ -1091,12 +1177,18 @@ def live_chaos(run: dict[str, Any], compare: Comparison, clock: float) -> dict[s
     else:
         now = None
     last = data["rounds"][-1] if data["rounds"] else None
+    done = total or max(len(data["rounds"]) + (1 if current else 0), 1)
+    failed = result == "failed"
     return {
         "kind": "chaos", "phase": "live", "id": run["id"], "title": "Trial of Chaos", "mode": run["mode"],
         "character": _character(run), "version": version_words(run["league"], run["patch"]),
         "seconds": round(end - run["started"]), "running": not result,
-        "best": compare.whole(done=total or max(len(data["rounds"]) + (1 if current else 0), 1)),
-        "pace": _pace(rounds),
+        "best": compare.whole(done=done),
+        # A failed attempt has no pace: the rounds won before it keep their chips, the header says
+        # where it failed and the attempt's final time.
+        "pace": None if failed else _pace(rounds),
+        "checkpoint": _chaos_checkpoint(run, compare, done),
+        "failedRound": (last["n"] if last is not None else 1) if failed else None,
         "result": result, "resultWords": OUTCOME_WORDS.get(result or "active"),
         "round": now, "roundsTotal": total, "next": len(data["rounds"]) + 1 if current is None and not result else None,
         "lastRound": rounds[-1] if last is not None and current is None else None,
@@ -1139,10 +1231,17 @@ def summary(run: dict[str, Any], compare: Comparison) -> dict[str, Any]:
             "index": floor["index"], "number": floor["number"], "name": floor["name"], "boss": FLOORS.get(floor["number"], {}).get("boss"),
             "seconds": _round(time_ if time_ is not None else floor.get("seconds")), "done": time_ is not None, "best": best,
             "delta": delta, "tone": {which: tone(delta[which], band(best[which])) for which in ("overall", "class")},
+            "par": compare.floor_versus(floor["number"], time_),
         })
     timed = _whole_ok(run)
     history = compare.history()
     whole_delta = {"overall": _delta(seconds, whole["overall"]) if timed else None, "class": _delta(seconds, whole["class"]) if timed else None}
+    whole_row = compare.whole_series()
+    # The headline: the whole run against its median over the character's last trials (the chart's
+    # dashed line), coloured; the bests are records, shown as neutral words.
+    par_delta = _delta(seconds, whole_row["median"]) if timed and whole_row["trials"] > 1 else None
+    par = {"median": whole_row["median"] if par_delta is not None else None, "band": whole_row["band"] if par_delta is not None else None,
+           "delta": par_delta, "tone": tone(par_delta, whole_row["band"])}
     return {
         "kind": run["kind"], "phase": "summary", "id": run["id"],
         "title": "Trial of the Sekhemas" if run["kind"] == "sekhema" else "Trial of Chaos", "mode": run["mode"],
@@ -1153,11 +1252,13 @@ def summary(run: dict[str, Any], compare: Comparison) -> dict[str, Any]:
         "delta": whole_delta,
         "tone": {which: tone(whole_delta[which], band(whole[which])) for which in ("overall", "class")},
         "pb": timed and whole["overall"] is not None and seconds is not None and seconds < whole["overall"],
+        "pbClass": timed and whole["class"] is not None and seconds is not None and seconds < whole["class"],
         "first": timed and whole["overall"] is None,
+        "par": par,
         "floors": floors,
         "segments": segments_out,
         "types": types,
-        "whole": compare.whole_series(),
+        "whole": whole_row,
         "trials": len(history),
         "deaths": run["deaths"],
         "keys": run["data"].get("keys") or {},
@@ -1202,16 +1303,20 @@ def plan(trials: Trials) -> dict[str, Any]:
                 times.setdefault(s["floorNumber"], {}).setdefault(s["key"], []).append(s["seconds"])
     floors = []
     for number in sorted(times):
-        rooms, boss = [], None
+        rooms, boss, other = [], None, None
         for key, values in times[number].items():
             figures = {name: value for name, value in stats(values, []).items() if name not in ("trend", "trendBy", "recent")}
             row = {"key": key, "type": key_type(key), "label": key_label(key), "icon": key_icon(key), **figures}
             if key.startswith("boss"):
                 boss = row
+            elif key_type(key) == ROOM:
+                # No map node is called "room": the rooms that said only that they were done are a
+                # footnote under the ranking, not a route choice.
+                other = row | {"label": OTHER_ROOM_PLAN_LABEL, "confidence": ROOM_CONFIDENCE[ROOM]}
             else:
                 rooms.append(row)
         rooms.sort(key=lambda row: (row["median"], row["key"]))
-        floors.append({"number": number, "name": FLOORS.get(number, {}).get("name", f"Floor {number}"), "rooms": rooms, "boss": boss})
+        floors.append({"number": number, "name": FLOORS.get(number, {}).get("name", f"Floor {number}"), "rooms": rooms, "boss": boss, "other": other})
     return {
         "kind": "sekhema", "phase": "plan", "title": "Trial of the Sekhemas", "mode": mode,
         "character": {"name": character, "class": cls, "ascendancy": asc, "classWords": asc or cls or "this class"},

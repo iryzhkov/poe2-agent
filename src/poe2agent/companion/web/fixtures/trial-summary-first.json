@@ -1010,7 +1010,14 @@
     "class": null
    },
    "pb": false,
+   "pbClass": false,
    "first": true,
+   "par": {
+    "median": null,
+    "band": null,
+    "delta": null,
+    "tone": null
+   },
    "floors": [
     {
      "index": 1,
@@ -1030,6 +1037,12 @@
      "tone": {
       "overall": null,
       "class": null
+     },
+     "par": {
+      "median": null,
+      "band": null,
+      "delta": null,
+      "tone": null
      }
     }
    ],

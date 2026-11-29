@@ -268,7 +268,14 @@
     "class": "even"
    },
    "pb": false,
+   "pbClass": false,
    "first": false,
+   "par": {
+    "median": 1083,
+    "band": 87,
+    "delta": -15,
+    "tone": "even"
+   },
    "floors": [
     {
      "index": 1,
@@ -288,6 +295,12 @@
      "tone": {
       "overall": "bad",
       "class": "even"
+     },
+     "par": {
+      "median": 613,
+      "band": 49,
+      "delta": -51,
+      "tone": "good"
      }
     },
     {
@@ -308,6 +321,12 @@
      "tone": {
       "overall": "bad",
       "class": "bad"
+     },
+     "par": {
+      "median": 461,
+      "band": 37,
+      "delta": 0,
+      "tone": "even"
      }
     }
    ],
@@ -487,7 +506,7 @@
      "floor": 2,
      "key": "room@2",
      "type": "room",
-     "label": "Room",
+     "label": "Other room",
      "icon": "room",
      "seconds": 49,
      "median": 55,
@@ -617,7 +636,8 @@
        "id": 11,
        "seconds": 34,
        "current": true,
-       "tone": "good"
+       "tone": "good",
+       "pb": true
       }
      ]
     },
@@ -824,7 +844,8 @@
        "id": 11,
        "seconds": 65,
        "current": true,
-       "tone": "good"
+       "tone": "good",
+       "pb": true
       }
      ]
     },
@@ -1037,7 +1058,7 @@
     },
     {
      "key": "room@2",
-     "label": "Room",
+     "label": "Other room",
      "icon": "room",
      "floor": 2,
      "fallback": false,
@@ -1100,7 +1121,8 @@
        "id": 11,
        "seconds": 49,
        "current": true,
-       "tone": "good"
+       "tone": "good",
+       "pb": true
       }
      ]
     },
@@ -1307,7 +1329,8 @@
        "id": 11,
        "seconds": 62,
        "current": true,
-       "tone": "good"
+       "tone": "good",
+       "pb": true
       }
      ]
     }

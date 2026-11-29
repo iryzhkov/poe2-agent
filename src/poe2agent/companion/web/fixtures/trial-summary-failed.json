@@ -268,7 +268,14 @@
     "class": null
    },
    "pb": false,
+   "pbClass": false,
    "first": false,
+   "par": {
+    "median": null,
+    "band": null,
+    "delta": null,
+    "tone": null
+   },
    "floors": [
     {
      "index": 1,
@@ -288,6 +295,12 @@
      "tone": {
       "overall": "bad",
       "class": "even"
+     },
+     "par": {
+      "median": 605,
+      "band": 48,
+      "delta": -57,
+      "tone": "good"
      }
     },
     {
@@ -308,6 +321,12 @@
      "tone": {
       "overall": null,
       "class": null
+     },
+     "par": {
+      "median": null,
+      "band": null,
+      "delta": null,
+      "tone": null
      }
     }
    ],
@@ -487,7 +506,7 @@
      "floor": 2,
      "key": "room@2",
      "type": "room",
-     "label": "Room",
+     "label": "Other room",
      "icon": "room",
      "seconds": 52,
      "median": 54,
@@ -736,7 +755,8 @@
        "id": 12,
        "seconds": 80,
        "current": true,
-       "tone": "good"
+       "tone": "good",
+       "pb": true
       }
      ]
     },
@@ -810,7 +830,8 @@
        "id": 12,
        "seconds": 64,
        "current": true,
-       "tone": "good"
+       "tone": "good",
+       "pb": true
       }
      ]
     },
@@ -1032,13 +1053,14 @@
        "id": 12,
        "seconds": 34,
        "current": true,
-       "tone": "good"
+       "tone": "good",
+       "pb": true
       }
      ]
     },
     {
      "key": "room@2",
-     "label": "Room",
+     "label": "Other room",
      "icon": "room",
      "floor": 2,
      "fallback": false,
