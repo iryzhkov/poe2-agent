@@ -907,8 +907,10 @@ delta: the gap when you entered the zone, growing once the zone takes longer tha
 Without a finished earlier run the strip has no colour edges.
 
 The Run view shows the run being played (else the last finished one) around its timing. The
-headline is two lines, "Now · 3:00:07 · 7:53 ahead" and "Projected finish · 4:55:05 (11:16 behind)",
-with the times in white and how far ahead or behind coloured. Rows with nothing in them (no loading
+headline is two lines, "Now · 3:00:07 · 7:53 ahead now" and "Finish · 4:32:42 · at your pace · if the
+rest is 20% slower: +11:16", with the times in white. Only where the run is now is coloured; the
+finish is the one at this run's own pace, and the padded projection follows it in grey with its
+assumption in words, so the screen has one ahead or behind figure. Rows with nothing in them (no loading
 time logged) are left out. Stopping the run sits apart from starting one and takes a press and hold. Under it, by act: the act's time and
 its delta against that act's baseline run (for the act being played, the time gained or lost over
 its finished zones so far), the baseline and the best possible act (the zone records added up), and
@@ -959,9 +961,11 @@ while on level is amber. The band pulses once when the deficit changes. The page
 dark tint for peripheral vision: red while three or more levels under, else amber while an upgrade
 here is still to do.
 
-Pace is one chip beside the zone name: "0:35 ahead" (green), "1:10 behind" (red), "On pace" or "No
-baseline" (neutral). The zone, act and run clocks are small and grey; the projected finish is in
-the Run view. Within ten seconds of the baseline is on pace: neutral when level or ahead, a dim red
+Pace is one chip beside the zone name, the whole run's: "Run 0:35 ahead" (green), "Run 1:10 behind"
+(red), "Run on pace" or "No baseline" (neutral). The deltas under the strip name their scope: the
+last finished zone by its name, the zone being played as "This zone". The zone, act and run clocks
+are near-white, the zone's larger when no pace chip sits beside it; the projected finish is in the
+Run view. Within ten seconds of the baseline is on pace: neutral when level or ahead, a dim red
 when slightly behind (on the strip and the pace bar too). An exit that opens only after an
 objective (`opensAfter: {text, step, boss}` on its step in the act files) is shown locked with what
 opens it and is not counted until that step is done, the boss is heard, or the exit is entered.
@@ -1008,8 +1012,9 @@ For a tablet the player mostly does not look at, the page also:
 - draws a thick pace bar along the bottom that fills toward the baseline run's act time, green ahead,
   neutral or dim red on pace, red behind, purple when the projected act beats the best possible act
   (the same colours as the strip's edges);
-- shows a large end-of-act card over a 90% scrim after entering a new act (act time against the
-  baseline, the run so far against the baselines of the acts it finished, the predicted finish,
+- shows a large end-of-act card over an opaque backdrop after entering a new act (act time against
+  the baseline, the card's one ahead or behind figure; the run so far; the finish at this run's
+  pace with the padded projection and its assumption in grey,
   upgrades collected, missed upgrades as red chips naming their zone, deaths, and "Where time
   went": the zones that lost the most time against the baseline, each with the reasons the log
   shows (re-entries, deaths, under-levelled, AFK, long town trips) and one tip from the zone's
@@ -1090,7 +1095,14 @@ projection at this run's own pace (its ratio to the baseline over finished zones
 type. The level badge and the Good XP tag are an icon with a number or "XP".
 
 The act-wide list of permanent upgrades sits behind a one-line summary ("Act II upgrades: 3 open ·
-1 missed") in the Field view and in town; a tap opens it.
+1 missed") in the Field view and in town; a tap opens it. The missed count is grey, and amber only
+while a trip back for one is recommended. In a zone the notes do not know, one grey line ("Zone guide
+unavailable · upgrades and exits unknown") takes the place of the tiles and the list is open.
+
+The upgrade card in a zone leads with what to do for the upgrade, in the route's words ("Check
+building bases for the Fallen Dekhara"), with the reward as one line above it ("+2 passives · +2
+weapon set"). A single exit to find shows its compass point and how the notes say to find it, and
+every step's compass point leads its words as a chip.
 
 The permanent upgrades list shows the side objectives of the current act that leave a lasting
 reward: passive skill points, Spirit, resistances, maximum life or mana, charm slots, other

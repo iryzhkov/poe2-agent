@@ -1099,7 +1099,7 @@ def zone_verdict(content: Content, area: str | None, state: dict[str, Any]) -> d
     elif advice and advice["kind"] == "last":
         level = {"kind": "farm-here", "words": "Farm here", "detail": f"last good XP before {advice['zoneName']}", "farmTo": advice["farmTo"], "target": advice["farmTo"]}
     elif advice and advice["kind"] == "none":
-        level = {"kind": "farm-here", "words": "Farm here", "detail": f"no good XP zone before {advice['zoneName']}", "farmTo": at_level, "target": at_level}
+        level = {"kind": "farm-here", "words": "Farm here", "detail": f"last XP before {advice['zoneName']}", "farmTo": at_level, "target": at_level}
     elif gap is not None and gap > margin and zone.get("levelling"):
         level = {"kind": "farm-here", "words": "Farm here", "detail": "good XP here", "farmTo": at_level, "target": at_level}
     elif severity in ("warn", "severe"):

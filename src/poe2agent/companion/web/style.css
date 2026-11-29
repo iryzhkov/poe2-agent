@@ -2015,3 +2015,95 @@ button {
   .pace { position: fixed; }
   .scr:has(> .pace:not([hidden])) { bottom: max(1em, 10px); }
 }
+
+/* ---------- the glance, fourth pass ---------- */
+
+/* An upgrade card leads with what to do for it, as large as three lines allow; the reward is one
+   prominent line above it ("+2 passives · +2 weapon set") beside the reward's glyph, on the amber. */
+.tile.tzone.todo.doing .tbx { width: 100%; gap: .5em; }
+.tile.tzone.todo.doing .tbx > strong.rwd { width: 100%; font: 800 min(13cqh, 5.4cqw)/1.15 "Inter Tight", Inter, sans-serif; letter-spacing: 0; text-transform: none; color: #000; white-space: normal; text-overflow: clip; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.tile.tzone.todo.doing .tbx > b.say { width: 100%; font: 800 min(19cqh, 7.2cqw)/1.1 "Inter Tight", Inter, sans-serif; letter-spacing: -.025em; text-transform: none; color: #000; white-space: normal; text-overflow: clip; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+.tile.tzone.todo.doing > .ico { width: min(30cqh, 14cqw); height: min(30cqh, 14cqw); }
+@container app (orientation: portrait) and (max-width: 600px) {
+  .tile.tzone.todo.doing > .ico { width: 14cqh; height: 14cqh; }
+  .tile.tzone.todo.doing .tbx > strong.rwd { font-size: min(9cqh, 6.4cqw); }
+  .tile.tzone.todo.doing .tbx > b.say { font-size: min(13cqh, 9.6cqw); }
+  .tile.texit.one .tbx > .xdir { justify-content: center; text-align: left; }
+}
+
+/* A single exit to find says where it is when the notes know: a compass chip and how to find it. */
+.tile.texit.one .tbx > .xdir { display: flex; align-items: center; gap: .6em; min-width: 0; font: 700 max(min(8cqh, 3.4cqw), 16px)/1.25 Inter, system-ui, sans-serif; letter-spacing: .01em; text-transform: none; white-space: normal; color: var(--ink); }
+.xdir > i { flex: none; padding: .12em .45em; border-radius: .25em; font: 800 1.45em/1.1 "Inter Tight", Inter, sans-serif; font-style: normal; letter-spacing: .02em; color: #000; background: var(--here); }
+.xdir > em { min-width: 0; font-style: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+
+/* A step's compass point leads its words as a chip: at the step's own size on the current step, at
+   least 16 px on the others; a run of steps at one place keeps its bracket, its tag as large. */
+.st > .dir { display: inline-block; margin-right: .45em; padding: .04em .32em; border-radius: .22em; font: 800 max(.85em, 16px)/1.15 "Inter Tight", Inter, sans-serif; letter-spacing: .02em; text-decoration: none; color: var(--ink); box-shadow: inset 0 0 0 .09em #6a6a6a; vertical-align: .06em; }
+.step.current .st > .dir { font-size: 1em; color: #000; background: var(--here); box-shadow: none; }
+.step.done .st > .dir { font-size: max(.85em, 10px); color: #555; box-shadow: inset 0 0 0 .09em #333; }
+@container app (orientation: portrait) and (max-width: 600px) {
+  .main.withups.unk .upr b { font-size: max(2.2em, 15px); }
+  .main.withups.unk .upr span { font-size: max(1.6em, 12px); }
+}
+.gat { font-size: max(1.6em, 16px); width: 2.6em; color: var(--soft); }
+.grp { padding-right: max(4.6em, 46px); }
+
+/* The Run view's finish: the time at this run's pace in white, the padded projection after it in
+   grey with its assumption, never a second verdict in colour. */
+.lead em.proj { align-self: center; max-width: 21em; font: 600 max(1.45em, 12px)/1.3 Inter, system-ui, sans-serif; letter-spacing: .01em; text-transform: none; white-space: normal; color: var(--dim); }
+.sub.pred .padx { margin: -.2em 0 .6em; font: 600 max(1.4em, 10px)/1.3 Inter, system-ui, sans-serif; color: var(--dim); }
+.act3 small.padx { font: 600 max(1.4em, 10px)/1.25 Inter, system-ui, sans-serif; color: var(--dim); }
+
+/* Missed upgrades are history: a grey count, amber only while a trip back is recommended. */
+.actup b.miss { color: var(--dim); }
+.upr span, .upr.unknown span { font-size: max(1.35em, 10px); }
+.actup b.here { color: var(--here); }
+
+/* A zone the notes do not know: one grey line in place of the tiles; the act's upgrades are open. */
+.glance2 .twin.unk { flex: none; height: auto; min-height: 0; grid-template-areas: "band" "line" "u"; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto; }
+.unkline { grid-area: u; display: flex; align-items: center; flex-wrap: wrap; gap: .4em 1.2em; padding: .8em 0 .4em; }
+.unkline > .ico { flex: none; width: 3.2em; height: 3.2em; stroke-width: 2; color: #555; }
+.unkline b { font: 800 max(2.8em, 18px)/1.2 "Inter Tight", Inter, sans-serif; letter-spacing: -.01em; color: #8a8a8a; }
+.unkline span { font: 700 max(1.5em, 12px)/1.3 Inter, system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); }
+.main.withups.unk { grid-template-columns: minmax(0, 1fr); }
+.main.withups.unk > .left:empty { display: none; }
+@container app (orientation: portrait) and (max-width: 600px) {
+  .glance2.unk { flex: none; }
+  .scr:not(.details) .main.withups.unk { display: grid; }
+}
+
+/* The zone, act and run timers read from a metre: near-white, and the zone timer larger when no
+   pace chip sits beside it. Large figures are proportional, so a 1 never stands apart ("3:11:00"). */
+.scr[data-view="field"] .hero .stat .big, .scr[data-view="items"] .hero .stat .big { color: #e4e4e4; }
+@container app (min-width: 601px) {
+  .hero:has(.pchip.none) .stat .big[data-timer="zone"] { font-size: 3.2em; }
+}
+.big[data-timer], .pchip, .act1 b, .act3 b, .lead b { font-variant-numeric: proportional-nums; }
+
+/* In town on a single-column screen the rewards to collect come straight under the timers. */
+.cols.town.collectfirst { display: none; flex: none; }
+@container app (orientation: portrait) {
+  .cols.town.collectfirst { display: flex; margin-top: 1.4em; }
+  .cols.town.hascollect > .col > :is(.labs:has(+ .rews), .rews) { display: none; }
+}
+
+/* The header's trial chip, shortened on a narrow row to its crown and the key it needs. */
+.trchip .trs { display: none; }
+.trchip.short .trl { display: none; }
+.trchip.short .trs { display: inline; }
+
+/* The end-of-act card covers the page: the page under it is out of sight, not dimly readable. */
+.actcard { background: #030303; }
+
+/* Before an act boss with no exits recorded (a landscape tablet): the upgrade card and the prep strip
+   side by side in the room the exit tile would take, both at their usual type sizes; the exits' one
+   line under them. */
+@container app (orientation: landscape) and (min-height: 501px) {
+  .glance2:has(> .twin.noexit):has(> .grow.solo > .gslot.prep) { flex: 0 1 40cqh; min-height: 30cqh; display: grid; grid-template-areas: "band band" "a s" "b b"; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; column-gap: 1.2em; row-gap: 0; }
+  .glance2:has(> .grow.solo > .gslot.prep) > .twin.noexit { display: contents; }
+  .glance2:has(> .twin.noexit) > .grow.solo:has(> .gslot.prep) { grid-area: s; height: auto; min-height: 0; margin: 0; font-size: .8em; display: grid; grid-template-rows: minmax(0, 1fr); }
+  .glance2:has(> .twin.noexit) > .grow.solo > .gslot.prep { height: 100%; box-sizing: border-box; }
+  .glance2:has(> .twin.noexit) > .grow.solo > .gslot.prep .prx b { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; }
+  .glance2:has(> .twin.noexit) > .grow.solo > .gslot.prep .prx span { -webkit-line-clamp: 3; line-clamp: 3; }
+  .glance2:has(> .grow.solo > .gslot.prep) > .twin.noexit > .tile.texit.line { padding-top: .6em; }
+}

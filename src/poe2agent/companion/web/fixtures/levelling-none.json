@@ -965,7 +965,7 @@
    "level": {
     "kind": "farm-here",
     "words": "Farm here",
-    "detail": "no good XP zone before Dreadnought",
+    "detail": "last XP before Dreadnought",
     "farmTo": 26,
     "target": 26,
     "gap": 7,

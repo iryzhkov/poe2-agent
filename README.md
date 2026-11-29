@@ -21,8 +21,9 @@ No account, no overlay on the game and nothing to install on the second screen.
 ### What it shows
 
 **This zone at a glance.** Whether the zone has a permanent upgrade (passive points, resistances,
-Spirit, life, charm slots, ascendancy) and which, how many exits are still to find, and your pace
-against your best run. The strip under the zone name is the act: one segment per zone, coloured by how
+Spirit, life, charm slots, ascendancy) and which, led by what to do for it ("Check building bases for
+the Fallen Dekhara") with the reward on one line above it, how many exits are still to find, and the
+run's pace against your best run ("Run 0:35 ahead"). The strip under the zone name is the act: one segment per zone, coloured by how
 each went against your baseline, with the upgrade icons on the zones that have one.
 
 | iPad | Phone |
@@ -30,7 +31,7 @@ each went against your baseline, with the upgrade icons on the zones that have o
 | ![An upgrade still to do in Deshar](docs/images/field-upgrade-ipad.webp) | ![The same on a phone](docs/images/field-upgrade-phone.webp) |
 
 **Exits, including locked ones.** With one exit left to find, its destination in large type ("Find
-Path of Mourning"); with several, how many, with one door per exit: found, to find, or locked until
+Path of Mourning") with its compass point and how the notes say to find it; with several, how many, with one door per exit: found, to find, or locked until
 an objective is done. With every open exit found and one still locked, what opens it leads in amber
 ("Use the Soul Core altar", "Opens Matlan Waterways").
 
@@ -68,8 +69,9 @@ comes next in the act.
 ![Kingsmarch with the vendor search and the islands still to do](docs/images/town-vendor-search-ipad.webp)
 
 **End of an act and the run.** A card at the end of each act (its time against your baseline, the run
-so far, the predicted finish and any missed upgrades), and a Run view with the pace by act, each act's
-zone splits, the slowest zones and the projected finish.
+so far, the finish at your pace and any missed upgrades), and a Run view with the pace by act, each
+act's zone splits, the slowest zones and the finish at your pace, with the padded projection and its
+assumption ("if the rest is 20% slower: +11:16") in grey.
 
 | End of an act | Run |
 |---|---|

@@ -9,6 +9,7 @@ const MAP_KINDS = ["map", "hideout", "hub", "sanctum"];
 const TRADE_REFRESH_MS = 120000; // the Trade panel's data is read again at most this often
 const MAP_EVEN = 10; // within this many seconds of the average a map time is level with it
 const UNIT_WORDS = { exalted: "ex", divine: "div" };
+const DEATHS_PER_MAP_BAD = 0.25; // the session's deaths per map turn red from here
 
 let tradeData = null; // GET /api/trade: {pulse, sell, study}
 let tradeAt = 0;
@@ -63,6 +64,12 @@ function mapCardHtml(m) {
   const record = `<span class="mrec"><b>${esc(ordinalWord(card.ordinal))}</b> ${esc(times)}</span>`;
   const deaths = `<span class="mdth${card.deaths ? " bad" : ""}"><b>${esc(card.deaths)}</b> ${card.deaths === 1 ? "death" : "deaths"} here</span>`;
   const notes = card.special ? specialTileHtml(card) : notesTileHtml(card);
+  // Without a traced layout the experience rate is a line under the timer, and the notes take the
+  // room its tile had; beside a traced layout it keeps its own tile.
+  if (!card.trace) {
+    const time = `<section class="mtime"><div class="lab">This map</div><div class="mclock" data-timer="mapclock">–</div><div class="msub">${esc(card.average != null ? `your average ${clock(card.average)}` : "no time yet")}</div>${xpLineHtml(m.xp)}</section>`;
+    return `${head}<div class="mgrid folded">${time}<div class="mrow">${record}${deaths}</div>${notes}</div>${sessionStripHtml(m)}`;
+  }
   const xp = xpTileHtml(m.xp);
   return `${head}<div class="mgrid">${timer}${xp}<div class="mrow">${record}${deaths}</div>${notes}</div>${sessionStripHtml(m)}`;
 }
@@ -124,6 +131,16 @@ function xpTileHtml(xp) {
   }
   const next = xp.minutes == null ? "" : xp.minutes < 1 ? "next level any minute" : `next level in ~${xp.minutes < 10 ? xp.minutes.toFixed(0) : Math.round(xp.minutes)} min`;
   return `<section class="mtile xpt" title="${esc(xp.note || "")}"><div class="lab">Experience · level ${esc(xp.level)}</div><b>${esc(xp.rateWords)}</b><span>${esc(next)}</span></section>`;
+}
+
+// The experience rate as one line under the map timer: the rate large, the level and the time to the
+// next level after it.
+function xpLineHtml(xp) {
+  if (!xp || xp.rate == null) {
+    return `<div class="mxp quiet"><span>XP</span><em>${xp && xp.level ? `level ${esc(xp.level)} · ` : ""}rate after two level-ups</em></div>`;
+  }
+  const next = xp.minutes == null ? "" : xp.minutes < 1 ? "next level any minute" : `next level in ~${xp.minutes < 10 ? xp.minutes.toFixed(0) : Math.round(xp.minutes)} min`;
+  return `<div class="mxp" title="${esc(xp.note || "")}"><span>XP</span><b>${esc(xp.rateWords)}</b><em>${esc([`level ${xp.level}`, next].filter(Boolean).join(" · "))}</em></div>`;
 }
 
 // One line under the map card: the session so far.
@@ -202,7 +219,8 @@ function summaryHtml(m) {
     stat("Average", s.averageSeconds != null ? clock(s.averageSeconds) : "–"),
     // The slowest map's name sits under its time, not on a line of its own.
     stat("Slowest", s.slowest ? `${clock(s.slowest.seconds)}` : "–", "", s.slowest ? s.slowest.name : ""),
-    stat("Deaths per map", s.deathsPerMap != null ? String(s.deathsPerMap) : "–", s.deaths ? "bad" : ""),
+    // Red only from one death in every four maps: an occasional death is no alarm.
+    stat("Deaths per map", s.deathsPerMap != null ? String(s.deathsPerMap) : "–", s.deathsPerMap != null && s.deathsPerMap >= DEATHS_PER_MAP_BAD ? "bad" : ""),
     stat("Hideout between", s.hideoutSeconds != null ? clock(s.hideoutSeconds) : "–"),
   ].join("");
   const xp = m.xp && m.xp.rate != null

@@ -53,7 +53,7 @@ def test_under_level_with_a_levelling_zone_ahead_is_farm_at_that_zone():
 def test_no_good_xp_zone_left_is_farm_here():
     verdict = zone_verdict(SHIPPED, "G2_9_1", state("G2_9_1", 22, 29))
     assert (verdict["kind"], verdict["headline"]) == ("farm-here", "Farm here")
-    assert verdict["level"]["detail"] == "no good XP zone before Dreadnought" and verdict["level"]["farmTo"] == 26
+    assert verdict["level"]["detail"] == "last XP before Dreadnought" and verdict["level"]["farmTo"] == 26
 
 
 def test_last_good_xp_while_on_level_is_an_amber_farm_here():
