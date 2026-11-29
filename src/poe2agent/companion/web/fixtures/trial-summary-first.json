@@ -1038,6 +1038,10 @@
       "overall": null,
       "class": null
      },
+     "pb": {
+      "overall": false,
+      "class": false
+     },
      "par": {
       "median": null,
       "band": null,
@@ -1256,7 +1260,7 @@
     "consistency": null,
     "trend": null,
     "trendBy": null,
-    "band": 37,
+    "band": 20,
     "recent": {
      "trials": 1,
      "low": 466,

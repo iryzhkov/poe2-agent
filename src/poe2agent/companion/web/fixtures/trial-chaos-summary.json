@@ -243,15 +243,15 @@
     "class": -17
    },
    "tone": {
-    "overall": "even",
-    "class": "even"
+    "overall": "good",
+    "class": "good"
    },
    "pb": true,
    "pbClass": true,
    "first": false,
    "par": {
     "median": 523,
-    "band": 42,
+    "band": 20,
     "delta": -18,
     "tone": "even"
    },
@@ -548,7 +548,7 @@
     "consistency": "tight",
     "trend": "faster",
     "trendBy": -35,
-    "band": 42,
+    "band": 20,
     "recent": {
      "trials": 4,
      "low": 505,

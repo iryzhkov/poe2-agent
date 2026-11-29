@@ -400,10 +400,12 @@ def test_the_summary_colours_every_delta_by_one_band_and_words_spread_and_trend_
     assert ritual["series"][-1]["tone"] == "even", "the chart's end dot: 121 against 131, inside the band"
     row = {row["key"]: row for row in view["segments"]}["ritual@1"]
     assert (row["median"], row["delta"], row["tone"], row["fallback"]) == (131, -10, "even", False)
-    assert view["tone"] == {"overall": "even", "class": "even"}, "40 s and 10 s behind runs of 713 and 743 s"
-    assert view["floors"][0]["tone"]["overall"] == "even"
-    # The coloured headline is against the median (the whole-run chart's dashed line), not the best.
-    assert view["par"] == {"median": 763, "band": 61, "delta": -10, "tone": "even"}, "753 against 803, 783, 763, 743 and 753"
+    # A best has no wide band: 40 s and 10 s behind runs of 713 and 743 s are both red.
+    assert view["tone"] == {"overall": "bad", "class": "bad"}
+    assert view["floors"][0]["tone"]["overall"] == "bad"
+    # The coloured headline is against the median (the whole-run chart's dashed line), not the best;
+    # its band is 8% of the median capped at 20 s.
+    assert view["par"] == {"median": 763, "band": 20, "delta": -10, "tone": "even"}, "753 against 803, 783, 763, 743 and 753"
     assert view["floors"][0]["par"]["delta"] == -10 and view["floors"][0]["par"]["tone"] == "even"
     assert not view["pb"] and not view["pbClass"]
     boss = {row["key"]: row for row in view["types"]}["boss1"]
@@ -440,10 +442,10 @@ def test_the_live_run_is_compared_with_the_best_run_at_its_last_room_exit(tmp_pa
     trial = live_state(companion.tracker, SHIPPED, now=stamp("01:21:50", hours=6))["trial"]
     # The fastest earlier run to the floor's end (the slow=0 one) left its second room 152 s in; this
     # run left it at 212 s.
-    assert trial["checkpoint"] == {"label": "room 2 exit", "seconds": 212, "best": 152, "delta": 60, "band": 12, "tone": "bad",
+    assert trial["checkpoint"] == {"label": "room 2 exit", "seconds": 212, "best": 152, "delta": 60, "band": 2, "tone": "bad",
                                    "which": "class", "whichWords": "best Sorceress"}
     assert trial["best"]["overall"] == 743
-    assert trial["target"] == {"label": "run", "seconds": 743, "which": "class", "whichWords": "best Sorceress"}, "the floor-end caption"
+    assert trial["target"] == {"label": "best run", "seconds": 743, "which": "class", "whichWords": "best Sorceress"}, "the floor-end caption"
 
 
 def test_a_finished_floor_is_compared_with_the_best_run_at_the_floor_end_and_its_median(tmp_path):
@@ -456,10 +458,13 @@ def test_a_finished_floor_is_compared_with_the_best_run_at_the_floor_end_and_its
     companion = companion_for(tmp_path, log)
     trial = live_state(companion.tracker, SHIPPED, now=stamp("01:30:40", hours=6))["trial"]
     assert trial["floor"]["done"]
-    assert trial["checkpoint"] == {"label": "floor 1 end", "seconds": 753, "best": 743, "delta": 10, "band": 59, "tone": "even",
+    # 10 s behind the best run at the floor's end is red: a best gets no share-wide band.
+    assert trial["checkpoint"] == {"label": "floor 1 end", "seconds": 753, "best": 743, "delta": 10, "band": 2, "tone": "bad",
                                    "which": "class", "whichWords": "best Sorceress"}
-    # The floor's coloured result is against the median floor (803, 783, 763, 743 and this 753).
-    assert trial["floor"]["par"] == {"median": 763, "band": 61, "delta": -10, "tone": "even"}
+    # The floor's coloured result is against the median floor (803, 783, 763, 743 and this 753), in
+    # the band the header's rooms-so-far figure had.
+    assert trial["floor"]["par"] == {"median": 763, "band": trial["pace"]["band"], "delta": -10, "tone": "even"}
+    assert trial["pace"]["band"] == 20
 
 
 def test_vs_best_prefers_the_best_run_of_the_same_class_and_says_which(tmp_path):
@@ -481,7 +486,7 @@ def test_vs_best_prefers_the_best_run_of_the_same_class_and_says_which(tmp_path)
     other = companion_for(tmp_path / "c", _joined(log, monk))
     trial = live_state(other.tracker, SHIPPED, now=stamp("01:21:50", hours=7))["trial"]
     assert (trial["checkpoint"]["best"], trial["checkpoint"]["which"], trial["checkpoint"]["whichWords"]) == (122, "overall", "best overall")
-    assert trial["target"] == {"label": "run", "seconds": 713, "which": "overall", "whichWords": "best overall"}
+    assert trial["target"] == {"label": "best run", "seconds": 713, "which": "overall", "whichWords": "best overall"}
 
 
 def _joined(*logs: TrialLog) -> TrialLog:
@@ -665,10 +670,59 @@ def test_the_lobby_plan_says_plainly_when_there_is_no_history(tmp_path):
 
 def test_band_and_tone_are_one_rule_both_ways():
     assert trials.band(40) == 3 and trials.band(10) == 2 and trials.band(None) is None
+    # The median band is capped, so a long floor's or run's deficit is never swallowed by it.
+    assert trials.band(100) == 8 and trials.band(250) == 20 and trials.band(613) == 20 and trials.band(1100) == 20
     assert [trials.tone(delta, 3) for delta in (-4, -3, 0, 3, 4)] == ["good", "even", "even", "even", "bad"]
     assert trials.tone(None, 3) is None
     assert trials.stats([40, 41, 39, 40], [40, 41, 39, 40])["consistency"] == "tight"
     assert trials.stats([60, 100, 140, 80], [60, 100, 140, 80])["consistency"] == "loose"
+
+
+def test_a_best_has_a_small_fixed_band_not_a_share_of_it():
+    # Any time under a best is green (a record), level or up to two seconds over grey, further over red,
+    # however long the best is: a new floor record 6 s under a 9:28 best is green, not grey.
+    assert [trials.best_tone(delta) for delta in (-6, -1, 0, 2, 3, 40)] == ["good", "good", "even", "even", "bad", "bad"]
+    assert trials.best_tone(None) is None
+    assert trials._versus_best(562, 568)["bestTone"] == "good"
+    assert trials._versus_best(571, 568)["bestTone"] == "bad"
+
+
+def test_a_growing_deficit_stays_red_through_the_floor_and_at_its_finish(tmp_path):
+    # Four earlier floors of 743 s; this run loses 40 s in its Ritual room and keeps the deficit.
+    log = TrialLog(hours=1)
+    for index in range(4):
+        log.lines += sekhema(TrialLog(hours=1 + index), slow=0).lines
+    part = sekhema(TrialLog(hours=6), slow=40)
+    mid = TrialLog()
+    mid.lines = log.lines + part.lines[: next(i for i, line in enumerate(part.lines) if "Good riddance" in line) + 1]
+    trial = live_state(companion_for(tmp_path / "mid", mid).tracker, SHIPPED, now=stamp("01:21:30", hours=6))["trial"]
+    assert trial["pace"]["seconds"] > trial["pace"]["band"] and trial["pace"]["tone"] == "bad", "behind the medians mid-floor"
+    end = TrialLog()
+    end.lines = log.lines + part.lines[: next(i for i, line in enumerate(part.lines) if "I knew you would succeed" in line) + 1]
+    trial = live_state(companion_for(tmp_path / "end", end).tracker, SHIPPED, now=stamp("01:31:20", hours=6))["trial"]
+    par = trial["floor"]["par"]
+    # 783 s against the median floor of 743 s: 40 s behind, which the uncapped 8% band (59 s) would
+    # have called level. The floor's result keeps the rooms-so-far band, capped at 20 s.
+    assert (par["median"], par["delta"], par["tone"]) == (743, 40, "bad")
+    assert par["band"] == trial["pace"]["band"] <= trials.BAND_MAX_SECONDS
+
+
+def test_the_summary_floor_header_carries_its_deltas_to_each_best(tmp_path):
+    companion = several(tmp_path)
+    store = companion.trials
+    runs = sorted((store.get(row["id"]) for row in store.recent()), key=lambda run: run["started"])
+    fifth = runs[4]
+    floor = trials.summary(fifth, trials.Comparison(fifth, store._comparable(fifth)))["floors"][0]
+    # 753 s against the best floor overall (713 s, the warrior's) and of the class (743 s).
+    assert floor["best"] == {"overall": 713, "class": 743}
+    assert floor["delta"] == {"overall": 40, "class": 10}
+    assert floor["tone"] == {"overall": "bad", "class": "bad"} and floor["pb"] == {"overall": False, "class": False}
+    # The warrior's 713 s beat every earlier floor (743 s at best): a green new best overall, and no
+    # earlier run of its class to compare with.
+    warrior = runs[5]
+    floor = trials.summary(warrior, trials.Comparison(warrior, store._comparable(warrior)))["floors"][0]
+    assert floor["delta"] == {"overall": -30, "class": None}
+    assert floor["tone"] == {"overall": "good", "class": None} and floor["pb"] == {"overall": True, "class": False}
 
 
 def test_runs_of_another_league_version_are_never_compared(tmp_path, monkeypatch):

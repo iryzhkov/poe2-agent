@@ -272,7 +272,7 @@
    "first": false,
    "par": {
     "median": 1078,
-    "band": 86,
+    "band": 20,
     "delta": 181,
     "tone": "bad"
    },
@@ -296,9 +296,13 @@
       "overall": "bad",
       "class": "bad"
      },
+     "pb": {
+      "overall": false,
+      "class": false
+     },
      "par": {
       "median": 602,
-      "band": 48,
+      "band": 20,
       "delta": 119,
       "tone": "bad"
      }
@@ -322,9 +326,13 @@
       "overall": "bad",
       "class": "bad"
      },
+     "pb": {
+      "overall": false,
+      "class": false
+     },
      "par": {
       "median": 431,
-      "band": 34,
+      "band": 20,
       "delta": 62,
       "tone": "bad"
      }
@@ -1366,7 +1374,7 @@
     "consistency": "loose",
     "trend": "slower",
     "trendBy": 224,
-    "band": 86,
+    "band": 20,
     "recent": {
      "trials": 5,
      "low": 1078,

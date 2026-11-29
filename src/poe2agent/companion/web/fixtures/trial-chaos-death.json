@@ -242,7 +242,7 @@
    "pace": null,
    "checkpoint": null,
    "target": {
-    "label": "attempt",
+    "label": "best attempt",
     "seconds": 522,
     "which": "class",
     "whichWords": "best Stormweaver"
@@ -285,7 +285,7 @@
      "fallback": false,
      "best": 62,
      "bestDelta": -2,
-     "bestTone": "even",
+     "bestTone": "good",
      "pb": true
     },
     {

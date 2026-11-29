@@ -78,11 +78,17 @@ SUMMARY_HOURS = 3  # a finished trial's summary is offered this long after it en
 HISTORY_TRIALS = 20  # the room-type statistics and charts cover the character's last this many trials
 TREND_MIN_TRIALS = 4  # fewer trials than this give no trend
 TREND_FLAT_SHARE = 0.05  # a change of less than this share of the median (or 3 s) is flat
-# The even band: a time within this share of its reference (at least BAND_MIN_SECONDS) either way is
-# level with it (grey); outside it, faster is green and slower red. The same rule both ways, for every
-# delta on the trial view and the summary.
+# The even band around a median: a time within this share of the median (at least BAND_MIN_SECONDS,
+# at most BAND_MAX_SECONDS) either way is level with it (grey); outside it, faster is green and slower
+# red. The same rule both ways, for every delta against a median on the trial view and the summary.
+# The cap keeps a long reference (a floor, a whole run) from swallowing a real deficit: a floor 40 s
+# behind its median is red however long the floor is.
 BAND_SHARE = 0.08
 BAND_MIN_SECONDS = 2
+BAND_MAX_SECONDS = 20
+# A best is a record, not a typical time, so it gets no share-wide band: any time under it is green
+# (a new best), level or up to this many seconds over it grey, further over red (best_tone).
+BEST_BAND_SECONDS = 2
 TIGHT_SHARE = 0.1  # times whose spread (half the middle half's width) is within this share of the median are tight
 RECENT_TRIALS = 5  # the range of the last this many trials is written beside each chart, and judged for consistency
 CONSISTENT_SHARE = 0.06  # those trials are consistent when half their range is within this share of their median
@@ -340,9 +346,19 @@ def trend(series: list[float]) -> str | None:
 
 
 def band(reference: float | None) -> int | None:
-    """How far from a reference time a time may be and still be level with it: BAND_SHARE of the
-    reference, at least BAND_MIN_SECONDS."""
-    return None if reference is None else max(BAND_MIN_SECONDS, round(BAND_SHARE * reference))
+    """How far from a median a time may be and still be level with it: BAND_SHARE of the median,
+    at least BAND_MIN_SECONDS and at most BAND_MAX_SECONDS."""
+    return None if reference is None else min(BAND_MAX_SECONDS, max(BAND_MIN_SECONDS, round(BAND_SHARE * reference)))
+
+
+def best_tone(delta: float | None) -> str | None:
+    """The colour of a delta against a best: good (green) for any time under it, even (grey) level
+    with it or up to BEST_BAND_SECONDS over, bad (red) further over. None without a delta."""
+    if delta is None:
+        return None
+    if delta < 0:
+        return "good"
+    return "even" if delta <= BEST_BAND_SECONDS else "bad"
 
 
 def tone(delta: float | None, width: float | None) -> str | None:
@@ -1048,9 +1064,9 @@ def _character(run: dict[str, Any]) -> dict[str, Any]:
 
 
 def _versus_best(seconds: float | None, best: float | None) -> dict[str, Any]:
-    """A time against a best: the delta, its tone in the best's even band, and whether it is a new best."""
+    """A time against a best: the delta, its tone by the best's rule (best_tone), and whether it is a new best."""
     delta = _delta(seconds, best)
-    return {"best": _round(best), "bestDelta": delta, "bestTone": tone(delta, band(best)), "pb": best is not None and seconds is not None and seconds < best}
+    return {"best": _round(best), "bestDelta": delta, "bestTone": best_tone(delta), "pb": best is not None and seconds is not None and seconds < best}
 
 
 def _pace(items: list[dict[str, Any]]) -> dict[str, Any] | None:
@@ -1071,12 +1087,11 @@ def _which_words(run: dict[str, Any], which: str) -> str:
 
 
 def _split(run: dict[str, Any], label: str, mine: float, theirs: float, which: str) -> dict[str, Any]:
-    """The run against the best run at one boundary: the delta in the best's even band (the header's
-    vs-best figure, coloured by the same rule as its vs-median one), and which best it is."""
+    """The run against the best run at one boundary: the delta coloured by the best's rule (best_tone:
+    green when ahead, grey level, red behind), and which best it is."""
     delta = round(mine) - round(theirs)
-    width = band(theirs)
-    return {"label": label, "seconds": round(mine), "best": round(theirs), "delta": delta, "band": width,
-            "tone": tone(delta, width), "which": which, "whichWords": _which_words(run, which)}
+    return {"label": label, "seconds": round(mine), "best": round(theirs), "delta": delta, "band": BEST_BAND_SECONDS,
+            "tone": best_tone(delta), "which": which, "whichWords": _which_words(run, which)}
 
 
 def _target(run: dict[str, Any], leader: tuple[dict[str, Any], float, str] | None, label: str) -> dict[str, Any] | None:
@@ -1204,6 +1219,12 @@ def live_sekhema(run: dict[str, Any], compare: Comparison, clock: float) -> dict
     floor_delta = _delta(floor_seconds, floor_best["overall"]) if finished else None
     # A floor done: its time against the median of that floor's times, the reward room's headline.
     floor_par = compare.floor_versus(floor["number"], floor_seconds if finished else None)
+    pace = _pace(every)
+    if finished and pace is not None and floor_par["delta"] is not None:
+        # One band for the header's vs-median figure through the floor and at its finish: the floor's
+        # result keeps the rooms-so-far band, so a deficit that grew room by room never turns grey
+        # when the reference becomes the whole floor's median.
+        floor_par = {**floor_par, "band": pace["band"], "tone": tone(floor_par["delta"], pace["band"])}
     return {
         "kind": "sekhema", "phase": "live", "id": run["id"], "title": "Trial of the Sekhemas", "mode": run["mode"],
         "character": _character(run), "version": version_words(run["league"], run["patch"]),
@@ -1212,16 +1233,16 @@ def live_sekhema(run: dict[str, Any], compare: Comparison, clock: float) -> dict
         "best": whole,
         # The run's pace: its finished rooms against their types' medians (the browser adds the
         # running room's time past its median).
-        "pace": _pace(every),
+        "pace": pace,
         # The run against the best comparable run (of its class and ascendancy when there is one) at
         # the latest boundary both have: the header's vs-best figure.
         "checkpoint": _sekhema_checkpoint(run, compare),
         # That run's time to the end of this floor: the run clock's caption.
-        "target": _target(run, compare.leader(floor["index"]), "floor end" if len(data["floors"]) > 1 or run["mode"] == "endgame" else "run"),
+        "target": _target(run, compare.leader(floor["index"]), "floor end" if len(data["floors"]) > 1 or run["mode"] == "endgame" else "best run"),
         "floor": {
             "index": floor["index"], "number": floor["number"], "name": floor["name"], "boss": FLOORS.get(floor["number"], {}).get("boss"),
             "seconds": floor_seconds, "running": not finished, "done": finished, "best": floor_best,
-            "band": band(floor_best["overall"]), "delta": floor_delta, "tone": tone(floor_delta, band(floor_best["overall"])),
+            "band": BEST_BAND_SECONDS, "delta": floor_delta, "tone": best_tone(floor_delta),
             "par": floor_par,
         },
         "floors": len(data["floors"]),
@@ -1268,7 +1289,7 @@ def live_chaos(run: dict[str, Any], compare: Comparison, clock: float) -> dict[s
         # where it failed and the attempt's final time.
         "pace": None if failed else _pace(rounds),
         "checkpoint": _chaos_checkpoint(run, compare, done),
-        "target": _target(run, compare.leader_attempt(done), "attempt"),
+        "target": _target(run, compare.leader_attempt(done), "best attempt"),
         "failedRound": (last["n"] if last is not None else 1) if failed else None,
         "result": result, "resultWords": OUTCOME_WORDS.get(result or "active"),
         "round": now, "roundsTotal": total, "next": len(data["rounds"]) + 1 if current is None and not result else None,
@@ -1311,7 +1332,8 @@ def summary(run: dict[str, Any], compare: Comparison) -> dict[str, Any]:
         floors.append({
             "index": floor["index"], "number": floor["number"], "name": floor["name"], "boss": FLOORS.get(floor["number"], {}).get("boss"),
             "seconds": _round(time_ if time_ is not None else floor.get("seconds")), "done": time_ is not None, "best": best,
-            "delta": delta, "tone": {which: tone(delta[which], band(best[which])) for which in ("overall", "class")},
+            "delta": delta, "tone": {which: best_tone(delta[which]) for which in ("overall", "class")},
+            "pb": {which: best_tone(delta[which]) == "good" for which in ("overall", "class")},
             "par": compare.floor_versus(floor["number"], time_),
         })
     timed = _whole_ok(run)
@@ -1331,7 +1353,7 @@ def summary(run: dict[str, Any], compare: Comparison) -> dict[str, Any]:
         "seconds": seconds, "ended": run["ended"],
         "best": whole,
         "delta": whole_delta,
-        "tone": {which: tone(whole_delta[which], band(whole[which])) for which in ("overall", "class")},
+        "tone": {which: best_tone(whole_delta[which]) for which in ("overall", "class")},
         "pb": timed and whole["overall"] is not None and seconds is not None and seconds < whole["overall"],
         "pbClass": timed and whole["class"] is not None and seconds is not None and seconds < whole["class"],
         "first": timed and whole["overall"] is None,

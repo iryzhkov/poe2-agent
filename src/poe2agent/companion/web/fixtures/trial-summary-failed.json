@@ -294,11 +294,15 @@
      },
      "tone": {
       "overall": "bad",
-      "class": "even"
+      "class": "good"
+     },
+     "pb": {
+      "overall": false,
+      "class": true
      },
      "par": {
       "median": 605,
-      "band": 48,
+      "band": 20,
       "delta": -57,
       "tone": "good"
      }
@@ -321,6 +325,10 @@
      "tone": {
       "overall": null,
       "class": null
+     },
+     "pb": {
+      "overall": false,
+      "class": false
      },
      "par": {
       "median": null,

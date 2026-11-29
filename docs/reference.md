@@ -1386,15 +1386,24 @@ What the log gives, and how it is read:
   done, the floor against its median, the same value as the reward room's tile). Beside it at the
   same size, "vs best" is the run's time at its latest room exit (or floor end, or Chaos round end)
   against the same point in the best comparable run (`checkpoint`), preferring the best run of the
-  same class and ascendancy and naming which ("vs best Stormweaver" or "vs best overall"); that
-  run's time to the floor's end is a caption under the run clock (`target`). On a floor done the
-  reward room leads with the run at the floor's finish against that best, the median second. Every
-  delta is coloured by one rule (`trials.tone`): grey within an even band of 8% of its reference
-  (at least 2 seconds) either way, green faster and red slower outside it. The running room's clock
+  same class and ascendancy and naming which in its caption ("Stormweaver · room 3 exit"); that
+  run's time to the floor's end is a caption under the run clock (`target`, "best attempt" for
+  Chaos). The three header figures keep the same order on every screen. On a floor done the reward
+  room leads with the run at the floor's finish against that best (a green "new best" tag when
+  ahead), the median second. A delta against a median is coloured by `trials.tone`: grey within an
+  even band of 8% of the median (at least 2 and at most 20 seconds) either way, green faster and red
+  slower outside it; the header's "vs median" keeps its rooms-so-far band at the floor's finish, so
+  a deficit that grew room by room never turns grey. A delta against a best is coloured by
+  `trials.best_tone`: green for any time under it, grey level or up to 2 seconds over, red further
+  over. The side tile shows the floor's clock against the best time for the floor (of the same
+  class and ascendancy when there is one). At the merchant (not timed) the main tile counts down
+  the time left before the run falls behind the best run's floor end. The summary's floor headers
+  carry their labelled deltas against the floor's median and its bests. The running room's clock
   counts down to its type's best (green while under the best, white up to the median's band, red
   past it); a room of unknown type instead lists the types it may be on its floor (`ladder`: their
-  best and median, fastest first, each greyed as the clock passes it; the Escape room drops out 12
-  seconds in without a countdown). A new best gets a small green tag. A failed Chaos attempt shows "Failed in
+  best and median, fastest first, each dimmed as the clock passes it, the clock red once every
+  median is passed; the Escape room drops out 12 seconds in without a countdown). A new best gets a
+  small green tag. A failed Chaos attempt shows "Failed in
   round N" with its final time and no pace. The Chaos modifiers are warnings in the companion's
   danger treatment, the newest one largest, the deaths row kept at the foot of their tile.
 - **During a room the log is silent about its type** except for the Escape room (its Death Crystal

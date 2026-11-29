@@ -242,7 +242,7 @@
    "pace": {
     "seconds": -13,
     "rooms": 6,
-    "band": 51,
+    "band": 20,
     "tone": "even"
    },
    "checkpoint": {
@@ -250,13 +250,13 @@
     "seconds": 733,
     "best": 739,
     "delta": -6,
-    "band": 59,
-    "tone": "even",
+    "band": 2,
+    "tone": "good",
     "which": "class",
     "whichWords": "best Stormweaver"
    },
    "target": {
-    "label": "attempt",
+    "label": "best attempt",
     "seconds": 963,
     "which": "class",
     "whichWords": "best Stormweaver"
@@ -362,7 +362,7 @@
      "fallback": false,
      "best": 89,
      "bestDelta": 5,
-     "bestTone": "even",
+     "bestTone": "bad",
      "pb": false
     },
     {
@@ -379,7 +379,7 @@
      "fallback": false,
      "best": 137,
      "bestDelta": -3,
-     "bestTone": "even",
+     "bestTone": "good",
      "pb": true
     }
    ],

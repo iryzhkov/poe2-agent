@@ -250,13 +250,13 @@
     "seconds": 268,
     "best": 268,
     "delta": 0,
-    "band": 21,
+    "band": 2,
     "tone": "even",
     "which": "class",
     "whichWords": "best Stormweaver"
    },
    "target": {
-    "label": "attempt",
+    "label": "best attempt",
     "seconds": 522,
     "which": "class",
     "whichWords": "best Stormweaver"
@@ -294,7 +294,7 @@
      "fallback": false,
      "best": 62,
      "bestDelta": -3,
-     "bestTone": "even",
+     "bestTone": "good",
      "pb": true
     },
     {
@@ -311,7 +311,7 @@
      "fallback": false,
      "best": 168,
      "bestDelta": 3,
-     "bestTone": "even",
+     "bestTone": "bad",
      "pb": false
     }
    ],

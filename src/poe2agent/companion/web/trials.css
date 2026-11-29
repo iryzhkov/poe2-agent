@@ -10,10 +10,12 @@
 .tm-zb { min-width: 0; flex: 1 1 auto; display: flex; flex-direction: column; gap: .6em; }
 .tm-zb > .lab { overflow: hidden; text-overflow: ellipsis; }
 .tm-name { display: flex; align-items: center; gap: .2em; min-width: 0; font: 800 7.2em/1.05 "Inter Tight", Inter, sans-serif; letter-spacing: -.03em; color: var(--ink); }
-/* A long name ("Round 7 · Kill in circles") wraps to a second line rather than being cut, between
-   its parts where it has them. */
 .tm-np { font: inherit; white-space: nowrap; }
 .tm-name > span { min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+/* The live header's name stays on one line at a fixed height: a long name ("Round 7 · Kill in
+   circles") is set smaller to fit (trials.js fitTrialNames), never wrapped, so the header never moves. */
+.tm-hero:not(.sum) .tm-name { min-height: 1.05em; }
+.tm-hero:not(.sum) .tm-name > span { display: block; white-space: nowrap; }
 .tm-name > .ico { width: .82em; height: .82em; stroke-width: 2; }
 .tm-hero.failed .tm-name { color: var(--bad); }
 .tm-stat { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: .4em; }
@@ -84,12 +86,13 @@
 .tm-rb:has(b:empty) { display: none; }
 .tm-rb b { font: 800 2.2em/1 "Inter Tight", Inter, sans-serif; color: var(--ink); }
 .tm-rb b.good { color: var(--good); }
-/* The merchant: not timed, so its clock is small and grey; the keys held take the space. */
+/* The merchant: not timed, so its clock is small and grey; the large figure is the time left before
+   the run falls behind the best run's floor end. */
 .tm-tile.main.merchant { justify-content: flex-start; gap: 1.6em; }
 .tm-mclock { display: flex; align-items: baseline; gap: .6em; font: 700 max(2em, 13px)/1 Inter, system-ui, sans-serif; color: var(--dim); }
 .tm-mclock b { font: 800 2.4em/1 "Inter Tight", Inter, sans-serif; color: #6a6a6a; }
-.tm-mkeys { flex: 1; display: flex; align-items: center; }
-.tm-mkeys .tm-row { font-size: max(5em, 24px); }
+.tm-mleft { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: .6em; }
+.tm-mleft > .tm-big { font-size: min(34cqh, 26cqw); }
 /* The room just done: its delta to the median as a second large figure, at least the Death Crystals' size. */
 .tm-bd { display: flex; align-items: baseline; flex-wrap: wrap; gap: .3em .5em; font: 700 max(2em, 13px)/1 Inter, system-ui, sans-serif; color: var(--dim); }
 .tm-bd .tm-pb { font-size: max(1em, 12px); align-self: center; }
@@ -107,17 +110,19 @@
 @keyframes tm-pulse { 50% { opacity: .25; } }
 @media (prefers-reduced-motion: reduce) { .tm-live { animation: none; } }
 /* The unknown room's ladder: the types it may be, fastest first, best and median to pass. A time the
-   room clock has passed greys; a type passed at its median greys whole. */
+   room clock has passed dims; a type passed at its median dims whole. Its rows are set as large as
+   the tile's height left under the clock allows. */
 .tm-tile.main.lad { justify-content: flex-start; }
 .tm-tile.main.lad .tm-big { font-size: min(30cqh, 26cqw); }
 .tm-ladder { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; column-gap: .7em; row-gap: .35em; margin-top: .6em; font: 700 max(2.6em, 15px)/1.15 Inter, system-ui, sans-serif; color: var(--soft); }
+.tm-tile.main.lad .tm-ladder { font-size: max(15px, min(7cqh, 6cqw)); row-gap: .3em; }
 .tm-lr { display: contents; }
 .tm-lr[hidden] { display: none; }
 .tm-lr > .ico { width: 1.15em; height: 1.15em; }
 .tm-lr > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
 .tm-lr > b { font: 800 1.1em/1 "Inter Tight", Inter, sans-serif; font-variant-numeric: tabular-nums; color: var(--ink); text-align: right; transition: color .5s; }
 .tm-lr > b.md { color: var(--soft); }
-.tm-lr > b.passed { color: #858585; text-decoration: line-through; text-decoration-thickness: .08em; }
+.tm-lr > b.passed { color: #858585; }
 .tm-lr.past > span, .tm-lr.past > .ico { color: #858585; }
 .tm-lh > span { font: 700 max(.5em, 10px)/1.2 Inter, system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); }
 .tm-lh > span:nth-child(n+3) { text-align: right; }
@@ -242,7 +247,12 @@
 .tm-fhead > .lab { flex: 0 0 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: .62em; line-height: 1.3; }
 .tm-fhead > b { font: 800 1.2em/1 "Inter Tight", Inter, sans-serif; font-variant-numeric: tabular-nums; color: var(--ink); }
 .tm-fhead > b.dim { color: var(--dim); }
-.tm-fhead > small { margin-left: auto; font: 600 .7em/1 Inter, system-ui, sans-serif; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.tm-fhead > small { font: 600 .7em/1 Inter, system-ui, sans-serif; color: var(--dim); white-space: nowrap; }
+/* A floor's labelled deltas: against its median, then its bests. */
+.tm-fds { flex: 1 1 auto; display: flex; flex-wrap: wrap; align-items: baseline; gap: .2em 1.1em; min-width: 0; }
+.tm-fd { display: inline-flex; align-items: baseline; gap: .35em; white-space: nowrap; }
+.tm-fd > small { font: 600 .66em/1 Inter, system-ui, sans-serif; color: var(--dim); }
+.tm-fd .tm-pb { align-self: center; }
 .tm-chips.sum { flex: none; margin-top: .6em; }
 .tm-modline .lab { font-size: .8em; margin-right: .4em; }
 .tm-modline { margin-top: .8em; font: 600 max(1.5em, 11px)/1.3 Inter, system-ui, sans-serif; color: var(--dim); }
@@ -295,7 +305,8 @@
 .tm-stats.dense .tm-stat-row > .ico { width: 2.2em; height: 2.2em; }
 /* Dense: the chart's caption (the trend, short, and the best) stands beside the chart, not under it. */
 @container app (min-width: 601px) {
-  .tm-stats.dense .tm-stat-row, .tm-stats.dense .tm-stat-head { grid-template-columns: 2.2em minmax(0, 1.3fr) max(6.4em, 46px) minmax(16em, 1.4fr); column-gap: 1em; }
+  /* The charts get the width: a narrow name column, the caption beside the chart narrow too. */
+  .tm-stats.dense .tm-stat-row, .tm-stats.dense .tm-stat-head { grid-template-columns: 2.2em minmax(0, 1.1fr) max(5.4em, 42px) minmax(20em, 1.9fr); column-gap: .9em; }
   .tm-stats.dense .tm-stat-row { padding: .3em 0; }
 }
 .tm-stats:not(.dense) .tm-cap { flex-wrap: wrap; white-space: normal; }
@@ -306,12 +317,24 @@
 .tm-stats.dense .tm-tw { display: none; }
 .tm-stats.dense .tm-chart { height: 3.2em; }
 .tm-stats.dense .tm-cap { font-size: max(1.2em, 10px); }
+/* A landscape tablet: the caption goes under the chart on one line, so the chart takes the column's
+   whole width (about twice what it had beside the caption). */
+@container app (orientation: landscape) and (min-width: 601px) {
+  .tm-stats.dense .tm-cx { flex-direction: column; align-items: stretch; gap: 0; }
+  .tm-stats.dense .tm-cap { width: auto; flex-direction: row; align-items: baseline; gap: .8em; line-height: 1; }
+  .tm-stats.dense .tm-agg { margin-left: auto; }
+  .tm-stats.dense .tm-chart { height: 2.75em; }
+  .tm-stats.dense .tm-stat-row { padding: .2em 0; }
+  /* The floor headers' second line of deltas costs height: the rooms under them sit closer. */
+  .tm-fhead { margin-top: .6em; }
+  .tm-chips.sum { gap: .5em; margin-top: .45em; }
+}
 /* The star on a delta taken against the type across all floors. */
 .tm-fb { margin-left: .1em; font-size: .7em; color: var(--dim); }
 
 /* The rooms that only said they were done: a grey footnote under the ranking, not a route choice. */
-.tm-pother { display: grid; grid-template-columns: 1.6em 2.6em minmax(0, 1fr) auto; align-items: center; column-gap: .9em; padding: .5em 0; border-bottom: 2px solid var(--rule); color: var(--dim); }
-.tm-pother > .ico { grid-column: 2; width: 2.2em; height: 2.2em; opacity: .7; }
+.tm-pother { display: grid; grid-template-columns: auto 2.6em minmax(0, 1fr) auto; align-items: center; column-gap: .9em; padding: .5em 0; border-bottom: 2px solid var(--rule); color: var(--dim); }
+.tm-pother > .ico { width: 2.2em; height: 2.2em; opacity: .7; }
 .tm-pother > .tm-sx { grid-area: auto; }
 .tm-pother > .tm-sx > span { font-size: max(1.8em, 14px); color: var(--dim); }
 .tm-pother > b { font: 800 max(2.2em, 16px)/1 "Inter Tight", Inter, sans-serif; color: var(--dim); }
@@ -320,11 +343,13 @@
 .tm-pgrid { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(30em, 1fr)); gap: 1.6em; margin-top: 1em; align-content: start; }
 .tm-pfloor { min-width: 0; display: flex; flex-direction: column; gap: .4em; padding: 1.2em 1.6em; border-radius: .8em; background: #111; box-shadow: inset 0 0 0 2px #262626; }
 .tm-plist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-.tm-prow { display: grid; grid-template-columns: 1.6em 2.6em minmax(0, 1fr) auto; align-items: center; column-gap: .9em; padding: .55em 0; border-bottom: 2px solid var(--rule); }
+.tm-prow { display: grid; grid-template-columns: auto 2.6em minmax(0, 1fr) auto; align-items: center; column-gap: .9em; padding: .55em 0; border-bottom: 2px solid var(--rule); }
 .tm-prow > .ico { width: 2.6em; height: 2.6em; }
 .tm-prow > .tm-sx { grid-area: auto; }
 .tm-prow > b { font: 800 3em/1 "Inter Tight", Inter, sans-serif; font-variant-numeric: tabular-nums; color: var(--ink); }
-.tm-rank { font: 800 max(1.8em, 13px)/1 "Inter Tight", Inter, sans-serif; color: var(--dim); text-align: right; }
+/* The rank column is as wide as a tied rank ("2=") on every row of every floor, so ranks line up and
+   never touch the icon. */
+.tm-rank { width: 2.2em; font: 800 max(1.8em, 13px)/1 "Inter Tight", Inter, sans-serif; color: var(--dim); text-align: right; white-space: nowrap; }
 .tm-pboss { display: flex; align-items: center; gap: .6em; margin-top: .4em; font: 700 max(1.7em, 13px)/1.2 Inter, system-ui, sans-serif; color: var(--soft); }
 .tm-pboss > .ico { width: 1.5em; height: 1.5em; }
 .tm-pboss > b { margin-left: auto; font: 800 1.3em/1 "Inter Tight", Inter, sans-serif; font-variant-numeric: tabular-nums; color: var(--ink); }
@@ -371,6 +396,10 @@
   .tm-hero:not(.sum) .tm-figs { align-items: flex-end; }
   .tm-strip.live { flex-direction: column; gap: .6em; }
   .tm-strip.live > .lab { padding-top: 0; }
+  /* The side tile under the room tile: the floor clock on the left, keys, fountains and deaths beside
+     it, so the room tile keeps its height. */
+  .tm-tile.side:has(> .tm-floor) { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 2.4em; row-gap: .8em; align-content: start; }
+  .tm-tile.side > .tm-floor { grid-row: 1 / span 3; padding: 0 2.4em 0 0; border-bottom: 0; border-right: 2px solid var(--rule); }
   /* The header in two rows: the run's time and Done, then the bests, each on one line. */
   .tm-hero.sum { flex-wrap: wrap; gap: .8em 1.4em; padding-bottom: .9em; }
   .tm-hero.sum .tm-zb { flex: 1 1 0; }
@@ -402,6 +431,8 @@
   .tm-plist { flex: 1 1 auto; }
   .tm-prow { flex: 1 1 auto; max-height: 8em; font-size: 1.35em; }
   .tm-pother { font-size: 1.2em; }
+  /* The footnote's empty rank cell is as wide as a ranked row's, though its font is smaller. */
+  .tm-pother > .tm-rank { width: calc(2.2em * 1.35 / 1.2); }
   .tm-pboss { font-size: max(2.4em, 17px); padding-top: .2em; }
 }
 @container app (orientation: portrait) and (min-width: 601px) {
@@ -429,14 +460,14 @@
   .tm-stat { flex: 0 1 100%; min-width: 0; flex-direction: row; flex-wrap: wrap; align-items: flex-end; gap: .4em 1.4em; }
   .tm-clocks { gap: 1.6em; flex-wrap: wrap; }
   .tm-figs { gap: 1.6em; }
-  .tm-pc, .tm-rc { align-items: flex-start; }
-  /* A label on two lines ("vs best Stormweaver") leaves the figures and captions level. */
-  .tm-figs { align-items: flex-end; }
-  .tm-rc { order: -1; }
-  /* "vs best Stormweaver" goes to two lines, each figure as wide as its longest word, and the two
-     figures drop under the run clock when they do not fit beside it. */
+  .tm-pc { align-items: flex-start; }
+  /* The same order as on a tablet: vs best, vs median, then the run clock at the right. The
+     caption's best ("Stormweaver") and boundary ("room 3 exit") take a line each. */
+  .tm-clocks { flex: 1 1 100%; flex-wrap: nowrap; justify-content: space-between; align-items: flex-start; gap: 1em; }
+  .tm-figs { align-items: flex-start; gap: 1.2em; }
   .tm-pc > .lab { white-space: nowrap; }
-  .tm-pc .tm-who { display: block; }
+  .tm-pc .tm-who, .tm-pc .tm-at { display: block; }
+  .tm-pc .tm-sep { display: none; }
   .tm-pc { min-width: auto; }
   .tm-name { font-size: max(7.6em, 30px); }
   .tm-clock { font-size: max(7.6em, 30px); }
@@ -460,6 +491,8 @@
   .tm-mods.many .tm-older { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tm-mods.many .tm-mod:not(.new) { font-size: max(1.8em, 14px); }
   .tm-strip.live .tm-chips { min-height: 0; }
+  .tm-tile.side:has(> .tm-floor) { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 1.6em; row-gap: .6em; align-content: start; }
+  .tm-tile.side > .tm-floor { grid-row: 1 / span 3; padding: 0 1.6em 0 0; border-bottom: 0; border-right: 2px solid var(--rule); }
   .tm-pgrid { grid-template-columns: minmax(0, 1fr); }
   .tm-stats.dense .tm-stat-row > b, .tm-stats.dense .tm-stat-row.whole > b { font-size: max(2.4em, 18px); }
   .tm-stats.dense .tm-stat-row > .ico { width: max(2.2em, 20px); height: max(2.2em, 20px); }

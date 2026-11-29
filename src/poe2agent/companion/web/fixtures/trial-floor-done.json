@@ -111,7 +111,7 @@
    "pace": {
     "seconds": -52,
     "rooms": 6,
-    "band": 37,
+    "band": 20,
     "tone": "good"
    },
    "checkpoint": {
@@ -119,8 +119,8 @@
     "seconds": 562,
     "best": 568,
     "delta": -6,
-    "band": 45,
-    "tone": "even",
+    "band": 2,
+    "tone": "good",
     "which": "class",
     "whichWords": "best Stormweaver"
    },
@@ -142,12 +142,12 @@
      "overall": 490,
      "class": 568
     },
-    "band": 39,
+    "band": 2,
     "delta": 72,
     "tone": "bad",
     "par": {
      "median": 613,
-     "band": 49,
+     "band": 20,
      "delta": -51,
      "tone": "good"
     }

@@ -4,11 +4,12 @@
 // green faster, red slower or a death, grey level or nothing. Every delta is coloured by one rule,
 // the server's tone: grey inside an even band around its reference (trials.band, a share of it),
 // green faster and red slower outside it. The one baseline of every coloured delta is the median (of
-// the room type on its floor, the floor, the whole run) over the character's last trials, except the
-// header's "vs best" figure (the run against the best comparable run at its last boundary), coloured
-// by the same rule in the best's band. The running room counts down to its best; a new best gets a
-// green "best" tag. Shared helpers (esc, clock, signed, post, render,
-// state) come from app.js, which loads after it.
+// the room type on its floor, the floor, the whole run) over the character's last trials, its band
+// capped (trials.BAND_MAX_SECONDS) so a long floor's deficit still shows. A delta against a best (the
+// header's "vs best" figure, a floor's or run's best) has no wide band (trials.best_tone): any time
+// under the best is green, up to two seconds over grey, further over red. The running room counts
+// down to its best; a new best gets a green "best" tag. Shared helpers (esc, clock, signed, post,
+// render, state) come from app.js, which loads after it.
 "use strict";
 
 // Room and encounter icons, line drawings on the 24 unit grid of the other icons.
@@ -114,6 +115,16 @@ function trialTimer(el, kind, drift) {
     if (el.dataset.until) rung.hidden = roomSeconds != null && roomSeconds > Number(el.dataset.until);
     return clock(at);
   }
+  if (kind === "trialleft" || kind === "trialleftlab") {
+    // At the merchant: the time left before the run falls behind the best run's time to this floor's
+    // end ("3:02 left", green), then how far past it the run is ("0:12 over", red).
+    const tg = t.target;
+    if (!tg) return "";
+    const left = tg.seconds - (t.seconds + (t.running ? drift : 0));
+    if (kind === "trialleftlab") return left > 0 ? "left to beat it" : "over it";
+    setTone(el, left > 0 ? "good" : "bad");
+    return clock(Math.abs(left));
+  }
   if (kind === "trialroombest" || kind === "trialroombestlab") {
     // "0:12 to best" while the best can still be beaten, then "0:01 over best".
     if (toBest == null) return "";
@@ -146,11 +157,14 @@ function trialTimer(el, kind, drift) {
     seconds = t.seconds + (t.running ? drift : 0);
   } else if (kind === "trialfloor" && t.floor) {
     seconds = t.floor.seconds + (t.floor.running ? drift : 0);
-    const best = t.floor.best && t.floor.best.overall;
+    const best = floorBest(t).seconds;
     over = best != null && seconds - best > (t.floor.band || 0);
   } else if (kind === "trialroom" && r) {
     seconds = roomSeconds;
     over = past != null && past > (r.band || 0);
+    // A room of unknown type: red once the clock has passed the median of every type it may be.
+    const rungs = (r.ladder || []).filter((row) => row.until == null || roomSeconds <= row.until);
+    if (!r.known && rungs.length) over = roomSeconds > Math.max(...rungs.map((row) => row.median));
     under = toBest != null && toBest > 0 && el.classList.contains("tm-big");
   }
   el.classList.toggle("over", over);
@@ -170,6 +184,15 @@ function trialFieldHtml() {
 
 function bestWords(best, what = "best") {
   return best && best.overall != null ? `${what} ${clock(best.overall)}` : "no best yet";
+}
+
+// The best time for the floor being played that its clock is held to: of this class and ascendancy
+// when there is one (the header's "vs best" prefers the same), else overall.
+function floorBest(t) {
+  const best = (t.floor && t.floor.best) || {};
+  if (best.class != null) return { seconds: best.class, words: `best ${(t.character && t.character.classWords) || "this class"} ${clock(best.class)}` };
+  if (best.overall != null) return { seconds: best.overall, words: `best overall ${clock(best.overall)}` };
+  return { seconds: null, words: "no best yet" };
 }
 
 // One chip per finished room or round: its icon, its time and the delta to the median for its type.
@@ -195,23 +218,25 @@ function splitWords(cp) {
   return cp.label.startsWith("floor ") ? cp.label.replace(/ end$/, " finish") : cp.label;
 }
 
-// The header: the room's (round's) name; on the right two figures of one size and one colour rule,
-// the run against its best (the best comparable run, of this class and ascendancy when there is one,
-// at the latest boundary both have: "vs best Stormweaver · +0:35 · at room 3 exit") and against its
-// medians (the rooms done against their types' medians), then the run clock with the best run's time
-// to the floor's end as a small caption. lab may be [long, short]: the short eyebrow on narrow screens.
+// The header: the room's (round's) name on one line; on the right two figures of one size, then the
+// run clock, in this order on every screen: the run against its best (the best comparable run, of this
+// class and ascendancy when there is one, at the latest boundary both have: "vs best +0:35", captioned
+// "Stormweaver · room 3 exit") and against its medians (the rooms done against their types' medians),
+// then the run clock with the best run's time to the floor's end as a small caption. lab may be
+// [long, short]: the short eyebrow on narrow screens.
 function trialHeadHtml(lab, name, nameIcon, cls = "") {
   const t = state.trial;
   const cp = t.checkpoint;
   const failed = t.result === "failed";
   const floorDone = t.kind === "sekhema" && t.floor && t.floor.done;
-  // "best Stormweaver": the class's name on a line of its own where the header is narrow.
+  // Which best ("Stormweaver", "overall") leads the caption, on a line of its own where the header is narrow.
   const words = cp ? cp.whichWords : t.target ? t.target.whichWords : "best";
-  const who = words.startsWith("best ") ? `best <span class="tm-who">${esc(words.slice(5))}</span>` : esc(words);
+  const who = words.startsWith("best ") ? words.slice(5) : "";
+  const where = (at) => (who ? `<span class="tm-who">${esc(who)}</span><span class="tm-at"><span class="tm-sep"> · </span>${esc(at)}</span>` : esc(at));
   const fig = (label, value, tone, caption, timer) => `<div class="tm-pc"><div class="lab">${label}</div><b class="tm-pace ${tone}"${timer ? ` data-timer="${timer}"` : ""}>${value}</b><small>${caption}</small></div>`;
   const vsBest = cp
-    ? fig(`vs ${who}`, signedZ(cp.delta), cp.tone || "even", `at ${esc(splitWords(cp))}`)
-    : fig(`vs ${who}`, "–", "none", t.target ? (t.kind === "chaos" ? "from round 1's end" : "from the first room's exit") : "no best yet");
+    ? fig("vs best", signedZ(cp.delta), cp.tone || "even", where(splitWords(cp)))
+    : fig("vs best", "–", "none", t.target ? where(t.kind === "chaos" ? "from round 1's end" : "from room 1's exit") : "no best yet");
   const medianWords = floorDone ? `floor ${t.floor.index}` : t.kind === "chaos" ? "rounds so far" : "rooms so far";
   const vsMedian = fig("vs median", "", "", esc(medianWords), "trialpace");
   const tg = t.target;
@@ -223,6 +248,17 @@ function trialHeadHtml(lab, name, nameIcon, cls = "") {
   // A name given in parts ("Round 3 ·", "Kill all") wraps only between them.
   const named = Array.isArray(name) ? name.map((part) => `<b class="tm-np">${esc(part)}</b>`).join(" ") : esc(name);
   return `<header class="tm-hero${cls ? " " + cls : ""}"><div class="tm-zb">${eyebrow}<div class="tm-name">${nameIcon || ""}<span>${named}</span></div></div><div class="tm-stat"><div class="tm-clocks">${figures}${run}</div></div></header>`;
+}
+
+// The header's name stays on one line: a name too long for it ("Other room done", "Round 7 · Kill in
+// circles") is set smaller until it fits, so the header never grows a line and moves what is under it.
+// Called by app.js fit() after every render.
+function fitTrialNames() {
+  for (const name of document.querySelectorAll(".tm-hero:not(.sum) .tm-name > span")) {
+    name.style.fontSize = "";
+    if (!name.offsetParent || name.scrollWidth <= name.clientWidth + 1) continue;
+    name.style.fontSize = `${Math.max(0.5, (name.clientWidth / name.scrollWidth) * 0.98).toFixed(3)}em`;
+  }
 }
 
 // The running room's (round's) clock, tinted by its best and median, with its countdown to the best
@@ -252,7 +288,7 @@ function justDoneHtml(item, label, extra = "") {
   if (item.delta != null) {
     delta = `<div class="tm-bd ${item.tone || ""}"><b>${item.delta === 0 ? "±0:00" : signed(item.delta)}</b><span>vs median ${clock(item.median)}${item.fallback ? " (all floors)" : ""}</span>${tag}</div>`;
   } else if (item.best != null) {
-    delta = `<div class="tm-bd"><b>${signed(item.bestDelta)}</b><span>vs best</span>${tag}</div>`;
+    delta = `<div class="tm-bd ${item.bestTone || ""}"><b>${signedZ(item.bestDelta)}</b><span>vs best</span>${tag}</div>`;
   } else {
     delta = `<div class="tm-bd quiet"><span>first of its kind</span></div>`;
   }
@@ -309,7 +345,9 @@ function sekhemaLiveHtml(t) {
     if (cp) {
       const words = cp.delta < 0 ? "ahead of" : cp.delta > 0 ? "behind" : "level with";
       const median = par.delta != null ? `<div class="tm-bd ${par.tone || ""}"><b>${signedZ(par.delta)}</b><span>vs median floor ${clock(par.median)}</span></div>` : "";
-      big = `<div class="tm-big ${cp.tone || ""}">${signedZ(cp.delta)}</div><div class="tm-sub">${esc([`${words} ${cp.whichWords} ${clock(cp.best)}`, ...later].filter(Boolean).join(" · "))}</div>${median}`;
+      // Ahead of the best run at the floor's finish is a new best to this point: a green tag, as on the summary.
+      const tag = cp.delta < 0 ? ` <i class="tm-pb">new best</i>` : "";
+      big = `<div class="tm-big ${cp.tone || ""}">${signedZ(cp.delta)}</div><div class="tm-sub">${esc([`${words} ${cp.whichWords} ${clock(cp.best)}`, ...later].filter(Boolean).join(" · "))}${tag}</div>${median}`;
     } else if (par.delta != null) {
       big = `<div class="tm-big ${par.tone || ""}">${par.delta === 0 ? "±0:00" : signed(par.delta)}</div><div class="tm-sub">${esc([`vs median floor ${clock(par.median)}`, ...later].filter(Boolean).join(" · "))}</div>`;
     } else if (best != null) {
@@ -323,9 +361,15 @@ function sekhemaLiveHtml(t) {
     // A room just done leads for a few seconds: its time, and its delta to the best for its type.
     tile = justDoneHtml(just, `${just.label} done · room ${just.seq}`, nextClockHtml(room ? room.seq : seq + 1));
   } else if (room && room.type === "merchant") {
-    // The merchant is not timed: its clock is small and grey, and the keys held take the space (the
-    // side tile then leaves them out).
-    tile = `<section class="tm-tile main merchant"><div class="lab">Merchant · not timed</div><div class="tm-mclock"><b data-timer="trialroom">–</b><span>at the merchant</span></div><div class="tm-mkeys">${keysHtml(t.keys)}</div></section>`;
+    // The merchant is not timed: its clock is small and grey. The tile's large figure is what the
+    // shopping costs: the time left before the run falls behind the best run's time to this floor's
+    // end (green), then how far past it the run is (red). The keys stay in the side tile.
+    const tg = t.target;
+    const what = tg ? `${tg.whichWords}'s ${tg.label === "floor end" ? "floor end" : "run"} ${clock(tg.seconds)}` : "";
+    const left = tg
+      ? `<div class="tm-mleft"><div class="lab">Run vs ${esc(what)}</div><div class="tm-big" data-timer="trialleft">–</div><div class="tm-sub" data-timer="trialleftlab"></div></div>`
+      : `<div class="tm-sub">no best run to this floor's end yet</div>`;
+    tile = `<section class="tm-tile main merchant"><div class="lab">Merchant · not timed</div><div class="tm-mclock"><b data-timer="trialroom">–</b><span>at the merchant</span></div>${left}</section>`;
   } else {
     const obj = room && room.objective;
     // The Death Crystals still to reach: the one thing to do here, in amber.
@@ -338,12 +382,11 @@ function sekhemaLiveHtml(t) {
   }
   const deaths = `<div class="tm-row${t.deaths ? " bad" : " quiet"}">${trialIcon("death")}<span><b>${esc(t.deaths)}</b> ${t.deaths === 1 ? "death" : "deaths"}</span></div>`;
   const wells = t.wells ? `<div class="tm-row quiet">${trialIcon("well")}<span>${esc(t.wells)} fountain${t.wells === 1 ? "" : "s"}</span></div>` : "";
-  // The floor's own clock from the second floor on; on the first it is the run's.
-  const floorClock = !floorDone && t.floor.index > 1
-    ? `<div class="tm-floor"><span class="lab">Floor ${esc(t.floor.index)}</span><b data-timer="trialfloor">–</b><small>${esc(bestWords(t.floor.best))}</small></div>`
+  // The floor's own clock against the best time for this floor, on every floor (red once past it).
+  const floorClock = !floorDone
+    ? `<div class="tm-floor"><span class="lab">Floor ${esc(t.floor.index)} · ${esc(t.floor.name)}</span><b data-timer="trialfloor">–</b><small>${esc(floorBest(t).words)}</small></div>`
     : "";
-  const merchant = !floorDone && !just && room && room.type === "merchant";
-  const side = `<section class="tm-tile side">${floorClock}${merchant ? "" : keysHtml(t.keys)}${wells}${deaths}</section>`;
+  const side = `<section class="tm-tile side">${floorClock}${keysHtml(t.keys)}${wells}${deaths}</section>`;
   return `${head}<div class="tm-grid">${tile}${side}</div>${trialStripHtml(t.rooms, `Rooms · ${t.floor.name}`, true)}`;
 }
 
@@ -464,9 +507,10 @@ function trialSummaryHtml(t) {
   const unfinished = !timed && t.kind === "sekhema" ? (t.floors || []).find((f) => !f.done) : null;
   // The bests are records: neutral words and the run's distance to them in grey; when this run beat
   // one it is the previous best.
-  const vs = (label, best, delta, pb, none) => best == null
+  // The run's distance to each best in the best's colour rule: green under it, red over it.
+  const vs = (label, best, delta, tone, pb, none) => best == null
     ? `<div class="tm-vs quiet"><span>Best ${esc(label)}</span><b>–</b><em>${esc(none)}</em></div>`
-    : `<div class="tm-vs"><span>${pb ? "Previous best" : "Best"} ${esc(label)}</span><b>${clock(best)}</b>${timed ? `<em class="tm-d${pb ? " good" : ""}">${delta === 0 ? "±0:00" : signed(delta)}</em>` : "<em></em>"}</div>`;
+    : `<div class="tm-vs"><span>${pb ? "Previous best" : "Best"} ${esc(label)}</span><b>${clock(best)}</b>${timed ? `<em class="tm-d ${tone || ""}">${signedZ(delta)}</em>` : "<em></em>"}</div>`;
   // The headline: the run against its median over the last trials (the chart's dashed line), in its
   // tone; a new best adds a green tag.
   const par = t.par || {};
@@ -476,19 +520,30 @@ function trialSummaryHtml(t) {
   else if (par.delta != null) result = `<span class="tm-res">${trialDelta(par.delta, par.tone)}<small>vs median ${clock(par.median)}</small>${tag}</span>`;
   else if (t.pb) result = `<span class="tm-res good">New best</span>`;
   else if (t.first) result = `<span class="tm-res first">First timed run this league</span>`;
-  else result = `<span class="tm-res"><em class="tm-d">${signed(t.delta.overall)}</em><small>vs best</small></span>`;
+  else result = `<span class="tm-res"><em class="tm-d ${(t.tone || {}).overall || ""}">${signedZ(t.delta.overall)}</em><small>vs best</small></span>`;
   // A run that did not finish has no whole time to compare; its floors and rooms still do.
-  const bests = !timed ? "" : `<div class="tm-bests">${vs("overall", t.best.overall, t.delta.overall, t.pb, "no earlier run")}${vs(who || "this class", t.best.class, t.delta.class, t.pbClass, "none yet")}</div>`;
+  const tones = t.tone || {};
+  const bests = !timed ? "" : `<div class="tm-bests">${vs("overall", t.best.overall, t.delta.overall, tones.overall, t.pb, "no earlier run")}${vs(who || "this class", t.best.class, t.delta.class, tones.class, t.pbClass, "none yet")}</div>`;
   const head = `<header class="tm-hero sum"><div class="tm-zb"><div class="lab">${esc(lab)}</div><div class="tm-name"><span class="tm-total${timed ? "" : " untimed"}">${clock(t.seconds)}</span>${result}</div></div>${bests}<button class="btn tm-done" data-trial-done="${esc(t.id)}">Done</button></header>`;
   // Rooms (rounds) as chips against their type's median, a row per floor with the floor's time.
   const chips = (items) => `<div class="tm-chips sum">${items.map(segmentChipHtml).join("")}</div>`;
   let segs;
   if (t.kind === "sekhema" && (t.floors || []).length) {
-    // Each floor's time against that floor's median, in its tone; its best in neutral words.
+    // Each floor's time, then its labelled deltas as on the run's header: against the floor's median
+    // (in the median's tone), against the best floor of this class and ascendancy and the best overall
+    // (in the best's tone; one figure when they are the same time), a new best tagged.
     segs = t.floors.map((f) => {
       const par = f.par || {};
-      const refs = [par.median != null ? `median ${clock(par.median)}` : "", f.best.overall != null ? `best ${clock(f.best.overall)}` : ""].filter(Boolean).join(" · ");
-      return `<div class="tm-fhead"><span class="lab">Floor ${esc(f.index)} · ${esc(f.name)}</span><b class="${f.done ? "" : "dim"}">${clock(f.seconds)}</b>${f.done ? trialDelta(par.delta, par.tone) : `<em class="tm-d">not finished</em>`}<small>${esc(refs)}</small></div>${chips(t.segments.filter((s) => s.floor === f.index))}`;
+      const fig = (delta, tone, pb, words) => `<span class="tm-fd">${trialDelta(delta, tone, pb)}<small>${esc(words)}</small></span>`;
+      const median = f.done && par.delta != null ? fig(par.delta, par.tone, false, `vs median ${clock(par.median)}`) : "";
+      const figs = [];
+      const tone = f.tone || {};
+      const pb = f.pb || {};
+      const same = f.best.class != null && f.best.class === f.best.overall;
+      if (f.done && f.best.class != null && !same) figs.push(fig(f.delta.class, tone.class, pb.class, `vs best ${who || "this class"} ${clock(f.best.class)}`));
+      if (f.done && f.best.overall != null) figs.push(fig(f.delta.overall, tone.overall, pb.overall, `vs best${same || f.best.class == null ? "" : " overall"} ${clock(f.best.overall)}`));
+      const after = f.done ? `${median}${figs.length ? `<span class="tm-fds">${figs.join("")}</span>` : median ? "" : `<small>first time on this floor</small>`}` : `<em class="tm-d">not finished</em>`;
+      return `<div class="tm-fhead"><span class="lab">Floor ${esc(f.index)} · ${esc(f.name)}</span><b class="${f.done ? "" : "dim"}">${clock(f.seconds)}</b>${after}</div>${chips(t.segments.filter((s) => s.floor === f.index))}`;
     }).join("");
   } else {
     segs = `<div class="tm-fhead"><span class="lab">Rounds</span></div>${chips(t.segments)}`;
@@ -517,8 +572,10 @@ function trialSummaryHtml(t) {
   const legend = charted ? `dashed = median · dot = this run${repeated ? " · avg of 2 = this run's rooms of the type averaged" : ""}` : "";
   // The whole run's row sits under the rooms in the left column, so the room types have the right
   // column to themselves and fit a landscape screen.
-  const whole = t.whole.trials > 0 ? `<div class="lab tm-lab">${esc(t.whole.label)} · ${esc(t.historyWords)}</div><div class="tm-stats">${head2}${statRowHtml(t.whole, t.trials)}</div>` : "";
-  const stats = rows.length ? `<div class="lab tm-lab">${t.kind === "chaos" ? "Encounters" : "Room types by floor"} · ${esc(t.historyWords)}</div>${legend ? `<div class="tm-ver">${legend}</div>` : ""}<div class="tm-stats${dense}">${whole ? head2.replace("oldest → newest", "") : head2}${rows.join("")}</div>` : "";
+  // "oldest → newest" is said once, over the room types when there are any.
+  const typed = t.types.some((row) => row.trials > 0);
+  const whole = t.whole.trials > 0 ? `<div class="lab tm-lab">${esc(t.whole.label)} · ${esc(t.historyWords)}</div><div class="tm-stats">${typed ? head2.replace("oldest → newest", "") : head2}${statRowHtml(t.whole, t.trials)}</div>` : "";
+  const stats = rows.length ? `<div class="lab tm-lab">${t.kind === "chaos" ? "Encounters" : "Room types by floor"} · ${esc(t.historyWords)}</div>${legend ? `<div class="tm-ver">${legend}</div>` : ""}<div class="tm-stats${dense}">${head2}${rows.join("")}</div>` : "";
   requestAnimationFrame(markMore);
   return `${head}<div class="tm-sgrid"><section class="tm-scol">${segs}${mods}${whole}</section><section class="tm-scol">${stats}</section></div>`;
 }
@@ -545,7 +602,7 @@ function trialPlanHtml(t) {
   const floors = t.floors.map((f) => {
     const boss = f.boss ? `<div class="tm-pboss">${trialIcon("boss")}<span>${esc(f.boss.label)}</span><b>${clock(f.boss.median)}</b></div>` : "";
     // The rooms that only said they were done are no map node: a grey footnote, not ranked.
-    const other = f.other ? `<div class="tm-pother">${trialIcon("room")}<div class="tm-sx"><span>${esc(f.other.label)}</span><small>not ranked · its type is a guess · ${esc(rooms(f.other.count))}</small></div><b>${clock(f.other.median)}</b></div>` : "";
+    const other = f.other ? `<div class="tm-pother"><span class="tm-rank"></span>${trialIcon("room")}<div class="tm-sx"><span>${esc(f.other.label)}</span><small>not ranked · its type is a guess · ${esc(rooms(f.other.count))}</small></div><b>${clock(f.other.median)}</b></div>` : "";
     const list = f.rooms.length ? `<ol class="tm-plist">${f.rooms.map(roomRow).join("")}</ol>` : `<div class="tm-none">no named room timed on this floor yet</div>`;
     return `<section class="tm-pfloor"><div class="lab">Floor ${esc(f.number)} · ${esc(f.name)} · fastest first</div>${list}${other}${boss}</section>`;
   }).join("");

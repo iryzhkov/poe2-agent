@@ -119,7 +119,7 @@
     "seconds": 364,
     "best": 276,
     "delta": 88,
-    "band": 22,
+    "band": 2,
     "tone": "bad",
     "which": "class",
     "whichWords": "best Stormweaver"
@@ -142,7 +142,7 @@
      "overall": 490,
      "class": 568
     },
-    "band": 39,
+    "band": 2,
     "delta": null,
     "tone": null,
     "par": {

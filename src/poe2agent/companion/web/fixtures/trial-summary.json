@@ -265,14 +265,14 @@
    },
    "tone": {
     "overall": "bad",
-    "class": "even"
+    "class": "bad"
    },
    "pb": false,
    "pbClass": false,
    "first": false,
    "par": {
     "median": 1083,
-    "band": 87,
+    "band": 20,
     "delta": -15,
     "tone": "even"
    },
@@ -294,11 +294,15 @@
      },
      "tone": {
       "overall": "bad",
-      "class": "even"
+      "class": "good"
+     },
+     "pb": {
+      "overall": false,
+      "class": true
      },
      "par": {
       "median": 613,
-      "band": 49,
+      "band": 20,
       "delta": -51,
       "tone": "good"
      }
@@ -322,9 +326,13 @@
       "overall": "bad",
       "class": "bad"
      },
+     "pb": {
+      "overall": false,
+      "class": false
+     },
      "par": {
       "median": 461,
-      "band": 37,
+      "band": 20,
       "delta": 0,
       "tone": "even"
      }
@@ -1467,7 +1475,7 @@
     "consistency": "loose",
     "trend": "faster",
     "trendBy": -272,
-    "band": 87,
+    "band": 20,
     "recent": {
      "trials": 5,
      "low": 994,

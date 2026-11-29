@@ -2342,6 +2342,7 @@ const CUT_ROWS = [
 
 function fit() {
   fitTop();
+  fitTrialNames();
   // The header's chip row is one line: on a narrow screen the chips that do not fit are left out
   // whole, the trial chip first (it is also in the strip behind Details), never cut through.
   for (const row of document.querySelectorAll(".hero .labrow")) {
