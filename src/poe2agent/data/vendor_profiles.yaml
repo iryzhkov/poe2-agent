@@ -4,15 +4,20 @@ sorceress-campaign:
   # skill levels the build uses, and Stone (stun) and Thawing (freeze) charms. Life,
   # resistances, attributes, spirit and cast speed are left out on purpose; the player judges
   # those by eye and highlighting them made the search too noisy.
+  # The vendor targets (data/vendor_targets.yaml) this search stands for: the companion shows them
+  # ticked until the player picks their own.
+  targets: [boots-ms, spell-all, spell-fire, spell-lightning, projectile-levels, charms]
   bands:
     # Starting level, movement speed %, and which skill-level mods count: fire, lightning and
     # all spell skills, and projectile skills at every level (an amulet with projectile levels
     # is kept for a long time). Skill levels use the poe2.re word endings: fiRE, lightniNG,
-    # aLL Spell Skills, projectILE Skills.
-    - { level: 1, movement: 10, skills: '((re|ng|ll) sp|ile s).*ls$' }
-    - { level: 16, movement: 15, skills: '((re|ng|ll) sp|ile s).*ls$' }
-    - { level: 33, movement: 20, skills: '((re|ng|ll) sp|ile s).*ls$' }
-    - { level: 51, movement: 25, skills: '((re|ng|ll) sp|ile s).*ls$' }
+    # aLL Spell Skills, projectILE Skills. life and res are the maximum life and elemental
+    # resistance minimums for players who pick those targets; this profile's own patterns do
+    # not use them.
+    - { level: 1, movement: 10, life: 10, res: 6, skills: '((re|ng|ll) sp|ile s).*ls$' }
+    - { level: 16, movement: 15, life: 30, res: 11, skills: '((re|ng|ll) sp|ile s).*ls$' }
+    - { level: 33, movement: 20, life: 40, res: 16, skills: '((re|ng|ll) sp|ile s).*ls$' }
+    - { level: 51, movement: 25, life: 60, res: 21, skills: '((re|ng|ll) sp|ile s).*ls$' }
   patterns:
     # Movement speed tiers are fixed values.
     - '^{movement}% inc.*mov'

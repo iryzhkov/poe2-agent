@@ -158,7 +158,11 @@ def collect_searches(store_factory: Callable[[], Any], vendor_search: Any = None
     except Exception as exc:  # noqa: BLE001 - a broken study file must not stop the rest of the check
         rows.append({"kind": "sell", "name": "Sell tiers", "error": str(exc)})
     if vendor_search is not None:
-        rows.append({"kind": "vendor", "name": f"Vendor search · levels {vendor_search.band}", "regex": vendor_search.regex})
+        # Vendor targets can need several searches (vendor_targets.TargetSearch.cards); each is checked.
+        regexes = [card.regex for card in getattr(vendor_search, "cards", ())] or [vendor_search.regex]
+        for index, regex in enumerate(regex for regex in regexes if regex):
+            part = f" · search {index + 1} of {len(regexes)}" if len(regexes) > 1 else ""
+            rows.append({"kind": "vendor", "name": f"Vendor search · levels {vendor_search.band}{part}", "regex": regex})
     return rows
 
 

@@ -118,7 +118,7 @@ KEYS: tuple[Key, ...] = (
 BY_NAME = {key.name: key for key in KEYS}
 # Sections that hold keys, such as companion and companion.sound.
 SECTIONS = sorted({key.name.rsplit(".", 1)[0] for key in KEYS} | {"companion", "vendor.profiles"})
-PROFILE_FIELDS = ("extends", "bands", "patterns", "gates")
+PROFILE_FIELDS = ("extends", "bands", "patterns", "gates", "targets")
 
 
 @dataclass(frozen=True)
@@ -256,7 +256,15 @@ def _check_profiles(raw: Any, errors: list[str]) -> dict[str, dict[str, Any]]:
             errors.append(f"{where}.extends: expected a shipped profile ({', '.join(sorted(shipped))}), got {_show(extends)}")
             continue
         profile = {field: value for field, value in shipped.get(extends or name, {}).items()}
-        profile.update({field: table[field] for field in ("bands", "patterns", "gates") if field in table})
+        profile.update({field: table[field] for field in ("bands", "patterns", "gates", "targets") if field in table})
+        if "targets" in table:
+            from . import vendor_targets
+
+            known = vendor_targets.targets()
+            listed = table["targets"]
+            if not isinstance(listed, list) or not all(isinstance(item, str) and item in known for item in listed):
+                errors.append(f"{where}.targets: expected a list of vendor target ids from data/vendor_targets.yaml, "
+                              f"got {_show(listed)}")
         bands = profile.get("bands")
         if not isinstance(bands, list) or not bands:
             errors.append(f"{where}.bands: expected a list of bands such as {{ level = 1, movement = 10 }}")

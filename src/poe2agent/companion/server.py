@@ -29,7 +29,8 @@ from starlette.staticfiles import StaticFiles
 
 from .. import economy_snapshots
 from .. import (bulk_items, filter_watchdog, item_check, paths, search_goals, search_plan, settings, stash_bands,
-               study_queue, trade_study, vendor)
+               study_queue, trade_study, vendor, vendor_targets)
+from . import plan as build_plan_view
 from . import trade as trade_panel
 from .content import Content
 from .inputwatch import ControllerWatch
@@ -98,7 +99,7 @@ class Companion:
         self._tasks: set[asyncio.Task[Any]] = set()
         # vendor.auto_copy in the settings; POE2AGENT_VENDOR_AUTO_COPY=0 turns it off as before.
         self._vendor_auto_copy = bool(settings.get("vendor.auto_copy"))
-        self._vendor_band: tuple[int, int] | None = None
+        self._vendor_band: tuple[int, str] | None = None  # (run id, first vendor search) last copied
         self._last_vendor_copy: tuple[str, float] | None = None
         self._vendor_copy_lock = asyncio.Lock()
         self.last_search_sent: dict[str, Any] | None = None
@@ -352,14 +353,23 @@ class Companion:
         if error := await self.copy_vendor_search(search):
             print(f"companion: vendor search: {error}", flush=True)
 
-    def current_vendor_search(self) -> vendor.VendorSearch | None:
+    def vendor_class(self) -> str | None:
+        """The base class whose vendor targets apply: the run's character, else the last one seen."""
+        run = self.tracker.active_run()
+        name = run["class"] if run is not None else self.tracker._meta("char_class")
+        return build_plan_view.base_class(name) or name or None
+
+    def vendor_level(self) -> int:
+        run = self.tracker.active_run()
+        return (run["level"] if run is not None else self.tracker.last_character_level()) or 1
+
+    def current_vendor_search(self) -> vendor_targets.TargetSearch | None:
+        """The vendor search (vendor_targets: the class's picks, or the profile's search) during a run
+        or in town; None while mapping."""
         if self.tracker.mapping():
             return None
-        run = self.tracker.active_run()
-        if run is not None:
-            return vendor.vendor_search(run["level"] or 1)
-        if is_town(self.tracker.area or ""):
-            return vendor.vendor_search(self.tracker.last_character_level() or 1)
+        if self.tracker.active_run() is not None or is_town(self.tracker.area or ""):
+            return vendor_targets.search(self.vendor_level(), self.vendor_class())
         return None
 
     def schedule_vendor_copy(self, town_entry: bool = False) -> None:
@@ -375,15 +385,16 @@ class Companion:
             self._vendor_band = None
             if not town_entry:
                 return
-            search = vendor.vendor_search(self.tracker.last_character_level() or 1)
-        else:
-            search = vendor.vendor_search(run["level"] or 1)
-            key = (run["id"], search.min_level)
+        search = vendor_targets.search(self.vendor_level(), self.vendor_class())
+        if run is not None:
+            # The first search changes with the band, with the picks and when a pick's mod starts to
+            # roll at the character's level: each is a new search to copy.
+            key = (run["id"], search.regex)
             band_changed = key != self._vendor_band
             self._vendor_band = key
             if not (band_changed or town_entry):
                 return
-        if not self._copy_recently(search.regex):
+        if search.regex and not self._copy_recently(search.regex):
             self._track_copy(self._auto_copy_vendor_search(search))
 
     async def check_item(self, text: str) -> dict[str, Any]:
@@ -414,7 +425,7 @@ class Companion:
         state["mapping"] = self.tracker.mapping()
         state["lastSearchSent"] = self.last_search_sent
         if search := self.current_vendor_search():
-            state["vendorSearch"] = {"regex": search.regex, "band": search.band}
+            state["vendorSearch"] = search.json()
         # Sound for a device that has not chosen yet; a device's own choice is kept in its browser.
         current = settings.current()
         state["prefsDefaults"] = {"on": current.get("companion.sound.enabled"), "volume": current.get("companion.sound.volume")}
@@ -540,12 +551,50 @@ def create_app(companion: Companion | None = None) -> Starlette:
         # Require JSON so a cross-origin form cannot trigger a desktop clipboard write.
         if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/json":
             return JSONResponse({"error": "Expected application/json"}, status_code=415)
+        body = await _body(request)
         search = companion.current_vendor_search()
         if search is None:
             return JSONResponse({"error": "Vendor search is available during a run or in town"}, status_code=409)
-        if error := await companion.copy_vendor_search(search):
+        # {"card": n} copies the nth search (from 0) when the picks need more than one.
+        card = body.get("card", 0)
+        if isinstance(card, bool) or not isinstance(card, int) or not 0 <= card < max(1, len(search.cards)):
+            return JSONResponse({"error": "card must be the index of one of the vendor searches"}, status_code=400)
+        regex = search.cards[card].regex if search.cards else search.regex
+        if not regex:
+            return JSONResponse({"error": "No vendor targets are picked for this level"}, status_code=409)
+        if error := await companion.copy_search(regex):
             return JSONResponse({"error": error}, status_code=503)
-        return JSONResponse({"copied": True, "band": search.band})
+        return JSONResponse({"copied": True, "band": search.band, "card": card})
+
+    async def vendor_targets_view(request: Request) -> Response:
+        """GET: the picker (vendor_targets.view) for the current character. POST {"picks": [...]},
+        {"preset": "caster"} or {"reset": true} saves the class's picks, then answers the same view;
+        the page gets the new searches and, with vendor.auto_copy, the first is copied again."""
+        if request.method == "POST":
+            # Require JSON so a cross-origin form cannot change the picks or write the clipboard.
+            if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/json":
+                return JSONResponse({"error": "Expected application/json"}, status_code=415)
+            body = await _body(request)
+            try:
+                if body.get("reset") is True:
+                    picks = None
+                elif "preset" in body:
+                    picks = vendor_targets.presets().get(body["preset"]) if isinstance(body["preset"], str) else None
+                    if picks is None:
+                        raise ValueError("Choose one of the presets")
+                elif isinstance(body.get("picks"), list) and len(body["picks"]) <= 100:
+                    picks = body["picks"]
+                else:
+                    raise ValueError("Send picks, a preset or reset")
+                await asyncio.to_thread(vendor_targets.save_picks, companion.vendor_class(), picks)
+            except ValueError as exc:
+                return JSONResponse({"error": str(exc)}, status_code=400)
+            companion.schedule_vendor_copy(town_entry=True)
+            companion.broadcast()
+        try:
+            return JSONResponse(await asyncio.to_thread(vendor_targets.view, companion.vendor_level(), companion.vendor_class()))
+        except ValueError as exc:
+            return JSONResponse({"error": str(exc)}, status_code=400)
 
     async def check_item(request: Request) -> Response:
         """Check the item the player copied with Ctrl+C: {} reads the game's clipboard, and
@@ -996,6 +1045,7 @@ def create_app(companion: Companion | None = None) -> Starlette:
         Route("/", index),
         Route("/api/state", state),
         Route("/api/vendor-regex/copy", copy_vendor, methods=["POST"]),
+        Route("/api/vendor-targets", vendor_targets_view, methods=["GET", "POST"]),
         Route("/api/item-check", check_item, methods=["POST"]),
         Route("/api/searches", searches),
         Route("/api/searches/options", search_options),

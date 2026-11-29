@@ -87,23 +87,27 @@ def _at_least(minimum: int) -> str:
     return "(" + "|".join(alternatives) + ")" if len(alternatives) > 1 else alternatives[0]
 
 
-def vendor_search(level: int, profile: str | None = None) -> VendorSearch:
-    """The search for a character level; profile defaults to the settings' vendor.profile."""
+def band_for(level: int, profile: str | None = None) -> tuple[str, dict, dict, int | None]:
+    """(profile name, profile, band, last level of the band or None) for a character level; profile
+    defaults to the settings' vendor.profile."""
     if level < 1:
         raise ValueError("Character level must be at least 1")
-    profile = profile or settings.get("vendor.profile")
-    config = profiles().get(profile)
+    name = str(profile or settings.get("vendor.profile"))
+    config = profiles().get(name)
     if config is None:
-        raise ValueError(f"Unknown vendor profile: {profile}")
+        raise ValueError(f"Unknown vendor profile: {name}")
     upper = None
     for band in reversed(config["bands"]):
-        start = band["level"]
-        if level >= start:
-            break
-        upper = start - 1
-    else:
-        raise ValueError(f"No vendor band for level {level} in {profile}")
-    return compile_band(profile, config, start, upper)
+        if level >= band["level"]:
+            return name, config, band, upper
+        upper = band["level"] - 1
+    raise ValueError(f"No vendor band for level {level} in {name}")
+
+
+def vendor_search(level: int, profile: str | None = None) -> VendorSearch:
+    """The search for a character level; profile defaults to the settings' vendor.profile."""
+    profile, config, band, upper = band_for(level, profile)
+    return compile_band(profile, config, band["level"], upper)
 
 
 def compile_band(profile: str, config: dict, start: int, upper: int | None) -> VendorSearch:
@@ -112,12 +116,17 @@ def compile_band(profile: str, config: dict, start: int, upper: int | None) -> V
     return _compile_search(profile, json.dumps(config, sort_keys=True), start, upper)
 
 
+def band_values(band: dict) -> dict[str, str]:
+    """A band's placeholder values: numbers are minimum values; text is inserted as written (for
+    band-specific alternatives)."""
+    return {name: value if isinstance(value, str) else _at_least(value) for name, value in band.items() if name != "level"}
+
+
 @cache
 def _compile_search(profile: str, config_json: str, start: int, upper: int | None) -> VendorSearch:
     config = json.loads(config_json)
     band = next(band for band in config["bands"] if band["level"] == start)
-    # Numbers are minimum values; text is inserted as written (for band-specific alternatives).
-    ranges = {name: value if isinstance(value, str) else _at_least(value) for name, value in band.items() if name != "level"}
+    ranges = band_values(band)
     terms = ["|".join(pattern.format_map(ranges) for pattern in config["patterns"]),
              *(gate.format_map(ranges) for gate in config.get("gates", ()))]
     regex = " ".join(f'"{term}"' for term in terms)

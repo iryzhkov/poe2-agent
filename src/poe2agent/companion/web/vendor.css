@@ -1,0 +1,75 @@
+/* The vendor search on the Items tab and its target picker (vendor.js). Sizes follow style.css: em
+   for layout, max(px, em) for type, so a phone keeps it readable. Colour only where it means a
+   state: green for a target in the search, amber for a search still to copy, grey for what waits
+   or is off. */
+
+.vendor-search { display: grid; grid-template-columns: 12em minmax(0, 1fr) auto; align-items: center; column-gap: 1.4em; row-gap: .8em; padding-top: 1.6em; }
+.vs-lab { display: flex; flex-direction: column; gap: .5em; min-width: 0; }
+.vs-lab .lab, .vs-lab .fine { white-space: normal; line-height: 1.25; }
+.vs-cards { display: grid; gap: .9em; min-width: 0; }
+/* One search: its code and Copy. Several: each says which it is above its code. */
+.vs-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 1.2em; row-gap: .3em; min-width: 0; }
+.vs-card code { grid-column: 1; min-width: 0; overflow-wrap: anywhere; font: max(1.25em, 11px)/1.35 ui-monospace, monospace; color: var(--soft); user-select: text; -webkit-user-select: text; }
+.vs-card .btn { grid-column: 2; grid-row: 1 / span 2; }
+.vs-card.todo code { color: var(--ink); }
+.vs-part { grid-column: 1; font: 700 max(1.2em, 10px)/1.25 Inter, system-ui, sans-serif; color: var(--dim); }
+.vs-part.warn { color: var(--here); }
+.vs-none { font: 500 max(1.4em, 11px)/1.3 Inter, system-ui, sans-serif; color: var(--faint); }
+.vs-edit { justify-self: end; }
+
+/* The picker covers the page while it is open; Done closes it. */
+.vtsheet {
+  position: absolute; inset: 0; z-index: 25; overflow: auto; overscroll-behavior: contain;
+  background: var(--bg);
+  padding: calc(1.6em + var(--sat)) calc(2.8em + var(--sar)) calc(2em + var(--sab)) calc(2.8em + var(--sal));
+}
+.vtsheet[hidden] { display: none; }
+.vt-in { display: flex; flex-direction: column; gap: 1.4em; }
+.vt-head { display: flex; align-items: center; justify-content: space-between; gap: 1.6em; padding-bottom: 1.2em; border-bottom: 1px solid var(--rule); }
+.vt-head h2 { margin: 0; font: 800 max(22px, 3.2em)/1.1 "Inter Tight", Inter, sans-serif; }
+.vt-title { min-width: 0; }
+.vt-title p { margin: .35em 0 0; color: var(--dim); font: 600 max(13px, 1.5em)/1.3 Inter, system-ui, sans-serif; }
+.vt-head .btn { flex: none; }
+.vt-presets { display: flex; align-items: center; flex-wrap: wrap; gap: .8em 1.4em; }
+.vt-chips { display: flex; flex-wrap: wrap; gap: .6em; }
+.vt-chips button {
+  min-height: 44px; padding: 0 1.2em; border-radius: .45em; font: 700 max(14px, 1.45em)/1 Inter, system-ui, sans-serif;
+  color: var(--soft); border: 1px solid #444; background: var(--panel);
+}
+/* The preset the picks are now: white, a choice and not a state. */
+.vt-chips button[aria-pressed="true"] { color: var(--bg); background: var(--ink); border-color: var(--ink); }
+.vt-sum { margin: 0; padding: .8em 1em; border-radius: .5em; font: 600 max(14px, 1.45em)/1.35 Inter, system-ui, sans-serif; background: #161616; color: var(--dim); }
+.vt-sum.ok { background: #0f2418; color: var(--good); }
+.vt-sum.warn { background: #211b0a; color: var(--here); }
+.vt-groups { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.6em; align-items: start; }
+.vt-group { display: flex; flex-direction: column; gap: .5em; min-width: 0; }
+.vt-group .lab { margin-bottom: .3em; }
+.vt-row {
+  display: flex; align-items: center; gap: .9em; min-height: 48px; padding: .6em .9em; border-radius: .5em;
+  text-align: left; background: var(--panel); border: 1px solid var(--rule); color: var(--soft);
+}
+.vt-box { position: relative; flex: none; width: max(20px, 2.2em); height: max(20px, 2.2em); border-radius: .3em; box-shadow: inset 0 0 0 2px #666; }
+.vt-row.on { border-color: #1d3a29; color: var(--ink); }
+.vt-box svg { display: block; width: 100%; height: 100%; fill: none; stroke: none; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.vt-row.on .vt-box { background: var(--good); box-shadow: none; }
+.vt-row.on .vt-box svg { stroke: #04200f; }
+/* Picked or not, a target whose mod cannot roll yet is grey and says from which level ("level 16+"). */
+.vt-row.wait { color: var(--dim); border-color: var(--rule); }
+.vt-row.on.wait .vt-box { background: #5a5a5a; }
+.vt-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .25em; }
+.vt-t b { font: 700 max(14px, 1.5em)/1.2 Inter, system-ui, sans-serif; }
+.vt-t small { font: 500 max(12px, 1.2em)/1.25 Inter, system-ui, sans-serif; color: var(--faint); overflow-wrap: anywhere; }
+.vt-row em { flex: none; font: 600 max(12px, 1.2em)/1.2 Inter, system-ui, sans-serif; font-style: normal; color: var(--faint); }
+.vt-note { margin: 0; color: var(--faint); font: 500 max(12px, 1.3em)/1.4 Inter, system-ui, sans-serif; }
+.vt-note.bad { color: var(--bad); }
+
+@container app (orientation: portrait) {
+  .vt-groups { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container app (orientation: portrait) and (max-width: 600px) {
+  .vendor-search { grid-template-columns: minmax(0, 1fr) auto; }
+  .vs-lab { flex-direction: row; flex-wrap: wrap; align-items: baseline; column-gap: 1em; }
+  .vs-edit { grid-column: 2; grid-row: 1; }
+  .vs-cards { grid-column: 1 / -1; }
+  .vt-groups { grid-template-columns: minmax(0, 1fr); }
+}

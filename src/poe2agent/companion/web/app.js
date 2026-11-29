@@ -1939,12 +1939,8 @@ function planCardHtml(st, below) {
 function itemsHtml() {
   if (!state) return fieldHtml();
   const st = state, run = st.run;
-  const search = st.vendorSearch;
-  const vendor = search ? `<section class="vendor-search" aria-label="Vendor search">
-    <span class="lab">Vendor search · levels ${esc(search.band)}</span>
-    <code>${esc(search.regex)}</code>
-    <button class="btn" data-action="copy-vendor" aria-label="Copy vendor search to the desktop and game clipboards">Copy</button>
-  </section>` : "";
+  // The vendor search and its target picker live in vendor.js.
+  const vendor = vendorHtml(st);
   let summary = `<div class="lab">This run</div>`;
   if (run) {
     summary += `<div>`;
@@ -2296,6 +2292,7 @@ function render() {
   if (view === "field") setHtml("field", trialView ? trialFieldHtml() : mapsActive(state) ? mapsFieldHtml() : fieldHtml());
   else if (view === "items" && !searchView) setHtml("items", itemsHtml());
   else if (view === "run") setHtml("run", mapsRunHtml() + runHtml());
+  renderVendorSheet(view === "items" && !searchView && !!state?.vendorSearch);
   $("scr").classList.toggle("trialmode", trialView);
   // The summary and the lobby's route plan are cards to read, not clocks.
   $("scr").classList.toggle("trialsum", trialView && state.trial.phase !== "live");
@@ -2838,8 +2835,6 @@ async function act(action) {
   } else if (action === "plan-gems") {
     planOpen = !planOpen;
     render();
-  } else if (action === "copy-vendor") {
-    await post("/api/vendor-regex/copy", {}, "vendor search", true);
   } else if (action === "check-item") {
     // Reads the game's clipboard once, now, on the player's tap.
     if (checking) return;
@@ -2926,6 +2921,8 @@ document.addEventListener("click", (event) => {
   }
   const skip = target.closest("[data-goback]");
   if (skip) return hideGoBack(skip.dataset.goback);
+  const vendorButton = target.closest("[data-vendor]");
+  if (vendorButton) return vendorAct(vendorButton);
   const button = target.closest("[data-action]");
   if (button) act(button.dataset.action);
 });
@@ -3526,6 +3523,7 @@ function useFixture(data) {
   else if (!fixture.state) override = "run";
   // "planOpen": true draws the build plan with every gem change open, as after a tap on "+N more".
   planOpen = !!fixture.planOpen;
+  vendorFixture(fixture);
   if (fixture.state) {
     lastMode = fixture.state.mode;
     lastActiveRun = fixture.state.run ? fixture.state.run.id : null;

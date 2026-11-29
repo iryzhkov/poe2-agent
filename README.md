@@ -67,7 +67,8 @@ shop shows as a calm visit instead of an under-level warning.
 ![A brief visit to Arastas](docs/images/field-visiting-ahead-ipad.webp)
 
 **Town.** The vendor search for your level is ready to copy into the game's shop search, with what
-comes next in the act.
+comes next in the act. **Targets** picks what you are shopping for (boots with movement speed, wands
+with spell levels, an amulet with Spirit, and about twenty more), saved per class.
 
 ![Kingsmarch with the vendor search and the islands still to do](docs/images/town-vendor-search-ipad.webp)
 
@@ -196,8 +197,9 @@ wins over a `POE2AGENT_*` environment variable, which wins over the file. Every 
   simulate what an item would look like, and compile staged plans that change with the area level as
   you level. [Details](docs/reference.md#item-filters).
 - **Shop search** (`poe2 vendor-regex`): the vendor search string for your level (movement speed,
-  skill levels, charms) within the game's 250-character limit; the companion offers it in town.
-  [Details](docs/reference.md#vendor-and-stash-search).
+  skill levels, charms) within the game's 250-character limit; the companion offers it in town, and
+  its vendor targets let you choose what to look for per class, split into several searches when
+  they need more room. [Details](docs/reference.md#vendor-targets).
 - **Stash searches** (`poe2 stash`, the Stash tab): searches by task (check first, crafting bases,
   keep and trash, sell in bands at today's study prices) from one set of rules, proven against the
   game data and split, never cut, to fit the game's search box; the older goal editor stays as

@@ -1,0 +1,325 @@
+# Campaign vendor search targets: what the player can pick on the companion's Items tab (see
+# vendor_targets.py). English item text, with RePoE's display markup removed.
+#
+# Each target is one alternative of the vendor search:
+#   id         stable key, saved in the data folder's vendor-targets.json
+#   group      where the companion lists it (groups below)
+#   label      what the player reads, with where the mod rolls in classes
+#   classes    every item class (RePoE names) a campaign vendor sells with this mod; the tests check
+#              this against the RePoE spawn weights, so the label never promises less than it finds
+#   pattern    the search alternative; {movement}, {life} and {res} are the level band's minimums
+#   exact      the full wording the pattern stands for; the tests prove pattern and exact match the
+#              same lines of every item a vendor can sell. # is any number, with or without the roll
+#              range the game shows with advanced descriptions
+#   example    an item line it must find, and near_miss one it must not
+#   min_level  the item level the mod first rolls at; below it the pick waits, dimmed, outside the
+#              search
+#   priority   lower comes first; when the picks need more than one search, the first search holds
+#              the lowest numbers and is the one copied on entering town
+
+# Minimums by the level band's first level, for a profile whose bands do not set them.
+thresholds:
+  movement: { 1: 10, 16: 15, 33: 20, 51: 25 }
+  life: { 1: 10, 16: 30, 33: 40, 51: 60 }
+  res: { 1: 6, 16: 11, 33: 16, 51: 21 }
+
+groups:
+  - { id: all, label: All builds }
+  - { id: caster, label: Caster }
+  - { id: minion, label: Minion }
+  - { id: attack, label: Attack }
+
+# The archetype buttons: each replaces the picks with its list.
+presets:
+  caster: [boots-ms, spell-all, spirit, cast-speed, res-ele, charms]
+  minion: [boots-ms, minion-levels, sceptre-spirit, spirit, res-ele, charms]
+  attack: [boots-ms, projectile-levels, melee-levels, phys-weapon, attack-speed, res-ele, charms]
+
+targets:
+  # ---- all builds ----
+  - id: boots-ms
+    group: all
+    label: Movement speed
+    classes: [Boots, Body Armours]
+    pattern: '^{movement}% i.+mov.*d$'
+    exact: '^{movement}% increased movement speed$'
+    example: 25% increased Movement Speed
+    near_miss: 14% increased Movement Speed while Sprinting
+    min_level: 1
+    priority: 1
+  - id: spirit
+    group: all
+    label: Spirit
+    classes: [Amulets, Body Armours]
+    pattern: 'to spiri'
+    exact: '^\+# to spirit$'
+    example: +30 to Spirit
+    near_miss: 20% increased Spirit
+    min_level: 16
+    priority: 2
+  - id: res-ele
+    group: all
+    label: Elemental resistance
+    classes: [Amulets, Belts, Body Armours, Boots, Bucklers, Foci, Gloves, Helmets, Rings, Shields]
+    pattern: '^\+{res}% to (fi|co|li|all e)\w* r'
+    exact: '^\+{res}% to (fire|cold|lightning|all elemental) resistances?$'
+    example: +25% to Fire Resistance
+    near_miss: +25% to Chaos Resistance
+    min_level: 1
+    priority: 3
+  - id: res-chaos
+    group: all
+    label: Chaos resistance
+    classes: [Amulets, Belts, Body Armours, Boots, Bucklers, Foci, Gloves, Helmets, Rings, Shields]
+    pattern: '% to ch.* r'
+    exact: '^\+#% to chaos resistance$'
+    example: +13% to Chaos Resistance
+    near_miss: +13% to Cold Resistance
+    min_level: 16
+    priority: 5
+  - id: life
+    group: all
+    label: Maximum life
+    classes: [Amulets, Belts, Body Armours, Boots, Bucklers, Gloves, Helmets, Rings, Shields]
+    pattern: '^\+{life} to m.*life'
+    exact: '^\+{life} to maximum life$'
+    example: +65 to maximum Life
+    near_miss: +65 to maximum Mana
+    min_level: 1
+    priority: 3
+  - id: strength
+    group: all
+    label: Strength or all attributes
+    classes: [Amulets, Belts, Body Armours, Boots, Bucklers, Crossbows, Flails, Gloves, Helmets, One Hand Axes, One Hand Maces, One Hand Swords, Rings, Sceptres, Shields, Spears, Talismans, Two Hand Axes, Two Hand Maces, Two Hand Swords]
+    pattern: 'o (all a|str)'
+    exact: '^\+# to (strength|all attributes|strength and (dexterity|intelligence))$'
+    example: +12 to Strength
+    near_miss: +12 to Dexterity
+    min_level: 1
+    priority: 6
+  - id: dexterity
+    group: all
+    label: Dexterity or all attributes
+    classes: [Amulets, Body Armours, Boots, Bows, Bucklers, Claws, Crossbows, Daggers, Gloves, Helmets, One Hand Swords, Quarterstaves, Quivers, Rings, Shields, Spears, Two Hand Swords]
+    pattern: 'o (all a|dex)|h and dex'
+    exact: '^\+# to (dexterity|all attributes|dexterity and intelligence|strength and dexterity)$'
+    example: +12 to Dexterity
+    near_miss: 12% chance to Daze on Hit
+    min_level: 1
+    priority: 6
+  - id: intelligence
+    group: all
+    label: Intelligence or all attributes
+    classes: [Amulets, Body Armours, Boots, Daggers, Flails, Foci, Gloves, Helmets, One Hand Swords, Quarterstaves, Rings, Sceptres, Shields, Staves, Talismans, Wands]
+    pattern: 'o (all a|int)|and int'
+    exact: '^\+# to (intelligence|all attributes|(strength|dexterity) and intelligence)$'
+    example: +12 to Intelligence
+    near_miss: +12 to Strength
+    min_level: 1
+    priority: 6
+  - id: charms
+    group: all
+    label: Stone and Thawing charms
+    classes: [Charms]
+    pattern: '^(stone|thawing) ch'
+    exact: '^(stone|thawing) charm$'
+    example: Thawing Charm
+    near_miss: Staunching Charm
+    min_level: 8
+    priority: 4
+  - id: rarity
+    group: all
+    label: Item rarity
+    classes: [Amulets, Boots, Gloves, Helmets, Rings]
+    pattern: 'd rari'
+    exact: '^#% increased rarity of items found$'
+    example: 12% increased Rarity of Items found
+    near_miss: 12% increased Quantity of Items found
+    min_level: 3
+    priority: 7
+
+  # ---- caster ----
+  - id: spell-all
+    group: caster
+    label: Level of all spell skills
+    classes: [Amulets, Foci, Staves, Wands]
+    pattern: 'all sp.*ls$'
+    exact: '^\+# to level of all spell skills$'
+    example: +2 to Level of all Spell Skills
+    near_miss: +2 to Level of all Fire Spell Skills
+    min_level: 5
+    priority: 2
+  - id: spell-fire
+    group: caster
+    label: Level of fire spell skills
+    classes: [Staves, Wands]
+    pattern: 're sp.*ls$'
+    exact: '^\+# to level of all fire spell skills$'
+    example: +2 to Level of all Fire Spell Skills
+    near_miss: +2 to Level of all Spell Skills
+    min_level: 2
+    priority: 2
+  - id: spell-cold
+    group: caster
+    label: Level of cold spell skills
+    classes: [Staves, Wands]
+    pattern: 'ld sp.*ls$'
+    exact: '^\+# to level of all cold spell skills$'
+    example: +2 to Level of all Cold Spell Skills
+    near_miss: +2 to Level of all Fire Spell Skills
+    min_level: 2
+    priority: 2
+  - id: spell-lightning
+    group: caster
+    label: Level of lightning spell skills
+    classes: [Staves, Wands]
+    pattern: 'ng sp.*ls$'
+    exact: '^\+# to level of all lightning spell skills$'
+    example: +2 to Level of all Lightning Spell Skills
+    near_miss: +2 to Level of all Cold Spell Skills
+    min_level: 2
+    priority: 2
+  - id: spell-chaos
+    group: caster
+    label: Level of chaos spell skills
+    classes: [Staves, Wands]
+    pattern: 'os sp.*ls$'
+    exact: '^\+# to level of all chaos spell skills$'
+    example: +2 to Level of all Chaos Spell Skills
+    near_miss: +2 to Level of all Physical Spell Skills
+    min_level: 2
+    priority: 2
+  - id: spell-physical
+    group: caster
+    label: Level of physical spell skills
+    classes: [Staves, Wands]
+    pattern: 'al sp.*ls$'
+    exact: '^\+# to level of all physical spell skills$'
+    example: +2 to Level of all Physical Spell Skills
+    near_miss: +2 to Level of all Chaos Spell Skills
+    min_level: 2
+    priority: 2
+  - id: cast-speed
+    group: caster
+    label: Cast speed
+    classes: [Amulets, Belts, Foci, Rings, Staves, Wands]
+    pattern: '^\d\S* i\w+ cast speed$'
+    exact: '^#% increased cast speed$'
+    example: 11% increased Cast Speed
+    near_miss: 11% increased Attack Speed
+    min_level: 1
+    priority: 4
+  - id: spell-damage
+    group: caster
+    label: Spell damage
+    classes: [Amulets, Foci, Staves, Wands]
+    pattern: '^\d\S* i\w+ spell damage$'
+    exact: '^#% increased spell damage$'
+    example: 40% increased Spell Damage
+    near_miss: 40% increased Physical Damage
+    min_level: 1
+    priority: 5
+  - id: energy-shield
+    group: caster
+    label: Energy shield
+    classes: [Amulets, Body Armours, Boots, Foci, Gloves, Helmets, Shields]
+    pattern: '^\+?\d.*m energy shield$'
+    exact: '^(\+# to|#% increased) maximum energy shield$'
+    example: +30 to maximum Energy Shield
+    near_miss: +30 to maximum Mana
+    min_level: 1
+    priority: 5
+  - id: mana
+    group: caster
+    label: Maximum mana
+    classes: [Amulets, Belts, Boots, Foci, Gloves, Helmets, Rings, Sceptres, Staves, Wands]
+    pattern: '^\+?\d\S* \S+ m\w+ mana$'
+    exact: '^(\+# to|#% increased) maximum mana$'
+    example: +40 to maximum Mana
+    near_miss: +40 to maximum Life
+    min_level: 1
+    priority: 7
+
+  # ---- minion ----
+  - id: minion-levels
+    group: minion
+    label: Level of minion skills
+    classes: [Amulets, Helmets, Sceptres]
+    pattern: 'll min'
+    exact: '^\+# to level of all minion skills$'
+    example: +1 to Level of all Minion Skills
+    near_miss: +1 to Level of all Spell Skills
+    min_level: 2
+    priority: 2
+  - id: sceptre-spirit
+    group: minion
+    label: Increased spirit on sceptres
+    classes: [Sceptres]
+    pattern: 'd spirit$'
+    exact: '^#% increased spirit$'
+    example: 35% increased Spirit
+    near_miss: +35 to Spirit
+    min_level: 1
+    priority: 3
+
+  # ---- attack ----
+  - id: projectile-levels
+    group: attack
+    label: Level of projectile skills
+    classes: [Amulets, Bows, Crossbows, Quivers, Spears]
+    pattern: 'ile sk.*ls$'
+    exact: '^\+# to level of all projectile skills$'
+    example: +1 to Level of all Projectile Skills
+    near_miss: +1 to Level of all Melee Skills
+    min_level: 5
+    priority: 2
+  - id: melee-levels
+    group: attack
+    label: Level of melee skills
+    classes: [Amulets, Claws, Daggers, Flails, Gloves, One Hand Axes, One Hand Maces, One Hand Swords, Quarterstaves, Spears, Talismans, Two Hand Axes, Two Hand Maces, Two Hand Swords]
+    pattern: 'ee sk.*ls$'
+    exact: '^\+# to level of all melee skills$'
+    example: +1 to Level of all Melee Skills
+    near_miss: +1 to Level of all Projectile Skills
+    min_level: 5
+    priority: 2
+  - id: phys-weapon
+    group: attack
+    label: Physical damage on weapons
+    classes: [Bows, Claws, Crossbows, Daggers, Flails, One Hand Axes, One Hand Maces, One Hand Swords, Quarterstaves, Spears, Talismans, Two Hand Axes, Two Hand Maces, Two Hand Swords]
+    pattern: '^(\d\S* i\w+|adds.*) ph\w+ damage$'
+    exact: '^(#% increased|adds # to #) physical damage$'
+    example: 55% increased Physical Damage
+    near_miss: 55% increased Spell Physical Damage
+    min_level: 1
+    priority: 3
+  - id: ele-weapon
+    group: attack
+    label: Added elemental damage on weapons
+    classes: [Bows, Claws, Crossbows, Daggers, Flails, One Hand Axes, One Hand Maces, One Hand Swords, Quarterstaves, Spears, Talismans, Two Hand Axes, Two Hand Maces, Two Hand Swords]
+    pattern: '^adds.*(re|ld|ng) damage$'
+    exact: '^adds # to # (fire|cold|lightning) damage$'
+    example: Adds 4 to 9 Fire Damage
+    near_miss: Adds 4 to 9 Fire Damage to Attacks
+    min_level: 1
+    priority: 4
+  - id: attack-speed
+    group: attack
+    label: Attack speed
+    classes: [Bows, Claws, Crossbows, Daggers, Flails, Gloves, One Hand Axes, One Hand Maces, One Hand Swords, Quarterstaves, Quivers, Spears, Talismans, Two Hand Axes, Two Hand Maces, Two Hand Swords]
+    pattern: '^\d\S* i.*ck speed$'
+    exact: '^#% increased attack speed$'
+    example: 8% increased Attack Speed
+    near_miss: 8% increased Cast Speed
+    min_level: 1
+    priority: 4
+  - id: extra-projectile
+    group: attack
+    label: Extra arrow or bolt
+    classes: [Bows, Crossbows, Quivers]
+    pattern: 'al arr|al bolt'
+    exact: '^(\+#% surpassing chance to fire an additional arrow|loads (an|#) additional bolts?)$'
+    example: Loads an additional bolt
+    near_miss: +1 to Level of all Projectile Skills
+    min_level: 20
+    priority: 5

@@ -258,7 +258,9 @@ def test_companion_copies_on_startup_band_change_and_new_run(tmp_path, content, 
         append(tmp_path, info(3, ": Hero (Sorceress) is now level 17"))
         state = observed.get(timeout=3)
         assert state["run"]["level"] == 17
-        assert state["vendorSearch"] == {"band": "16–32", "regex": vendor.vendor_regex(17)}
+        shown = state["vendorSearch"]
+        assert (shown["band"], shown["regex"], shown["default"]) == ("16–32", vendor.vendor_regex(17), True)
+        assert [card["regex"] for card in shown["cards"]] == [vendor.vendor_regex(17)]
         assert client.post("/api/runs/start", json={}).status_code == 200
         assert copied.get(timeout=3) == vendor.vendor_regex(1)
         assert copied.empty()
@@ -312,7 +314,8 @@ def test_companion_can_copy_manually_with_auto_copy_off(tmp_path, content, monke
         assert not copied
         path = "/api/vendor-regex/copy"
         assert client.post(path).status_code == 415
-        assert client.post(path, json={}).json() == {"copied": True, "band": "16–32"}
+        assert client.post(path, json={}).json() == {"copied": True, "band": "16–32", "card": 0}
+        assert client.post(path, json={"card": 1}).status_code == 400
         assert copied == [vendor.vendor_regex(20)]
         monkeypatch.setattr(vendor, "copy_to_clipboard", lambda text: "No Wayland display")
         response = client.post(path, json={})

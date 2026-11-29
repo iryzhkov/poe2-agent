@@ -1,0 +1,643 @@
+{
+ "example": true,
+ "note": "Example data: the vendor target picker open at level 12 after the player picked boots with movement speed, spell levels on wands and staves, and Spirit (which waits for level 16). Not verified game facts.",
+ "state": {
+  "now": 1795600000,
+  "mode": "items",
+  "zoneComplete": false,
+  "area": "G1_town",
+  "zoneName": "Clearfell Encampment",
+  "act": "Act I",
+  "areaLevel": 15,
+  "zoneSeconds": 47,
+  "objective": "Sell, restock flasks, head out.",
+  "yourNote": null,
+  "tips": [],
+  "sources": [],
+  "steps": [],
+  "layout": null,
+  "nextZones": [
+   {
+    "id": "G1_4",
+    "name": "The Grelwood",
+    "objective": "Find the waypoint, then the way to the Red Vale"
+   },
+   {
+    "id": "G1_5",
+    "name": "The Red Vale",
+    "objective": "Three obelisks, then back to town"
+   }
+  ],
+  "sideBosses": [
+   {
+    "name": "Beira of the Rotten Pack",
+    "zone": "Clearfell",
+    "reward": "+10% Cold Resistance",
+    "verdict": "must",
+    "status": "done"
+   },
+   {
+    "name": "The Devourer",
+    "zone": "Mud Burrow",
+    "reward": "example reward",
+    "verdict": "recommended",
+    "status": "pending"
+   },
+   {
+    "name": "Example boss C",
+    "zone": "The Red Vale",
+    "reward": "example reward",
+    "verdict": "must",
+    "status": "pending"
+   }
+  ],
+  "run": {
+   "id": 7,
+   "character": "ExampleSorc",
+   "class": "Sorceress",
+   "label": "example run",
+   "level": 12,
+   "seconds": 1490,
+   "actSeconds": 1490,
+   "best": 2462,
+   "deaths": 1,
+   "deathsThisAct": 1,
+   "levelState": "unknown",
+   "passivePoints": {
+    "earned": 5,
+    "spent": 4,
+    "unspent": 1,
+    "estimate": true
+   },
+   "versusBest": {
+    "zoneBest": null,
+    "atEntry": 1443,
+    "bestAtEntry": 1500,
+    "entryDelta": -57
+   },
+   "afkSeconds": 0,
+   "actAfkSeconds": 0,
+   "splits": {
+    "act": "Act I",
+    "current": null,
+    "baselineRun": 6,
+    "hasBest": true,
+    "zones": [
+     {
+      "area": "G1_1",
+      "name": "The Riverbank",
+      "shortName": "Riverbank",
+      "status": "done",
+      "seconds": 251,
+      "afkSeconds": 0,
+      "atEntry": 0,
+      "best": 268,
+      "bestAtEntry": 0
+     },
+     {
+      "area": "G1_2",
+      "name": "Clearfell",
+      "shortName": "Clearfell",
+      "status": "done",
+      "seconds": 345,
+      "afkSeconds": 0,
+      "atEntry": 251,
+      "best": 318,
+      "bestAtEntry": 268
+     },
+     {
+      "area": "G1_3",
+      "name": "Mud Burrow",
+      "shortName": "Mud Burrow",
+      "status": "done",
+      "seconds": 340,
+      "afkSeconds": 0,
+      "atEntry": 596,
+      "best": 402,
+      "bestAtEntry": 610
+     },
+     {
+      "area": "G1_4",
+      "name": "The Grelwood",
+      "shortName": "Grelwood",
+      "status": "done",
+      "seconds": 260,
+      "afkSeconds": 0,
+      "atEntry": 1115,
+      "best": 270,
+      "bestAtEntry": 1180
+     },
+     {
+      "area": "G1_5",
+      "name": "The Red Vale",
+      "shortName": "Red Vale",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0,
+      "atEntry": null,
+      "best": 240,
+      "bestAtEntry": 1450
+     },
+     {
+      "area": "G1_6",
+      "name": "The Grim Tangle",
+      "shortName": "Grim Tangle",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0,
+      "atEntry": null,
+      "best": 330,
+      "bestAtEntry": 1690
+     },
+     {
+      "area": "G1_11",
+      "name": "Cemetery of the Eternals",
+      "shortName": "Cemetery",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0,
+      "atEntry": null,
+      "best": 544,
+      "bestAtEntry": 2020
+     },
+     {
+      "area": "G1_8",
+      "name": "Hunting Grounds",
+      "shortName": "Hunting Grounds",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0,
+      "atEntry": null,
+      "best": 410,
+      "bestAtEntry": 2564
+     },
+     {
+      "area": "G1_9",
+      "name": "Freythorn",
+      "shortName": "Freythorn",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0,
+      "atEntry": null,
+      "best": 300,
+      "bestAtEntry": 2974
+     },
+     {
+      "area": "G1_12",
+      "name": "Ogham Farmlands",
+      "shortName": "Farmlands",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0,
+      "atEntry": null,
+      "best": 280,
+      "bestAtEntry": 3274
+     },
+     {
+      "area": "G1_13",
+      "name": "Ogham Village",
+      "shortName": "Ogham Village",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0,
+      "atEntry": null,
+      "best": 350,
+      "bestAtEntry": 3554
+     },
+     {
+      "area": "G1_14",
+      "name": "The Manor Ramparts",
+      "shortName": "Ramparts",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0,
+      "atEntry": null,
+      "best": 260,
+      "bestAtEntry": 3904
+     },
+     {
+      "area": "G1_15",
+      "name": "Ogham Manor",
+      "shortName": "Manor",
+      "status": "todo",
+      "seconds": null,
+      "afkSeconds": 0,
+      "atEntry": null,
+      "best": 520,
+      "bestAtEntry": 4164
+     }
+    ]
+   }
+  },
+  "filter": {
+   "filter": "example-campaign",
+   "ok": true,
+   "time": 1795599000
+  },
+  "filterStage": {
+   "filter": "example-campaign",
+   "plan": "example plan",
+   "active": [
+    "All rares",
+    "caster bases"
+   ],
+   "next": {
+    "areaLevel": 16,
+    "where": "Hunting Grounds",
+    "starts": [
+     "hide white armour"
+    ],
+    "ends": []
+   }
+  },
+  "game": {
+   "lastLine": 1795599999,
+   "running": true
+  },
+  "rewardsToCollect": [
+   {
+    "name": "Beira of the Rotten Pack",
+    "reward": "+10% Cold Resistance",
+    "zone": "Clearfell"
+   },
+   {
+    "name": "Example quest",
+    "reward": "Uncut skill gem",
+    "zone": "Mud Burrow"
+   }
+  ],
+  "afk": false,
+  "afkSince": null,
+  "afkReason": null,
+  "controller": true,
+  "zoneAfkSeconds": 0,
+  "vendorSearch": {
+   "regex": "\"^[1-9]\\d\\d?% i.+mov.*d$|all sp.*ls$|ng sp.*ls$|^\\+([6-9]|[1-9]\\d|[1-9]\\d\\d)% to (fi|co|li|all e)\\w* r|^(stone|thawing) ch\"",
+   "band": "1–15",
+   "default": false,
+   "cards": [
+    {
+     "regex": "\"^[1-9]\\d\\d?% i.+mov.*d$|all sp.*ls$|ng sp.*ls$|^\\+([6-9]|[1-9]\\d|[1-9]\\d\\d)% to (fi|co|li|all e)\\w* r|^(stone|thawing) ch\"",
+     "length": 123,
+     "limit": 250,
+     "picks": [
+      "boots-ms",
+      "spell-all",
+      "spell-lightning",
+      "res-ele",
+      "charms"
+     ],
+     "labels": [
+      "Movement speed",
+      "Level of all spell skills",
+      "Level of lightning spell skills",
+      "Elemental resistance",
+      "Stone and Thawing charms"
+     ]
+    }
+   ],
+   "picks": 6,
+   "waiting": [
+    "Spirit"
+   ]
+  }
+ },
+ "view": "items",
+ "vendorTargets": {
+  "characterClass": "Sorceress",
+  "level": 12,
+  "groups": [
+   {
+    "id": "all",
+    "label": "All builds",
+    "targets": [
+     {
+      "id": "boots-ms",
+      "label": "Movement speed",
+      "where": "boots, body armours",
+      "minLevel": 1,
+      "picked": true,
+      "ready": true
+     },
+     {
+      "id": "spirit",
+      "label": "Spirit",
+      "where": "amulets, body armours",
+      "minLevel": 16,
+      "picked": true,
+      "ready": false
+     },
+     {
+      "id": "res-ele",
+      "label": "Elemental resistance",
+      "where": "jewellery, armour",
+      "minLevel": 1,
+      "picked": true,
+      "ready": true
+     },
+     {
+      "id": "res-chaos",
+      "label": "Chaos resistance",
+      "where": "jewellery, armour",
+      "minLevel": 16,
+      "picked": false,
+      "ready": false
+     },
+     {
+      "id": "life",
+      "label": "Maximum life",
+      "where": "jewellery, most armour",
+      "minLevel": 1,
+      "picked": false,
+      "ready": true
+     },
+     {
+      "id": "strength",
+      "label": "Strength or all attributes",
+      "where": "jewellery, most armour, most martial weapons, sceptres",
+      "minLevel": 1,
+      "picked": false,
+      "ready": true
+     },
+     {
+      "id": "dexterity",
+      "label": "Dexterity or all attributes",
+      "where": "amulets, rings, most armour, most martial weapons, quivers",
+      "minLevel": 1,
+      "picked": false,
+      "ready": true
+     },
+     {
+      "id": "intelligence",
+      "label": "Intelligence or all attributes",
+      "where": "amulets, rings, most armour, most martial weapons, caster weapons",
+      "minLevel": 1,
+      "picked": false,
+      "ready": true
+     },
+     {
+      "id": "charms",
+      "label": "Stone and Thawing charms",
+      "where": "charms",
+      "minLevel": 8,
+      "picked": true,
+      "ready": true
+     },
+     {
+      "id": "rarity",
+      "label": "Item rarity",
+      "where": "amulets, rings, most armour",
+      "minLevel": 3,
+      "picked": false,
+      "ready": true
+     }
+    ]
+   },
+   {
+    "id": "caster",
+    "label": "Caster",
+    "targets": [
+     {
+      "id": "spell-all",
+      "label": "Level of all spell skills",
+      "where": "amulets, foci, staves, wands",
+      "minLevel": 5,
+      "picked": true,
+      "ready": true
+     },
+     {
+      "id": "spell-fire",
+      "label": "Level of fire spell skills",
+      "where": "staves, wands",
+      "minLevel": 2,
+      "picked": false,
+      "ready": true
+     },
+     {
+      "id": "spell-cold",
+      "label": "Level of cold spell skills",
+      "where": "staves, wands",
+      "minLevel": 2,
+      "picked": false,
+      "ready": true
+     },
+     {
+      "id": "spell-lightning",
+      "label": "Level of lightning spell skills",
+      "where": "staves, wands",
+      "minLevel": 2,
+      "picked": true,
+      "ready": true
+     },
+     {
+      "id": "spell-chaos",
+      "label": "Level of chaos spell skills",
+      "where": "staves, wands",
+      "minLevel": 2,
+      "picked": false,
+      "ready": true
+     },
+     {
+      "id": "spell-physical",
+      "label": "Level of physical spell skills",
+      "where": "staves, wands",
+      "minLevel": 2,
+      "picked": false,
+      "ready": true
+     },
+     {
+      "id": "cast-speed",
+      "label": "Cast speed",
+      "where": "jewellery, foci, staves, wands",
+      "minLevel": 1,
+      "picked": false,
+      "ready": true
+     },
+     {
+      "id": "spell-damage",
+      "label": "Spell damage",
+      "where": "amulets, foci, staves, wands",
+      "minLevel": 1,
+      "picked": false,
+      "ready": true
+     },
+     {
+      "id": "energy-shield",
+      "label": "Energy shield",
+      "where": "amulets, most armour",
+      "minLevel": 1,
+      "picked": false,
+      "ready": true
+     },
+     {
+      "id": "mana",
+      "label": "Maximum mana",
+      "where": "jewellery, most armour, caster weapons",
+      "minLevel": 1,
+      "picked": false,
+      "ready": true
+     }
+    ]
+   },
+   {
+    "id": "minion",
+    "label": "Minion",
+    "targets": [
+     {
+      "id": "minion-levels",
+      "label": "Level of minion skills",
+      "where": "amulets, helmets, sceptres",
+      "minLevel": 2,
+      "picked": false,
+      "ready": true
+     },
+     {
+      "id": "sceptre-spirit",
+      "label": "Increased spirit on sceptres",
+      "where": "sceptres",
+      "minLevel": 1,
+      "picked": false,
+      "ready": true
+     }
+    ]
+   },
+   {
+    "id": "attack",
+    "label": "Attack",
+    "targets": [
+     {
+      "id": "projectile-levels",
+      "label": "Level of projectile skills",
+      "where": "amulets, most martial weapons, quivers",
+      "minLevel": 5,
+      "picked": false,
+      "ready": true
+     },
+     {
+      "id": "melee-levels",
+      "label": "Level of melee skills",
+      "where": "amulets, gloves, most martial weapons",
+      "minLevel": 5,
+      "picked": false,
+      "ready": true
+     },
+     {
+      "id": "phys-weapon",
+      "label": "Physical damage on weapons",
+      "where": "martial weapons",
+      "minLevel": 1,
+      "picked": false,
+      "ready": true
+     },
+     {
+      "id": "ele-weapon",
+      "label": "Added elemental damage on weapons",
+      "where": "martial weapons",
+      "minLevel": 1,
+      "picked": false,
+      "ready": true
+     },
+     {
+      "id": "attack-speed",
+      "label": "Attack speed",
+      "where": "gloves, martial weapons, quivers",
+      "minLevel": 1,
+      "picked": false,
+      "ready": true
+     },
+     {
+      "id": "extra-projectile",
+      "label": "Extra arrow or bolt",
+      "where": "bows, crossbows, quivers",
+      "minLevel": 20,
+      "picked": false,
+      "ready": false
+     }
+    ]
+   }
+  ],
+  "presets": [
+   {
+    "id": "caster",
+    "label": "Caster",
+    "picks": [
+     "boots-ms",
+     "spell-all",
+     "spirit",
+     "cast-speed",
+     "res-ele",
+     "charms"
+    ]
+   },
+   {
+    "id": "minion",
+    "label": "Minion",
+    "picks": [
+     "boots-ms",
+     "minion-levels",
+     "sceptre-spirit",
+     "spirit",
+     "res-ele",
+     "charms"
+    ]
+   },
+   {
+    "id": "attack",
+    "label": "Attack",
+    "picks": [
+     "boots-ms",
+     "projectile-levels",
+     "melee-levels",
+     "phys-weapon",
+     "attack-speed",
+     "res-ele",
+     "charms"
+    ]
+   }
+  ],
+  "defaultPicks": [
+   "boots-ms",
+   "charms",
+   "spell-all",
+   "spell-fire",
+   "spell-lightning",
+   "projectile-levels"
+  ],
+  "regex": "\"^[1-9]\\d\\d?% i.+mov.*d$|all sp.*ls$|ng sp.*ls$|^\\+([6-9]|[1-9]\\d|[1-9]\\d\\d)% to (fi|co|li|all e)\\w* r|^(stone|thawing) ch\"",
+  "band": "1–15",
+  "default": false,
+  "cards": [
+   {
+    "regex": "\"^[1-9]\\d\\d?% i.+mov.*d$|all sp.*ls$|ng sp.*ls$|^\\+([6-9]|[1-9]\\d|[1-9]\\d\\d)% to (fi|co|li|all e)\\w* r|^(stone|thawing) ch\"",
+    "length": 123,
+    "limit": 250,
+    "picks": [
+     "boots-ms",
+     "spell-all",
+     "spell-lightning",
+     "res-ele",
+     "charms"
+    ],
+    "labels": [
+     "Movement speed",
+     "Level of all spell skills",
+     "Level of lightning spell skills",
+     "Elemental resistance",
+     "Stone and Thawing charms"
+    ]
+   }
+  ],
+  "picks": [
+   "boots-ms",
+   "spirit",
+   "res-ele",
+   "charms",
+   "spell-all",
+   "spell-lightning"
+  ],
+  "waiting": [
+   "Spirit"
+  ]
+ },
+ "vendorOpen": true
+}

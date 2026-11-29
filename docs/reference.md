@@ -198,7 +198,9 @@ the default `"auto"`, an install that already ran studies keeps them on: the dat
 
 **Vendor profiles.** The shipped profiles are in `src/poe2agent/data/vendor_profiles.yaml`. The
 settings file can add profiles under `[vendor.profiles.NAME]` with the same fields (`bands`,
-`patterns`, optional `gates`), and choose one with `vendor.profile`. A profile with a shipped
+`patterns`, optional `gates` and `targets`), and choose one with `vendor.profile`. `targets` lists
+the vendor targets (see [Vendor targets](#vendor-targets)) the profile's own search stands for;
+the companion shows them ticked until the player picks their own. A profile with a shipped
 profile's name replaces only the fields it sets, and `extends = "sorceress-campaign"` starts a new
 profile from a shipped one. Each band starts at a character level; numbers in a band are minimum
 values (`movement = 15` matches 15% and more), and text is inserted into the patterns as written.
@@ -456,34 +458,74 @@ poe2 vendor-regex --level 20 --copy
 
 Paste the entire output, including the quotes, into the in-game search box. The
 same search is available through the `vendor_regex` MCP tool. The default
-`sorceress-campaign` profile raises the minimum rolls as you level.
+`sorceress-campaign` profile looks for what the campaign Sorceress buys from
+vendors, and raises the movement speed minimum as you level:
 
-| Character level | Movement speed | Flat maximum life | Each elemental resistance |
-| --- | ---: | ---: | ---: |
-| 1–15 | 10% | 10 | Any positive roll |
-| 16–32 | 15% | 30 | 15% |
-| 33–50 | 20% | 50 | 20% |
-| 51+ | 25% | 70 | 25% |
+| Character level | Movement speed |
+| --- | ---: |
+| 1–15 | 10% |
+| 16–32 | 15% |
+| 33–50 | 20% |
+| 51+ | 25% |
 
-All bands look for +levels to all, fire, or lightning spell skills, Spirit,
-cast speed, Intelligence, all attributes, Stone Charm, and Thawing Charm. A
-second quoted term hides wands, staves and other weapon classes starting with S
-or W (except Shields and Sceptres) unless they roll fire, lightning or all-spell
-levels; it reads the item's `Item Class:` line. The 250-character limit
-includes the quotes. The patterns use English item text
-and are tested line by line with Python's case-insensitive regex matching as
-an approximation of the game client.
+Every band also looks for +levels to all spell skills, fire spell skills,
+lightning spell skills and projectile skills, and for Stone and Thawing charms.
+Life, resistances, attributes, Spirit and cast speed are left out on purpose:
+highlighting them made the search too noisy. Pick them as vendor targets in the
+companion instead (below). The search is one quoted term, so there is no item
+class filter. The 250-character limit includes the quotes. The patterns use
+English item text and are tested line by line with Python's case-insensitive
+regex matching as an approximation of the game client.
 
 The companion's Items view shows the current band and search. Its **Copy**
 button writes to the desktop's Wayland clipboard and, when `xclip` is installed,
 to the X clipboard used by the running game. The companion also copies
 when you enter a town or hideout, when it starts with an active run, when a
-run starts, and when the character moves into a different band. It skips
-repeating the same automatic copy within three seconds. In town without an
-active run it uses the last recorded character level, or level 1 if there
-is no record. An active run with no recorded level starts in the first band.
-Set `POE2AGENT_VENDOR_AUTO_COPY=0` in the companion service environment to
-turn off automatic copying. The **Copy** button still works.
+run starts, when the character moves into a different band, and when you change
+the vendor targets. It skips repeating the same automatic copy within three
+seconds. In town without an active run it uses the last recorded character
+level, or level 1 if there is no record. An active run with no recorded level
+starts in the first band. Set `POE2AGENT_VENDOR_AUTO_COPY=0` in the companion
+service environment to turn off automatic copying. The **Copy** button still
+works.
+
+### Vendor targets
+
+**Targets** beside the vendor search opens a picker over the Items view: what
+you are shopping for, such as wands and staves with levels to all spell skills,
+boots with movement speed or an amulet with Spirit. Each target is one tap-sized
+checkbox, grouped as All builds, Caster, Minion and Attack, with the item
+classes it rolls on under its name. **Default**, **Caster**, **Minion** and
+**Attack** replace the ticks with a starting set. Every tap is saved at once,
+the search is rebuilt and, with automatic copying on, copied again.
+
+- **Per class.** The picks are saved per base class in `vendor-targets.json` in
+  the data folder, so a Sorceress and a Mercenary keep their own lists. Until you
+  change anything, a class uses the profile's search exactly as before; the
+  profile's `targets` list says which ticks that search stands for.
+- **Numbers from the band.** Movement speed, maximum life and elemental
+  resistance targets take their minimums from the level band (`movement`,
+  `life` and `res` in the profile's bands, or the catalogue's `thresholds`).
+  The shipped bands ask for life 10, 30, 40 and 60 and each resistance at 6%,
+  11%, 16% and 21%.
+- **Not yet.** A target whose modifier cannot roll at your level yet (Spirit
+  before 16, for example) stays ticked but grey, with the level it starts at,
+  and is left out of the search until then.
+- **Split, never cut.** When the picks need more than 250 characters they are
+  split into several searches in priority order. The first is the one copied on
+  entering town; the others are amber, still to do, with their own **Copy**
+  buttons. The item check tries each of them.
+
+The catalogue is `src/poe2agent/data/vendor_targets.yaml`. Each target has a
+short pattern and the full wording it stands for, and
+`tests/test_vendor_targets.py` proves them equal on every line an item of a
+campaign vendor can show (rendered from the RePoE export in
+`tests/fixtures/vendor_repoe.json.gz`, written by `scripts/vendor_fixture.py`).
+The same test checks each target's item classes and first item level against
+the RePoE spawn weights, so a label never promises less than the search finds.
+The API is `GET /api/vendor-targets` (the picker) and `POST /api/vendor-targets`
+with `{"picks": [...]}`, `{"preset": "caster"}` or `{"reset": true}`.
+`POST /api/vendor-regex/copy` takes `{"card": n}` to copy the nth search.
 
 ### The Stash tab
 

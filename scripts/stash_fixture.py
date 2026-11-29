@@ -27,28 +27,31 @@ BASE_FIELDS = ("domain", "item_class", "name", "release_state", "tags", "implici
 OUTPUT = Path(__file__).resolve().parent.parent / "tests" / "fixtures" / "stash_repoe.json.gz"
 
 
-def excerpt(directory: Path) -> dict:
+def excerpt(directory: Path, kept_classes: set[str] = CLASSES, genesis: set[str] = GENESIS,
+            corrupted_spell_levels: bool = True) -> dict:
+    """The bases of kept_classes, their implicits and every prefix and suffix that can roll on them
+    (or on the genesis tags), plus the corrupted spell-level implicits when asked."""
     def load(name):
         return json.loads((directory / name).read_text(encoding="utf-8"))
 
     mods, bases, classes = load("mods.json"), load("base_items.json"), load("item_classes.json")
     kept_bases = {key: {field: base[field] for field in BASE_FIELDS if field in base}
-                  for key, base in bases.items() if base.get("item_class") in CLASSES}
-    tags = {tag for base in kept_bases.values() for tag in base.get("tags", ())} - {"default"} | GENESIS
+                  for key, base in bases.items() if base.get("item_class") in kept_classes}
+    tags = {tag for base in kept_bases.values() for tag in base.get("tags", ())} - {"default"} | genesis
     implicits = {mod for base in kept_bases.values() for mod in base.get("implicits", ())}
 
     def wanted(key, mod):
-        if key in implicits or (key.startswith("Corruption") and "SpellGemsLevel" in key):
+        if key in implicits or (corrupted_spell_levels and key.startswith("Corruption") and "SpellGemsLevel" in key):
             return True
         return mod.get("generation_type") in ("prefix", "suffix") and any(
             weight["tag"] in tags and weight["weight"] > 0 for weight in mod.get("spawn_weights", ()))
 
     kept_mods = {key: {field: mod[field] for field in MOD_FIELDS if field in mod}
                  for key, mod in sorted(mods.items()) if wanted(key, mod)}
-    kept_classes = {key: {"name": value.get("name", key)} for key, value in classes.items()
-                    if key in CLASSES or key == "HiddenItem"}
+    names = {key: {"name": value.get("name", key)} for key, value in classes.items()
+             if key in kept_classes or key == "HiddenItem"}
     return {"mods.json": kept_mods, "base_items.json": dict(sorted(kept_bases.items())),
-            "item_classes.json": kept_classes}
+            "item_classes.json": names}
 
 
 def main() -> int:

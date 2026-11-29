@@ -31,9 +31,11 @@ Gear Games.
   templates and values from the export for the trade-study tests;
   `tests/fixtures/stash_repoe.json.gz` holds the ring, amulet, belt, wand, staff, focus, jewel and
   tablet bases and the modifiers that can roll on them (written by `scripts/stash_fixture.py`) for
-  the stash rule tests, so they run without a full export; and the shipped
-  `src/poe2agent/data/vendor_profiles.yaml` and `search_goals.yaml` quote item and modifier text
-  as it appears in game.
+  the stash rule tests, so they run without a full export; `tests/fixtures/vendor_repoe.json.gz`
+  holds the equipment and charm bases a campaign vendor sells and the modifiers that can roll on
+  them (written by `scripts/vendor_fixture.py`) for the vendor target tests; and the shipped
+  `src/poe2agent/data/vendor_profiles.yaml`, `vendor_targets.yaml` and `search_goals.yaml` quote
+  item and modifier text as it appears in game.
 - Licence: the RePoE code is MIT (Copyright (c) 2016 brather1ng). Its licence states that the
   generated data files are owned by Grinding Gear Games and may be used only in accordance with
   their terms of use.

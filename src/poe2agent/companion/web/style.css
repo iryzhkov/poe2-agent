@@ -1028,10 +1028,7 @@ button {
 .btns { display: flex; flex-wrap: wrap; gap: 1.2em; }
 
 /* ---------- items (town) ---------- */
-.vendor-search { display: flex; align-items: center; gap: 1.4em; padding-top: 1.6em; }
-.vendor-search .lab { flex: 0 0 10em; }
-.vendor-search code { flex: 1; min-width: 0; overflow-wrap: anywhere; font: 1.25em/1.35 ui-monospace, monospace; color: var(--soft); user-select: text; -webkit-user-select: text; }
-.vendor-search .btn { flex: none; }
+/* The vendor search and its target picker: vendor.css. */
 .item-check { display: flex; align-items: center; gap: 1.4em; padding-top: 1.2em; }
 .item-check .lab { flex: 0 0 10em; }
 .item-check .ic-line { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 1em; overflow: hidden; white-space: nowrap; }
