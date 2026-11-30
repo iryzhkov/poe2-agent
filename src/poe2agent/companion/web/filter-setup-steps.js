@@ -188,7 +188,8 @@ function setupGearTiles(editor, group, label, classes, labels) {
   return `<div class="fm-gear-group" role="group" aria-label="${label}"><h5>${label}</h5>
     <div class="fm-gear-tiles">${classes.map(name => {
       const fullName = labels[name] || name;
-      const shortName = fullName.replace("One Hand ", "1H ").replace("Two Hand ", "2H ");
+      const shortName = fullName === "Quarterstaves" ? "Quarterstaff" :
+        fullName.replace("One Hand ", "1H ").replace("Two Hand ", "2H ");
       return setupToggleTile({
         label: shortName, name: fullName, icons: [setupWeaponIcons[name] || "weapon"],
         pressed: picked.includes(name), action: "gear-class",

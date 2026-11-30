@@ -201,13 +201,15 @@
 .fm-stack .fm-defence-grid .fm-defence-cell { margin-inline: auto; width: 36px; --tile-on: var(--defence-fill); }
 .fm-stack .fm-defence-cell[aria-pressed="true"] { box-shadow: none; border-color: transparent; }
 .fm-stack .fm-defence-cell[aria-pressed="true"]::after {
-  position: static;
+  content: "✓" / "";
   color: #fff;
-  background: none;
   font-size: 14px;
+  font-weight: 700;
 }
 .fm-defence-grid button { min-width: 36px; text-align: center; white-space: nowrap; }
 @media (max-width: 1190px) {
+  .fm-defence-grid :is(th, td) { padding-inline: 1px; }
+  .fm-stack .fm-defence-grid [data-setup="copy-defence"] { padding-inline: 4px; }
   .fm-defence-grid [data-setup="copy-defence"] > span { display: none; }
 }
 .fm-weapon-section { gap: 6px; }
@@ -235,7 +237,7 @@
 .fm-stack .fm-toggle-tile[aria-pressed="true"]:not(.fm-defence-tile) {
   background: var(--tile-on, color-mix(in srgb, var(--bg), var(--way) 15%));
 }
-.fm-toggle-tile[aria-pressed="true"]:not(.fm-defence-tile)::after {
+.fm-toggle-tile[aria-pressed="true"]:not(.fm-defence-tile, .fm-defence-cell)::after {
   content: "✓" / "";
   position: absolute;
   top: 3px;
