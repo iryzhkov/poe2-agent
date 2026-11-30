@@ -47,5 +47,13 @@ jobs:
           uv run poe2 doctor || test $? -eq 1
       # Integration tests need Path of Building and LuaJIT, which CI does not install; they skip.
       # Tests marked linux_only (evdev, /proc, Wayland/X clipboards, systemd) skip on Windows and macOS.
+      - name: Check setup drafts
+        shell: bash
+        run: |
+          if command -v node >/dev/null 2>&1; then
+            node scripts/check_setup_drafts.mjs
+          else
+            echo "Node is unavailable; skipping setup draft checks."
+          fi
       - name: Unit tests
         run: uv run pytest -q
