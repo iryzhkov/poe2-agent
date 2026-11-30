@@ -1,0 +1,93 @@
+"use strict";
+
+const filterIcons = {
+  Circle: "circle(49%)", Star: "polygon(50% 0, 64% 34%, 100% 37%, 73% 62%, 81% 100%, 50% 81%, 19% 100%, 27% 62%, 0 37%, 36% 34%)",
+  Triangle: "polygon(50% 0, 100% 96%, 0 96%)", Square: "inset(5%)",
+  Diamond: "polygon(50% 0, 100% 50%, 50% 100%, 0 50%)",
+  Hexagon: "polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%)",
+  Kite: "polygon(50% 0, 95% 34%, 50% 100%, 5% 34%)",
+  Pentagon: "polygon(50% 0, 100% 36%, 81% 100%, 19% 100%, 0 36%)",
+  UpsideDownHouse: "polygon(0 0, 100% 0, 100% 55%, 50% 100%, 0 55%)",
+  Moon: "polygon(74% 0, 45% 13%, 33% 40%, 49% 69%, 78% 77%, 100% 66%, 76% 99%, 34% 100%, 5% 71%, 0 36%, 25% 6%)",
+  Raindrop: "polygon(50% 0, 87% 50%, 95% 72%, 83% 94%, 50% 100%, 17% 94%, 5% 72%, 13% 50%)",
+  Cross: "polygon(37% 0, 63% 0, 63% 37%, 100% 37%, 100% 63%, 63% 63%, 63% 100%, 37% 100%, 37% 63%, 0 63%, 0 37%, 37% 37%)",
+};
+const filterColours = {
+  White: "#fff", Yellow: "#ffff77", Purple: "#bf88ff", Red: "#ff6666",
+  Blue: "#99aaff", Green: "#79dc8b", Brown: "#c99565", Cyan: "#6ceeee",
+  Grey: "#aaa", Orange: "#ffa049", Pink: "#ff94d8",
+};
+
+function filterRgba(value, fallback) {
+  const parts = String(value || "").split(" ").map(Number);
+  if (parts.length < 3 || parts.length > 4 || !parts.every(n => Number.isInteger(n) && n >= 0 && n <= 255)) return fallback;
+  return "rgb(" + parts.slice(0, 3).join(" ") + " / " + (parts[3] === undefined ? 1 : parts[3] / 255) + ")";
+}
+
+function filterDrop(item, result, signal) {
+  const style = result.style;
+  if (result.visibility === "Hide") return "<p>Hidden</p>";
+  const tier = signal.levels[result.tier];
+  const [size, colour, shape] = (style.MinimapIcon || "").split(" ");
+  const beam = (style.PlayEffect || "").split(" ")[0];
+  const font = Math.min(45, Math.max(18, Number(style.SetFontSize) || tier?.font || 34));
+  const appearance = [
+    "--fm-drop-size:" + Math.round(font / 2) + "px",
+    "color:" + filterRgba(style.SetTextColor, "var(--ink)"),
+    "border-color:" + filterRgba(style.SetBorderColor, "transparent"),
+    "background:" + filterRgba(style.SetBackgroundColor, "var(--bg)"),
+    "--fm-beam:" + (filterColours[beam] || "transparent"),
+  ].join(";");
+  const icon = shape && Object.hasOwn(filterIcons, shape) ? '<span class="fm-icon" style="background:' +
+    (filterColours[colour] || "currentColor") + ";clip-path:" + filterIcons[shape] +
+    ";width:" + (size === "0" ? 16 : size === "1" ? 13 : 10) + 'px" role="img" title="' +
+    esc(colour + " " + shape) + '" aria-label="' + esc(colour + " " + shape) + '"></span> ' : "";
+  let label = result.customOverride ? "Custom rule" : result.decidedByBase ? "Base filter" : tier?.label;
+  label ||= result.visibility === "Minimal" ? "Barely shown" : "Shown";
+  const sound = style.PlayAlertSound || style.CustomAlertSound || style.PlayAlertSoundPositional;
+  return '<span class="fm-drop" style="' + appearance + '">' + icon + esc(item) + "</span>" +
+    '<small>' + esc(label) + (sound ? " · Sound " + esc(sound) : "") + "</small>";
+}
+
+function filterPreviewMarkup(preview, metadata, openBand) {
+  if (!preview.profiles.length) return "<p>There are no saved profiles to compile with these shared settings.</p>";
+  return preview.profiles.map(profile => {
+    const coverage = profile.coverage;
+    const consistency = profile.consistency;
+    const defaultBand = profile.bands.findIndex(band => band.rows.some(row => row.changed));
+    return '<section class="fm-preview-profile"><h4>' + esc(profile.plan) + "</h4><p>" +
+      esc(consistency.samples) + " drops checked · " + esc(consistency.beforeDisagreements) + " → " +
+      esc(consistency.afterDisagreements) + " disagreements · " + esc(consistency.withoutSearchOpinion) +
+      " without a search opinion</p><p>" + (coverage.base ? "Base filter " + esc(coverage.base) : "No base filter") +
+      " · " + esc(coverage.before.decidedByBase) + " → " + esc(coverage.after.decidedByBase) +
+      " drops decided by base · " + esc(coverage.after.customOverride) +
+      " decided by custom rules · " + esc(coverage.after.unmatched) + " unmatched</p>" +
+      profile.bands.map((band, index) => {
+        const changes = band.rows.filter(row => row.changed);
+        const rows = changes.length ? [...changes, ...band.rows.filter(row => !row.changed)] : band.rows;
+        const key = profile.plan + ":" + index;
+        return '<details class="fm-group fm-results" data-fm-open="' + esc(key) + '"' +
+          ((openBand ? openBand.has(key) : index === Math.max(0, defaultBand)) ? " open" : "") + "><summary>" +
+          esc(band.label) + " · " + changes.length + " changed</summary>" +
+          rows.slice(0, 4).map(row => filterPreviewRow(row, metadata.signal)).join("") +
+          (rows.length > 4 ? '<details class="fm-more"><summary>Show ' + (rows.length - 4) + " more drops</summary>" +
+            rows.slice(4).map(row => filterPreviewRow(row, metadata.signal)).join("") + "</details>" : "") +
+          "</details>";
+      }).join("") + '<details class="fm-group"><summary>Compile notes and resolved modifiers</summary>' +
+      (profile.warnings.length ? "<ul>" + profile.warnings.map(w => "<li>" + esc(w) + "</li>").join("") + "</ul>" :
+        "<p>No compile warnings.</p>") +
+      profile.wantedMods.map(mod => "<p>" + esc(mod.name || mod.text) + " · " +
+        esc((mod.resolved || []).join(", ") || "No matches") + "</p>").join("") +
+      '</details><details class="fm-group"><summary>Raw filter diff</summary><pre>' +
+      esc(profile.rawDiff || "No changes to filter text.") + "</pre></details></section>";
+  }).join("");
+}
+
+function filterPreviewRow(row, signal) {
+  const issues = row.after.disagreements.length ? "Disagreement: " + row.after.disagreements.join(", ") : "";
+  return '<div class="fm-diff-row"><strong>' + esc(row.item) + ' <small>· Area Level ' + row.areaLevel +
+    '</small></strong><div class="fm-diff-pair"><div><small>Before</small>' +
+    filterDrop(row.item, row.before, signal) + "</div><div><small>After</small>" +
+    filterDrop(row.item, row.after, signal) + "</div></div>" +
+    (issues ? '<p class="fm-error">' + esc(issues) + "</p>" : "") + "</div>";
+}

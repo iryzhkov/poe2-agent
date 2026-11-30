@@ -1,0 +1,565 @@
+{
+  "state": {
+    "mode": "items",
+    "now": 1800000000,
+    "game": {
+      "running": false,
+      "process": false,
+      "offline": true,
+      "lastLine": 1799999080,
+      "logPath": "/games/Path of Exile 2/logs/Client.txt"
+    },
+    "filterStage": {
+      "plan": "Campaign essentials",
+      "active": [
+        "Loot policy"
+      ],
+      "next": {
+        "where": "Waystone Tier 1"
+      }
+    }
+  },
+  "runs": [
+    {
+      "id": 2,
+      "label": "Act split practice",
+      "seconds": 7925
+    },
+    {
+      "id": 1,
+      "label": "Campaign baseline",
+      "seconds": 14752
+    }
+  ],
+  "view": "desk",
+  "filterManager": {
+    "list": {
+      "profiles": [
+        {
+          "name": "Campaign essentials",
+          "base": "Campaign base",
+          "output": "Campaign",
+          "ruleCount": 12,
+          "compiledAt": 1799999000,
+          "selected": true,
+          "needsReload": false
+        },
+        {
+          "name": "Early mapping",
+          "base": "Mapping base",
+          "output": "Maps",
+          "ruleCount": 6,
+          "compiledAt": null,
+          "selected": false,
+          "needsReload": false
+        }
+      ],
+      "active": "Campaign essentials"
+    },
+    "view": "editor",
+    "profile": null,
+    "metadata": {
+      "signal": {
+        "levels": {
+          "hidden": {
+            "label": "Hidden"
+          },
+          "quiet": {
+            "label": "Barely shown"
+          },
+          "on_the_way": {
+            "label": "Pick up if on the way"
+          },
+          "detour": {
+            "label": "Go out of the way"
+          },
+          "wanted": {
+            "label": "Go out of the way for a wanted item"
+          },
+          "top": {
+            "label": "Top"
+          }
+        }
+      },
+      "presets": {
+        "storm-caster": "Storm caster",
+        "mapping": "Mapping"
+      },
+      "schemas": {
+        "shared": {
+          "type": "object",
+          "properties": {
+            "campaign": {
+              "type": "object",
+              "properties": {
+                "currency": {
+                  "type": "object",
+                  "properties": {
+                    "ladder": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "at": {
+                            "type": "object",
+                            "properties": {
+                              "value": {
+                                "type": "number",
+                                "minimum": 0
+                              },
+                              "unit": {
+                                "enum": [
+                                  "exalted",
+                                  "divine"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "value",
+                              "unit"
+                            ]
+                          },
+                          "tier": {
+                            "enum": [
+                              "hidden",
+                              "quiet",
+                              "on_the_way",
+                              "detour",
+                              "wanted",
+                              "top"
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    "hide_below": {
+                      "type": "object",
+                      "properties": {
+                        "value": {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        "unit": {
+                          "enum": [
+                            "exalted",
+                            "divine"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "value",
+                        "unit"
+                      ]
+                    }
+                  }
+                }
+              }
+            },
+            "mapping": {
+              "type": "object",
+              "properties": {
+                "bands": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "from": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "to": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "overrides": {
+                        "type": "object",
+                        "properties": {
+                          "currency": {
+                            "type": "object",
+                            "properties": {
+                              "hide_below": {
+                                "type": "object",
+                                "properties": {
+                                  "value": {
+                                    "type": "number",
+                                    "minimum": 0
+                                  },
+                                  "unit": {
+                                    "enum": [
+                                      "exalted",
+                                      "divine"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "value",
+                                  "unit"
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "required": [
+                      "from",
+                      "overrides"
+                    ]
+                  }
+                }
+              }
+            },
+            "gems": {
+              "type": "object",
+              "properties": {
+                "min_gem_level": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "lineage_wanted_at": {
+                  "type": "object",
+                  "properties": {
+                    "value": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "unit": {
+                      "enum": [
+                        "exalted",
+                        "divine"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "value",
+                    "unit"
+                  ]
+                }
+              }
+            },
+            "gold": {
+              "type": "object",
+              "properties": {
+                "large_stack": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          }
+        },
+        "policy": {
+          "type": "object",
+          "properties": {
+            "campaign": {
+              "type": "object",
+              "properties": {
+                "weapons": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "wanted": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "base": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "overrides": {
+              "type": "object",
+              "properties": {
+                "campaign": {
+                  "type": "object",
+                  "properties": {
+                    "currency": {
+                      "type": "object",
+                      "properties": {
+                        "ladder": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "at": {
+                                "type": "object",
+                                "properties": {
+                                  "value": {
+                                    "type": "number",
+                                    "minimum": 0
+                                  },
+                                  "unit": {
+                                    "enum": [
+                                      "exalted",
+                                      "divine"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "value",
+                                  "unit"
+                                ]
+                              },
+                              "tier": {
+                                "enum": [
+                                  "hidden",
+                                  "quiet",
+                                  "on_the_way",
+                                  "detour",
+                                  "wanted",
+                                  "top"
+                                ]
+                              }
+                            }
+                          }
+                        },
+                        "hide_below": {
+                          "type": "object",
+                          "properties": {
+                            "value": {
+                              "type": "number",
+                              "minimum": 0
+                            },
+                            "unit": {
+                              "enum": [
+                                "exalted",
+                                "divine"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "value",
+                            "unit"
+                          ]
+                        }
+                      }
+                    }
+                  }
+                },
+                "mapping": {
+                  "type": "object",
+                  "properties": {
+                    "bands": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "from": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "to": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "overrides": {
+                            "type": "object",
+                            "properties": {
+                              "currency": {
+                                "type": "object",
+                                "properties": {
+                                  "hide_below": {
+                                    "type": "object",
+                                    "properties": {
+                                      "value": {
+                                        "type": "number",
+                                        "minimum": 0
+                                      },
+                                      "unit": {
+                                        "enum": [
+                                          "exalted",
+                                          "divine"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "value",
+                                      "unit"
+                                    ]
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "required": [
+                          "from",
+                          "overrides"
+                        ]
+                      }
+                    }
+                  }
+                },
+                "gems": {
+                  "type": "object",
+                  "properties": {
+                    "min_gem_level": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "lineage_wanted_at": {
+                      "type": "object",
+                      "properties": {
+                        "value": {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        "unit": {
+                          "enum": [
+                            "exalted",
+                            "divine"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "value",
+                        "unit"
+                      ]
+                    }
+                  }
+                },
+                "gold": {
+                  "type": "object",
+                  "properties": {
+                    "large_stack": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "defaults": {
+        "campaign": {
+          "currency": {
+            "ladder": [
+              {
+                "at": {
+                  "value": 0.05,
+                  "unit": "exalted"
+                },
+                "tier": "detour"
+              }
+            ],
+            "hide_below": {
+              "value": 0,
+              "unit": "exalted"
+            }
+          }
+        },
+        "mapping": {
+          "bands": [
+            {
+              "from": 6,
+              "to": 11,
+              "overrides": {
+                "currency": {
+                  "hide_below": {
+                    "value": 0.05,
+                    "unit": "exalted"
+                  }
+                }
+              }
+            },
+            {
+              "from": 11,
+              "to": 16,
+              "overrides": {
+                "currency": {
+                  "hide_below": {
+                    "value": 1,
+                    "unit": "exalted"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "gems": {
+          "min_gem_level": 19,
+          "lineage_wanted_at": {
+            "value": 0.25,
+            "unit": "divine"
+          }
+        },
+        "gold": {
+          "large_stack": 500
+        }
+      }
+    },
+    "document": {
+      "campaign": {
+        "currency": {
+          "ladder": [
+            {
+              "at": {
+                "value": 0.05,
+                "unit": "exalted"
+              },
+              "tier": "detour"
+            }
+          ],
+          "hide_below": {
+            "value": 0,
+            "unit": "exalted"
+          }
+        }
+      },
+      "mapping": {
+        "bands": [
+          {
+            "from": 6,
+            "to": 11,
+            "overrides": {
+              "currency": {
+                "hide_below": {
+                  "value": 0.05,
+                  "unit": "exalted"
+                }
+              }
+            }
+          },
+          {
+            "from": 11,
+            "to": 16,
+            "overrides": {
+              "currency": {
+                "hide_below": {
+                  "value": 1,
+                  "unit": "exalted"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "gems": {
+        "min_gem_level": 19,
+        "lineage_wanted_at": {
+          "value": 0.25,
+          "unit": "divine"
+        }
+      },
+      "gold": {
+        "large_stack": 500
+      }
+    },
+    "fixtureOpen": [
+      "campaign",
+      "campaign.currency",
+      "campaign.currency.ladder",
+      "campaign.currency.ladder.0",
+      "mapping",
+      "mapping.bands"
+    ]
+  }
+}

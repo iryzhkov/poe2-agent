@@ -204,9 +204,11 @@ def base_fields(base: dict[str, Any]) -> dict[str, Any]:
 
 
 class FilterStore:
-    def __init__(self, directory: Path | None = None, game: GameItems | None = None) -> None:
+    def __init__(self, directory: Path | None = None, game: GameItems | None = None,
+                 backups: Path | None = None) -> None:
         self.dir = Path(directory) if directory else paths.filter_dir()
         self.game = game or GameItems()
+        self.backups = backups
 
     # Finding filters
 
@@ -271,7 +273,7 @@ class FilterStore:
     # Writing, backups and undo
 
     def _backup_dir(self, name: str) -> Path:
-        return paths.filter_backups_dir() / _check_name(name)
+        return (self.backups or paths.filter_backups_dir()) / _check_name(name)
 
     def _history(self, name: str) -> list[dict[str, Any]]:
         try:
@@ -722,7 +724,12 @@ class PlanStore:
         overrides = self._patch_shared(self._shared_overrides(), policy)
         effective = loot_policy.merge_shared(defaults, overrides)
         loot_policy.validate_shared_policy(effective)
-        overrides = self._shared_difference(defaults, effective)
+        return self.replace_shared_policy(effective)
+
+    def replace_shared_policy(self, effective: dict) -> dict:
+        """Save complete effective settings as a diff against the shipped defaults."""
+        loot_policy.validate_shared_policy(effective)
+        overrides = self._shared_difference(loot_policy.default_shared_policy(), effective)
         self.dir.mkdir(parents=True, exist_ok=True)
         with NamedTemporaryFile(mode="w", dir=self.dir, encoding="utf-8", delete=False) as output:
             temporary = Path(output.name)
@@ -762,7 +769,8 @@ class PlanStore:
             original = defaults.get(key)
             if original == value:
                 continue
-            if key != "waystones" and isinstance(original, dict) and isinstance(value, dict):
+            if (key != "waystones" and isinstance(original, dict) and isinstance(value, dict)
+                    and set(value) != {"value", "unit"}):
                 if delta := PlanStore._shared_difference(original, value):
                     changes[key] = delta
             else:
@@ -1297,7 +1305,11 @@ class PlanCompiler:
         return compiled, ranges, base_info
 
     def compile(self, plan: dict[str, Any], write: bool = True) -> dict[str, Any]:
-        compiled, ranges, base_info = self.build(plan, write=write)
+        return self.compile_built(plan, self.build(plan, write=write), write=write)
+
+    def compile_built(self, plan: dict[str, Any], built: tuple, *, write: bool = False) -> dict[str, Any]:
+        """Check and report on a build while its price and policy sources are available."""
+        compiled, ranges, base_info = built
         output = plan.get("output") or plan["name"]
         text = compiled.render()
         # Unknown keywords count as errors unless the base filter already had them.
@@ -1330,9 +1342,6 @@ class PlanCompiler:
 
             effective = loot_policy.effective_policy(plan["policy"], self._compiled_shared or {})
             report["generatedRuleCount"] = sum(bool(entry["rule"].get("generated")) for entry in ranges)
-            mapping = effective.get("mapping", {})
-            if "keep_search" in mapping or any("keep_search" in band["overrides"] for band in mapping.get("bands", [])):
-                report["warnings"].append("Mapping keep-search overrides are validated and do not yet affect search cards.")
             report["styleLadder"] = {
                 "levels": loot_policy_styles.LEVELS, "categories": loot_policy_styles.CATEGORIES,
                 "rarities": loot_policy_styles.RARITY_COLOURS,

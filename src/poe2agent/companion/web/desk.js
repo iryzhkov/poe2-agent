@@ -2,7 +2,7 @@
 
 const deskSections = [
   { id: "game", title: "Game", render: deskGame, live: true },
-  { id: "filters", title: "Loot filter", render: deskFilters, refreshEveryMs: 15000 },
+  { id: "filters", title: "Filter manager", mount: mountFilterDesk, refreshEveryMs: 15000 },
   { id: "setup", title: "Setup", render: () => "<p>Campaign and mapping wizards are coming.</p>" },
   { id: "runs", title: "Runs", render: deskRuns },
 ];
@@ -27,7 +27,7 @@ function renderDesk(open) {
 
 function renderDeskSection(section) {
   const body = $(`desk-${section.id}`);
-  const markup = section.render();
+  const markup = section.mount ? section.mount(body) : section.render();
   if (typeof markup === "string") {
     if (body.deskMarkup !== markup) {
       body.innerHTML = markup;
@@ -38,7 +38,7 @@ function renderDeskSection(section) {
   body.deskPending = true;
   if (!body.innerHTML) body.innerHTML = "<p>Loading…</p>";
   markup.then((html) => {
-    if (body.innerHTML !== html) body.innerHTML = html;
+    if (typeof html === "string" && body.innerHTML !== html) body.innerHTML = html;
   }).catch(() => {
     const retry = section.refreshEveryMs ? "Retrying automatically." : "Reopen Desk to retry.";
     body.innerHTML = `<p>Could not load ${esc(section.title.toLowerCase())}. ${retry}</p>`;
@@ -53,18 +53,6 @@ async function deskData(url, examples) {
   const response = await fetch(url, { cache: "no-store" });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   return response.json();
-}
-
-async function deskFilters() {
-  const plans = await deskData("/api/filter/plans", fixture?.filterPlans);
-  if (!plans.length) return "<p>No saved filter plans.</p>";
-  return `<ul class="desk-list">${plans.map((plan) => {
-    const compiled = plan.compiledAt == null ? "Not compiled" : "Compiled";
-    const loaded = plan.needsReload ? "Reload needed" : plan.selected ? "Last selected" : "";
-    return `<li><strong>${esc(plan.name)}</strong>
-      <span>Base: ${esc(plan.base || "None")} · Output: ${esc(plan.output)}</span>
-      <span>${esc(plan.ruleCount)} rules · ${[compiled, loaded].filter(Boolean).join(" · ")}</span></li>`;
-  }).join("")}</ul>`;
 }
 
 async function deskRuns() {

@@ -32,6 +32,7 @@ SELECTORS = ", ".join([
     ".zone", ".pchip", ".ptchip", ".lvl", ".xp", ".tbx > b", ".tbx > strong", ".tbx > span", ".uband b", ".uband span",
     ".zfin b", ".zfin .lab", ".seg .sl", ".ec", ".snote span", ".lead b", ".lead em", ".mchip",
     ".desk-card h2", ".desk-card li", ".desk-card p", ".desk-game dt", ".desk-game dd",
+    ".fm-stack h3", ".fm-stack h4", ".fm-stack label", ".fm-stack summary", ".fm-stack button", ".fm-drop",
 ])
 
 # Puts the name everywhere a zone name can appear, then draws the page with the takeover showing.

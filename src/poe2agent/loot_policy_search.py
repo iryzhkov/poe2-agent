@@ -372,12 +372,12 @@ def _mapping_keep_result(sample: PolicySample, search: dict, hidden_by_waystone_
     return {"mappingKeep": matched, "mappingKeepNoOpinion": None}
 
 
-def compare_policy(plan: dict, compiler: PlanCompiler, samples: Iterable[PolicySample]) -> list[dict]:
+def compare_policy(plan: dict, compiler: PlanCompiler, samples: Iterable[PolicySample], *, built=None) -> list[dict]:
     """Return JSON-ready verdict, simulation and search results for each sample."""
     if "policy" not in plan:
         raise FilterError("The plan has no loot policy.")
-    built, ranges, _ = compiler.build(plan)
-    compiled = Filter.parse(built.render())
+    compiled_filter, ranges, _ = built if built is not None else compiler.build(plan)
+    compiled = Filter.parse(compiled_filter.render())
     generated = {entry["rule"]["name"]: entry["rule"] for entry in ranges if entry["rule"].get("generated")}
     custom = {entry["rule"]["name"] for entry in ranges if not entry["rule"].get("generated")}
     decisions = policy.decision_blocks(list(generated.values()))

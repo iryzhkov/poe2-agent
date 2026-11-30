@@ -1239,9 +1239,54 @@ done, and that mark wins over the log.
 
 **Desk mode.** Auto opens Desk when the game closes and follows Field or Items again when the
 client starts. Tap Desk to pin it while the game is running. Tap Auto to resume automatic view
-selection. Desk lists loot filter plans and their compile and selection status, recent runs with
-links to their reports, and the detected process, last log line age and log path. Setup is reserved
-for the campaign and mapping wizards.
+selection. Desk lists recent runs with links to their reports and the detected game process,
+last log line age and log path. Setup is reserved for the campaign and mapping wizards.
+
+The **Filter manager** shows each loot profile's compile and loaded status. The filter selected
+in game determines the active profile. Create a profile from the Storm caster or Mapping
+preset, copy one under a new name, or confirm its deletion. Deletion leaves the compiled
+filter in the game. Open a profile or Shared settings to edit. The form uses the exported
+policy JSON Schemas. Shared values are inherited until explicitly overridden in a profile.
+
+Preview shows sample drops before and after the edit at campaign levels and Waystone Tier
+bands. It includes ground label styles, sound names or numbers, filter and search consistency,
+base-filter coverage, compile warnings, resolved modifiers and a collapsible raw diff.
+Preview and Apply use the cached prices. Applying a profile change compiles that profile.
+Applying shared settings compiles every saved loot profile. After applying, select or reload
+the filter under Options > Game > Item Filter. In Wanted list, choose an Item Class or Base,
+optionally set a note and an expiry milestone, and preview the add or remove before applying.
+
+History keeps the 10 previous policy documents per profile and for Shared settings under
+`filter-plans/.policy-history`. Undo previews the most recent saved version, and the history
+list can preview any retained version. A restore that changes policy also saves the outgoing
+version. Compiled outputs replaced by the Desk are backed up under
+`filter-plans/.compiled-backups`. The companion remembers the active profile for each
+character the tracker identifies. If that character returns with a different filter loaded,
+the companion prompts you to select the remembered filter. Character identity comes from
+level-up lines, so the prompt can be delayed until the tracker recognises the character.
+
+Set `companion.edit_pin` as a quoted string in `config.toml` or set
+`POE2AGENT_EDIT_PIN`. The default is `0000`. Reads and dry preview are open.
+The browser remembers a successful PIN in local storage for this origin and asks again if
+the server rejects it. Write requests accept `X-Edit-Pin` or a JSON `pin` string.
+
+| Endpoint under `/api/filter` | Method | Purpose |
+| --- | --- | --- |
+| `schema` | GET | Policy schemas, shared defaults, signal grammar and presets |
+| `profiles` | GET, POST | List and create profiles. Send `name` and either `preset` or `source` to copy |
+| `profiles/{name}` | GET, DELETE | Read a profile policy or delete its plan with `confirm: true` |
+| `shared` | GET | Read effective shared settings |
+| `options` | GET | Read game item classes and bases, optionally filtered by `class` |
+| `preview` | POST | Dry compile. Send a `document` or use `mode: "wanted"` or `mode: "undo"` |
+| `apply` | POST | Save the proposed `document` and compile |
+| `history` | GET | List previous versions. Use `?profile=NAME` for a profile |
+| `undo` | POST | Apply a previewed restore. Send `version` to pick a retained version |
+| `profiles/{name}/wanted` | GET, POST | Read wanted entries or apply a previewed `add` or `remove` |
+
+Use `profile` in the preview and apply bodies for a profile edit and omit it for Shared
+settings. Apply, undo and wanted writes require the token returned by the matching preview.
+To remove a wanted entry, send its zero-based index as `remove` and the original entry as
+`entry`. The server resolves all filter outputs from saved plan names.
 
 On Linux the server reads process names and command-line arguments from `/proc` every three seconds,
 matching process names and executable basenames that start with `pathofexile`, regardless of case.

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 from functools import cache
+from itertools import combinations
 
 from jsonschema import Draft202012Validator
 
@@ -40,6 +41,8 @@ def record(values):
 LEVEL = choice(policy.SHOW_LEVELS)
 RARITY = choice(RARITIES)
 NAMES = array(TEXT)
+DEFENCE_MIX = choice("/".join(parts) for count in range(1, len(policy.DEFENCES) + 1)
+                     for parts in combinations(policy.DEFENCES, count))
 WINDOW = {"from": MILESTONE, "to": MILESTONE}
 ITEM_LEVEL = integer(1, 100)
 WORTH = obj({"value": {"type": "number", "minimum": 0}, "unit": choice(policy.economy.UNITS)}, "value", "unit")
@@ -110,7 +113,7 @@ SCHEMAS = {
         **obj({
             "campaign": obj({
                 "weapons": NAMES, "offhand": array(choice(policy.OFFHANDS)),
-                "defence": array(obj({**WINDOW, "allow": NAMES}, "allow")),
+                "defence": array(obj({**WINDOW, "allow": array(DEFENCE_MIX)}, "allow")),
                 **{key: obj({**WINDOW, "action": choice(policy.ACTIONS)}, "action") for key in ("rares", "crafting")},
             }),
             "wanted": WANTED,

@@ -1,0 +1,143 @@
+"""Dry compilation and sample comparisons for the Desk filter manager."""
+
+from dataclasses import replace
+from difflib import unified_diff
+
+from .. import loot_policy
+from ..filter_store import PlanCompiler, base_fields
+from ..filters import FilterError, FilterItem
+from ..library import MAX_WAYSTONE_TIER, WAYSTONE_TIER_OFFSET
+from ..loot_policy_search import PolicySample, compare_policy
+
+
+def _sample(item):
+    rarity = "Currency" if item.item_class == "Stackable Currency" else item.rarity
+    lines = [f"Item Class: {item.item_class}", f"Rarity: {rarity}", item.base_type,
+             f"Item Level: {item.item_level}"]
+    for name, value in (
+        ("Quality", f"+{item.quality}%" if item.quality else None),
+        ("Stack Size", f"{item.stack_size}/20" if item.stack_size > 1 else None),
+        ("Waystone Tier", item.waystone_tier),
+        ("Level", item.gem_level),
+    ):
+        if value:
+            lines.append(f"{name}: {value}")
+    if item.unidentified_tier:
+        lines.append(f"Unidentified (Tier {item.unidentified_tier})")
+    if not item.identified and rarity in ("Magic", "Rare"):
+        lines.append("Unidentified")
+    return PolicySample(item, lines)
+
+
+def _sample_bands(before, after, old_shared, new_shared, game):
+    effective = [loot_policy.effective_policy(p["policy"], s)
+                 for p, s in ((before, old_shared), (after, new_shared))]
+    boundaries = {1, 6, 11, 16, MAX_WAYSTONE_TIER + 1}
+    for rules in effective:
+        for band in rules.get("mapping", {}).get("bands", []):
+            boundaries.update((band["from"], band.get("to", MAX_WAYSTONE_TIER + 1)))
+    limits = sorted(n for n in boundaries if n <= MAX_WAYSTONE_TIER + 1)
+    bands = [("Campaign", (5, 15, 50))]
+    for start, end in zip(limits, limits[1:]):
+        label = str(start) if start == end - 1 else f"{start}–{end - 1}"
+        bands.append((f"Waystone Tier {label}", (WAYSTONE_TIER_OFFSET + start,)))
+    wanted = [entry for rules in effective for entry in rules["wanted"]]
+    classes = list(dict.fromkeys([
+        *(cls for rules in effective for key in ("weapons", "offhand")
+          for cls in rules.get("campaign", {}).get(key, [])),
+        "Boots", "Body Armours", "Rings",
+    ]))
+    for label, areas in bands:
+        samples = []
+        for area in areas:
+            probes = [
+                FilterItem("Stackable Currency", "Gold", stack_size=size, label=f"Gold ({size})")
+                for size in (50, 500)
+            ]
+            probes.extend(FilterItem("Stackable Currency", name, label=name) for name in (
+                "Orb of Transmutation", "Orb of Augmentation", "Exalted Orb", "Divine Orb",
+            ))
+            probes.extend((
+                FilterItem("Uncut Skill Gems", "Uncut Skill Gem", gem_level=19, label="Level 19 Uncut Skill Gem"),
+                FilterItem("Rings", "Iron Ring", rarity="Unique"),
+            ))
+            if area > WAYSTONE_TIER_OFFSET:
+                tier = area - WAYSTONE_TIER_OFFSET
+                probes.extend(FilterItem("Waystones", f"Waystone (Tier {n})", waystone_tier=n,
+                                         label=f"Waystone (Tier {n})") for n in sorted({1, max(1, tier - 1), tier}))
+                for wording in ("Tablet", "Fragment", "Relic", "Flask", "Jewel"):
+                    candidates = [b for b in game.bases if wording in b["itemClass"] and b["dropLevel"] <= area]
+                    if candidates:
+                        base = max(candidates, key=lambda b: b["dropLevel"])
+                        probes.append(FilterItem(base["itemClass"], base["name"], rarity="Rare"))
+            for cls in classes:
+                if base := game.best_base(cls, area):
+                    probes.extend(FilterItem(cls, base["name"], rarity="Rare", **base_fields(base), **attrs)
+                                  for attrs in ({}, {"quality": 15, "label": f"Quality {base['name']}"},
+                                                {"unidentified_tier": 5, "label": f"Tier 5 {base['name']}"}))
+            for entry in wanted:
+                base = (game.base(entry["base"]) if "base" in entry else
+                        game.best_base(entry["class"], area) if "class" in entry else
+                        game.base(entry["currency"]) if "currency" in entry else None)
+                if base and base["dropLevel"] <= area:
+                    probes.append(FilterItem(base["itemClass"], base["name"], **base_fields(base),
+                                             rarity=entry.get("rarity", "Normal")))
+            unique = {item.name: item for item in probes}
+            samples.extend(_sample(replace(item, area_level=area, item_level=area)) for item in unique.values())
+        yield label, samples
+
+
+def _outcome(row):
+    result = row["filter"]
+    return {
+        "visibility": result["visibility"], "tier": row["tier"], "style": result["style"],
+        "verdict": row["verdict"], "searchMatches": row["searchMatches"], "noOpinion": row["noOpinion"],
+        "disagreements": row["disagreements"], "decidedByBase": row["decidedByBase"],
+        "customOverride": row["customOverride"], "unmatched": result["block"] is None,
+    }
+
+
+def _coverage(rows):
+    return {key: sum(row[key] for row in rows) for key in ("decidedByBase", "customOverride", "unmatched")}
+
+
+def compile_change(store, ladder, before, after, old_shared, new_shared):
+    """Check both policies against the same drops and return the proposed filter text."""
+    old = PlanCompiler(store, ladder, shared_policy=old_shared)
+    new = PlanCompiler(store, ladder, shared_policy=new_shared)
+    first, second = old.build(before), new.build(after)
+    report = new.compile_built(after, second)
+    bands = list(_sample_bands(before, after, old_shared, new_shared, store.game))
+    samples = [sample for _, group in bands for sample in group]
+    old_rows = list(map(_outcome, compare_policy(before, old, samples, built=first)))
+    new_rows = list(map(_outcome, compare_policy(after, new, samples, built=second)))
+    offset = 0
+    preview_bands = []
+    for label, group in bands:
+        rows = []
+        for sample, left, right in zip(group, old_rows[offset:], new_rows[offset:]):
+            rows.append({"item": sample.item.name, "areaLevel": sample.item.area_level,
+                         "before": left, "after": right, "changed": left != right})
+        preview_bands.append({"label": label, "rows": rows})
+        offset += len(group)
+    old_text, new_text = first[0].render(), second[0].render()
+    raw = "".join(unified_diff(old_text.splitlines(True), new_text.splitlines(True),
+                               fromfile="Before", tofile="After"))
+    return {
+        "plan": after["name"], "output": report["output"], "bands": preview_bands, "rawDiff": raw,
+        "consistency": {"samples": len(samples), "beforeDisagreements": sum(bool(r["disagreements"]) for r in old_rows),
+                        "afterDisagreements": sum(bool(r["disagreements"]) for r in new_rows),
+                        "withoutSearchOpinion": sum(bool(r["noOpinion"]) for r in new_rows)},
+        "coverage": {"base": report.get("base"), "before": _coverage(old_rows), "after": _coverage(new_rows)},
+        "warnings": report["warnings"], "priceCache": report.get("priceCache", {}),
+        "priceSources": report.get("priceSources", {}), "wantedMods": report.get("wantedMods", []),
+        "wantedEntries": report.get("wantedEntries", []),
+    }, new_text
+
+
+def checked_output(store, plan):
+    """Resolve only the saved plan's output, under the configured filter directory."""
+    path = store._local(plan.get("output") or plan["name"])
+    if path.is_symlink():
+        raise FilterError("The filter output is a symbolic link.")
+    return path

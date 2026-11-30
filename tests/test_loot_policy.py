@@ -677,13 +677,14 @@ def test_shared_saves_store_deltas_and_null_resets(tmp_path, monkeypatch):
     original = loot_policy.default_shared_policy
     store.save_shared_policy({"confidence": {"min_volume": 30}, "gems": {"lineage_wanted_at": {"value": 0.5}}})
     assert json.loads(path.read_text(encoding="utf-8")) == {
-        "confidence": {"min_volume": 30}, "gems": {"lineage_wanted_at": {"value": 0.5}},
+        "confidence": {"min_volume": 30}, "gems": {"lineage_wanted_at": {"value": 0.5, "unit": "divine"}},
     }
 
     def future_defaults():
         settings = original()
         settings["confidence"]["min_volume"] = 25
         settings["gems"]["min_gem_level"] = 22
+        settings["gems"]["lineage_wanted_at"]["unit"] = "exalted"
         return settings
 
     monkeypatch.setattr(loot_policy, "default_shared_policy", future_defaults)

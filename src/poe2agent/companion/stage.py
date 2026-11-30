@@ -156,7 +156,7 @@ class FilterStage:
             signature, plans = self._all_plans()
         except Exception:  # noqa: BLE001 - a broken plan folder must not break the live page
             return {"filter": filter_name, "plan": None}
-        key = (filter_name, area_level, signature)
+        key = (filter_name, area_level, signature, _mtime(PlanStore().dir / PlanStore.SHARED_FILE))
         if self._answer is None or self._answer[0] != key:
             self._answer = (key, self._compute(filter_name, area_level, plans))
         return self._answer[1]

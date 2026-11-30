@@ -1,0 +1,406 @@
+"use strict";
+
+const filterPinKey = "companion.filterEditPin";
+let filterDevicePin;
+let filterDesk;
+
+function filterButton(action, label, value, primary = false) {
+  return '<button type="button" data-fm-action="' + action + '"' +
+    (value === undefined ? "" : ' data-value="' + esc(value) + '"') +
+    (primary ? ' class="fm-primary"' : "") + ">" + esc(label) + "</button>";
+}
+
+async function filterRequest(path, body, method = "GET", pin = null) {
+  const headers = body ? { "Content-Type": "application/json" } : {};
+  if (pin !== null) headers["X-Edit-Pin"] = pin;
+  const response = await fetch("/api/filter/" + path, {
+    method, headers, body: body ? JSON.stringify(body) : undefined, cache: "no-store",
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const error = new Error(data.error || "Could not complete the request (" + response.status + ").");
+    error.status = response.status;
+    error.fields = data.fields || [];
+    throw error;
+  }
+  return data;
+}
+
+function filterProfilePath(profile) {
+  return "profiles/" + encodeURIComponent(profile);
+}
+
+async function mountFilterDesk(root) {
+  if (filterDesk?.root === root) {
+    if (fixture || filterDesk.view !== "list" || filterDesk.busy) return;
+    try {
+      const previous = filterDesk.list;
+      const next = await filterRequest("profiles");
+      if (filterDesk.root === root && filterDesk.view === "list" && !filterDesk.dialog && !filterDesk.busy &&
+          JSON.stringify(previous) !== JSON.stringify(next)) {
+        filterDesk.list = next;
+        drawFilterDesk(filterDesk);
+      }
+    } catch (_) { /* The next refresh will try again. */ }
+    return;
+  }
+  const example = fixture?.filterManager;
+  const desk = {
+    root, view: "list", list: { profiles: [], active: null }, errors: [], message: "", busy: true,
+    editorOpen: new Set(), form: {}, ...(example || {}),
+  };
+  filterDesk = desk;
+  root.onclick = event => filterDeskClick(desk, event);
+  root.oninput = event => filterDeskInput(desk, event);
+  root.onchange = event => filterDeskInput(desk, event);
+  root.onsubmit = event => {
+    event.preventDefault();
+    if (event.target.matches(".fm-pin-form")) submitFilterPin(desk);
+    if (event.target.matches(".fm-name-form")) submitFilterName(desk);
+  };
+  root.innerHTML = "<p>Loading profiles…</p>";
+  try {
+    if (fixture) {
+      desk.list = example?.list || { profiles: fixture.filterPlans || [], active: null };
+      desk.editorOpen = new Set((example?.fixtureOpen || []).map(key =>
+        JSON.stringify(key.split(".").map(part => /^\d+$/.test(part) ? Number(part) : part))));
+    } else {
+      [desk.list, desk.metadata] = await Promise.all([filterRequest("profiles"), filterRequest("schema")]);
+    }
+  } catch (error) {
+    desk.message = error.message;
+  } finally {
+    desk.busy = false;
+    drawFilterDesk(desk);
+  }
+}
+
+function filterListMarkup(desk) {
+  const rows = desk.list.profiles.map(plan => '<li><strong>' + esc(plan.name) + '</strong><span>' +
+    (desk.list.active === plan.name || plan.selected ? "Active profile · " : "") +
+    (plan.compiledAt == null ? "Uncompiled" : "Compiled") +
+    (plan.needsReload ? " · Reload needed" : plan.selected ? " · Last loaded" : "") +
+    '</span><div class="fm-controls">' + filterButton("edit", "Edit", plan.name) +
+    filterButton("wanted", "Wanted list", plan.name) + filterButton("copy", "Copy", plan.name) +
+    filterButton("delete", "Delete", plan.name) + "</div></li>");
+  return '<div class="fm-controls">' + filterButton("new", "New profile", undefined, true) +
+    filterButton("shared", "Shared settings") + "</div>" +
+    (rows.length ? '<ul class="desk-list fm-profiles">' + rows.join("") + "</ul>" : "<p>No loot profiles yet.</p>");
+}
+
+function filterEditorMarkup(desk) {
+  const shared = desk.profile === null;
+  const schema = desk.metadata.schemas[shared ? "shared" : "policy"];
+  const context = filterFormContext(schema, desk.document, desk.metadata, desk.errors, shared);
+  const defaults = shared ? desk.metadata.defaults : { overrides: desk.shared };
+  return '<div class="fm-controls">' + filterButton("preview", "Preview changes", undefined, true) +
+    filterButton("history", "History") + "</div>" +
+    filterFields(schema, desk.document, [], context, defaults);
+}
+
+function filterHistoryMarkup(desk) {
+  if (!desk.versions.length) return "<p>No previous saves yet.</p>";
+  return '<div class="fm-controls">' + filterButton("undo", "Undo last save", undefined, true) +
+    '</div><ul class="desk-list">' + desk.versions.map(version => "<li><strong>" +
+      esc(new Date(version.savedAt).toLocaleString()) + '</strong><div class="fm-controls">' +
+      filterButton("restore", "Preview restore", version.id) + "</div></li>").join("") + "</ul>";
+}
+
+function filterWantedMarkup(desk) {
+  const options = desk.options || { classes: [], bases: [] };
+  const form = desk.form;
+  const selector = (label, key, choices) => '<label>' + label + '<select aria-label="' + esc(label) +
+    '" data-fm-form="' + key + '"><option value="">Choose ' +
+    label.toLowerCase() + "</option>" + choices.map(name => '<option' + (name === form[key] ? " selected" : "") +
+      ">" + esc(name) + "</option>").join("") + "</select></label>";
+  const input = (label, key, placeholder, list = "") => '<label>' + label + '<input aria-label="' + esc(label) +
+    '" data-fm-form="' + key +
+    '" value="' + esc(form[key]) + '" placeholder="' + esc(placeholder) + '"' + list + "></label>";
+  const wantedErrors = key => desk.errors.filter(error => error.path.at(-1) === key).map(error =>
+    '<p class="fm-error">' + esc(error.message) + '</p>').join("");
+  return '<div class="fm-wanted-form">' + selector("Item Class", "class", options.classes) + wantedErrors("class") +
+    input("Base", "base", "Type to find a base", ' list="fm-bases"') + wantedErrors("base") +
+    '<datalist id="fm-bases">' + options.bases.map(name => '<option value="' + esc(name) + '"></option>').join("") + "</datalist>" +
+    input("Note", "note", "Optional") + wantedErrors("note") +
+    input("Ends before", "to", "e.g. maps") + wantedErrors("to") +
+    '<p class="fm-help">A base takes precedence over Item Class. Leave both milestone and note blank when you do not need them.</p>' +
+    filterButton("add-wanted", "Preview add", undefined, true) + "</div>" +
+    (desk.wanted.length ? '<ul class="desk-list">' + desk.wanted.map((entry, index) =>
+      "<li><strong>" + esc(entry.base || entry.class || entry.currency || entry.unique) + "</strong>" +
+      (entry.note ? "<span>" + esc(entry.note) + "</span>" : "") +
+      (entry.to ? "<span>Ends before " + esc(entry.to) + "</span>" : "") +
+      '<div class="fm-controls">' + filterButton("remove-wanted", "Preview remove", index) + "</div></li>"
+    ).join("") + "</ul>" : "<p>This profile has no wanted items.</p>");
+}
+
+function filterDialogMarkup(desk) {
+  if (desk.dialog === "pin") {
+    return '<form class="fm-dialog fm-pin-form"><h3>Edit PIN</h3><p>The PIN is remembered on this device.</p>' +
+      '<label>PIN<input name="pin" type="password" autocomplete="off" required></label>' +
+      '<div class="fm-controls"><button class="fm-primary" type="submit">Continue</button>' +
+      filterButton("cancel-dialog", "Cancel") + "</div></form>";
+  }
+  if (desk.dialog === "delete") {
+    return '<div class="fm-dialog"><h3>Delete ' + esc(desk.dialogValue) + '?</h3>' +
+      '<p>The compiled filter can still be selected in game.</p><div class="fm-controls">' +
+      filterButton("confirm-delete", "Delete profile", undefined, true) + filterButton("cancel-dialog", "Cancel") +
+      "</div></div>";
+  }
+  if (desk.dialog === "new" || desk.dialog === "copy") {
+    const presets = Object.entries(desk.metadata?.presets || {});
+    return '<form class="fm-dialog fm-name-form"><h3>' + (desk.dialog === "new" ? "New profile" : "Copy profile") +
+      '</h3><label>Profile name<input name="name" maxlength="80" required></label>' +
+      (desk.dialog === "new" ? '<label>Preset<select name="preset">' +
+        presets.map(([value, label]) => '<option value="' + esc(value) + '">' + esc(label) + "</option>").join("") +
+        "</select></label>" : "") + '<div class="fm-controls"><button type="submit" class="fm-primary">Save profile</button>' +
+      filterButton("cancel-dialog", "Cancel") + "</div></form>";
+  }
+  return "";
+}
+
+function drawFilterDesk(desk) {
+  const open = [...desk.root.querySelectorAll("details[open][data-fm-open]")].map(node => node.dataset.fmOpen);
+  if (desk.root.querySelector("[data-fm-open]")) {
+    if (desk.root.dataset.fmView === desk.view && desk.view === "preview") desk.openBands = new Set(open);
+    if (desk.root.dataset.fmView === desk.view && desk.view === "editor") desk.editorOpen = new Set(open);
+  }
+  const headings = { editor: desk.profile ?? "Shared settings", history: "Policy history",
+    wanted: "Wanted items", preview: "Preview filter changes" };
+  const stateStage = state?.filterStage;
+  const reminder = state?.filterReminder ? "<p>Select filter " + esc(state.filterReminder) + " in the game's options.</p>" : "";
+  const stage = stateStage ? "<p>In game · " + esc(stateStage.plan || stateStage.filter) +
+    (stateStage.active?.length ? " · " + esc(stateStage.active.join(", ")) : "") +
+    (stateStage.next ? " · Next change at " + esc(stateStage.next.where) : "") + "</p>" : "";
+  const content = {
+    list: filterListMarkup, editor: filterEditorMarkup, history: filterHistoryMarkup, wanted: filterWantedMarkup,
+    preview: desk => '<div class="fm-controls">' + filterButton("apply", "Apply and compile", undefined, true) +
+      "</div>" + filterPreviewMarkup(desk.preview, desk.metadata, desk.openBands),
+  };
+  desk.root.dataset.fmView = desk.view;
+  desk.root.innerHTML = '<div class="fm-stack">' +
+    (desk.view === "list" ? stage + reminder : '<div class="fm-controls">' + filterButton("back", "Back") +
+      '</div><h3>' + esc(headings[desk.view]) + "</h3>") +
+    (desk.message ? '<p class="' + (desk.failed ? "fm-error" : "fm-notice") + '" role="status">' + esc(desk.message) + "</p>" : "") +
+    (desk.busy ? '<p role="status">Working…</p>' : "") + filterDialogMarkup(desk) +
+    '<fieldset class="fm-surface"' + (desk.busy || desk.dialog ? " disabled" : "") + ">" +
+    content[desk.view](desk) + "</fieldset></div>";
+  if (desk.view === "editor") {
+    for (const node of desk.root.querySelectorAll("details[data-fm-open]")) {
+      if (desk.editorOpen.has(node.dataset.fmOpen)) node.open = true;
+    }
+  }
+}
+
+async function filterWork(desk, work) {
+  desk.busy = true;
+  desk.message = "";
+  desk.errors = [];
+  desk.failed = false;
+  drawFilterDesk(desk);
+  try { await work(); }
+  catch (error) {
+    desk.message = error.message;
+    desk.errors = error.fields || [];
+    desk.failed = true;
+  } finally {
+    desk.busy = false;
+    drawFilterDesk(desk);
+  }
+}
+
+function openFilterEditor(desk, profile) {
+  return filterWork(desk, async () => {
+    const path = profile === null ? "shared" : filterProfilePath(profile);
+    const [result, shared] = await Promise.all([filterRequest(path), profile === null ? null : filterRequest("shared")]);
+    desk.document = result.document;
+    desk.baseDocument = structuredClone(result.document);
+    desk.shared = shared?.document;
+    desk.profile = profile;
+    desk.editorOpen.clear();
+    desk.view = "editor";
+  });
+}
+
+function openFilterWanted(desk, profile) {
+  return filterWork(desk, async () => {
+    const [result, options] = await Promise.all([filterRequest(filterProfilePath(profile) + "/wanted"), filterRequest("options")]);
+    desk.wanted = result.wanted;
+    desk.options = options;
+    desk.form = {};
+    desk.profile = profile;
+    desk.view = "wanted";
+  });
+}
+
+function previewFilterChange(desk, body) {
+  return filterWork(desk, async () => {
+    desk.previewBody = { ...body, profile: desk.profile };
+    desk.preview = await filterRequest("preview", desk.previewBody, "POST");
+    desk.previewFrom = desk.view;
+    desk.openBands = undefined;
+    desk.view = "preview";
+  });
+}
+
+function filterSavedPin() {
+  if (filterDevicePin !== undefined) return filterDevicePin;
+  try { return localStorage.getItem(filterPinKey); } catch (_) { return null; }
+}
+
+function rememberFilterPin(pin) {
+  filterDevicePin = pin;
+  try {
+    if (pin === null) localStorage.removeItem(filterPinKey);
+    else localStorage.setItem(filterPinKey, pin);
+  } catch (_) { /* Storage can be disabled. */ }
+}
+
+function writeFilterChange(desk, operation, pin = filterSavedPin()) {
+  desk.pendingWrite = operation;
+  if (pin === null) {
+    desk.dialog = "pin";
+    drawFilterDesk(desk);
+    desk.root.querySelector('input[name="pin"]').focus();
+    return;
+  }
+  desk.dialog = null;
+  return filterWork(desk, async () => {
+    let result;
+    try {
+      result = await filterRequest(operation.path, operation.body, operation.method || "POST", pin);
+    } catch (error) {
+      if (error.status === 401) {
+        rememberFilterPin(null);
+        desk.dialog = "pin";
+        desk.message = "PIN rejected. Enter the current edit PIN.";
+        desk.failed = true;
+        return;
+      }
+      throw error;
+    }
+    rememberFilterPin(pin);
+    desk.pendingWrite = null;
+    desk.view = "list";
+    desk.message = result.inGame || operation.message;
+    try { desk.list = await filterRequest("profiles"); }
+    catch (_) { /* The Desk refreshes the list periodically. */ }
+  }).then(() => desk.root.querySelector('input[name="pin"]')?.focus());
+}
+
+function submitFilterPin(desk) {
+  const pin = desk.root.querySelector('input[name="pin"]')?.value;
+  if (pin && desk.pendingWrite) writeFilterChange(desk, desk.pendingWrite, pin);
+}
+
+function submitFilterName(desk) {
+  const values = new FormData(desk.root.querySelector(".fm-name-form"));
+  const body = { name: values.get("name") };
+  if (desk.dialog === "copy") body.source = desk.dialogValue;
+  else body.preset = values.get("preset");
+  return writeFilterChange(desk, { path: "profiles", body, message: "Profile saved. Open it to preview and compile." });
+}
+
+function filterDeskInput(desk, event) {
+  const input = event.target;
+  if (input.dataset.fmValue) {
+    const path = JSON.parse(input.dataset.fmValue);
+    const parent = path.slice(0, -1).reduce((value, key) => value[key], desk.document);
+    parent[path.at(-1)] = input.tagName === "SELECT" ? JSON.parse(input.value) :
+      input.type === "number" ? (input.value === "" ? null : input.valueAsNumber) : input.value;
+  }
+  if (input.dataset.fmForm) {
+    desk.form[input.dataset.fmForm] = input.value;
+    if (input.dataset.fmForm === "class" && event.type === "change") {
+      const itemClass = input.value;
+      desk.form.base = "";
+      return filterWork(desk, async () => {
+        desk.options = await filterRequest("options" + (itemClass ? "?class=" + encodeURIComponent(itemClass) : ""));
+      });
+    }
+  }
+}
+
+function changeFilterField(desk, button) {
+  const path = JSON.parse(button.dataset.path);
+  const key = path.at(-1);
+  const schema = desk.metadata.schemas[desk.profile === null ? "shared" : "policy"];
+  const parent = path.slice(0, -1).reduce((value, part) => value[part], desk.document);
+  const spec = filterSchemaAt(schema, path);
+  const present = path.reduce((value, part) => value?.[part], desk.document);
+  const defaults = desk.profile === null ? desk.metadata.defaults : { overrides: desk.shared };
+  const inherited = path.reduce((value, part) => value?.[part], defaults);
+  switch (button.dataset.fmField) {
+    case "add": parent[key] = filterFieldValue(spec, key === "overrides" ? undefined : inherited); break;
+    case "remove":
+      if (Array.isArray(parent)) parent.splice(key, 1);
+      else delete parent[key];
+      break;
+    case "append": present.push(filterFieldValue(spec.items)); break;
+    case "record": {
+      const name = window.prompt("Entry name")?.trim();
+      if (name && !Object.hasOwn(present, name)) {
+        Object.defineProperty(present, name, { enumerable: true, configurable: true, writable: true,
+          value: filterFieldValue(spec.additionalProperties) });
+      }
+      break;
+    }
+  }
+  desk.errors = [];
+  drawFilterDesk(desk);
+}
+
+function filterDeskClick(desk, event) {
+  const button = event.target.closest("button[data-fm-action], button[data-fm-field]");
+  if (!button || desk.busy || fixture) return;
+  if (button.dataset.fmField) return changeFilterField(desk, button);
+  const value = button.dataset.value;
+  switch (button.dataset.fmAction) {
+    case "new": case "copy": case "delete":
+      desk.dialog = button.dataset.fmAction;
+      desk.dialogValue = value;
+      drawFilterDesk(desk);
+      desk.root.querySelector(".fm-dialog input, .fm-dialog button")?.focus();
+      break;
+    case "cancel-dialog":
+      desk.dialog = null;
+      desk.pendingWrite = null;
+      desk.message = "";
+      drawFilterDesk(desk);
+      break;
+    case "confirm-delete":
+      return writeFilterChange(desk, { path: filterProfilePath(desk.dialogValue), method: "DELETE",
+        body: { confirm: true }, message: "Profile deleted." });
+    case "edit": return openFilterEditor(desk, value);
+    case "shared": return openFilterEditor(desk, null);
+    case "wanted": return openFilterWanted(desk, value);
+    case "preview": return previewFilterChange(desk, { document: desk.document, baseDocument: desk.baseDocument });
+    case "history":
+      return filterWork(desk, async () => {
+        const query = desk.profile === null ? "" : "?profile=" + encodeURIComponent(desk.profile);
+        desk.versions = (await filterRequest("history" + query)).versions;
+        desk.view = "history";
+      });
+    case "undo": return previewFilterChange(desk, { mode: "undo" });
+    case "restore": return previewFilterChange(desk, { mode: "undo", version: value });
+    case "add-wanted": {
+      const { base, class: itemClass, note, to } = desk.form;
+      const add = { ...(base ? { base } : itemClass ? { class: itemClass } : {}),
+        ...(note ? { note } : {}), ...(to ? { to } : {}) };
+      return previewFilterChange(desk, { mode: "wanted", add });
+    }
+    case "remove-wanted":
+      return previewFilterChange(desk, { mode: "wanted", remove: Number(value), entry: desk.wanted[value] });
+    case "apply": {
+      const body = { ...desk.previewBody, token: desk.preview.token };
+      const path = body.mode === "wanted" ? filterProfilePath(desk.profile) + "/wanted" :
+        body.mode === "undo" ? "undo" : "apply";
+      return writeFilterChange(desk, { path, body });
+    }
+    case "back":
+      desk.view = desk.view === "preview" ? desk.previewFrom : desk.view === "history" ? "editor" : "list";
+      desk.errors = [];
+      desk.message = "";
+      drawFilterDesk(desk);
+      break;
+  }
+}

@@ -84,6 +84,8 @@ KEYS: tuple[Key, ...] = (
     Key("companion.host", "0.0.0.0", "str", "Address the companion listens on: 0.0.0.0 is every network "
         "(for a tablet), 127.0.0.1 this computer only."),
     Key("companion.port", 8099, "int", "Port of the companion page.", minimum=1, maximum=65535),
+    Key("companion.edit_pin", "0000", "str", "PIN for editing filters from the Desk.",
+        env="POE2AGENT_EDIT_PIN"),
     Key("companion.under_level_margin", 3, "int", "A character more than this many levels below the zone "
         "counts as under-levelled.", minimum=0, maximum=20),
     Key("companion.projection_factor", 1.2, "float", "The projected finish assumes the rest of the run goes "
@@ -588,6 +590,8 @@ def effective(settings: Settings | None = None) -> list[dict[str, Any]]:
     rows = []
     for key in KEYS:
         value, source = settings.get(key.name), settings.source(key.name)
+        if key.name == "companion.edit_pin":
+            value = "(hidden)"
         if key.name == "trade.studies":
             enabled, why = trade_studies(settings)
             if value == AUTO:

@@ -1689,6 +1689,10 @@ function footHtml(st, plain) {
   // recompiled one takes effect only after a reload in the game's options.
   const warning = st.filterWarning;
   if (warning) html += filterWarningHtml(warning);
+  if (st.filterReminder) {
+    html += '<div class="shrink"><span class="lab warn">Filter</span><em class="warn">Select filter ' +
+      esc(st.filterReminder) + " in the game's options</em></div>";
+  }
   // A wrong filter's warning names it already, and the stage would be another filter's.
   const unplanned = !!warning && warning.kind === "unplanned";
   const stage = unplanned ? null : st.filterStage;

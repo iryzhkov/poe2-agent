@@ -34,6 +34,8 @@ from . import maps as maps_view
 from . import plan as build_plan_view
 from . import trade as trade_panel
 from .content import Content
+from .filter_manager import manager_routes
+from .filter_reminder import FilterReminder
 from .game_process import GameProcess
 from .inputwatch import ControllerWatch
 from .journal import Journal
@@ -91,6 +93,7 @@ class Companion:
         # The Trial of the Sekhemas and the Trial of Chaos: runs, floors, rooms and rounds (companion.trials).
         self.trials = trials_for(self.tracker)
         self.filter_stage = FilterStage()
+        self.filter_reminder = FilterReminder(self.filter_stage)
         self.game_process = GameProcess()
         self._saved: tuple[int, float | None] = (self.tailer.offset or 0, self.tracker.last_line)
         self._observed = tuple(getattr(self.tracker, key) for key in PERSISTED_OBSERVATION)
@@ -160,6 +163,8 @@ class Companion:
             if saved[1] is not None:
                 self.tracker.set_meta("last_line", saved[1])
             self._saved = saved
+        if live:
+            changed = self.filter_reminder.observe(self.tracker) or changed
         if self.tracker.db.in_transaction:
             self.tracker.commit()
         running = self.tracker.is_running(now)
@@ -431,6 +436,8 @@ class Companion:
             offline=process is False or (process is None and state["game"]["quietSeconds"] > 0),
             logPath=str(self.tailer.path),
         )
+        if reminder := self.filter_reminder.message(self.tracker):
+            state["filterReminder"] = reminder
         state["mapping"] = self.tracker.mapping()
         state["lastSearchSent"] = self.last_search_sent
         maps = state.get("maps")
@@ -1091,6 +1098,7 @@ def create_app(companion: Companion | None = None) -> Starlette:
         Route("/api/searches/{action:str}", search_action, methods=["POST"]),
         Route("/api/stream", stream),
         Route("/api/filter/plans", filter_plans),
+        *manager_routes(companion, write, _body),
         Route("/api/runs", runs),
         Route("/api/runs/start", start, methods=["POST"]),
         Route("/api/runs/stop", stop, methods=["POST"]),
