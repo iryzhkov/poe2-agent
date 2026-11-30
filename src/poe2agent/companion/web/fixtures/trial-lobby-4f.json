@@ -1,0 +1,784 @@
+{
+ "example": true,
+ "note": "Synthetic example data: a made-up character and trial. In the Sekhema lobby before a four-floor endgame run: the first floor leads, the later floors compact beside it.",
+ "state": {
+  "now": 1795283970.0,
+  "mode": "field",
+  "area": "G2_13",
+  "zoneName": "Trial of the Sekhemas",
+  "act": "Act II",
+  "areaLevel": 65,
+  "zoneSeconds": 10.0,
+  "objective": "Complete the trial for the first Ascendancy.",
+  "steps": [
+   {
+    "text": "Take the waypoint on the first visit",
+    "kind": "waypoint",
+    "at": "S",
+    "atConfidence": "medium",
+    "index": 0,
+    "id": "0",
+    "status": "current",
+    "auto": false,
+    "marked": null
+   },
+   {
+    "text": "Come back around level 28",
+    "index": 1,
+    "id": "1",
+    "status": "todo",
+    "auto": false,
+    "marked": null
+   },
+   {
+    "text": "Pick the level 28 Djinn Barya, not the level 22 one",
+    "index": 2,
+    "id": "2",
+    "status": "todo",
+    "auto": false,
+    "marked": null
+   },
+   {
+    "text": "Prefer Ritual, then Chalice, Hourglass, Gauntlet rooms",
+    "index": 3,
+    "id": "3",
+    "status": "todo",
+    "auto": false,
+    "marked": null
+   },
+   {
+    "text": "Finish the trial and ascend",
+    "index": 4,
+    "id": "4",
+    "status": "todo",
+    "auto": false,
+    "marked": null
+   }
+  ],
+  "noNotes": false,
+  "routePosition": {
+   "index": 16,
+   "count": 17
+  },
+  "exits": null,
+  "levelling": null,
+  "tips": [
+   "First Ascendancy is a big power spike; most runs take it before Jamanra.",
+   "Hourglass: kill rares to add time."
+  ],
+  "layout": {
+   "shape": "branching",
+   "entrance": "S",
+   "confidence": "medium",
+   "note": "Room-by-room trial; you choose the next room on a small map. Sketch frame: entrance drawn at S; the real zone rotates or mirrors by seed, so read compass points relative to where you enter.",
+   "pois": []
+  },
+  "yourNote": null,
+  "yourNoteScope": null,
+  "sources": [
+   "https://domistae.github.io/poe2-leveling/poe2_act2_guide.html",
+   "https://maxroll.gg/poe2/getting-started/path-of-exile-2-campaign-guide",
+   "https://poe2db.tw/us/Act_2",
+   "https://web.archive.org/web/20260109134343/https://mobalytics.gg/poe-2/guides/campaign-layout-act-2"
+  ],
+  "contentRevision": "0.5.5 r5",
+  "contentVersion": {
+   "notesPatch": "0.5.5",
+   "dataVersion": null,
+   "dataPatch": null,
+   "newer": false,
+   "message": "zone notes are for 0.5.5; no game data installed to compare with"
+  },
+  "game": {
+   "lastLine": 1795283960.0,
+   "running": true,
+   "quietSeconds": 0
+  },
+  "filterStage": null,
+  "filterWarning": null,
+  "rewardsToCollect": [],
+  "nextZones": [
+   {
+    "id": "G2_12",
+    "name": "Dreadnought",
+    "objective": "Kill Jamanra, the Abomination to finish the act.",
+    "levelling": null,
+    "areaLevel": 31
+   }
+  ],
+  "filter": null,
+  "afk": false,
+  "afkSince": null,
+  "afkReason": null,
+  "controller": false,
+  "zoneAfkSeconds": 0.0,
+  "run": null,
+  "buildPlan": null,
+  "sideBosses": [],
+  "upgrades": {
+   "act": "Act II",
+   "items": [
+    {
+     "name": "Kabala, Constrictor Queen",
+     "upgrade": "+2 passives",
+     "kind": "passives",
+     "reward": "+2 Passive Skill Points and 2 Weapon Set Passive Skill Points (Book of Specialisation)",
+     "zone": "G2_4_1",
+     "zoneName": "Keth",
+     "here": false,
+     "status": "open",
+     "progress": "open",
+     "manual": false,
+     "auto": false,
+     "verdict": "must",
+     "confidence": "high",
+     "options": null,
+     "pick": null,
+     "choice": null
+    },
+    {
+     "name": "Relic Altar (Ancient Vows)",
+     "upgrade": "+1 charm slot",
+     "kind": "charm",
+     "reward": "+1 Charm Slot and a charm buff choice",
+     "zone": "G2_6",
+     "zoneName": "Valley of the Titans",
+     "here": false,
+     "status": "open",
+     "progress": "open",
+     "manual": true,
+     "auto": false,
+     "verdict": "must",
+     "confidence": "high",
+     "options": [
+      {
+       "id": "duration",
+       "label": "+30% charm duration",
+       "kind": "charm"
+      },
+      {
+       "id": "other",
+       "label": "other charm buff",
+       "kind": "charm"
+      }
+     ],
+     "pick": "Pick 1 of 2: +30% charm duration · other charm buff",
+     "choice": null
+    },
+    {
+     "name": "Fallen Dekhara (Tradition's Toll)",
+     "upgrade": "+2 passives",
+     "kind": "passives",
+     "reward": "+2 Passive Skill Points and 2 Weapon Set Passive Skill Points (Book of Specialisation)",
+     "zone": "G2_8",
+     "zoneName": "Deshar",
+     "here": false,
+     "status": "open",
+     "progress": "open",
+     "manual": true,
+     "auto": false,
+     "verdict": "must",
+     "confidence": "high",
+     "options": null,
+     "pick": null,
+     "choice": null
+    },
+    {
+     "name": "Sisters of Garukhan",
+     "upgrade": "+10% lightning res",
+     "kind": "lightning",
+     "reward": "+10% Lightning Resistance",
+     "zone": "G2_9_2",
+     "zoneName": "The Spires of Deshar",
+     "here": false,
+     "status": "open",
+     "progress": "open",
+     "manual": true,
+     "auto": false,
+     "verdict": "must",
+     "confidence": "high",
+     "options": null,
+     "pick": null,
+     "choice": null
+    },
+    {
+     "name": "Trial of the Sekhemas",
+     "upgrade": "+2 ascendancy",
+     "kind": "ascendancy",
+     "reward": "2 Ascendancy Passive Skill Points (needs a Djinn Barya)",
+     "zone": "G2_13",
+     "zoneName": "Trial of the Sekhemas",
+     "here": true,
+     "status": "here",
+     "progress": "open",
+     "manual": true,
+     "auto": false,
+     "verdict": "must",
+     "confidence": "high",
+     "options": null,
+     "pick": null,
+     "choice": null
+    }
+   ],
+   "done": 0,
+   "open": 5,
+   "missed": 0,
+   "total": 5,
+   "earlier": [],
+   "earlierMissing": 0,
+   "ascendancy": 0
+  },
+  "nextTrial": null,
+  "zoneComplete": false,
+  "leftBehind": null,
+  "lastAct": null,
+  "levelAdvice": null,
+  "visitingAhead": null,
+  "orderHint": null,
+  "goBack": [],
+  "maps": null,
+  "bossPrep": null,
+  "trial": {
+   "kind": "sekhema",
+   "phase": "plan",
+   "title": "Trial of the Sekhemas",
+   "mode": "endgame",
+   "character": {
+    "name": "ExampleSorceress",
+    "class": "Sorceress",
+    "ascendancy": "Stormweaver",
+    "classWords": "Stormweaver"
+   },
+   "version": "Example League · patch 0.4",
+   "trials": 8,
+   "floors": [
+    {
+     "number": 1,
+     "name": "Caverns",
+     "rooms": [
+      {
+       "key": "escape@1",
+       "type": "escape",
+       "label": "Escape",
+       "icon": "escape",
+       "count": 16,
+       "median": 40,
+       "best": 32,
+       "spread": 9,
+       "consistency": "loose",
+       "band": 3,
+       "rank": 1,
+       "tied": false
+      },
+      {
+       "key": "hourglass@1",
+       "type": "hourglass",
+       "label": "Hourglass",
+       "icon": "hourglass",
+       "count": 8,
+       "median": 74,
+       "best": 66,
+       "spread": 23,
+       "consistency": "loose",
+       "band": 6,
+       "rank": 2,
+       "tied": false
+      },
+      {
+       "key": "chalice@1",
+       "type": "chalice",
+       "label": "Chalice",
+       "icon": "chalice",
+       "count": 8,
+       "median": 94,
+       "best": 84,
+       "spread": 20,
+       "consistency": "loose",
+       "band": 8,
+       "rank": 3,
+       "tied": false
+      },
+      {
+       "key": "ritual@1",
+       "type": "ritual",
+       "label": "Ritual",
+       "icon": "ritual",
+       "count": 8,
+       "median": 100,
+       "best": 91,
+       "spread": 28,
+       "consistency": "loose",
+       "band": 8,
+       "rank": 4,
+       "tied": false
+      }
+     ],
+     "boss": {
+      "key": "boss1",
+      "type": "boss1",
+      "label": "Rattlecage",
+      "icon": "boss",
+      "count": 8,
+      "median": 114,
+      "best": 104,
+      "spread": 33,
+      "consistency": "loose",
+      "band": 9
+     },
+     "other": null,
+     "lead": true
+    },
+    {
+     "number": 2,
+     "name": "Ruins",
+     "rooms": [
+      {
+       "key": "escape@2",
+       "type": "escape",
+       "label": "Escape",
+       "icon": "escape",
+       "count": 8,
+       "median": 40,
+       "best": 36,
+       "spread": 11,
+       "consistency": "loose",
+       "band": 3,
+       "rank": 1,
+       "tied": false
+      },
+      {
+       "key": "hourglass@2",
+       "type": "hourglass",
+       "label": "Hourglass",
+       "icon": "hourglass",
+       "count": 8,
+       "median": 70,
+       "best": 64,
+       "spread": 12,
+       "consistency": "tight",
+       "band": 6,
+       "rank": 2,
+       "tied": false
+      },
+      {
+       "key": "ritual@2",
+       "type": "ritual",
+       "label": "Ritual",
+       "icon": "ritual",
+       "count": 8,
+       "median": 97,
+       "best": 84,
+       "spread": 14,
+       "consistency": "tight",
+       "band": 8,
+       "rank": 3,
+       "tied": false
+      },
+      {
+       "key": "chalice@2",
+       "type": "chalice",
+       "label": "Chalice",
+       "icon": "chalice",
+       "count": 8,
+       "median": 103,
+       "best": 96,
+       "spread": 19,
+       "consistency": "tight",
+       "band": 8,
+       "rank": 4,
+       "tied": false
+      }
+     ],
+     "boss": {
+      "key": "boss2",
+      "type": "boss2",
+      "label": "Terracotta Sentinels",
+      "icon": "boss",
+      "count": 8,
+      "median": 146,
+      "best": 130,
+      "spread": 37,
+      "consistency": "loose",
+      "band": 12
+     },
+     "other": {
+      "key": "room@2",
+      "type": "room",
+      "label": "Other (likely Gauntlet)",
+      "icon": "room",
+      "count": 8,
+      "median": 59,
+      "best": 54,
+      "spread": 16,
+      "consistency": "loose",
+      "band": 5,
+      "confidence": "data"
+     },
+     "lead": false
+    },
+    {
+     "number": 3,
+     "name": "Depths",
+     "rooms": [
+      {
+       "key": "escape@3",
+       "type": "escape",
+       "label": "Escape",
+       "icon": "escape",
+       "count": 8,
+       "median": 58,
+       "best": 50,
+       "spread": 10,
+       "consistency": "tight",
+       "band": 5,
+       "rank": 1,
+       "tied": false
+      },
+      {
+       "key": "hourglass@3",
+       "type": "hourglass",
+       "label": "Hourglass",
+       "icon": "hourglass",
+       "count": 8,
+       "median": 102,
+       "best": 84,
+       "spread": 14,
+       "consistency": "tight",
+       "band": 8,
+       "rank": 2,
+       "tied": false
+      },
+      {
+       "key": "chalice@3",
+       "type": "chalice",
+       "label": "Chalice",
+       "icon": "chalice",
+       "count": 8,
+       "median": 118,
+       "best": 100,
+       "spread": 26,
+       "consistency": "loose",
+       "band": 9,
+       "rank": 3,
+       "tied": false
+      },
+      {
+       "key": "ritual@3",
+       "type": "ritual",
+       "label": "Ritual",
+       "icon": "ritual",
+       "count": 8,
+       "median": 135,
+       "best": 116,
+       "spread": 36,
+       "consistency": "loose",
+       "band": 11,
+       "rank": 4,
+       "tied": false
+      }
+     ],
+     "boss": {
+      "key": "boss3",
+      "type": "boss3",
+      "label": "Ashar",
+      "icon": "boss",
+      "count": 8,
+      "median": 190,
+      "best": 163,
+      "spread": 48,
+      "consistency": "loose",
+      "band": 15
+     },
+     "other": {
+      "key": "room@3",
+      "type": "room",
+      "label": "Other (likely Gauntlet)",
+      "icon": "room",
+      "count": 8,
+      "median": 80,
+      "best": 72,
+      "spread": 12,
+      "consistency": "tight",
+      "band": 6,
+      "confidence": "data"
+     },
+     "lead": false
+    },
+    {
+     "number": 4,
+     "name": "Abyss",
+     "rooms": [
+      {
+       "key": "escape@4",
+       "type": "escape",
+       "label": "Escape",
+       "icon": "escape",
+       "count": 8,
+       "median": 66,
+       "best": 59,
+       "spread": 13,
+       "consistency": "tight",
+       "band": 5,
+       "rank": 1,
+       "tied": false
+      },
+      {
+       "key": "hourglass@4",
+       "type": "hourglass",
+       "label": "Hourglass",
+       "icon": "hourglass",
+       "count": 8,
+       "median": 108,
+       "best": 100,
+       "spread": 24,
+       "consistency": "loose",
+       "band": 9,
+       "rank": 2,
+       "tied": false
+      },
+      {
+       "key": "chalice@4",
+       "type": "chalice",
+       "label": "Chalice",
+       "icon": "chalice",
+       "count": 8,
+       "median": 125,
+       "best": 115,
+       "spread": 34,
+       "consistency": "loose",
+       "band": 10,
+       "rank": 3,
+       "tied": false
+      },
+      {
+       "key": "ritual@4",
+       "type": "ritual",
+       "label": "Ritual",
+       "icon": "ritual",
+       "count": 8,
+       "median": 148,
+       "best": 130,
+       "spread": 25,
+       "consistency": "tight",
+       "band": 12,
+       "rank": 4,
+       "tied": false
+      }
+     ],
+     "boss": {
+      "key": "boss4",
+      "type": "boss4",
+      "label": "Zarokh",
+      "icon": "boss",
+      "count": 8,
+      "median": 263,
+      "best": 236,
+      "spread": 63,
+      "consistency": "loose",
+      "band": 20
+     },
+     "other": {
+      "key": "room@4",
+      "type": "room",
+      "label": "Other (likely Gauntlet)",
+      "icon": "room",
+      "count": 8,
+      "median": 86,
+      "best": 73,
+      "spread": 16,
+      "consistency": "tight",
+      "band": 7,
+      "confidence": "data"
+     },
+     "lead": false
+    }
+   ],
+   "next": 1,
+   "compact": true
+  },
+  "actDots": [
+   {
+    "zone": "G2_1",
+    "name": "Vastiri Outskirts",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G2_3",
+    "name": "The Halani Gates",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G2_10_1",
+    "name": "Mawdun Quarry",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G2_10_2",
+    "name": "Mawdun Mine",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G2_2",
+    "name": "Traitor's Passage",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G2_5_1",
+    "name": "Mastodon Badlands",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G2_5_2",
+    "name": "The Bone Pits",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G2_4_1",
+    "name": "Keth",
+    "state": "ahead",
+    "mark": "open",
+    "ups": [
+     {
+      "kind": "passives",
+      "upgrade": "+2 passives",
+      "status": "todo"
+     }
+    ]
+   },
+   {
+    "zone": "G2_4_2",
+    "name": "The Lost City",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G2_4_3",
+    "name": "Buried Shrines",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G2_6",
+    "name": "Valley of the Titans",
+    "state": "ahead",
+    "mark": "open",
+    "ups": [
+     {
+      "kind": "charm",
+      "upgrade": "+1 charm slot",
+      "status": "todo"
+     }
+    ]
+   },
+   {
+    "zone": "G2_7",
+    "name": "The Titan Grotto",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G2_8",
+    "name": "Deshar",
+    "state": "ahead",
+    "mark": "open",
+    "ups": [
+     {
+      "kind": "passives",
+      "upgrade": "+2 passives",
+      "status": "todo"
+     }
+    ]
+   },
+   {
+    "zone": "G2_9_1",
+    "name": "Path of Mourning",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   },
+   {
+    "zone": "G2_9_2",
+    "name": "The Spires of Deshar",
+    "state": "ahead",
+    "mark": "open",
+    "ups": [
+     {
+      "kind": "lightning",
+      "upgrade": "+10% lightning res",
+      "status": "todo"
+     }
+    ]
+   },
+   {
+    "zone": "G2_13",
+    "name": "Trial of the Sekhemas",
+    "state": "current",
+    "mark": "open",
+    "ups": [
+     {
+      "kind": "ascendancy",
+      "upgrade": "+2 ascendancy",
+      "status": "todo"
+     }
+    ]
+   },
+   {
+    "zone": "G2_12",
+    "name": "Dreadnought",
+    "state": "ahead",
+    "mark": null,
+    "ups": []
+   }
+  ],
+  "hero": {
+   "kind": "upgrade",
+   "big": "+2 ascendancy",
+   "label": "here · Trial of the Sekhemas",
+   "icon": "ascendancy",
+   "tone": "todo"
+  },
+  "verdict": {
+   "kind": "collect",
+   "headline": "+2 ascendancy",
+   "tone": "todo",
+   "upgrade": {
+    "upgrade": "+2 ascendancy",
+    "kind": "ascendancy",
+    "name": "Trial of the Sekhemas",
+    "more": 0
+   },
+   "level": null,
+   "band": false,
+   "severity": "none",
+   "nextUpgrade": null,
+   "visiting": null
+  },
+  "observation": {
+   "lastLine": 1795283960.0,
+   "ageSeconds": 10.0,
+   "gameRunning": true,
+   "quiet": false,
+   "serverRunning": true,
+   "serverSeen": 1795283970.0
+  },
+  "filterRefresh": null,
+  "mapping": false
+ }
+}

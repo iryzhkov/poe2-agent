@@ -116,6 +116,7 @@
    },
    "checkpoint": {
     "label": "floor 1 end",
+    "split": "Floor 1 split",
     "seconds": 726,
     "best": 568,
     "delta": 158,
@@ -125,8 +126,9 @@
     "whichWords": "best Stormweaver"
    },
    "target": {
-    "label": "floor end",
-    "seconds": 568,
+    "label": "best to floor 2 end",
+    "floor": 2,
+    "seconds": 994,
     "which": "class",
     "whichWords": "best Stormweaver"
    },

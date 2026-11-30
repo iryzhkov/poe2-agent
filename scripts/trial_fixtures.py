@@ -68,11 +68,20 @@ class Log:
 COMPLETE = {"escape": "Impressive endurance.", "ritual": "Good riddance.", "chalice": "A great challenge, overcome.",
             "hourglass": "That was close.", "room": "Onward!"}
 BOSS = {1: ("The foe ahead is formidable. Steel yourself.", "I knew you would succeed!"),
-        2: ("Two ancient guardians await you ahead.", "That was an impressive display!")}
+        2: ("Two ancient guardians await you ahead.", "That was an impressive display!"),
+        3: ("Beware the scorpion's sting.", "This was the end of the Trial in my time... But I sense another being resides here."),
+        4: ("This battle is our sacred duty.", "I understand now. Perhaps my purpose was to be here, to aid you in this, all along.")}
 # Two floors of an endgame run: (room type, seconds at the character's settled pace).
 PLAN = {
     1: [("escape", 38), ("ritual", 92), ("unknown", 96), ("escape", 34), ("chalice", 84), ("merchant", 40), ("hourglass", 68), ("boss", 104)],
     2: [("ritual", 86), ("escape", 36), ("room", 52), ("chalice", 90), ("hourglass", 64), ("boss", 132)],
+}
+# A whole endgame run of four floors, the later floors longer and harder (Depths ends with Ashar,
+# the Abyss with Zarokh).
+PLAN4 = {
+    1: PLAN[1], 2: PLAN[2],
+    3: [("chalice", 104), ("escape", 50), ("ritual", 118), ("room", 70), ("hourglass", 88), ("boss", 170)],
+    4: [("escape", 58), ("ritual", 126), ("chalice", 116), ("hourglass", 96), ("room", 76), ("boss", 230)],
 }
 # The same rooms played badly: every room slower than the character's median, the second Escape room
 # slowest of all (the behind-pace fixtures are cut from it).
@@ -94,7 +103,8 @@ def sekhema(log: Log, start: float, hero: str, named: str, pace: float, rng: ran
     log.balbala(start - 10, "Another barya, another chance.")
     t = start
     for number in range(1, floors + 1):
-        log.zone(t, f"Sanctum_{number}_Foyer_{number}", level - 2 if level >= 65 else 28, 100 + number)
+        # The game data has three Foyer variants per floor (Foyer_1 to Foyer_3).
+        log.zone(t, f"Sanctum_{number}_Foyer_{min(number, 3)}", level - 2 if level >= 65 else 28, 100 + number)
         marks[f"floor{number}"] = t
         for index_, (kind, seconds) in enumerate(plan[number]):
             took = max(12, round(seconds * pace * rng.uniform(0.92, 1.08)))
@@ -383,6 +393,23 @@ def main() -> int:
     moment = seven["round7"] + 45
     write(args.out, "trial-chaos-many", state_at([line for _when, line in long_log.lines] + deep.until(moment), moment, home, "trial-chaos-many"),
           "Trial of Chaos in the endgame: round 7 with seven modifiers active.")
+
+    # Whole endgame runs of four floors (Caverns, Ruins, Depths, Abyss): a character tuning its build
+    # over eight runs, then the lobby before a ninth and that run's summary.
+    four = Log()
+    t = base
+    four_rng = random.Random(31)  # its own, so the fixtures above keep their numbers
+    for pace in (1.4, 1.3, 1.22, 1.15, 1.1, 1.06, 1.04, 1.03):
+        sekhema(four, t, hero, named, pace, four_rng, floors=4, plan=PLAN4)
+        t += 3 * 3600
+    four_lines = [line for _when, line in four.lines]
+    run4 = Log()
+    deep4 = sekhema(run4, t, hero, named, 0.99, random.Random(37), floors=4, plan=PLAN4)
+    write(args.out, "trial-lobby-4f", state_at(four_lines + run4.until(t - 30), t - 30, home, "trial-lobby-4f", dismissed=True),
+          "In the Sekhema lobby before a four-floor endgame run: the first floor leads, the later floors compact beside it.")
+    moment = deep4["end"] + 20
+    write(args.out, "trial-summary-4f", state_at(four_lines + run4.until(moment), moment, home, "trial-summary-4f"),
+          "After a four-floor endgame run: each floor collapses to its headline, the last floor played open.")
     return 0
 
 

@@ -2,7 +2,8 @@
    summary card after it. The campaign glance's palette: amber only for the Death Crystals left and
    keys to spend (to do here); every delta by one rule (trials.tone): grey within an even band of its
    reference, green faster and red slower outside it; a new best green with a small "best" tag; red
-   for a death and for the Chaos modifiers (warnings); grey the rest. The room clock is the one large
+   for a death and for the newest Chaos modifier (the ones carried over neutral with an amber warning
+   sign); grey the rest. The room clock is the one large
    thing; the run clock and the run's pace sit in the header. */
 
 .scr.trialmode .pace { display: none; }
@@ -123,9 +124,12 @@
 .tm-lr > b { font: 800 1.1em/1 "Inter Tight", Inter, sans-serif; font-variant-numeric: tabular-nums; color: var(--ink); text-align: right; transition: color .5s; }
 .tm-lr > b.md { color: var(--soft); }
 .tm-lr > b.passed { color: #858585; }
+/* The next time the room clock will pass: boxed, so the eye goes to the threshold that matters now. */
+.tm-lr > b.next { color: var(--ink); outline: 2px solid var(--soft); outline-offset: .1em; border-radius: .15em; }
 .tm-lr.past > span, .tm-lr.past > .ico { color: #858585; }
 .tm-lh > span { font: 700 max(.5em, 10px)/1.2 Inter, system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); }
 .tm-lh > span:nth-child(n+3) { text-align: right; }
+.tm-lnote { grid-column: 1 / -1; font: 600 max(.5em, 10px)/1.2 Inter, system-ui, sans-serif; color: var(--faint); }
 .tm-tile.side { justify-content: flex-start; gap: 1.4em; }
 .tm-row { display: flex; align-items: center; gap: .6em; min-width: 0; font: 700 max(2.8em, 14px)/1.2 Inter, system-ui, sans-serif; color: var(--soft); }
 .tm-row > .ico { width: 1.25em; height: 1.25em; }
@@ -165,6 +169,10 @@
 .tm-mods.many .tm-mod:not(.new) { font-size: max(2em, 15px); line-height: 1.12; padding: .35em .6em .35em .8em; align-items: flex-start; }
 .tm-mods.many .tm-mod:not(.new) > .ico { margin-top: .05em; }
 .tm-mods.many .tm-mod.new { font-size: max(4em, 22px); }
+/* The modifiers carried over from earlier rounds: still active, so still a warning sign (amber), but
+   on a neutral card, so the red of the newest one and of a behind-pace figure stands out. */
+.tm-mod.old { background: #171717; box-shadow: inset .3em 0 0 #4a4a4a, inset 0 0 0 2px #262626; }
+.tm-mod.old > .ico { color: var(--here); }
 .tm-mod.more { background: none; box-shadow: none; padding: 0; color: var(--dim); font-size: max(1.6em, 12px); }
 .tm-none { font: 600 max(1.6em, 11px)/1.2 Inter, system-ui, sans-serif; color: var(--dim); }
 .tm-strip { flex: none; display: flex; align-items: center; gap: 1.4em; min-width: 0; margin-top: 1.4em; padding-top: 1em; border-top: 2px solid var(--rule); }
@@ -257,10 +265,21 @@
 .tm-modline .lab { font-size: .8em; margin-right: .4em; }
 .tm-modline { margin-top: .8em; font: 600 max(1.5em, 11px)/1.3 Inter, system-ui, sans-serif; color: var(--dim); }
 .tm-stats { min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
-.tm-stat-head { flex: none; display: grid; grid-template-columns: 2.8em minmax(0, .9fr) max(8em, 52px) minmax(18em, 1.6fr); column-gap: 1.2em; padding-bottom: .3em; font: 600 max(1.2em, 10px)/1.1 Inter, system-ui, sans-serif; color: var(--faint); }
+/* A row: icon, name (its range and best dim under it), median large, the verdict pill beside it, chart. */
+.tm-stat-head { flex: none; display: grid; grid-template-columns: 2.8em minmax(0, .9fr) max(8em, 52px) max(11em, 100px) minmax(16em, 1.4fr); column-gap: 1.2em; padding-bottom: .3em; font: 600 max(1.2em, 10px)/1.1 Inter, system-ui, sans-serif; color: var(--faint); }
 .tm-stat-head > span:first-child { grid-column: 3; justify-self: end; }
-.tm-stat-head > span:last-child { grid-column: 4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tm-stat-row { flex: none; display: grid; grid-template-columns: 2.8em minmax(0, .9fr) max(8em, 52px) minmax(18em, 1.6fr); grid-template-areas: "ico sx med chart"; align-items: center; column-gap: 1.2em; padding: .6em 0; border-bottom: 2px solid var(--rule); }
+.tm-stat-head > span:last-child { grid-column: 5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tm-stat-row { flex: none; display: grid; grid-template-columns: 2.8em minmax(0, .9fr) max(8em, 52px) max(11em, 100px) minmax(16em, 1.4fr); grid-template-areas: "ico sx med verdict chart"; align-items: center; column-gap: 1.2em; padding: .6em 0; border-bottom: 2px solid var(--rule); }
+/* The verdict: one toned pill, about the size of the row's name, read from a metre. */
+.tm-verdict { grid-area: verdict; justify-self: start; display: inline-flex; align-items: center; gap: .25em; max-width: 100%; padding: .22em .5em; border-radius: .45em; background: #1c1c1c; font: 800 max(1.8em, 14px)/1.05 Inter, system-ui, sans-serif; font-style: normal; font-variant-numeric: tabular-nums; color: var(--even); }
+/* A long verdict ("flat · consistent") takes two lines in its narrow column rather than being cut. */
+.tm-verdict:not(:has(svg)) { white-space: normal; }
+.tm-verdict:has(svg) { white-space: nowrap; }
+.tm-verdict.good { color: var(--good); background: color-mix(in srgb, var(--good) 15%, #111); }
+.tm-verdict.bad { color: var(--bad); background: color-mix(in srgb, var(--bad) 15%, #111); }
+.tm-verdict.none { background: none; padding: 0; }
+.tm-verdict > .tm-arrow { flex: none; width: .85em; height: .85em; margin: 0; stroke-width: 2.2; }
+.tm-verdict.sm { font-size: max(1.45em, 12px); }
 .tm-stat-row > .ico { grid-area: ico; width: 2.8em; height: 2.8em; }
 .tm-sx { grid-area: sx; min-width: 0; display: flex; flex-wrap: wrap; align-content: center; gap: .3em .8em; }
 /* The name on its own line; the small lines under it share a line where there is room. */
@@ -270,60 +289,52 @@
 .tm-sx > span { font: 800 2.1em/1.08 Inter, system-ui, sans-serif; color: var(--ink); overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
 .tm-sx > small { font: 600 max(1.35em, 10px)/1.2 Inter, system-ui, sans-serif; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tm-stat-row > b { grid-area: med; justify-self: end; font: 800 3em/1 "Inter Tight", Inter, sans-serif; font-variant-numeric: tabular-nums; color: var(--ink); }
-/* The chart with the first and last trials' times at its ends, and its caption: the trend (which way
-   times move). */
+/* The chart with the first and last trials' times at its ends. */
 .tm-cx { grid-area: chart; min-width: 0; display: flex; flex-direction: column; gap: .3em; }
 .tm-cw { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: .5em; min-width: 0; }
 .tm-cw > span { font: 700 max(1.25em, 10px)/1 Inter, system-ui, sans-serif; font-variant-numeric: tabular-nums; color: var(--soft); }
-.tm-cap { display: flex; gap: .2em .8em; min-width: 0; font: 700 max(1.3em, 10px)/1.1 Inter, system-ui, sans-serif; color: var(--dim); white-space: nowrap; }
-.tm-cap > * { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
-.tm-trend { font-style: normal; color: var(--even); }
-/* How the last few trials scatter, over the same window as the range beside it. */
-.tm-cons { font-style: normal; font-weight: 800; color: var(--even); white-space: nowrap; }
-.tm-cons.good { color: var(--good); }
-/* The best, neutral, at the caption's right end. */
-.tm-agg { margin-left: auto; color: var(--faint); }
 /* This run's end value, "avg of 2" under it when it had several rooms of the type. */
 .tm-end { display: flex; flex-direction: column; align-items: flex-end; gap: .15em; }
 .tm-end > small { font: 700 max(.8em, 9px)/1 Inter, system-ui, sans-serif; color: var(--faint); white-space: nowrap; }
 .tm-stats:not(.dense) .tm-sx > small { white-space: normal; }
 .tm-keyico { width: 1.2em; height: 1.2em; vertical-align: -.25em; }
 .tm-arrow { width: 1em; height: 1em; margin-right: .3em; vertical-align: -.12em; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.tm-trend.good { color: var(--good); }
-.tm-trend.bad { color: var(--bad); }
 .tm-stat-row.whole > b { font-size: 2.7em; }
 .tm-chart { display: block; width: 100%; height: 5.4em; overflow: visible; }
-.tm-cx.none .tm-cap { justify-content: flex-end; }
-/* The summary's room types, grouped by floor. */
-.tm-sfloor { flex: none; margin-top: .8em; padding-bottom: .2em; font: 700 max(1.2em, 10px)/1.2 Inter, system-ui, sans-serif; letter-spacing: .1em; text-transform: uppercase; color: var(--faint); }
+/* The summary's room types, grouped by floor; each group's header carries the floor's own median and
+   verdict. In a long run the headers open their floor (one at a time). */
+.tm-sfloor { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: .3em 1em; margin-top: .8em; padding-bottom: .2em; font: 700 max(1.2em, 10px)/1.2 Inter, system-ui, sans-serif; color: var(--faint); }
+.tm-sfn { letter-spacing: .1em; text-transform: uppercase; }
+.tm-sff { display: inline-flex; align-items: center; gap: .5em; }
+.tm-sff > small { font: inherit; color: var(--faint); }
+.tm-sff > b { font: 800 max(1.6em, 13px)/1 "Inter Tight", Inter, sans-serif; font-variant-numeric: proportional-nums; color: var(--soft); }
+.tm-more { margin-left: auto; font: 700 max(1.2em, 11px)/1.2 Inter, system-ui, sans-serif; color: var(--dim); white-space: nowrap; }
+.tap { cursor: pointer; border-radius: .4em; }
+.tm-sfloor.tap, .tm-fhead.tap { min-height: 32px; }
+.tm-sfloor.shut, .tm-fhead.shut { border-bottom: 2px solid var(--rule); padding-bottom: .35em; }
+.tm-sfloor.shut .tm-more, .tm-fhead.shut .tm-more { color: var(--soft); }
+.tm-fhead > .tm-more { flex: none; font-size: .62em; }
+/* The whole run's row, in the narrower left column: its verdict under its name, the chart beside. */
+.tm-stat-row.whole { grid-template-columns: 2.8em minmax(0, 1fr) max(8em, 52px) minmax(12em, 1.2fr); grid-template-areas: "ico sx med chart" "ico verdict med chart"; row-gap: .4em; }
+.tm-stat-head.whole { grid-template-columns: 2.8em minmax(0, 1fr) max(8em, 52px) minmax(12em, 1.2fr); }
+.tm-stat-head.whole > span:last-child { grid-column: 1 / 3; grid-row: 1; }
+.tap:focus-visible { outline: 2px solid var(--soft); outline-offset: 2px; }
 .tm-stats.dense .tm-sfloor { margin-top: .5em; }
 .tm-stats.dense .tm-sx { gap: .1em .8em; }
-.tm-stats.dense .tm-sx > span { font-size: max(1.7em, 14px); -webkit-line-clamp: 1; line-clamp: 1; }
+.tm-stats.dense .tm-sx > span { display: block; font-size: max(1.7em, 14px); white-space: nowrap; text-overflow: ellipsis; }
 .tm-stats.dense .tm-sx > small { font-size: max(1.25em, 10px); }
 .tm-stats.dense .tm-stat-row > b { font-size: 2.4em; }
 .tm-stats.dense .tm-stat-row.whole > b { font-size: 2.6em; }
 .tm-stats.dense .tm-stat-row > .ico { width: 2.2em; height: 2.2em; }
-/* Dense: the chart's caption (the trend, short, and the best) stands beside the chart, not under it. */
 @container app (min-width: 601px) {
-  /* The charts get the width: a narrow name column, the caption beside the chart narrow too. */
-  .tm-stats.dense .tm-stat-row, .tm-stats.dense .tm-stat-head { grid-template-columns: 2.2em minmax(0, 1.1fr) max(5.4em, 42px) minmax(20em, 1.9fr); column-gap: .9em; }
+  /* Dense: a narrow name column, so the charts keep their width beside the verdict. */
+  .tm-stats.dense .tm-stat-row, .tm-stats.dense .tm-stat-head { grid-template-columns: 2.2em minmax(0, 1fr) max(5.4em, 42px) max(9.5em, 84px) minmax(14em, 1.5fr); column-gap: .9em; }
   .tm-stats.dense .tm-stat-row { padding: .3em 0; }
 }
-.tm-stats:not(.dense) .tm-cap { flex-wrap: wrap; white-space: normal; }
-.tm-stats.dense .tm-cx { flex-direction: row; align-items: center; gap: .6em; }
-.tm-stats.dense .tm-cw { flex: 1 1 auto; }
-.tm-stats.dense .tm-cap { flex: none; width: 8.8em; flex-direction: column; align-items: flex-end; gap: .25em; }
-.tm-stats.dense .tm-agg { margin-left: 0; }
-.tm-stats.dense .tm-tw { display: none; }
-.tm-stats.dense .tm-chart { height: 3.2em; }
-.tm-stats.dense .tm-cap { font-size: max(1.2em, 10px); }
-/* A landscape tablet: the caption goes under the chart on one line, so the chart takes the column's
-   whole width (about twice what it had beside the caption). */
+.tm-stats.dense .tm-chart { height: 3.4em; }
+.tm-stats.dense .tm-verdict { font-size: max(1.6em, 13px); }
 @container app (orientation: landscape) and (min-width: 601px) {
-  .tm-stats.dense .tm-cx { flex-direction: column; align-items: stretch; gap: 0; }
-  .tm-stats.dense .tm-cap { width: auto; flex-direction: row; align-items: baseline; gap: .8em; line-height: 1; }
-  .tm-stats.dense .tm-agg { margin-left: auto; }
-  .tm-stats.dense .tm-chart { height: 2.75em; }
+  .tm-stats.dense .tm-chart { height: 3.2em; }
   .tm-stats.dense .tm-stat-row { padding: .2em 0; }
   /* The floor headers' second line of deltas costs height: the rooms under them sit closer. */
   .tm-fhead { margin-top: .6em; }
@@ -353,10 +364,28 @@
 .tm-pboss { display: flex; align-items: center; gap: .6em; margin-top: .4em; font: 700 max(1.7em, 13px)/1.2 Inter, system-ui, sans-serif; color: var(--soft); }
 .tm-pboss > .ico { width: 1.5em; height: 1.5em; }
 .tm-pboss > b { margin-left: auto; font: 800 1.3em/1 "Inter Tight", Inter, sans-serif; font-variant-numeric: tabular-nums; color: var(--ink); }
+/* A long run's plan: the floor about to be played leads, largest; the later floors are compact cards
+   beside it, their ranked types on a line or two. */
+.tm-pgrid.compact { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
+.tm-pfloor.tm-plead { box-shadow: inset 0 0 0 2px #3a3a3a; }
+.tm-pside { min-width: 0; display: flex; flex-direction: column; gap: 1.2em; }
+.tm-pfloor.tm-pcompact { flex: 1 1 auto; gap: .6em; padding: 1em 1.4em; }
+.tm-pmini { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .5em 1.4em; }
+.tm-pi { display: inline-flex; align-items: center; gap: .35em; min-width: 0; font: 700 max(1.8em, 14px)/1.2 Inter, system-ui, sans-serif; color: var(--soft); white-space: nowrap; }
+.tm-pi > i { font: 800 .85em/1 "Inter Tight", Inter, sans-serif; font-style: normal; color: var(--dim); }
+.tm-pi > i:empty { display: none; }
+.tm-pi > .ico { flex: none; width: 1.2em; height: 1.2em; }
+.tm-pi > b { font: 800 1.15em/1 "Inter Tight", Inter, sans-serif; font-variant-numeric: proportional-nums; color: var(--ink); }
+.tm-pi.tm-pidim, .tm-pi.tm-pidim > b { color: var(--dim); }
+/* The boss closes the floor's line, after a little gap. */
+.tm-pi.tm-piboss { margin-left: .4em; }
 .tm-pempty { margin-top: 2em; display: flex; flex-direction: column; gap: .6em; padding: 2em 2.2em; border-radius: .8em; background: #111; box-shadow: inset 0 0 0 2px #262626; }
 .tm-pempty b { font: 800 max(4em, 24px)/1.1 "Inter Tight", Inter, sans-serif; color: var(--ink); }
 .tm-pempty span { font: 600 max(2em, 15px)/1.35 Inter, system-ui, sans-serif; color: var(--soft); }
 .tm-chart .ln { fill: none; stroke: #b0b0b0; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+/* The line takes the trend's tone: falling green, rising red, flat grey. */
+.tm-chart .ln.good { stroke: color-mix(in srgb, var(--good) 80%, #b0b0b0); }
+.tm-chart .ln.bad { stroke: color-mix(in srgb, var(--bad) 80%, #b0b0b0); }
 .tm-chart .md { fill: none; stroke: #8a8a8a; stroke-width: 1.5; stroke-dasharray: 5 4; vector-effect: non-scaling-stroke; }
 .tm-chart .dot { fill: none; stroke: #b0b0b0; stroke-width: 5px; stroke-linecap: round; vector-effect: non-scaling-stroke; }
 .tm-chart .dot.cur { stroke: var(--ink); stroke-width: 11px; }
@@ -436,7 +465,9 @@
   .tm-pboss { font-size: max(2.4em, 17px); padding-top: .2em; }
 }
 @container app (orientation: portrait) and (min-width: 601px) {
-  .tm-pgrid { grid-template-columns: minmax(0, 1fr); }
+  .tm-pgrid, .tm-pgrid.compact { grid-template-columns: minmax(0, 1fr); }
+  /* Stacked, the lead floor and the compact ones keep their own heights. */
+  .tm-pgrid.compact { align-content: start; }
 }
 
 /* A short landscape window (a phone on its side): the summary scrolls rather than cut its rows. */
@@ -484,7 +515,8 @@
   .tm-big.longer { font-size: min(26cqh, 21cqw); }
   .tm-strip { flex: 1 0 auto; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: .8em; }
   .tm-strip .tm-chips { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8em; }
-  .tm-strip .tm-chip { font-size: max(2.4em, 17px); padding: .55em .7em; }
+  /* A chip's "best" tag wraps under its time rather than touch the chip's edge. */
+  .tm-strip .tm-chip { font-size: max(2.4em, 17px); padding: .55em .7em; flex-wrap: wrap; row-gap: .3em; }
   .tm-mod.new { font-size: max(5.4em, 26px); }
   .tm-hero.sum .tm-name { flex-direction: column; align-items: flex-start; }
   .tm-hero.sum > .tm-bests { order: 3; flex: 0 0 100%; margin-left: 0; }
@@ -493,7 +525,7 @@
   .tm-strip.live .tm-chips { min-height: 0; }
   .tm-tile.side:has(> .tm-floor) { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 1.6em; row-gap: .6em; align-content: start; }
   .tm-tile.side > .tm-floor { grid-row: 1 / span 3; padding: 0 1.6em 0 0; border-bottom: 0; border-right: 2px solid var(--rule); }
-  .tm-pgrid { grid-template-columns: minmax(0, 1fr); }
+  .tm-pgrid, .tm-pgrid.compact { grid-template-columns: minmax(0, 1fr); }
   .tm-stats.dense .tm-stat-row > b, .tm-stats.dense .tm-stat-row.whole > b { font-size: max(2.4em, 18px); }
   .tm-stats.dense .tm-stat-row > .ico { width: max(2.2em, 20px); height: max(2.2em, 20px); }
   .tm-stats.dense .tm-chart { height: max(5em, 32px); }
@@ -502,7 +534,9 @@
   .tm-vs > b { font-size: max(3.4em, 20px); }
   .tm-seg { grid-template-columns: auto minmax(0, 1fr) auto max(3.4em, 44px); }
   .tm-seg > small { display: none; }
-  .tm-stat-row { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "ico sx med" "chart chart chart"; row-gap: .6em; }
+  /* Fixed median and verdict columns, so the medians line up from row to row. */
+  .tm-stat-row, .tm-stat-row.whole, .tm-stats.dense .tm-stat-row { grid-template-columns: auto minmax(0, 1fr) 58px 112px; grid-template-areas: "ico sx med verdict" "chart chart chart chart"; row-gap: .6em; }
+  .tm-verdict, .tm-stats.dense .tm-verdict { font-size: max(1.8em, 14px); }
   .tm-stat-row > .ico { width: max(2.8em, 20px); height: max(2.8em, 20px); }
   .tm-sx > span { font-size: max(2.1em, 14px); }
   .tm-stat-row > b { font-size: max(3em, 18px); }
@@ -510,4 +544,8 @@
   .tm-stat-head { grid-template-columns: minmax(0, 1fr) auto; }
   .tm-stat-head > span:first-child { grid-column: 2; grid-row: 1; }
   .tm-stat-head > span:last-child { grid-column: 1; grid-row: 1; }
+  /* The whole run's header: what the arrow measures on the left, "median" on the right. */
+  .tm-stat-head.whole { grid-template-columns: minmax(0, 1fr) auto; column-gap: 1em; }
+  .tm-stat-head.whole > span:first-child { grid-column: 2; }
+  .tm-stat-head.whole > span:last-child { grid-column: 1; }
 }

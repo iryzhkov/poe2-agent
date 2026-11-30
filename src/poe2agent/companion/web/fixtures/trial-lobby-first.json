@@ -251,7 +251,9 @@
    },
    "version": "Example League · patch 0.4",
    "trials": 0,
-   "floors": []
+   "floors": [],
+   "next": null,
+   "compact": false
   },
   "actDots": [
    {

@@ -247,6 +247,7 @@
    },
    "checkpoint": {
     "label": "round 6 end",
+    "split": "Round 6 split",
     "seconds": 733,
     "best": 739,
     "delta": -6,
@@ -257,6 +258,7 @@
    },
    "target": {
     "label": "best attempt",
+    "floor": null,
     "seconds": 963,
     "which": "class",
     "whichWords": "best Stormweaver"

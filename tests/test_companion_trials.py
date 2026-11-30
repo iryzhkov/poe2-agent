@@ -442,10 +442,12 @@ def test_the_live_run_is_compared_with_the_best_run_at_its_last_room_exit(tmp_pa
     trial = live_state(companion.tracker, SHIPPED, now=stamp("01:21:50", hours=6))["trial"]
     # The fastest earlier run to the floor's end (the slow=0 one) left its second room 152 s in; this
     # run left it at 212 s.
-    assert trial["checkpoint"] == {"label": "room 2 exit", "seconds": 212, "best": 152, "delta": 60, "band": 2, "tone": "bad",
-                                   "which": "class", "whichWords": "best Sorceress"}
+    # The header names the boundary as a split, so it never reads as the room being played.
+    assert trial["checkpoint"] == {"label": "room 2 exit", "split": "Room 2 split", "seconds": 212, "best": 152, "delta": 60, "band": 2,
+                                   "tone": "bad", "which": "class", "whichWords": "best Sorceress"}
     assert trial["best"]["overall"] == 743
-    assert trial["target"] == {"label": "best run", "seconds": 743, "which": "class", "whichWords": "best Sorceress"}, "the floor-end caption"
+    assert trial["target"] == {"label": "best run", "floor": None, "seconds": 743, "which": "class", "whichWords": "best Sorceress"}, \
+        "the floor-end caption"
 
 
 def test_a_finished_floor_is_compared_with_the_best_run_at_the_floor_end_and_its_median(tmp_path):
@@ -459,8 +461,9 @@ def test_a_finished_floor_is_compared_with_the_best_run_at_the_floor_end_and_its
     trial = live_state(companion.tracker, SHIPPED, now=stamp("01:30:40", hours=6))["trial"]
     assert trial["floor"]["done"]
     # 10 s behind the best run at the floor's end is red: a best gets no share-wide band.
-    assert trial["checkpoint"] == {"label": "floor 1 end", "seconds": 753, "best": 743, "delta": 10, "band": 2, "tone": "bad",
-                                   "which": "class", "whichWords": "best Sorceress"}
+    assert trial["checkpoint"] == {"label": "floor 1 end", "split": "Floor 1 split", "seconds": 753, "best": 743, "delta": 10, "band": 2,
+                                   "tone": "bad", "which": "class", "whichWords": "best Sorceress"}
+    assert trial["target"] is None, "the one floor's end is behind the run: no caption to chase"
     # The floor's coloured result is against the median floor (803, 783, 763, 743 and this 753), in
     # the band the header's rooms-so-far figure had.
     assert trial["floor"]["par"] == {"median": 763, "band": trial["pace"]["band"], "delta": -10, "tone": "even"}
@@ -486,7 +489,7 @@ def test_vs_best_prefers_the_best_run_of_the_same_class_and_says_which(tmp_path)
     other = companion_for(tmp_path / "c", _joined(log, monk))
     trial = live_state(other.tracker, SHIPPED, now=stamp("01:21:50", hours=7))["trial"]
     assert (trial["checkpoint"]["best"], trial["checkpoint"]["which"], trial["checkpoint"]["whichWords"]) == (122, "overall", "best overall")
-    assert trial["target"] == {"label": "best run", "seconds": 713, "which": "overall", "whichWords": "best overall"}
+    assert trial["target"] == {"label": "best run", "floor": None, "seconds": 713, "which": "overall", "whichWords": "best overall"}
 
 
 def _joined(*logs: TrialLog) -> TrialLog:
@@ -738,6 +741,105 @@ def test_runs_of_another_league_version_are_never_compared(tmp_path, monkeypatch
     compare = trials.Comparison(newer, companion.trials._comparable(newer))
     assert compare.whole() == {"overall": None, "class": None}
     assert trials.summary(newer, compare)["first"]
+
+
+def test_checkpoints_are_named_as_splits():
+    assert trials.split_words("room 3 exit") == "Room 3 split"
+    assert trials.split_words("round 6 end") == "Round 6 split"
+    assert trials.split_words("floor 1 end") == "Floor 1 split"
+
+
+def test_a_rows_verdict_is_its_trend_else_its_consistency():
+    # The trend measures the recent half's median against the earlier half's, not the chart's ends:
+    # 1400 → 1060 at the ends is −5:40, but the halves' medians are 1300 and 1068, −3:52.
+    series = [1400, 1300, 1200, 1100, 1068, 1060]
+    assert trials.trend_change(series) == 1068 - 1300
+    row = trials.stats(series, series)
+    assert row["verdict"] == {"kind": "faster", "tone": "good", "by": -232, "flat": False}
+    assert trials.stats([80, 80, 100, 100], [80, 80, 100, 100])["verdict"]["kind"] == "slower"
+    assert trials.stats([60, 61, 60, 61], [60, 61, 60, 61])["verdict"] == {"kind": "consistent", "tone": "good", "by": None, "flat": True}
+    assert trials.stats([60, 70, 60, 70], [60, 70, 60, 70])["verdict"] == {"kind": "varies", "tone": "even", "by": 5, "flat": True}
+    # Too few trials for a trend: the consistency alone; one trial says nothing.
+    assert trials.stats([60, 61], [60, 61])["verdict"] == {"kind": "consistent", "tone": "good", "by": None, "flat": False}
+    assert trials.stats([60], [60])["verdict"] is None and trials.stats([], [])["verdict"] is None
+
+
+BOSS3 = ("Beware the scorpion's sting.", "This was the end of the Trial in my time... But I sense another being resides here.")
+BOSS4 = ("This battle is our sacred duty.", "I understand now. Perhaps my purpose was to be here, to aid you in this, all along.")
+
+
+def four_floor_run(hours: int, slow: int = 0, floors: int = 4) -> TrialLog:
+    """A whole endgame run from 01:01:00 through Caverns, Ruins, Depths and the Abyss (or its first
+    floors): two rooms and the boss on each, the later floors slower; slow adds seconds to each room."""
+    log = TrialLog(hours=hours)
+    character(log, "01:00:00", named="Stormweaver", level=82)
+    log.zone("01:00:00", "G2_13", 65)
+    at = 3660
+    clock = lambda s: f"{s // 3600:02d}:{s // 60 % 60:02d}:{s % 60:02d}"  # noqa: E731
+    for number, boss in list(zip((1, 2, 3, 4), (BOSS1, BOSS2, BOSS3, BOSS4)))[:floors]:
+        log.zone(clock(at), f"Sanctum_{number}_Foyer_{min(number, 3)}", 80, seed=hours * 10 + number)
+        for line, seconds in (("Impressive endurance.", 30 + 10 * number), ("Good riddance.", 60 + 15 * number)):
+            at += seconds + slow
+            log.balbala(clock(at), line)
+        log.balbala(clock(at + 10), boss[0])
+        at += 60 + 20 * number
+        log.balbala(clock(at), boss[1])
+        at += 30
+    log.zone(clock(at), "G2_13", 65)
+    return log
+
+
+def test_a_four_floor_summary_opens_the_last_floor_and_heads_each_with_its_own_median(tmp_path):
+    companion = companion_for(tmp_path, _joined(*(four_floor_run(hours, slow) for hours, slow in ((1, 30), (3, 20), (5, 10), (7, 0)))))
+    store = companion.trials
+    last = store.get(4)
+    assert [floor["number"] for floor in last["data"]["floors"]] == [1, 2, 3, 4]
+    view = trials.summary(last, trials.Comparison(last, store._comparable(last)))
+    assert view["collapsed"] and view["openFloor"] == 4, "four floors: one open at a time, the last played"
+    rows = {row["key"]: row for row in view["floorRows"]}
+    assert list(rows) == ["floor1", "floor2", "floor3", "floor4"]
+    depths = rows["floor3"]
+    assert (depths["label"], depths["floor"], depths["trials"]) == ("Depths", 3, 4)
+    # Depths: two rooms of 60 and 105 s, the boss's 120 s, each run 2 × slow longer.
+    assert [point["seconds"] for point in depths["series"]] == [345, 325, 305, 285]
+    assert depths["verdict"]["kind"] == "faster" and depths["series"][-1]["current"]
+    assert {row["floor"] for row in view["types"]} == {1, 2, 3, 4}
+    assert [row["label"] for row in view["types"] if row["key"].startswith("boss")] == ["Rattlecage", "Terracotta Sentinels", "Ashar", "Zarokh"]
+    two = trials.summary(store.get(1), trials.Comparison(store.get(1), store._comparable(store.get(1))))
+    assert two["collapsed"] and two["openFloor"] == 4
+    short = floors_log(tmp_path / "two")
+    third = short.trials.get(3)
+    view = trials.summary(third, trials.Comparison(third, short.trials._comparable(third)))
+    assert not view["collapsed"] and view["openFloor"] == 2, "two floors fit: both open"
+
+
+def test_a_four_floor_lobby_leads_with_the_first_floor_and_keeps_the_rest_compact(tmp_path):
+    companion = companion_for(tmp_path, _joined(*(four_floor_run(hours, slow) for hours, slow in ((1, 30), (3, 20), (5, 10)))))
+    for row in companion.trials.recent():
+        companion.trials.dismiss(row["id"])
+    plan = live_state(companion.tracker, SHIPPED, now=stamp("01:00:00", hours=7))["trial"]
+    assert plan["phase"] == "plan" and plan["compact"] and plan["next"] == 1
+    assert [(floor["number"], floor["name"], floor["lead"]) for floor in plan["floors"]] == [
+        (1, "Caverns", True), (2, "Ruins", False), (3, "Depths", False), (4, "Abyss", False)]
+    assert plan["floors"][3]["boss"]["label"] == "Zarokh" and plan["floors"][2]["boss"]["label"] == "Ashar"
+    assert [room["type"] for room in plan["floors"][3]["rooms"]] == ["escape", "ritual"], "fastest first on every floor"
+    two = floors_log(tmp_path / "two")
+    for row in two.trials.recent():
+        two.trials.dismiss(row["id"])
+    plan = live_state(two.tracker, SHIPPED, now=stamp("01:10:00", hours=5) + 120)["trial"]
+    assert not plan["compact"] and plan["floors"][0]["lead"], "two floors: both full size, the first leading"
+
+
+def test_a_finished_floor_moves_the_run_clock_caption_to_the_next_floor_end(tmp_path):
+    log = _joined(*(four_floor_run(hours, slow) for hours, slow in ((1, 20), (3, 0))))
+    part = four_floor_run(5, 10)
+    part.lines = part.lines[: next(i for i, line in enumerate(part.lines) if "I knew you would succeed" in line) + 1]
+    companion = companion_for(tmp_path, _joined(log, part))
+    trial = live_state(companion.tracker, SHIPPED, now=stamp("01:05:00", hours=5))["trial"]
+    assert trial["floor"]["done"] and trial["checkpoint"]["split"] == "Floor 1 split"
+    # Floor 1's end is behind the run; the caption is the best run's time to the end of floor 2.
+    assert (trial["target"]["label"], trial["target"]["floor"]) == ("best to floor 2 end", 2)
+    assert trial["target"]["seconds"] == 40 + 75 + 80 + 30 + 50 + 90 + 100
 
 
 def test_statistics_helpers():

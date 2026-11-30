@@ -600,6 +600,12 @@
       "spread": 2,
       "consistent": true
      },
+     "verdict": {
+      "kind": "faster",
+      "tone": "good",
+      "by": -10,
+      "flat": false
+     },
      "trials": 9,
      "series": [
       {
@@ -681,6 +687,12 @@
       "spread": 6,
       "consistent": false
      },
+     "verdict": {
+      "kind": "faster",
+      "tone": "good",
+      "by": -28,
+      "flat": false
+     },
      "trials": 9,
      "series": [
       {
@@ -761,6 +773,12 @@
       "spread": 2,
       "consistent": true
      },
+     "verdict": {
+      "kind": "faster",
+      "tone": "good",
+      "by": -26,
+      "flat": false
+     },
      "trials": 9,
      "series": [
       {
@@ -840,6 +858,12 @@
       "high": 77,
       "spread": 6,
       "consistent": false
+     },
+     "verdict": {
+      "kind": "faster",
+      "tone": "good",
+      "by": -20,
+      "flat": false
      },
      "trials": 9,
      "series": [
@@ -922,6 +946,12 @@
       "spread": 10,
       "consistent": false
      },
+     "verdict": {
+      "kind": "faster",
+      "tone": "good",
+      "by": -32,
+      "flat": false
+     },
      "trials": 9,
      "series": [
       {
@@ -1001,6 +1031,12 @@
       "high": 95,
       "spread": 6,
       "consistent": false
+     },
+     "verdict": {
+      "kind": "faster",
+      "tone": "good",
+      "by": -30,
+      "flat": false
      },
      "trials": 9,
      "series": [
@@ -1082,6 +1118,12 @@
       "spread": 4,
       "consistent": false
      },
+     "verdict": {
+      "kind": "faster",
+      "tone": "good",
+      "by": -10,
+      "flat": false
+     },
      "trials": 9,
      "series": [
       {
@@ -1161,6 +1203,12 @@
       "high": 55,
       "spread": 3,
       "consistent": true
+     },
+     "verdict": {
+      "kind": "faster",
+      "tone": "good",
+      "by": -18,
+      "flat": false
      },
      "trials": 9,
      "series": [
@@ -1243,6 +1291,12 @@
       "spread": 7,
       "consistent": false
      },
+     "verdict": {
+      "kind": "faster",
+      "tone": "good",
+      "by": -36,
+      "flat": false
+     },
      "trials": 9,
      "series": [
       {
@@ -1322,6 +1376,12 @@
       "high": 149,
       "spread": 12,
       "consistent": false
+     },
+     "verdict": {
+      "kind": "faster",
+      "tone": "good",
+      "by": -32,
+      "flat": false
      },
      "trials": 9,
      "series": [
@@ -1403,6 +1463,12 @@
       "spread": 8,
       "consistent": false
      },
+     "verdict": {
+      "kind": "faster",
+      "tone": "good",
+      "by": -20,
+      "flat": false
+     },
      "trials": 9,
      "series": [
       {
@@ -1464,6 +1530,163 @@
      ]
     }
    ],
+   "floorRows": [
+    {
+     "key": "floor1",
+     "label": "Caverns",
+     "icon": "run",
+     "floor": 1,
+     "count": 9,
+     "median": 613,
+     "best": 562,
+     "spread": 169,
+     "consistency": "loose",
+     "trend": "faster",
+     "trendBy": -169,
+     "band": 20,
+     "recent": {
+      "trials": 5,
+      "low": 562,
+      "high": 613,
+      "spread": 26,
+      "consistent": true
+     },
+     "verdict": {
+      "kind": "faster",
+      "tone": "good",
+      "by": -169,
+      "flat": false
+     },
+     "trials": 9,
+     "series": [
+      {
+       "id": 3,
+       "seconds": 796,
+       "current": false
+      },
+      {
+       "id": 4,
+       "seconds": 756,
+       "current": false
+      },
+      {
+       "id": 5,
+       "seconds": 719,
+       "current": false
+      },
+      {
+       "id": 6,
+       "seconds": 675,
+       "current": false
+      },
+      {
+       "id": 7,
+       "seconds": 597,
+       "current": false
+      },
+      {
+       "id": 8,
+       "seconds": 613,
+       "current": false
+      },
+      {
+       "id": 9,
+       "seconds": 569,
+       "current": false
+      },
+      {
+       "id": 10,
+       "seconds": 568,
+       "current": false
+      },
+      {
+       "id": 11,
+       "seconds": 562,
+       "current": true,
+       "tone": "good",
+       "pb": true
+      }
+     ]
+    },
+    {
+     "key": "floor2",
+     "label": "Ruins",
+     "icon": "run",
+     "floor": 2,
+     "count": 9,
+     "median": 461,
+     "best": 381,
+     "spread": 126,
+     "consistency": "loose",
+     "trend": "faster",
+     "trendBy": -126,
+     "band": 20,
+     "recent": {
+      "trials": 5,
+      "low": 381,
+      "high": 461,
+      "spread": 40,
+      "consistent": false
+     },
+     "verdict": {
+      "kind": "faster",
+      "tone": "good",
+      "by": -126,
+      "flat": false
+     },
+     "trials": 9,
+     "series": [
+      {
+       "id": 3,
+       "seconds": 559,
+       "current": false
+      },
+      {
+       "id": 4,
+       "seconds": 544,
+       "current": false
+      },
+      {
+       "id": 5,
+       "seconds": 527,
+       "current": false
+      },
+      {
+       "id": 6,
+       "seconds": 477,
+       "current": false
+      },
+      {
+       "id": 7,
+       "seconds": 441,
+       "current": false
+      },
+      {
+       "id": 8,
+       "seconds": 406,
+       "current": false
+      },
+      {
+       "id": 9,
+       "seconds": 413,
+       "current": false
+      },
+      {
+       "id": 10,
+       "seconds": 381,
+       "current": false
+      },
+      {
+       "id": 11,
+       "seconds": 461,
+       "current": true,
+       "tone": "even"
+      }
+     ]
+    }
+   ],
+   "openFloor": 2,
+   "collapsed": false,
    "whole": {
     "key": "run",
     "label": "Whole run",
@@ -1482,6 +1705,12 @@
      "high": 1083,
      "spread": 44,
      "consistent": true
+    },
+    "verdict": {
+     "kind": "faster",
+     "tone": "good",
+     "by": -272,
+     "flat": false
     },
     "trials": 9,
     "series": [

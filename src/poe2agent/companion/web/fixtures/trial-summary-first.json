@@ -1176,6 +1176,7 @@
       "spread": null,
       "consistent": null
      },
+     "verdict": null,
      "trials": 1,
      "series": [
       {
@@ -1207,6 +1208,7 @@
       "spread": null,
       "consistent": null
      },
+     "verdict": null,
      "trials": 1,
      "series": [
       {
@@ -1238,6 +1240,7 @@
       "spread": null,
       "consistent": null
      },
+     "verdict": null,
      "trials": 1,
      "series": [
       {
@@ -1249,6 +1252,40 @@
      ]
     }
    ],
+   "floorRows": [
+    {
+     "key": "floor1",
+     "label": "Caverns",
+     "icon": "run",
+     "floor": 1,
+     "count": 1,
+     "median": 466,
+     "best": 466,
+     "spread": null,
+     "consistency": null,
+     "trend": null,
+     "trendBy": null,
+     "band": 20,
+     "recent": {
+      "trials": 1,
+      "low": 466,
+      "high": 466,
+      "spread": null,
+      "consistent": null
+     },
+     "verdict": null,
+     "trials": 1,
+     "series": [
+      {
+       "id": 1,
+       "seconds": 466,
+       "current": true
+      }
+     ]
+    }
+   ],
+   "openFloor": 1,
+   "collapsed": false,
    "whole": {
     "key": "run",
     "label": "Whole run",
@@ -1268,6 +1305,7 @@
      "spread": null,
      "consistent": null
     },
+    "verdict": null,
     "trials": 1,
     "series": [
      {

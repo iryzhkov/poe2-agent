@@ -243,6 +243,7 @@
    "checkpoint": null,
    "target": {
     "label": "best attempt",
+    "floor": null,
     "seconds": 522,
     "which": "class",
     "whichWords": "best Stormweaver"

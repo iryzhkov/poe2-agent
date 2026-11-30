@@ -116,6 +116,7 @@
    },
    "checkpoint": {
     "label": "room 2 exit",
+    "split": "Room 2 split",
     "seconds": 131,
     "best": 139,
     "delta": -8,
@@ -125,7 +126,8 @@
     "whichWords": "best Stormweaver"
    },
    "target": {
-    "label": "floor end",
+    "label": "best to floor 1 end",
+    "floor": 1,
     "seconds": 568,
     "which": "class",
     "whichWords": "best Stormweaver"

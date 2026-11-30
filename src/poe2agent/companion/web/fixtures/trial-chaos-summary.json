@@ -348,6 +348,12 @@
       "spread": 6,
       "consistent": false
      },
+     "verdict": {
+      "kind": "faster",
+      "tone": "good",
+      "by": -9,
+      "flat": false
+     },
      "trials": 5,
      "series": [
       {
@@ -405,6 +411,12 @@
       "spread": 16,
       "consistent": false
      },
+     "verdict": {
+      "kind": "faster",
+      "tone": "good",
+      "by": -18,
+      "flat": false
+     },
      "trials": 4,
      "series": [
       {
@@ -454,6 +466,12 @@
       "high": 105,
       "spread": 4,
       "consistent": true
+     },
+     "verdict": {
+      "kind": "consistent",
+      "tone": "good",
+      "by": null,
+      "flat": true
      },
      "trials": 4,
      "series": [
@@ -506,6 +524,12 @@
       "spread": 12,
       "consistent": false
      },
+     "verdict": {
+      "kind": "faster",
+      "tone": "good",
+      "by": -8,
+      "flat": false
+     },
      "trials": 4,
      "series": [
       {
@@ -537,6 +561,9 @@
      ]
     }
    ],
+   "floorRows": [],
+   "openFloor": null,
+   "collapsed": false,
    "whole": {
     "key": "run",
     "label": "Whole attempt",
@@ -555,6 +582,12 @@
      "high": 573,
      "spread": 34,
      "consistent": false
+    },
+    "verdict": {
+     "kind": "faster",
+     "tone": "good",
+     "by": -35,
+     "flat": false
     },
     "trials": 4,
     "series": [

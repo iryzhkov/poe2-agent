@@ -325,7 +325,8 @@
       "consistency": "loose",
       "band": 10
      },
-     "other": null
+     "other": null,
+     "lead": true
     },
     {
      "number": 2,
@@ -398,9 +399,12 @@
       "consistency": "loose",
       "band": 5,
       "confidence": "data"
-     }
+     },
+     "lead": false
     }
-   ]
+   ],
+   "next": 1,
+   "compact": false
   },
   "actDots": [
    {
