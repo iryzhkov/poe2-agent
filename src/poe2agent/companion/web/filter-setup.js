@@ -1,6 +1,6 @@
 "use strict";
 
-const SETUP_PROFILE_WAYSTONE_OVERRIDES = false;
+let SETUP_PROFILE_WAYSTONE_OVERRIDES = false;
 const setupProfileOverrides = draft => SETUP_PROFILE_WAYSTONE_OVERRIDES && draft?.flow === "mapping" && Boolean(draft.profile);
 const setupDraftKey = flow => "companion.filterSetup.v1." + flow;
 const setupTitle = flow => flow === "campaign" ? "Campaign setup" : "Mapping setup";
@@ -242,6 +242,7 @@ async function openSetup(wizard, flow) {
   try {
     const saved = readSetupDraft(flow);
     [wizard.metadata, wizard.info] = await Promise.all([filterRequest("schema"), filterRequest(setupOptionsPath(flow, saved))]);
+    SETUP_PROFILE_WAYSTONE_OVERRIDES = Boolean(wizard.metadata.profileWaystoneOverrides);
     if (saved) {
       restoreSetupDraft(wizard, saved);
       if (flow === "mapping" && saved.profile !== wizard.info.profile) wizard.stale = true;

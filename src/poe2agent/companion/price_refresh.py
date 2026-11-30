@@ -271,13 +271,14 @@ class ReloadPrompt:
                     if saved["session"] == session:
                         self.current = tuple(saved["current"])
                         self.seen = {tuple(key) for key in saved["seen"]}
+        warning = (warning or {}).get("reload") or warning
         if not is_town(area or "") or not rewrite or not warning:
             return None
         if warning.get("kind") != "reload" or warning.get("compiled") != rewrite.get("compiledAt"):
             return None
         key = (warning["plan"], rewrite["compiledAt"])
         if key != self.current:
-            if key in self.seen or (self.seen and rewrite["count"] <= rewrite["repeatItems"]):
+            if key in self.seen or rewrite["count"] < rewrite["repeatItems"]:
                 return None
             self.seen.add(key)
             self.current = key

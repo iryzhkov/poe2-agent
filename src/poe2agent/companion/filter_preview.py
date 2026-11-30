@@ -94,7 +94,7 @@ def _sample_bands(before, after, old_shared, new_shared, game, ladder=None):
 def _outcome(row):
     result = row["filter"]
     reason = ("Custom rule" if row["customOverride"] else "Base filter" if row["decidedByBase"] else
-              (result.get("comment") or "").removeprefix("poe2-agent rule: ").replace("-", " ").capitalize())
+              loot_policy.display_label(result.get("comment") or ""))
     reason = reason or ("Wanted item" if (row["filterTier"] or row["tier"]) == "wanted" else
                         (row["verdict"] or "").capitalize())
     return {

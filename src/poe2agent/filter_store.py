@@ -1463,7 +1463,7 @@ class PlanCompiler:
         report = []
         for index, row in enumerate(entries, 1):
             names = sorted(resolved.get(index, ()))
-            if not names:
+            if not names and not (section == "wanted_mods" and row in loot_policy.default_shared_policy()["jewellery"]["wanted_mods"]):
                 warnings.append(f"{section}[{index - 1}] resolved to no filter matches.")
             report.append({**row, "resolved": names})
         return report

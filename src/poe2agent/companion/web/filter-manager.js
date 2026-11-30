@@ -89,7 +89,7 @@ function priceRefreshMarkup(refresh) {
     const oldTier = move.old.join(", ").replaceAll("_", " ") || "default";
     const newTier = move.new.join(", ").replaceAll("_", " ") || "default";
     const price = move.price == null ? "" : " · " + move.price.toLocaleString() + " " + move.unit;
-    const source = move.source ? " · " + move.source : "";
+    const source = " · Price: " + ({ live: "current market", "last-good": "recent average", thin: "thin market", fixed: "no reliable price" }[move.source] || "no reliable price");
     return esc(move.item + " · " + oldTier + " → " + newTier + price + source);
   });
   const count = refresh.count + (refresh.count === 1 ? " item changed tier" : " items changed tier");

@@ -528,6 +528,12 @@ by act and Waystone Tier. Apply uses the same edit PIN, backups and profile hist
 as the filter manager. Select a new filter or reload an updated one in the game's
 Item Filter options.
 
+Unchanged shipped wanted modifiers that do not resolve in the installed game data appear in
+the resolved-modifier notes once rather than as first-use warnings. Custom entries still warn.
+Profile Waystone and Tablet overrides are disabled by the server switch
+`SETUP_PROFILE_WAYSTONE_OVERRIDES`; validation and the exported editor schema enforce it.
+Unique display tiers start at on-the-way.
+
 #### Settings and game terms
 
 | Key | Display label or game term | Default or meaning |

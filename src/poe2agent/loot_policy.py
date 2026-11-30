@@ -33,6 +33,7 @@ CRAFTING_CURRENCY = (
 )
 GEAR_CLASSES = SALVAGE_CLASSES | {"Amulets", "Rings", "Belts", "Jewels"}
 SHOW_LEVELS = tuple(level for level in styles.LEVELS if level != "hidden")
+SETUP_PROFILE_WAYSTONE_OVERRIDES = False
 PRICE_CONFIDENCE = {"min_volume": 1, "min_listings": 10, "history_hours": 48}
 UNIQUE_DETOUR = {"value": 1, "unit": "exalted"}
 EXTRA_SECTIONS = {"jewels", "unidentified", "gems", "gold", "flasks_and_charms", "chance_bases", "crafting_bases"}
@@ -578,6 +579,10 @@ def validate_policy(policy: Any) -> None:
     mapping = overrides.get("mapping") if isinstance(overrides, dict) else None
     if isinstance(mapping, dict) and "keep_search" in mapping:
         raise FilterError("policy.overrides.mapping.keep_search belongs in shared mapping settings.")
+    if not SETUP_PROFILE_WAYSTONE_OVERRIDES and isinstance(mapping, dict):
+        sections = [mapping, *(band.get("overrides", {}) for band in mapping.get("bands", []))]
+        if any({"waystones", "tablets"} & section.keys() for section in sections):
+            raise FilterError("Waystone and Tablet overrides are disabled. Use shared mapping settings.")
     validate_shared_policy(overrides)
     if "price_refresh" in overrides:
         raise FilterError("price_refresh belongs in shared settings.")
@@ -592,6 +597,17 @@ def validate_policy(policy: Any) -> None:
     from .loot_policy_schema import validate_document
 
     validate_document("policy", policy)
+
+
+def display_label(name: str) -> str:
+    """Human labels for generated rule reasons."""
+    name = name.removeprefix("poe2-agent rule: ").removeprefix("policy-")
+    for prefix, label in (("currency", "Currency"), ("reroll", "Reroll base"), ("top", "Top"),
+                          ("mapping", "Mapping"), ("crafting", "Crafting base"), ("chance", "Chance base"),
+                          ("unique", "Unique"), ("jewellery", "Jewellery"), ("unidentified", "Unidentified gear")):
+        if name.startswith(prefix):
+            return label
+    return re.sub(r"[-_]", " ", re.sub(r"[-_]\\d+.*$", "", name)).capitalize()
 
 
 def exact(names) -> dict:

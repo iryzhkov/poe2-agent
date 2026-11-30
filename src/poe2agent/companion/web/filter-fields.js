@@ -192,7 +192,13 @@ function filterRows(schema, value, path, context, inherited) {
   const bands = key === "bands";
   const action = bands ? "Add band" : key === "wanted" ? "Add wanted item" :
     key === "wanted_mods" ? "Add modifier" : "Add entry";
-  const rows = value.map((entry, index) => {
+  let previousArchetype = null;
+  const entries = value.map((entry, index) => ({ entry, index }));
+  if (key === "wanted_mods") entries.sort((a, b) => (a.entry.archetype || "Other").localeCompare(b.entry.archetype || "Other"));
+  const rows = entries.map(({ entry, index }) => {
+    const archetype = key === "wanted_mods" ? entry.archetype || "Other" : null;
+    const heading = archetype && archetype !== previousArchetype ? "<h4>" + esc(filterLabel(archetype)) + "</h4>" : "";
+    previousArchetype = archetype;
     const row = [...path, index];
     const remove = filterFieldAction("remove", row, "×", "Remove " + (bands ? "band " : "entry ") + (index + 1));
     if (!fields) {
@@ -211,7 +217,7 @@ function filterRows(schema, value, path, context, inherited) {
     const rowRole = bands ? ' role="row"' : "";
     const cellRole = bands ? ' role="cell"' : "";
     const removeCell = bands ? '<div role="cell">' + remove + "</div>" : remove;
-    return '<div class="fm-row fm-object-row"' + rowRole + '><div class="fm-row-fields"' + cellRole + ">" +
+    return heading + '<div class="fm-row fm-object-row"' + rowRole + '><div class="fm-row-fields"' + cellRole + ">" +
       visible.map(field => filterFields(fields[field], entry[field], [...row, field], context,
         inheritedRow?.[field], true)).join("") + addField + filterFieldErrors(row, context) +
       "</div>" + removeCell + "</div>";

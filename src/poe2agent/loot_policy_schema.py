@@ -39,6 +39,7 @@ def record(values):
 
 
 LEVEL = choice(policy.SHOW_LEVELS)
+UNIQUE_LEVEL = choice(level for level in policy.SHOW_LEVELS if level != "quiet")
 RARITY = choice(RARITIES)
 NAMES = array(TEXT)
 DEFENCE_MIX = choice("/".join(parts) for count in range(1, len(policy.DEFENCES) + 1)
@@ -77,7 +78,7 @@ MAPPING_BANDS = array(obj({
     "overrides": obj(MAPPING_VALUES),
 }, "from", "overrides"))
 SHARED_FIELDS = {
-    "campaign": obj({"currency": CURRENCY, "levels": obj(dict.fromkeys(policy.DEFAULT_GROUP_LEVELS, LEVEL)),
+    "campaign": obj({"currency": CURRENCY, "levels": obj({**dict.fromkeys(policy.DEFAULT_GROUP_LEVELS, LEVEL), "unique": UNIQUE_LEVEL}),
                      "jewellery": obj({"Rare": LEVEL, "Magic": LEVEL})}),
     "mapping": obj({
         **MAPPING_VALUES, "bands": MAPPING_BANDS,
@@ -87,7 +88,7 @@ SHARED_FIELDS = {
     }),
     "confidence": obj({"min_volume": integer(0, 10**9), "min_listings": integer(0, 10**9),
                        "history_hours": integer(1, 720)}),
-    "relics": obj({"rarities": array(RARITY), "unique_detour_at": WORTH, "levels": obj(dict.fromkeys(RARITIES, LEVEL))}),
+    "relics": obj({"rarities": array(RARITY), "unique_detour_at": WORTH, "levels": obj({**dict.fromkeys(RARITIES, LEVEL), "Unique": UNIQUE_LEVEL})}),
     "jewels": obj({"levels": obj({"Magic": LEVEL, "Rare": LEVEL})}),
     "unidentified": obj({"rules": array(obj({
         "item_tier": integer(1, 5), "tier": LEVEL, "classes": NAMES, "rarities": array(choice(["Magic", "Rare"])),
@@ -110,6 +111,12 @@ SHARED_FIELDS = {
         }, "class", "text")),
     }),
 }
+PROFILE_MAPPING_VALUES = {key: value for key, value in MAPPING_VALUES.items()
+                          if policy.SETUP_PROFILE_WAYSTONE_OVERRIDES or key not in {"waystones", "tablets"}}
+PROFILE_MAPPING_BANDS = array(obj({
+    "from": integer(1, MAX_WAYSTONE_TIER), "to": integer(2, MAX_WAYSTONE_TIER + 1),
+    "overrides": obj(PROFILE_MAPPING_VALUES),
+}, "from", "overrides"))
 SCHEMAS = {
     "shared": obj({**SHARED_FIELDS, "wanted": WANTED, "price_refresh": obj({
         "margin_percent": {"type": "number", "minimum": 0, "maximum": 100},
@@ -126,7 +133,7 @@ SCHEMAS = {
                 "crafting": obj({**WINDOW, "action": choice(policy.ACTIONS)}, "action"),
             }),
             "wanted": WANTED,
-            "overrides": obj({**SHARED_FIELDS, "mapping": obj({**MAPPING_VALUES, "bands": MAPPING_BANDS})}),
+            "overrides": obj({**SHARED_FIELDS, "mapping": obj({**PROFILE_MAPPING_VALUES, "bands": PROFILE_MAPPING_BANDS})}),
         }),
         "anyOf": [{"required": ["campaign"]}, {"required": ["overrides"],
                    "properties": {"overrides": {"required": ["mapping"]}}}],

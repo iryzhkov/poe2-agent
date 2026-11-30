@@ -445,6 +445,7 @@ def manager_routes(companion, write, read_body):
                         "signal": {"levels": loot_policy_styles.LEVELS, "categories": loot_policy_styles.CATEGORIES,
                                    "rarities": loot_policy_styles.RARITY_COLOURS},
                         "presets": PRESETS, "baseFilters": desk.base_options(),
+                        "profileWaystoneOverrides": loot_policy.SETUP_PROFILE_WAYSTONE_OVERRIDES,
                     })
                 if action == "profiles":
                     selection = loaded()
