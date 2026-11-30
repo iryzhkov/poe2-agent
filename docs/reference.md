@@ -671,7 +671,7 @@ base catalogue from game data 0.5.5.10. It exercises all 705 generated blocks an
 rendered Thesis and Omen labels. Mapping samples have zero unmatched drops; 19 samples have no
 search opinion, below the 25% warning target. First compilation produces zero warnings. The
 filter has 705 blocks and 382,923 bytes. Generated samples and the two campaign market
-probes have zero disagreements. Prices are assigned only to base names that match a rule's
+probes have zero disagreements. Exchange prices are assigned only to base names that match a rule's
 item class, and search compilation retains every class for duplicate base names. With upstream NeverSink Regular at
 `1fc5b3ab99644388263fc991f832d9fac24a1f5d`, it has 1,157 blocks and 635,624 bytes.
 Set `LOOT_PROBE_BASE` to an isolated copy of that filter when running the probe to repeat

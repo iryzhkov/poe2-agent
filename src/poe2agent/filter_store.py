@@ -1089,7 +1089,8 @@ class PlanCompiler:
             allowed = {name.lower() for name in only_bases}
             chosen = [item for item in chosen if item["name"].lower() in allowed]
         known = self.store.game.base_names
-        if rule.get("generated") and (gate := rule_block(rule, None, None).get("Class")):
+        # Exchange bases can be pruned by class. Unique prices use their separate catalogue.
+        if rule.get("generated") and not price.get("unique_base") and (gate := rule_block(rule, None, None).get("Class")):
             allowed = {info["name"] for info in self.store.game.bases
                        if condition_holds(gate, FilterItem(info["itemClass"], info["name"]))}
             chosen = [item for item in chosen if item["name"] in allowed or item["name"] not in known]

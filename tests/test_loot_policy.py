@@ -328,7 +328,7 @@ def test_mapping_fragments_use_their_own_floor(store, ladder, unique_floor, reli
     ]
     rows = compare_policy(plan, compiler, samples)
     assert [row["tier"] for row in rows] == ["quiet", "hidden", "hidden", unique_tier, relic_tier]
-    assert not any(row["disagreements"] for row in rows)
+    assert not any(row["disagreements"] for row in rows), rows
 
 
 @pytest.mark.parametrize("value, error", [
