@@ -296,11 +296,13 @@ class Companion:
 
     def _watchdog_refresh(self):
         snapshot = self.economy_snapshotter.last_result
+        fetched = economy_snapshots.last_fetch()
+        live = (snapshot is None and fetched is None or
+                not settings.get("economy.hourly_snapshots") and time.time() - (fetched or 0) > 86400)
 
         def policy(name):
             return price_refresh.refresh(
-                self.filter_stage, self.price_previews, snapshot, profile=name,
-                live=snapshot is None and economy_snapshots.last_fetch() is None,
+                self.filter_stage, self.price_previews, None if live else snapshot, profile=name, live=live,
             ).get(name, {})
 
         return filter_watchdog.refresh(trigger="game start", policy_refresh=policy)
@@ -450,13 +452,17 @@ class Companion:
         state = snapshot(self.tracker, self.content, filter_stage=self.filter_stage)
         process = self.game_process.running()
         warning = state.get("filterWarning")
-        if warning and warning["kind"] == "reload":
-            refresh = price_refresh.read_state(PlanStore(), warning["plan"]).get("lastRewrite")
-            if refresh and refresh.get("compiledAt") == warning["compiled"]:
-                state["filterWarning"] = None
+        reload_warning = warning if warning and warning["kind"] == "reload" else (warning or {}).get("reload")
+        if reload_warning:
+            refresh = price_refresh.read_state(PlanStore(), reload_warning["plan"]).get("lastRewrite")
+            if refresh and refresh.get("compiledAt") == reload_warning["compiled"]:
+                if warning is reload_warning:
+                    state["filterWarning"] = None
+                else:
+                    warning.pop("reload")
                 if process is not False:
                     state["priceReload"] = self.price_prompt.message(
-                        refresh, warning, self.tracker.area, self.tracker.game_start
+                        refresh, reload_warning, self.tracker.area, self.tracker.game_start
                     )
         state["game"].update(
             process=process,

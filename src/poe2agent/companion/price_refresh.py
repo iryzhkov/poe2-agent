@@ -290,7 +290,7 @@ def refresh_profile(desk, plan, shared, previews, *, snapshot=None, compiler_opt
     order = {entry["rule"]["name"]: index for index, entry in enumerate(ranges)}
     restarted = False
     try:
-        if stale_input(desk.plans, profile, path.stat().st_mtime):
+        if stale_input(desk.plans, profile, path.stat().st_mtime, path):
             raise MergeError("Filter inputs changed.")
         text = _merge(old, built, rules, after, order)
     except MergeError:

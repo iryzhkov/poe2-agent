@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from .. import paths, settings
-from ..filter_store import Milestones, PlanStore, describe_level
+from ..filter_store import DATA_VERSION_HEADER, Milestones, PlanStore, describe_level
 from ..library import AreaLadder
 
 logger = logging.getLogger(__name__)
@@ -49,9 +49,19 @@ def _mtime(path: Path) -> float | None:
         return None
 
 
-def stale_input(plans, name, compiled):
+def stale_input(plans, name, compiled, output=None):
     if compiled is None:
         return "Filter has not been compiled"
+    if output is not None:
+        try:
+            with output.open(encoding="utf-8", errors="replace") as file:
+                recorded = next((line.removeprefix(DATA_VERSION_HEADER).strip()
+                                 for _, line in zip(range(4), file)
+                                 if line.startswith(DATA_VERSION_HEADER)), None)
+        except OSError:
+            recorded = None
+        if recorded is not None and recorded != (paths.active_version() or {}).get("id"):
+            return "Game data changed"
     inputs = (
         ("Profile changed", plans._path(name)),
         ("Shared settings changed", plans.dir / plans.SHARED_FILE),
@@ -156,19 +166,21 @@ class FilterStage:
             return {"kind": "unplanned", "filter": name, "source": loaded["source"], "planned": sorted(outputs)}
         compiled, loaded_at, _, reload = self._output_status(output, loaded)
         plan = outputs[output]
+        reload_warning = ({"kind": "reload", "filter": output, "plan": plan["name"],
+                           "compiled": compiled, "loaded": loaded_at} if reload else None)
         if "policy" in plan:
-            reason = self.stale_reason(plan["name"], compiled)
+            reason = self.stale_reason(plan["name"], compiled, output)
             if reason:
-                return {"kind": "stale", "filter": output, "plan": plan["name"], "reason": reason}
-        if reload:
-            return {"kind": "reload", "filter": output, "plan": plan["name"], "compiled": compiled, "loaded": loaded_at}
-        return None
+                return {"kind": "stale", "filter": output, "plan": plan["name"], "reason": reason,
+                        **({"reload": reload_warning} if reload_warning else {})}
+        return reload_warning
 
-    def stale_reason(self, name, compiled):
+    def stale_reason(self, name, compiled, output=None):
         from .price_refresh import read_state, state_path
 
         plans = PlanStore()
-        reason = stale_input(plans, name, compiled)
+        path = paths.filter_dir() / f"{output or name}.filter" if compiled is not None else None
+        reason = stale_input(plans, name, compiled, path)
         if reason:
             return reason
         state = read_state(plans, name) if (_mtime(state_path(plans, name)) or 0) >= compiled else {}

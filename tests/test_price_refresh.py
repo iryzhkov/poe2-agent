@@ -1,6 +1,7 @@
 """Exercise scheduled policy price refresh against a scratch filter store."""
 
 import os
+import time
 from threading import Event
 
 import pytest
@@ -100,6 +101,21 @@ def test_profile_refresh(store, ladder, tmp_path, monkeypatch):
 
     def cannot_merge(*args):
         raise price_refresh.MergeError("Generated rules changed")
+
+    def opened_during_merge(*args):
+        previews.hold("new preview", plan["name"])
+        cannot_merge(*args)
+
+    monkeypatch.setenv("POE2AGENT_FILTER_DIR", str(store.dir))
+    monkeypatch.setenv("POE2AGENT_REPOE", str(store.game.dir))
+    monkeypatch.setattr(price_refresh.economy, "prices", lambda league, **kwargs: prices(league))
+    monkeypatch.setattr(price_refresh.economy, "stash_unique_prices", lambda *_: {})
+    monkeypatch.setattr(price_refresh, "_merge", opened_during_merge)
+    before = output.read_bytes()
+    price_refresh.refresh(desk.stage, previews, None)
+    assert read_state(desk.plans, plan["name"])["lastSkip"] == "Preview open"
+    assert output.read_bytes() == before
+    previews.release("new preview")
 
     monkeypatch.setattr(price_refresh, "_merge", cannot_merge)
     assert run()["marginRestarted"] is True
@@ -231,8 +247,12 @@ def test_reload_prompt_keeps_session_across_restart(tmp_path):
         tracker.close()
 
 
-@pytest.mark.parametrize("has_snapshot", [False, True])
-def test_game_start_refreshes_custom_price_without_restarting_margin(store, ladder, tmp_path, monkeypatch, has_snapshot):
+@pytest.mark.parametrize("has_snapshot, age, live", [
+    (False, None, True), (True, 0, False), (False, 86401, True), (False, 0, False),
+])
+def test_game_start_refreshes_custom_price_without_restarting_margin(
+    store, ladder, tmp_path, monkeypatch, has_snapshot, age, live,
+):
     monkeypatch.setenv("POE2AGENT_HOME", str(tmp_path))
     monkeypatch.setenv("POE2AGENT_FILTER_DIR", str(store.dir))
     monkeypatch.setenv("POE2AGENT_REPOE", str(store.game.dir))
@@ -259,7 +279,7 @@ def test_game_start_refreshes_custom_price_without_restarting_margin(store, ladd
     try:
         monkeypatch.setattr(price_refresh.economy, "prices", prices)
         monkeypatch.setattr(price_refresh.economy, "stash_unique_prices", lambda *_: {})
-        monkeypatch.setattr(price_refresh.economy_snapshots, "last_fetch", lambda: None)
+        monkeypatch.setattr(price_refresh.economy_snapshots, "last_fetch", lambda: None if age is None else time.time() - age)
         PlanCompiler(store, ladder, price_source=prices).compile(plan)
         output = store._local("Caster")
         assert "poe2-agent rule: Custom price" not in output.read_text()
@@ -272,7 +292,7 @@ def test_game_start_refreshes_custom_price_without_restarting_margin(store, ladd
         assert not cache_only
         companion.price_previews.release("open")
         outcome = companion._watchdog_refresh()
-        assert cache_only and all(cached == has_snapshot for cached in cache_only)
+        assert cache_only and all(cached != live for cached in cache_only)
         assert outcome["ok"] and outcome["compiled"][0]["plan"] == "Caster"
         assert "poe2-agent rule: Custom price" in output.read_text()
         state = read_state(desk.plans, "Caster")
@@ -336,6 +356,72 @@ def test_active_policy_stale_warning(trigger, reason, tmp_path, monkeypatch):
         monkeypatch.setenv("POE2AGENT_ECONOMY_HOURLY_SNAPSHOTS", "0")
     warning = FilterStage(use_settings=False).warning({"filter": "Caster", "time": now, "source": "log"})
     assert warning["kind"] == "stale" and warning["reason"] == reason
+
+
+def test_compile_and_refresh_staleness(store, ladder, tmp_path, monkeypatch):
+    import json
+
+    from poe2agent import versions
+    from poe2agent.companion.stage import FilterStage
+
+    monkeypatch.setenv("POE2AGENT_HOME", str(tmp_path))
+    monkeypatch.setenv("POE2AGENT_FILTER_DIR", str(store.dir))
+    monkeypatch.setenv("POE2AGENT_REPOE", str(store.game.dir))
+    monkeypatch.setenv("POE2AGENT_ECONOMY_HOURLY_SNAPSHOTS", "1")
+    registry = {"active": "new", "versions": {
+        key: {"id": key, "repoe": str(store.game.dir), "pob": str(tmp_path / key)}
+        for key in ("old", "new")
+    }}
+    paths.registry_file().write_text(json.dumps(registry))
+    stage = FilterStage(use_settings=False)
+    stage._ladder = ladder
+    desk = FilterManager(stage)
+    plan = desk.plans.save(new_plan("Caster", "storm-caster"))
+    other = desk.plans.save(new_plan("Other", "storm-caster"))
+    loaded = {"filter": "Caster", "time": time.time(), "source": "log"}
+    assert stage.warning(loaded)["reason"] == "Filter has not been compiled"
+    price = 0.01
+
+    def prices(_):
+        return {"items": {"orb": {"name": "Orb of Transmutation", "exalted": price,
+                                  "divine": price / 100, "volume": 100, "category": "Currency"}},
+                "league": "Fixture", "fetched": price_refresh.economy.utc_stamp(time.time())}
+
+    options = {"price_source": prices, "history_source": lambda *a: {}}
+    PlanCompiler(store, ladder, **options).compile(plan)
+    assert stage.warning(loaded) is None
+    assert stage.stale_reason(other["name"], None) and stage.warning(loaded) is None
+    price = 1
+    assert refresh_profile(desk, plan, desk.plans.shared_policy(), PreviewTokens(),
+                           compiler_options=options)["compiled"]
+    assert stage.warning(loaded) is None
+    versions.use("old")
+    assert stage.warning(loaded)["reason"] == "Game data changed"
+
+
+def test_stale_warning_keeps_town_reload_prompt(store, ladder, tmp_path, monkeypatch):
+    monkeypatch.setenv("POE2AGENT_HOME", str(tmp_path))
+    monkeypatch.setenv("POE2AGENT_FILTER_DIR", str(store.dir))
+    monkeypatch.setenv("POE2AGENT_REPOE", str(store.game.dir))
+    companion = server.Companion(tmp_path / "tracker.db", log=tmp_path / "Client.txt")
+    companion.filter_stage.use_settings = False
+    companion.filter_stage._ladder = ladder
+    desk = FilterManager(companion.filter_stage)
+    desk.plans.save(new_plan("Caster", "storm-caster"))
+    output = store._local("Caster")
+    output.write_text("Show\n")
+    stamp = output.stat().st_mtime
+    companion.tracker.last_filter = {"filter": "Caster", "time": stamp - 30}
+    companion.tracker.area = "G2_Town"
+    monkeypatch.setattr(companion.game_process, "running", lambda: True)
+    write_state(desk.plans, "Caster", {"lastRewrite": {"compiledAt": stamp, "count": 3, "repeatItems": 10},
+                                       "lastError": "Offline"})
+    try:
+        view = companion.state()
+        assert view["filterWarning"]["kind"] == "stale"
+        assert view["priceReload"]["count"] == 3
+    finally:
+        companion.tracker.close()
 
 
 def test_fallback_cannot_hide():

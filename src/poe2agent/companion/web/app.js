@@ -1714,7 +1714,8 @@ function filterWarningHtml(warning) {
     return `<div class="shrink first"><span class="lab warn">Filter · reload</span><em class="warn">${esc(warning.filter)} was compiled again; reload it in the game's options</em></div>`;
   }
   if (warning.kind === "stale") {
-    return `<div class="shrink first"><span class="lab warn">Filter · stale</span><em class="warn">${esc(warning.reason)}. Check Desk.</em></div>`;
+    return `<div class="shrink first"><span class="lab warn">Filter · stale</span><em class="warn">${esc(warning.reason)}. Check Desk.</em></div>` +
+      (warning.reload ? filterWarningHtml(warning.reload) : "");
   }
   const loaded = `${warning.source === "log" ? "online filter " : ""}${warning.filter}`;
   const wanted = (warning.planned || []).join(" or ");

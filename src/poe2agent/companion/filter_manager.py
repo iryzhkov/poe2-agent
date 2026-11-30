@@ -351,7 +351,7 @@ def manager_routes(companion, write, read_body):
                                 if key in refresh
                             }
                         if profile["selected"]:
-                            profile["staleReason"] = desk.stage.stale_reason(profile["name"], profile["compiledAt"])
+                            profile["staleReason"] = desk.stage.stale_reason(profile["name"], profile["compiledAt"], profile["output"])
                     response = {"active": active["name"] if active else None, "profiles": profiles}
                     if error := companion.economy_snapshotter.last_error:
                         response["snapshotError"] = error

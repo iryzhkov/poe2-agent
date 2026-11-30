@@ -1155,8 +1155,8 @@ poe2 economy snapshots export --name "Divine Orb" --resolution hourly --out divi
   lower margin. Fallback prices cannot demote or hide items. The Desk lists the last check,
   any error or skip reason, the latest snapshot failure, and changes from the last rewrite.
   At game start the watchdog recompiles legacy plans and uses the same refresh as the hourly
-  updater for policy profiles. It reads the latest snapshot prices, or fetches prices when there
-  is no snapshot yet. Custom priced rules use current prices directly. Other custom rules stay
+  updater for policy profiles. It reads the latest snapshot prices, or fetches live prices when
+  no snapshot exists or hourly snapshots are off and the last fetch is over a day old. Custom priced rules use current prices directly. Other custom rules stay
   in place during a merge. If the compiled rules cannot be merged, a full compile restarts the
   margin and records the restart on Desk. An open preview defers either kind of write.
   The active filter is marked stale when its profile, shared settings or game data changed, when
