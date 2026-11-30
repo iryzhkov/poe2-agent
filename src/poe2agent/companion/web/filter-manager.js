@@ -159,6 +159,7 @@ function filterDialogMarkup(desk) {
 }
 
 function drawFilterDesk(desk) {
+  const priorView = desk.root.dataset.fmView;
   const open = [...desk.root.querySelectorAll("details[open][data-fm-open]")].map(node => node.dataset.fmOpen);
   if (desk.root.querySelector("[data-fm-open]")) {
     if (desk.root.dataset.fmView === desk.view && desk.view === "preview") desk.openBands = new Set(open);
@@ -188,6 +189,9 @@ function drawFilterDesk(desk) {
     for (const node of desk.root.querySelectorAll("details[data-fm-open]")) {
       if (desk.editorOpen.has(node.dataset.fmOpen)) node.open = true;
     }
+  }
+  if (priorView !== desk.view && (desk.view !== "list" || desk.dialog)) {
+    desk.root.closest(".desk-card").scrollIntoView({ block: "start" });
   }
 }
 

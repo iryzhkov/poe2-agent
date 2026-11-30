@@ -1,4 +1,5 @@
 #desk-filters { min-width: 0; }
+.desk-card:has(#desk-filters) { scroll-margin-block-start: 14px; }
 .desk-card:has(#desk-filters:not([data-fm-view="list"])[data-fm-view]) { grid-column: 1 / -1; }
 .fm-stack, .fm-surface, .fm-wanted-form, .fm-dialog { display: grid; gap: 12px; min-width: 0; }
 .fm-surface { margin: 0; padding: 0; border: 0; }
