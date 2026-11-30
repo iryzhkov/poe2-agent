@@ -124,7 +124,7 @@ function setupCampaignMarkup(wizard, editor) {
 
 function setupWaystoneExample(wizard, floor) {
   if (floor?.relative_to_current == null) return "";
-  const max = filterSchemaAt(wizard.metadata.schemas.shared, ["mapping", "bands", 0, "from"]).maximum;
+  const max = filterSchemaAt(wizard.metadata.schemas.shared, ["mapping", "waystones", "min_tier"]).maximum;
   const minimum = Math.max(1, Math.min(max, 10 + floor.relative_to_current));
   return "At Waystone Tier 10, show Tier " + minimum + " and higher.";
 }

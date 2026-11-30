@@ -51,6 +51,29 @@
       "exact_floors": true
     },
     "info": {
+      "keep": [
+        {
+          "id": "item-rarity",
+          "name": "Waystone Item Rarity",
+          "group": "Waystones",
+          "minimum": 60,
+          "enabled": true
+        },
+        {
+          "id": "pack-size",
+          "name": "Waystone Pack Size",
+          "group": "Waystones",
+          "minimum": 30,
+          "enabled": true
+        },
+        {
+          "id": "ritual-rerolls",
+          "name": "Favour rerolls",
+          "group": "Ritual",
+          "minimum": null,
+          "enabled": true
+        }
+      ],
       "profile": "Early mapping",
       "policy": {
         "overrides": {
