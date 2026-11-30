@@ -141,13 +141,25 @@ groups:
         match: Expeditions have +35% Surpassing chance to contain an additional Verisium Remnant
         miss: Monsters from Verisium Remnants drop 20% increased Verisium
       - id: expedition-logbooks
-        # Off so the keep search fits in one stash search (its 20 characters were the longest tablet
-        # pattern left).
-        enabled: false
+        enabled: true
         label: Increased Quantity of Expedition Logbooks
-        # "Logbooks" also lit up Logbooks and their class line; every shorter piece of the line is on
-        # another item too.
-        pattern: 'by runic monsters in'
+        # "Logb" also lights up Logbooks (and the Expedition relic modifier for them), which is fine
+        # in a mapping tab: a Logbook is worth keeping too. The line's own text ("by runic monsters
+        # in") costs 20.
+        pattern: 'logb'
+        also: [mod:ExpeditionRelicUpsideExpeditionLogbookQuantityMonster,
+               directions:Metadata/Items/Expedition/Expedition2Logbook,
+               base:Metadata/Items/Expedition/Expedition2Logbook, base:Metadata/Items/Expedition/ExpeditionLogbook,
+               class:Expedition2Logbooks, class:ExpeditionLogbook,
+               base:Metadata/Items/QuestItems/Gallows/Endgame/ExpeditionQuestLogbook1,
+               base:Metadata/Items/QuestItems/Gallows/Endgame/ExpeditionQuestLogbook2,
+               base:Metadata/Items/QuestItems/Gallows/Endgame/ExpeditionQuestLogbook3,
+               base:Metadata/Items/QuestItems/Gallows/Endgame/ExpeditionQuestLogbook4,
+               description:Metadata/Items/Expedition/Expedition2LogbookMedved,
+               description:Metadata/Items/Expedition/Expedition2LogbookOlroth,
+               description:Metadata/Items/Expedition/Expedition2LogbookSpecial,
+               description:Metadata/Items/Expedition/Expedition2LogbookUhtred,
+               description:Metadata/Items/Expedition/Expedition2LogbookVorana]
         mods: [TowerExpeditionLogbookIncrease]
         match: 20% increased Quantity of Expedition Logbooks dropped by Runic Monsters in Map
         miss: Map contains 20% increased number of Runic Monster Markers

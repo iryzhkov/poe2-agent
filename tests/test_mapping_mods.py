@@ -105,6 +105,8 @@ def test_floor_accepts_exactly_the_values_from_its_minimum(minimum):
         assert not wrong, (prefix, mapping_mods.floor(minimum), wrong[:5])
     assert mapping_mods.floor(60) == r"([6-9]|\d\d)\d"
     assert mapping_mods.floor(55) == r"(5[5-9]|[6-9]\d|\d{3})"
+    assert mapping_mods.floor(100) == r"\d{3}"
+    assert mapping_mods.floor(10) == r"\d\d"
 
 
 def test_tablet_patterns_are_at_least_four_characters():
@@ -158,6 +160,9 @@ def test_keep_card_highlights_wanted_tablets_and_good_waystones(mapping_data):
         _waystone(16, "Monster Rarity: +62%", "Waystone Drop Chance: +90%"),
         _tablet("Delirium", "25% increased Stack size of Simulacrum Splinters found in Map"),
         _tablet("Overseer", "15% increased Quantity of Items dropped by Map Bosses"),
+        _tablet("Expedition", "20% increased Quantity of Expedition Logbooks dropped by Runic Monsters in Map"),
+        # "logb" lights up the Logbooks themselves too, which are worth keeping as well.
+        ["Item Class: Expedition Logbooks", "Rarity: Normal", "Expedition Logbook"],
     ]
     for item in wanted:
         assert search_matches(keep, item), item
@@ -170,20 +175,17 @@ def test_keep_card_highlights_wanted_tablets_and_good_waystones(mapping_data):
         # Rounded floors (Item Rarity 60, Pack Size 30, Drop Chance 100); Magic and Rare Monsters are off.
         _waystone(16, "Item Rarity: +58%", "Pack Size: +29%", "Waystone Drop Chance: +99%",
                   "Magic Monsters: +70%", "Rare Monsters: +70%"),
-        # Switched off so the search fits in one: Expedition Logbooks.
-        _tablet("Expedition", "20% increased Quantity of Expedition Logbooks dropped by Runic Monsters in Map"),
         _waystone(1, "Waystone Drop Chance: +15%", corrupted=False),
     ]
     for item in unwanted:
         assert not search_matches(keep, item), item
 
-    # Items the old whole-word fragments lit up: the Wombgifts, splinters, Logbooks and currency
-    # named in tablet lines.
+    # Items the old whole-word fragments lit up: the Wombgifts, splinters and currency named in
+    # tablet lines.
     others = [
         ["Item Class: Wombgifts", "Rarity: Normal", "Ornate Wombgift"],
         ["Item Class: Stackable Currency", "Rarity: Currency", "Breach Splinter",
          "Combine 300 Splinters to create a Revelatory Wombgift."],
-        ["Item Class: Expedition Logbooks", "Rarity: Normal", "Expedition Logbook"],
         ["Item Class: Stackable Currency", "Rarity: Currency", "Orb of Augmentation",
          "Augments a Magic item with a new random modifier"],
         ["Item Class: Stackable Currency", "Rarity: Currency", "Chaos Orb",

@@ -587,7 +587,7 @@ Hiveblood or `of way` for waystone quantity. Waystone totals are a piece of
 the property name, `.+` and the floor, and totals with the same floor share
 one number pattern: `(em R.+|r R.+)([6-9]|\d\d)\d`.
 
-On game 0.5.5 everything fits in one search of 249 characters:
+On game 0.5.5 everything fits in one search of exactly 250 characters:
 
 | Kept when the item shows |
 | --- |
@@ -596,14 +596,14 @@ On game 0.5.5 everything fits in one search of 249 characters:
 | Breach: additional Rare Monsters when Stabilised; Hiveblood; Wombgift quantity or level |
 | Ritual: extra, cheaper or free Favour rerolls; Sacrificed Monsters Tribute; Omens |
 | Delirium: Simulacrum or Breach Splinters; Unique Bosses; Mirror Shards |
-| Expedition: Verisium Remnants or Sentries; duplicated Runic Monsters |
+| Expedition: Verisium Remnants or Sentries; duplicated Runic Monsters; Logbook quantity (`logb`, which also lights up the Logbooks themselves) |
 | Abyss: four additional Abysses; Rare Monsters or Desecrated Currency |
 | Overseer: map boss quantity, rarity and waystones; Temple: Unique Monsters and Crystals; Rare Monsters on any tablet |
 
 The floors are rounded to cheap number patterns so everything fits: Item
 Rarity 60 shares Monster Rarity's floor, Pack Size 30 and Drop Chance 100
-(any three-digit number). Magic Monsters, Rare Monsters (from the same
-modifiers as Monster Rarity) and Expedition Logbooks are off to make room;
+(any three-digit number, `\d{3}`). Magic Monsters and Rare Monsters (from the
+same modifiers as Monster Rarity) are off to make room;
 switching them on again brings back a second search, and the hideout view then
 shows a switch between the two. Monster Effectiveness, Item Quantity and
 Experience Gained are off too: the first makes monsters harder without a reward

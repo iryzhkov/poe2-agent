@@ -108,6 +108,9 @@ def floor(minimum: int) -> str:
     if not 1 <= minimum < PROPERTY_LIMIT:
         raise CompileError(f"Waystone property minimum must be from 1 to {PROPERTY_LIMIT - 1}, got {minimum}")
     digits = str(minimum)
+    if digits == "1" + "0" * (len(digits) - 1) and len(digits) > 1:
+        # A power of ten is any number with that many digits: "\d{3}" for 100, not "[1-9]\d\d".
+        return r"\d" * len(digits) if len(digits) < 3 else rf"\d{{{len(digits)}}}"
     prefix = digits.rstrip("0")
     parts = []
     for index in range(len(prefix) - 1, -1, -1):
