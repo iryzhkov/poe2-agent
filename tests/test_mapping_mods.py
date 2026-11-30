@@ -387,7 +387,11 @@ def test_overflow_notes_name_the_entry_or_floor(mapping_data):
     enabled = mapping_mods.compile_cards(mapping_data, shared=_settings(entries={"waystone-rare-monsters": True}))
     assert len(enabled["cards"]) > 1
     assert any("250-character limit" in note and "waystone-rare-monsters" in note for note in enabled["notes"])
-    changed = mapping_mods.compile_cards(mapping_data, shared=_settings(floors={"drop-chance": 991}))
+    shared = _settings(floors={"drop-chance": 991})
+    shared["mapping"]["waystones"] = {"min_tier": 5}
+    changed = mapping_mods.compile_cards(mapping_data, shared=shared)
+    assert any("No higher rounded floor up to 999% fits in one search" in note for note in changed["notes"])
+    assert any("tier guard left out for the split search cards" in note for note in changed["notes"])
     assert len(changed["cards"]) > 1
     assert any("250-character limit" in note and "drop-chance 991%" in note for note in changed["notes"])
 
@@ -399,6 +403,15 @@ def test_keep_switch_logs_bad_shared_settings(mapping_home, caplog):
     assert maps.keep_switch(mapping_mods.GOAL) is None
     assert "could not load shared settings" in caplog.text
     assert "keep_search.entries.unknown" in caplog.text
+
+
+def test_keep_switch_handles_non_utf8_shared_settings(mapping_home, caplog):
+    store = PlanStore()
+    store.dir.mkdir(parents=True, exist_ok=True)
+    (store.dir / store.SHARED_FILE).write_bytes(b"\xff")
+    assert maps.keep_switch(mapping_mods.GOAL) is None
+    assert "could not load shared settings" in caplog.text
+    assert "expected UTF-8" in caplog.text
 
 
 def test_keep_switch_logs_proof_failures(mapping_home, monkeypatch, caplog):

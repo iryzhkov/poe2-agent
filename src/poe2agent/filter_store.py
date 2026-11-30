@@ -708,6 +708,8 @@ class PlanStore:
             return {}
         except json.JSONDecodeError as exc:
             raise FilterError(f"Invalid shared loot policy in {path.name}: {exc.msg}.") from exc
+        except UnicodeDecodeError as exc:
+            raise FilterError(f"Invalid shared loot policy in {path.name}: expected UTF-8.") from exc
         if not isinstance(policy, dict):
             raise FilterError("Saved shared settings must be an object.")
         return policy

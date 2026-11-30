@@ -372,13 +372,16 @@ def compile_cards(data=None, *, shared: dict | None = None) -> dict[str, Any]:
                for requested, used in zip(exact, found) if requested.minimum != used.minimum]
     notes = [f"{row['id']}: rounded {row['requested']}% up to {row['used']}%." for row in rounded]
     packed = pack(found)
+    if floors and len(packed) > 1 and any(entry.id in floors for entry in found):
+        notes.append(f"No higher rounded floor up to {PROPERTY_LIMIT - 1}% fits in one search.")
     tier_guard = None
     if tier_minimum > 1 and any(entry.waystone for entry in found):
         candidate = _tier_guard(tier_minimum)
         if len(packed) == 1 and len(_regex([pattern for pattern, _ in packed[0]], candidate)) <= vendor.SEARCH_LIMIT:
             tier_guard = candidate
         else:
-            notes.append("Waystone tier guard left out to keep one search; the filter hides those waystones on the ground.")
+            reason = "for the split search cards" if len(packed) > 1 else "to keep one search"
+            notes.append(f"Waystone tier guard left out {reason}; the filter hides those waystones on the ground.")
     if len(packed) > 1:
         configured = [f"{entry.id} {entry.minimum}%" if entry.id in floors else entry.id
                       for entry in found if entry.id in floors or toggles.get(entry.id)]
