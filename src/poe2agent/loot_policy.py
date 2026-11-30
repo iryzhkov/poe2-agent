@@ -205,13 +205,21 @@ def _campaign(value: Any) -> None:
             _milestone(rule[endpoint], f"{path}.{field}.{endpoint}")
 
 
+MAPPING_COLLECTABLES = ("breach", "jewels", "crafting", "reroll", "atlas", "relics", "high_tier")
+
+
 MAPPING_FIELDS = {
     "waystones", "tablets", "fragments", "uniques", "currency", "magic_tiers",
-    "exceptional", "magic_classes", "keep_search", "rares_by_class",
+    "exceptional", "magic_classes", "keep_search", "rares_by_class", "collectables", "spell_levels",
 }
 
 
 def _mapping_settings(data: dict, path: str) -> None:
+    for key, enabled in _object(data.get("collectables", {}), f"{path}.collectables", set(MAPPING_COLLECTABLES)).items():
+        if type(enabled) is not bool:
+            raise FilterError(f"{path}.collectables.{key} must be true or false.")
+    if "spell_levels" in data:
+        _integer(data["spell_levels"], f"{path}.spell_levels", 0, 10)
     if "waystones" in data:
         floor = _object(data["waystones"], f"{path}.waystones", {"min_tier", "relative_to_current"})
         if len(floor) != 1:
@@ -520,6 +528,8 @@ def _overlay(defaults: dict, overrides: dict) -> dict:
     merged = {**defaults, **overrides}
     if "currency" in defaults and "currency" in overrides:
         merged["currency"] = {**defaults["currency"], **overrides["currency"]}
+    if "collectables" in defaults and "collectables" in overrides:
+        merged["collectables"] = {**defaults["collectables"], **overrides["collectables"]}
     if "keep_search" in defaults and "keep_search" in overrides:
         merged["keep_search"] = {
             **defaults["keep_search"], **overrides["keep_search"],
@@ -743,7 +753,7 @@ def currency_rules(currency: dict, start: int, end: int | None, stackable_bases:
 
 def mapping_settings_at(mapping: dict, tier: int) -> dict:
     for band in mapping.get("bands", []):
-        if band["from"] <= tier < band["to"]:
+        if band["from"] <= tier < band.get("to", MAX_WAYSTONE_TIER + 1):
             return _overlay(mapping, band["overrides"])
     return mapping
 
@@ -786,13 +796,19 @@ def mapping_rules(mapping: dict, stackable_bases: list[str]) -> list[dict]:
                                make_rule(f"mapping-{name}-{tier}", match, start, end, action=action,
                                          category=category, level=level, rarity=rarity, kind=kind, **fields))
 
-        if stones := settings.get("waystones"):
-            minimum = stones.get("min_tier", max(1, min(MAX_WAYSTONE_TIER, tier + stones.get("relative_to_current", 0))))
+        collectables = settings.get("collectables", {})
+        atlas = collectables.get("atlas", True)
+        stones = settings.get("waystones")
+        if stones or not atlas:
             match = {"Class": exact(["Waystones"]), "Rarity": "<= Rare"}
-            add(0, "waystones", {**match, "WaystoneTier": f">= {minimum}"}, "waystones", kind="waystone")
+            if atlas:
+                minimum = stones.get("min_tier", max(1, min(MAX_WAYSTONE_TIER, tier + stones.get("relative_to_current", 0))))
+                for rarity in RARITIES[:-1]:
+                    add(0, f"waystones-{rarity.lower()}", {**match, "Rarity": rarity, "WaystoneTier": f">= {minimum}"},
+                        "waystones", kind="waystone", rarity=rarity)
             add(1, "waystones-below", match, "waystones", action="hide", kind="waystone")
-        if "tablets" in settings:
-            ranked = settings["tablets"]["rarities"]
+        if "tablets" in settings or not atlas:
+            ranked = settings["tablets"]["rarities"] if atlas else []
             for rarity in RARITIES[:-1]:
                 add(2, f"tablets-{rarity.lower()}", {"Class": ["Tablet"], "Rarity": rarity}, "tablets",
                     action="show" if rarity in ranked else "hide", rarity=rarity)
@@ -803,7 +819,7 @@ def mapping_rules(mapping: dict, stackable_bases: list[str]) -> list[dict]:
             if stackable_bases:
                 add(3, "fragment-base", {}, "fragments", level="quiet", price={**price, "only_bases": stackable_bases})
             add(4, "fragment-below", {"Rarity": "<= Rare"}, "fragments", action="hide", price=price)
-        if settings.get("exceptional"):
+        if collectables.get("crafting", True) and settings.get("exceptional"):
             heavy = {name for name in SALVAGE_CLASSES if name == "Body Armours" or name.startswith(TWO_HAND)}
             for rarity in RARITIES[:-1]:
                 match = {"Corrupted": False, "Rarity": rarity}
@@ -812,11 +828,11 @@ def mapping_rules(mapping: dict, stackable_bases: list[str]) -> list[dict]:
                 for label, group, sockets in (("light", SALVAGE_CLASSES - heavy, 2), ("heavy", heavy, 3)):
                     add(6, f"exceptional-{label}-{rarity.lower()}", {**match, "Class": exact(sorted(group)), "Sockets": f">= {sockets}"},
                         "high_tier_or_exceptional", rarity=rarity, kind="exceptional")
-        for rank in settings.get("magic_tiers", []):
+        for rank in settings.get("magic_tiers", []) if collectables.get("high_tier", True) else ():
             add(7, f"lucky-magic-{rank}", {"Class": exact(settings.get("magic_classes", sorted(GEAR_CLASSES))), "Rarity": "Magic",
                                        "UnidentifiedItemTier": rank}, "high_tier_or_exceptional",
                 rarity="Magic", kind="unidentified")
-        for item_class, level in settings.get("rares_by_class", {}).items():
+        for item_class, level in settings.get("rares_by_class", {}).items() if collectables.get("high_tier", True) else ():
             add(8, f"rare-{item_class}", {"Class": exact([item_class]), "Rarity": "Rare"},
                 "wanted_gear", level=level, rarity="Rare")
     return [rule for key in sorted(slots) for rule in slots[key]]
@@ -1235,6 +1251,64 @@ def _extra_rules(effective: dict, resolve: Callable, game) -> list[dict]:
     return rules
 
 
+def mapping_collectable_rules(rules: list[dict], mapping: dict, key: str) -> list[dict]:
+    """Keep campaign windows and apply the mapping switch to each endgame band."""
+    if not mapping or all(mapping_settings_at(mapping, tier).get("collectables", {}).get(key, True)
+                          for tier in range(1, MAX_WAYSTONE_TIER + 1)):
+        return rules
+    slots = {}
+    for index, rule in enumerate(rules):
+        start, end = rule["from"], rule["to"]
+        if start < MAPS_AREA_LEVEL:
+            append_window_rule(slots, (index,), {**rule, "to": min(end or MAPS_AREA_LEVEL, MAPS_AREA_LEVEL)})
+        for tier in range(1, MAX_WAYSTONE_TIER + 1):
+            area = WAYSTONE_TIER_OFFSET + tier
+            if not mapping_settings_at(mapping, tier).get("collectables", {}).get(key, True):
+                continue
+            stop = area + 1 if tier < MAX_WAYSTONE_TIER else None
+            if (stop is not None and stop <= start) or (end is not None and area >= end):
+                continue
+            append_window_rule(slots, (index,), {**rule, "from": max(start, area),
+                                                "to": min(end, stop) if end and stop else end or stop})
+    return [rule for series in slots.values() for rule in series]
+
+
+def mapping_spell_rules(mapping: dict, game) -> list[dict]:
+    if game is None:
+        return []
+    minima = {mapping_settings_at(mapping, tier).get("spell_levels", 0)
+              for tier in range(1, MAX_WAYSTONE_TIER + 1)} - {0}
+    if not minima:
+        return []
+    slots = {}
+    data = game_data(game.dir)
+    for minimum in sorted(minima):
+        for item_class in sorted((vendor_targets.WEAPON_FAMILIES["spell"] | {"Amulets"}) & game.class_names):
+            try:
+                pool = stash_rules.class_pool(data, item_class)
+                tiers = stash_rules.top_tiers(data, item_class, SPELL_AFFIXES[:-2], depth=100)
+            except (FileNotFoundError, KeyError, ValueError):
+                continue
+            accepted = {tier.name for tier in tiers if tier.name and tier.ranges and tier.low >= minimum}
+            rejected = {tier.name for tier in tiers if tier.name and tier.ranges and tier.low < minimum}
+            candidates = {data.mods[row[0]].get("name") or "" for rows in pool.values() for row in rows}
+            names = sorted(unambiguous_affixes(accepted - rejected, candidates))
+            if not names:
+                continue
+            for tier in range(1, MAX_WAYSTONE_TIER + 1):
+                if mapping_settings_at(mapping, tier).get("spell_levels") != minimum:
+                    continue
+                start = WAYSTONE_TIER_OFFSET + tier
+                end = start + 1 if tier < MAX_WAYSTONE_TIER else None
+                for rarity in ("Magic", "Rare"):
+                    match = {"Class": exact([item_class]), "Rarity": rarity, "Identified": True,
+                             "HasExplicitMod": {"op": ">=", "values": [1, *names]}}
+                    append_window_rule(slots, (item_class, rarity), make_rule(
+                        f"mapping-spell-{item_class.lower()}-{rarity.lower()}-{tier}", match, start, end,
+                        category="wanted_gear", level="wanted", rarity=rarity, kind="affix"))
+    return [rule for series in slots.values() for rule in series]
+
+
 def rules_for(effective: dict, resolve: Callable, catalogue=None, game=None) -> list[dict]:
     from .loot_policy_bases import crafting_rules, reroll_rules
 
@@ -1273,10 +1347,25 @@ def rules_for(effective: dict, resolve: Callable, catalogue=None, game=None) -> 
                                  category="crafting_bases", level=level, kind="chance", price={"chance": level}))
     rerolls, reroll_hides = reroll_rules(effective["reroll_bases"], resolve, game)
     crafts = crafting_rules(effective["crafting_bases"], effective.get("campaign", {}), game, resolve)
+    mapping = effective.get("mapping", {})
+    relics = mapping_collectable_rules(relic_rules(effective["relics"]), mapping, "relics")
+    jewellery = jewellery_rules(effective["jewellery"], game)
+    # Breach selectors use distinct rule names and do not affect ordinary amulet or ring affixes.
+    jewellery = [piece for rule in jewellery for piece in (
+        mapping_collectable_rules([rule], mapping, "breach")
+        if set(rule["match"]["BaseType"]["values"]).intersection(BREACH_RINGS) else [rule]
+    )]
+    crafts = mapping_collectable_rules(crafts, mapping, "crafting")
+    rerolls = mapping_collectable_rules(rerolls, mapping, "reroll")
+    reroll_hides = mapping_collectable_rules(reroll_hides, mapping, "reroll")
+    extras = [piece for rule in extras for piece in (
+        mapping_collectable_rules([rule], mapping, "jewels") if rule["name"].startswith("policy-jewels-") else
+        mapping_collectable_rules([rule], mapping, "high_tier") if rule["kind"] == "unidentified" else [rule]
+    )]
     currency_overrides = [rule for rule in ordinary if rule["kind"] in {"currency_protected", "currency_hide"}]
     currency_worth = [rule for rule in ordinary if rule["kind"] == "currency"]
-    rules = [*quests, *essentials, *unique_top, *top, *wanted, *unique_detour, *relic_rules(effective["relics"]),
-            *jewellery_rules(effective["jewellery"], game), *crafts, *rerolls, *chances,
+    rules = [*quests, *essentials, *unique_top, *top, *wanted, *unique_detour, *relics,
+            *mapping_spell_rules(mapping, game), *jewellery, *crafts, *rerolls, *chances,
             *weapon_highlights, *currency_overrides, *mapping_rules(effective.get("mapping", {}), stackable_bases),
             *extras, *currency_worth, *materials,
             *campaign, *reroll_hides,

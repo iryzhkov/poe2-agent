@@ -118,12 +118,18 @@ def vendor_search(level: int, profile: str | None = None) -> VendorSearch:
     return compile_band(profile, config, band["level"], upper)
 
 
-def campaign_search(level: int, families: frozenset[str], profile: str | None = None) -> VendorSearch:
+def spell_skill_pattern(minimum: int, element: str = r"(\w+ )?") -> str:
+    return rf"\+{_at_least(minimum, 99)} to level of all {element}spell skills$"
+
+
+def campaign_search(level: int, families: frozenset[str], profile: str | None = None,
+                    *, spell_minimum: int = 0) -> VendorSearch:
     """The vendor text search corresponding to a campaign loot profile."""
     _, _, band, upper = band_for(level, profile)
     terms = [r"\b(ring|amulet)\b", "veridical chain", "abyssal signet", "% increased movement"]
     if "spell" in families:
-        terms += [r"all (\w+ )?spell skills", r"\d to spirit", "% increased spirit"]
+        terms += [spell_skill_pattern(spell_minimum) if spell_minimum else r"all (\w+ )?spell skills",
+                  r"\d to spirit", "% increased spirit"]
     if "attack" in families:
         # Vendor text exposes the roll, not the affix name. Added damage floors
         # overlap across tiers and classes, so use the lowest accepted upper roll.

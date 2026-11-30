@@ -72,6 +72,8 @@ MAPPING_VALUES = {
     "magic_classes": NAMES,
     "rares_by_class": obj(dict.fromkeys(sorted(policy.GEAR_CLASSES), LEVEL)),
     "exceptional": BOOL,
+    "collectables": obj(dict.fromkeys(policy.MAPPING_COLLECTABLES, BOOL)),
+    "spell_levels": integer(0, 10),
 }
 MAPPING_BANDS = array(obj({
     "from": integer(1, MAX_WAYSTONE_TIER), "to": integer(2, MAX_WAYSTONE_TIER + 1),

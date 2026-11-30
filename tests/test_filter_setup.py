@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from poe2agent import loot_policy, loot_policy_styles, paths, vendor_targets
+from poe2agent import loot_policy, loot_policy_styles, mapping_mods, paths, vendor, vendor_targets
 from poe2agent.companion import filter_preview, filter_setup
 from poe2agent.companion.filter_manager import FilterManager
 from poe2agent.filter_store import FilterStore, PlanCompiler, PlanStore, new_plan, rule_block
@@ -354,6 +354,60 @@ def test_riverbank_preserves_low_tier_currency_colour(store, ladder):
     assert drop["style"]["SetTextColor"] == loot_policy_styles.CATEGORIES["currency"]["text"]
     item.area_level = 2
     assert not evaluate(compiled, item)["shown"]
+
+
+def test_mapping_band_waystones_and_search_share_cutoffs():
+    shared = loot_policy.default_shared_policy()
+    shared["mapping"]["bands"] = [
+        {"from": 1, "to": 14, "overrides": {"waystones": {"min_tier": 3}}},
+        {"from": 14, "to": 16, "overrides": {"waystones": {"min_tier": 11}}},
+        {"from": 16, "overrides": {"waystones": {"min_tier": 15}}},
+    ]
+    mapping = loot_policy.effective_policy({"overrides": {"mapping": {}}}, shared)["mapping"]
+    rules = loot_policy.mapping_rules(mapping, [])
+    search = mapping_mods.compile_cards(shared=shared)
+    assert all(card["length"] <= vendor.SEARCH_LIMIT for card in search["cards"])
+    for tier, minimum in ((1, 3), (14, 11), (16, 15)):
+        assert any(rule["match"].get("WaystoneTier") == f">= {minimum}"
+                   and rule["from"] <= 64 + tier < (rule["to"] or 100) for rule in rules)
+        card = next(card for card in search["cards"] if f"T{minimum}+ waystones" in card["title"])
+        pattern = mapping_mods._tier_guard(minimum)
+        assert pattern in card["regex"]
+    shared["mapping"]["collectables"] = {"atlas": False}
+    assert not mapping_mods.compile_cards(shared=shared)["cards"]
+
+
+@pytest.mark.parametrize("key", loot_policy.MAPPING_COLLECTABLES)
+def test_mapping_collectable_switch_preserves_campaign_and_other_bands(key):
+    rule = loot_policy.make_rule("sample", {}, 1, None)
+    mapping = {"collectables": {key: False}, "bands": [
+        {"from": 14, "to": 16, "overrides": {"collectables": {key: True}}}
+    ]}
+    windows = loot_policy.mapping_collectable_rules([rule], mapping, key)
+    assert [(row["from"], row["to"]) for row in windows] == [(1, 65), (78, 80)]
+
+
+def test_mapping_spell_highlight_preserves_rarity_and_uses_guaranteed_roll(monkeypatch):
+    pool = SimpleNamespace(mods={})
+    game = SimpleNamespace(dir=None, class_names={"Wands"})
+    monkeypatch.setattr(loot_policy, "game_data", lambda _dir: pool)
+    monkeypatch.setattr(loot_policy.stash_rules, "class_pool", lambda *_: {})
+    monkeypatch.setattr(loot_policy.stash_rules, "top_tiers", lambda *_, **__: [
+        SimpleNamespace(name="of the Novice", low=2, ranges=((2, 3),)),
+        SimpleNamespace(name="of the Magus", low=3, ranges=((3, 3),)),
+    ])
+    rules = loot_policy.mapping_spell_rules({"spell_levels": 3}, game)
+    assert {rule["match"]["Rarity"] for rule in rules} == {"Magic", "Rare"}
+    for rule in rules:
+        assert rule["from"] == 65 and rule["to"] is None
+        assert rule["match"]["HasExplicitMod"]["values"] == [1, "of the Magus"]
+        assert rule["style"]["SetTextColor"] == loot_policy_styles.RARITY_COLOURS[rule["match"]["Rarity"]]
+
+
+def test_mapping_spell_minimum_in_vendor_search():
+    search = vendor.campaign_search(65, frozenset({"spell"}), spell_minimum=3)
+    assert search_matches(search.regex, ["+3 to Level of all Fire Spell Skills"])
+    assert not search_matches(search.regex, ["+2 to Level of all Fire Spell Skills"])
 
 
 def test_state_responds_while_campaign_preview_runs(desk, monkeypatch):

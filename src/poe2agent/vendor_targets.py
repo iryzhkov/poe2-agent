@@ -212,7 +212,7 @@ def split(alternatives: list[tuple[str, str]], room: int) -> list[list[tuple[str
 
 
 def compile_picks(level: int, picks: list[str], profile: str | None = None,
-                  character_class: str | None = None) -> TargetSearch:
+                  character_class: str | None = None, *, spell_minimum: int = 0) -> TargetSearch:
     """The search for saved picks at a character level: one card per search, split in priority order."""
     name, config, band, upper = vendor.band_for(level, profile)
     known = targets()
@@ -223,7 +223,11 @@ def compile_picks(level: int, picks: list[str], profile: str | None = None,
     gates = " ".join(f'"{gate.format_map(placeholders)}"' for gate in config.get("gates", ()))
     # Two quotes around the alternatives, and a space before the gates when there are any.
     room = vendor.SEARCH_LIMIT - 2 - (len(gates) + 1 if gates else 0)
-    chunks = split([(target.id, target.pattern.format_map(placeholders)) for target in ready], room)
+    chunks = split([
+        (target.id, vendor.spell_skill_pattern(spell_minimum, "" if target.id == "spell-all" else target.id[6:] + " ")
+         if spell_minimum and target.id.startswith("spell-") else target.pattern.format_map(placeholders))
+        for target in ready
+    ], room)
     cards = tuple(
         Card(" ".join(filter(None, ['"' + "|".join(pattern for _, pattern in chunk) + '"', gates])),
              tuple(pick for pick, _ in chunk))
@@ -239,18 +243,22 @@ def compile_picks(level: int, picks: list[str], profile: str | None = None,
 def search(level: int, character_class: str | None = None, profile: str | None = None,
            *, families: frozenset[str] | None = None) -> TargetSearch:
     """The vendor search for a character: the class's saved picks, or the profile's own search."""
+    from .filter_store import PlanStore
+
+    spell_minimum = PlanStore().shared_policy().get("mapping", {}).get("spell_levels", 0)
     saved = load_picks(character_class)
     if families is not None:
-        plain = vendor.campaign_search(level, families, profile)
-        extras = compile_picks(level, saved or [], profile, character_class)
+        plain = vendor.campaign_search(level, families, profile, spell_minimum=spell_minimum)
+        extras = compile_picks(level, saved or [], profile, character_class, spell_minimum=spell_minimum)
         card = Card(plain.regex, ("Rings", "Amulets", "Movement speed", *(
             f"{family.capitalize()} weapons" for family in sorted(families)
         )))
         return TargetSearch(plain.regex, plain.min_level, plain.max_level, cards=(card, *extras.cards),
                             picks=extras.picks, waiting=extras.waiting, default=saved is None,
                             character_class=character_class, campaign_families=families)
-    if saved is not None:
-        return compile_picks(level, saved, profile, character_class)
+    if saved is not None or spell_minimum:
+        return compile_picks(level, saved if saved is not None else default_picks(profile), profile, character_class,
+                             spell_minimum=spell_minimum)
     plain = vendor.vendor_search(level, profile)
     picks = default_picks(profile)
     known = targets()

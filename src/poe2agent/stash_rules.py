@@ -14,7 +14,7 @@ prefix group and a suffix group as well.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from functools import cache
 from importlib.resources import files
@@ -336,18 +336,29 @@ def _desirable(item_class: str) -> list[str]:
     return list(rules_data()["desirable"].get(item_class, ()))
 
 
+def shared_spell_minimum() -> int:
+    from .filter_store import PlanStore
+
+    return PlanStore().shared_policy().get("mapping", {}).get("spell_levels", 0)
+
+
 def spell_level_lines(data, item_class: str, stage: str | None = None,
-                      element: str | None = None, *, depth: int | None = None) -> tuple[Line, ...]:
+                      element: str | None = None, *, depth: int | None = None,
+                      minimum: int | None = None) -> tuple[Line, ...]:
     """Top spell levels on a wand or staff: all spells, or one element (every element when none
     is given), at the stage's spell-level depth and roll."""
     options = stage_options(stage)
-    spec = rules_data()["spell_levels"][item_class]
+    minimum = shared_spell_minimum() if minimum is None else minimum
+    spec = rules_data()["spell_levels"].get(item_class, {"all": "spell-levels", "element": []})
     elements = [f"{element}-levels"] if element else spec["element"]
     depth = depth or options["spell_level_depth"]
     result = []
     for family in (spec["all"], *elements):
-        tiers = top_tiers(data, item_class, [family], options["name"], depth=depth)
-        if tiers:
+        tiers = top_tiers(data, item_class, [family], options["name"], depth=100 if minimum else depth)
+        if minimum:
+            tiers = [tier for tier in tiers if tier.high is not None and tier.high >= minimum]
+            result.extend(replace(line, minimum=Decimal(minimum)) for line in lines(tiers))
+        elif tiers:
             # The lowest accepted roll is that of the deepest kept tier.
             roll = options["spell_level_roll"] if depth == 1 else "low"
             result += lines(tiers, roll)
@@ -364,18 +375,26 @@ def valuable_rules(data, stage: str | None = None) -> list[Rule]:
     """Items valuable as they are, checked before every other search."""
     from . import bulk_items
 
+    spell_minimum = shared_spell_minimum()
     options = stage_options(stage)
     rules = []
     for spec in rules_data()["valuable"]:
         if spec.get("family"):
             item_class = spec["item_class"]
-            found = lines(top_tiers(data, item_class, [spec["family"]], options["name"], depth=spec["depth"]))
+            if spell_minimum and spec["family"] == "spell-levels":
+                found = spell_level_lines(data, item_class, options["name"], minimum=spell_minimum)
+                if not found:
+                    continue
+            else:
+                found = lines(top_tiers(data, item_class, [spec["family"]], options["name"], depth=spec["depth"]))
             rules.append(Rule(spec["id"], "check", spec["title"], spec["explanation"],
                               Scope(item_class, ("Magic", "Rare")), (Group(spec["title"], found),),
                               priority=10, stage=options["name"]))
         elif spec.get("spell_levels"):
             item_class = spec["item_class"]
-            found = spell_level_lines(data, item_class, options["name"])
+            found = spell_level_lines(data, item_class, options["name"], minimum=spell_minimum)
+            if not found:
+                continue
             rules.append(Rule(spec["id"], "check", spec["title"], spec["explanation"],
                               Scope(item_class, ("Magic", "Rare")), (Group(spec["title"], found),),
                               priority=20, stage=options["name"]))

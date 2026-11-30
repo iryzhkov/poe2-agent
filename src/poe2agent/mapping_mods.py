@@ -171,6 +171,23 @@ def _waystone_mod(mod: dict, map_tags: set[str]) -> bool:
             and any(w["tag"] in map_tags and w["weight"] > 0 for w in mod.get("spawn_weights", ())))
 
 
+@lru_cache(maxsize=4)
+def mod_unlocks(data) -> dict[int, int]:
+    """Count RePoE drop-pool prefix and suffix tiers by their required level."""
+    counts: dict[int, int] = {}
+    try:
+        tags = {tag for base in data.bases.values() for tag in base.get("tags", ())} - {"default"}
+        for mod in data.mods.values():
+            level = mod.get("required_level", 0)
+            if (level >= 65 and mod.get("domain") in {"item", "area"}
+                    and mod.get("generation_type") in {"prefix", "suffix"}
+                    and any(row["tag"] in tags and row["weight"] > 0 for row in mod.get("spawn_weights", ()))):
+                counts[level] = counts.get(level, 0) + 1
+    except OSError:
+        pass
+    return counts
+
+
 def _render(mod: dict) -> set[str]:
     lines = set()
     for words, _ in goals._translations(mod):
@@ -289,15 +306,14 @@ def _regex(patterns: list[str], tier_guard: str | None = None) -> str:
     return goals._quote(["|".join(patterns)], [tier_guard] if tier_guard else None)
 
 
-def pack(rows: list[Entry]) -> list[list[tuple[str, list[Entry]]]]:
-    """The alternatives split into searches of at most 250 characters: each goes into the first
-    search with room for it, in priority order, so the first search holds the top entries."""
+def pack(rows: list[Entry], tier_guard: str | None = None) -> list[list[tuple[str, list[Entry]]]]:
+    """Pack alternatives in priority order with room for the optional waystone guard."""
     cards: list[list[tuple[str, list[Entry]]]] = []
     for unit in units(rows):
-        if len(_regex([unit[0]])) > vendor.SEARCH_LIMIT:
+        if len(_regex([unit[0]], tier_guard)) > vendor.SEARCH_LIMIT:
             raise CompileError(f"{unit[1][0].id} is too long for a search on its own")
         for card in cards:
-            if len(_regex([pattern for pattern, _ in card] + [unit[0]])) <= vendor.SEARCH_LIMIT:
+            if len(_regex([pattern for pattern, _ in card] + [unit[0]], tier_guard)) <= vendor.SEARCH_LIMIT:
                 card.append(unit)
                 break
         else:
@@ -352,6 +368,29 @@ def _fit_floors(found: list[Entry], floors: dict) -> list[Entry]:
     return found
 
 
+def _band_searches(shared: dict, found: list[Entry]):
+    from . import loot_policy
+
+    mapping = shared.get("mapping", {})
+    bands = mapping.get("bands", [])
+    if not any("min_tier" in band["overrides"].get("waystones", {}) for band in bands):
+        return None
+    stones = [row for row in found if row.waystone]
+    groups = {}
+    for tier in range(1, MAX_WAYSTONE_TIER + 1):
+        settings = loot_policy.mapping_settings_at(mapping, tier)
+        floor = settings.get("waystones", {})
+        minimum = floor.get("min_tier", 1)
+        groups.setdefault(minimum, []).append(tier)
+    searches = []
+    for minimum, tiers in groups.items():
+        guard = _tier_guard(minimum) if minimum > 1 else None
+        ranges = f"T{tiers[0]}–{tiers[-1]}" if tiers == list(range(tiers[0], tiers[-1] + 1)) and len(tiers) > 1 else (
+            ", ".join(f"T{tier}" for tier in tiers))
+        searches.extend((card, guard, f"{ranges} maps · T{minimum}+ waystones") for card in pack(stones, guard))
+    return searches + [(card, None, "Tablets") for card in pack([row for row in found if not row.waystone])]
+
+
 def compile_cards(data=None, *, shared: dict | None = None) -> dict[str, Any]:
     """Compile the account's keep searches and prove the emitted patterns against RePoE."""
     from .filter_store import PlanStore
@@ -371,11 +410,14 @@ def compile_cards(data=None, *, shared: dict | None = None) -> dict[str, Any]:
     rounded = [{"id": requested.id, "requested": requested.minimum, "used": used.minimum}
                for requested, used in zip(exact, found) if requested.minimum != used.minimum]
     notes = [f"{row['id']}: rounded {row['requested']}% up to {row['used']}%." for row in rounded]
+    if shared.get("mapping", {}).get("collectables", {}).get("atlas") is False:
+        found = []
+    band_searches = _band_searches(shared, found)
     packed = pack(found)
     if not keep.get("exact_floors") and floors and len(packed) > 1 and any(entry.id in floors for entry in found):
         notes.append(f"No higher rounded floor up to {PROPERTY_LIMIT - 1}% fits in one search.")
     tier_guard = None
-    if tier_minimum > 1 and any(entry.waystone for entry in found):
+    if band_searches is None and tier_minimum > 1 and any(entry.waystone for entry in found):
         candidate = _tier_guard(tier_minimum)
         if len(packed) == 1 and len(_regex([pattern for pattern, _ in packed[0]], candidate)) <= vendor.SEARCH_LIMIT:
             tier_guard = candidate
@@ -413,12 +455,15 @@ def compile_cards(data=None, *, shared: dict | None = None) -> dict[str, Any]:
                 "6- and 7-modifier waystones can light up too."
             )})
     cards = []
-    for index, units_ in enumerate(packed):
+    searches = band_searches if band_searches is not None else [(card, tier_guard, "") for card in packed]
+    for index, (units_, guard, band) in enumerate(searches):
         card_id, title, explanation = KEEP_CARD if index == 0 else MORE_CARD
         short = KEEP_SHORT if index == 0 else MORE_SHORT
         if index > 1:
             card_id, title, short = f"{card_id}-{index + 1}", f"{title} ({index})", f"{short} ({index})"
-        regex = _regex([pattern for pattern, _ in units_], tier_guard)
+        if band:
+            title = short = band
+        regex = _regex([pattern for pattern, _ in units_], guard)
         rows = [entry for _, group in units_ for entry in group]
         cards.append({
             "id": card_id, "rule": card_id, "intent": "keep", "title": title, "short": short,

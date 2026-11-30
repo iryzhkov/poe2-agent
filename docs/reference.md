@@ -530,18 +530,21 @@ and Rare Tablets. Other map gear is quiet after collection rules.
 `mapping.rares_by_class` maps item classes to display tiers. Mapping compilation
 warns about unmatched map samples, with a target of zero.
 
-Mapping setup saves account-wide settings. Set a fixed or relative Waystone Tier
-floor, Tablet rarities, currency and Fragment floors by tier band, Unique worth
-and chance bases, crafting and reroll bases, Breach Ring bases and wanted modifiers,
-Jewel and unidentified gear tiers, and Relic rarities. Mapping setup edits shared
-Waystone and Tablet settings. If the active profile overrides them, the wizard
-links to the profile editor because those overrides can make the filter and stash
-search disagree. The final settings step edits the mapping keep search and shows
-the length of each resulting search. Exact floors start at the saved setting,
-which defaults to off. They can split the stash search into several cards, each
-at most 250 characters. The stash search shows the conditions the compiled cards
-match. Changes to exact floors are marked as pending until applied. Review lists
-the changed keep conditions and card lengths.
+Mapping setup saves account-wide settings. Move band edges or split a band, then
+set the currency floor and lowest Waystone Tier for each band. The default bands
+are T1–5, T6–10, T11–15 and T16. **All** sets a zero price floor, **Default** restores
+the shipped floor at the band's first tier, and **Strict** uses that tier's shipped
+detour threshold as the floor. The existing currency ladder still assigns the
+display tiers. Currency worth one Divine Orb or more stays in the top tier.
+
+The second screen sets a spell skill level minimum, the mapping collectables to
+highlight, and the shared wanted list. A zero spell minimum keeps the existing
+rules. The ground filter uses the minimum possible roll of each identified affix
+tier, while searches can inspect the actual roll. Keep search settings retain
+their existing exact-floor choice. Fixed band waystone cutoffs get labelled stash
+searches with their own tier guards, each within 250 characters. The default
+relative waystone filter uses the map tier. The stash search has no map-tier
+context for that relative cutoff.
 
 The currency steps refresh example exchange prices and show their observation dates.
 If the fetch fails, the wizard can show cached prices. Back and Next keep a draft

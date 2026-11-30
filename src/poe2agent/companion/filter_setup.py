@@ -3,6 +3,8 @@
 import logging
 
 from .. import economy, loot_policy, mapping_mods, vendor_targets
+from ..library import WAYSTONE_TIER_OFFSET
+from ..search_goals import game_data
 from ..filter_store import Milestones, build_item_classes, defence_mix
 from ..gamedata import GameData
 from ..filters import FilterError
@@ -11,7 +13,7 @@ from ..service import Session
 logger = logging.getLogger(__name__)
 EXAMPLES = {
     "campaign": ("Orb of Transmutation", "Orb of Augmentation", "Regal Orb", "Exalted Orb", "Divine Orb"),
-    "mapping": ("Exalted Orb", "Divine Orb", "Breach Splinter", "Simulacrum Splinter", "Expedition Logbook"),
+    "mapping": ("Orb of Augmentation", "Regal Orb", "Exalted Orb", "Divine Orb", "Breach Splinter", "Simulacrum Splinter"),
 }
 
 
@@ -48,7 +50,8 @@ def price_examples(flow, league, *, live=False):
     except (OSError, economy.FetchError):
         source = economy.prices(league, types=categories, cache_only=True)
     observations = source.get("observed", {})
-    prices = [{"name": name, "value": row["exalted"], "observed": observations.get(row["category"])}
+    prices = [{"name": name, "value": row["exalted"], "worth": {unit: row[unit] for unit in economy.UNITS if unit in row},
+               "observed": observations.get(row["category"])}
               for name in EXAMPLES[flow] if (row := source["items"].get(name)) and "exalted" in row]
     return {"prices": prices, "league": source["league"]}
 
@@ -100,6 +103,8 @@ def setup_options(desk, flow, active):
                                [] if defence else None) for act in acts],
         )
     else:
+        result["areaOffset"] = WAYSTONE_TIER_OFFSET
+        result["modUnlocks"] = mapping_mods.mod_unlocks(game_data(desk.store.game.dir)) or None
         result["keep"] = [{"id": entry.id, "name": f"Waystone {entry.label}" if entry.waystone else entry.label,
                            "group": "Waystones" if entry.waystone else entry.group_label,
                            "enabled": entry.enabled, "minimum": entry.minimum}

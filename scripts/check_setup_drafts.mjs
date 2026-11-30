@@ -154,13 +154,15 @@ async function failPreview(wizard, status, payload) {
   }
 
   const legacy = {
-    flow: "mapping",
+    flow: "mapping", step: 9,
     baseShared: { mapping: {} },
     document: { mapping: { keep_search: { exact_floors: true } } },
   };
   const wizard = {};
   restoreSetupDraft(wizard, legacy);
   assert.equal(legacy.document.mapping.keep_search.exact_floors, true);
+  assert.equal(legacy.step, 0);
+  assert.equal(legacy.quickMapping, true);
   assert.match(setupSearchMarkup(wizard), /Pending change.*will switch on/);
 })()
 `, sandbox);

@@ -14,6 +14,7 @@ function readSetupDraft(flow) {
     if (flow === "campaign" && !draft.quickSetup) {
       draft.step = draft.step === 7 ? 1 : 0;
     }
+    if (flow === "mapping" && !draft.quickMapping) draft.step = 0;
     return draft.step <= setupSteps[flow].length ? draft : null;
   } catch (_) { return null; }
 }
@@ -92,6 +93,7 @@ function createSetupDraft(wizard, flow) {
     draft.armourMixVersion = 1;
   } else {
     draft.baseShared = info.shared;
+    draft.quickMapping = true;
     draft.document = setupMappingDocument(info.shared);
     if (setupProfileOverrides(draft)) draft.profileDocument = structuredClone(active);
   }
@@ -102,6 +104,10 @@ function createSetupDraft(wizard, flow) {
 
 function restoreSetupDraft(wizard, saved) {
   wizard.draft = saved;
+  if (saved.flow === "mapping" && !saved.quickMapping) {
+    saved.step = 0;
+    saved.quickMapping = true;
+  }
   if (setupProfileOverrides(saved)) saved.profileDocument ??= structuredClone(saved.baseProfile);
   if (saved.flow === "campaign" && !saved.quickSetup) {
     const campaign = saved.document.campaign;
@@ -226,7 +232,7 @@ function finishSetupRebase(wizard) {
   wizard.rebase = null;
   wizard.stale = false;
   saveSetupDraft(wizard);
-  if (draft.flow === "mapping" && draft.step === 8) updateSetupSearch(wizard);
+  if (draft.flow === "mapping" && draft.step === 1) updateSetupSearch(wizard);
 }
 
 function setupRebaseMarkup(wizard) {
@@ -283,14 +289,14 @@ async function openSetup(wizard, flow) {
     SETUP_PROFILE_WAYSTONE_OVERRIDES = Boolean(wizard.metadata.profileWaystoneOverrides);
     if (saved) {
       restoreSetupDraft(wizard, saved);
-      if (flow === "mapping" && saved.profile !== wizard.info.profile) wizard.stale = true;
+      if (setupProfileOverrides(saved) && saved.profile !== wizard.info.profile) wizard.stale = true;
     } else createSetupDraft(wizard, flow);
     wizard.info.acts = wizard.draft.flow === "campaign" ?
       (wizard.draft.acts ?? wizard.info.acts) : undefined;
     wizard.draft.acts = wizard.info.acts;
     saveSetupDraft(wizard);
     if (wizard.draft.step === setupSteps[flow].length && !wizard.stale) await previewSetup(wizard);
-    else if (wizard.draft.flow === "mapping" && wizard.draft.step === 8) await updateSetupSearch(wizard);
+    else if (wizard.draft.flow === "mapping" && wizard.draft.step === 1) await updateSetupSearch(wizard);
   } catch (error) { setupError(wizard, error); }
   finally {
     wizard.busy = false;
@@ -344,10 +350,8 @@ function drawSetup(wizard, focus = false) {
   const total = setupSteps[draft.flow].length + 1;
   const review = draft.step === total - 1;
   const quick = draft.flow === "campaign";
-  const [title, reason] = review ? ["Review and apply", quick ? "" : "Compare the ground labels before saving your changes."] :
-    setupSteps[draft.flow][draft.step];
-  const icon = quick ? (review ? "ready" : "armour") :
-    ["waystones", "maps", "currency", "unique", "craft", "jewellery", "gems", "quest", "ready"][draft.step] || "ready";
+  const [title, reason] = review ? ["Review and apply", ""] : setupSteps[draft.flow][draft.step];
+  const icon = review ? "ready" : quick ? "armour" : draft.step === 0 ? "waystones" : "maps";
   wizard.editor = setupEditor(wizard);
   if (setupProfileOverrides(draft)) wizard.profileEditor = setupEditor(wizard, true);
   const preview = wizard.preview;
@@ -364,9 +368,12 @@ function drawSetup(wizard, focus = false) {
         filterPreviewMarkup(preview, wizard.metadata, new Set(open)) + "</details>";
     }
   } else {
-    content = preview ? filterPreviewSummary(preview) + setupKeepReview(wizard) +
-      filterPreviewMarkup(preview, wizard.metadata, open.length ? new Set(open) : undefined) :
-      (wizard.busy ? "" : "<p>Build a preview to see the changes.</p>");
+    content = setupMappingReview(wizard);
+    if (preview) {
+      content += '<details class="fm-group" data-fm-open="mapping-ground"' +
+        (open.includes("mapping-ground") ? " open" : "") + '><summary>Compare ground labels</summary>' +
+        filterPreviewMarkup(preview, wizard.metadata, new Set(open)) + "</details>";
+    }
   }
   const startProgress = ((transitioned ? previousStep : draft.step) + 1) / total * 100;
   const endProgress = (draft.step + 1) / total * 100;
@@ -424,10 +431,54 @@ function updateSetupDefenceButtons(wizard) {
   }
 }
 
+function updateMappingBand(wizard, action, index, value) {
+  const document = wizard.draft.document;
+  const rows = mappingSetupBands(document.mapping, mappingSetupMax(wizard));
+  const band = rows[index];
+  switch (action) {
+    case "edge":
+      rows[index + 1].from = band.to = value;
+      break;
+    case "split": {
+      const next = structuredClone(band);
+      next.from = band.to = value;
+      rows.splice(index + 1, 0, next);
+      break;
+    }
+    case "waystone":
+      band.overrides.waystones = value ? { min_tier: value } :
+        { relative_to_current: document.mapping.waystones?.relative_to_current ?? -1 };
+      break;
+    default: {
+      const floor = mappingSetupSettings(document, band).currency.hide_below ?? { value: 0, unit: "exalted" };
+      const cutoff = action === "preset" ? mappingSetupPreset(wizard.metadata.defaults, band.from, value) :
+        action === "unit" ? { ...floor, unit: value } : { ...floor, value };
+      band.overrides.currency = { ...band.overrides.currency, hide_below: cutoff };
+    }
+  }
+  document.mapping.bands = rows;
+}
+
 function setupInput(wizard, event) {
   const input = event.target;
   if (!wizard.draft || wizard.busy || wizard.rebase) return;
   const editor = input.closest("[data-setup-profile-override]") ? wizard.profileEditor : wizard.editor;
+  if (input.dataset.mapping) {
+    if (event.type !== "change" || !input.validity.valid) return;
+    const action = input.dataset.mapping;
+    if (action === "spell") {
+      wizard.draft.document.mapping.spell_levels = Number(input.value);
+      saveSetupDraft(wizard);
+      return;
+    }
+    if (action === "split" && !input.value) return;
+    const band = Number(input.dataset.band);
+    updateMappingBand(wizard, action, band, action === "unit" ? input.value : Number(input.value));
+    saveSetupDraft(wizard);
+    drawSetup(wizard);
+    wizard.root.querySelector('[data-mapping="' + action + '"][data-band="' + band + '"]')?.focus({ preventScroll: true });
+    return;
+  }
   const control = input.closest("[data-setup-choice]");
   if (control) {
     const value = input.tagName === "SELECT" ? JSON.parse(input.value) : input.value;
@@ -460,7 +511,7 @@ function setupInput(wizard, event) {
   const floor = override ? editor.document.overrides?.mapping?.waystones : editor.document.mapping?.waystones;
   if (waystoneExample) waystoneExample.textContent = setupWaystoneExample(wizard, floor);
   saveSetupDraft(wizard);
-  if (wizard.draft.flow === "mapping" && wizard.draft.step === 8 && event.type === "change") updateSetupSearch(wizard);
+  if (wizard.draft.flow === "mapping" && wizard.draft.step === 1 && event.type === "change") updateSetupSearch(wizard);
 }
 
 function changeSetupChoice(wizard, key, value) {
@@ -536,10 +587,8 @@ function setupBody(wizard) {
     ...(draft.target === "active" ? { profile: draft.profile, baseDocument: draft.baseProfile } : { newName: draft.newName }),
   } : {
     mode: "mapping-setup", document: draft.document, baseDocument: draft.baseShared,
-    ...(draft.profile ? { baseFilter: draft.baseFilter } : {}),
-    ...(draft.profile ? { profile: draft.profile, baseProfile: draft.baseProfile } : {}),
     ...(setupProfileOverrides(draft) && !setupEqual(draft.baseProfile, draft.profileDocument) ?
-      { profileDocument: draft.profileDocument } : {}),
+      { profile: draft.profile, baseProfile: draft.baseProfile, profileDocument: draft.profileDocument } : {}),
   };
 }
 
@@ -554,9 +603,7 @@ function setupError(wizard, error) {
   if (wizard.draft.flow === "campaign") {
     wizard.draft.step = 0;
   } else {
-    wizard.draft.step = root === "profile" ? (path.includes("tablets") ? 1 : 0) : root === "mapping" ?
-      ({ waystones: 0, tablets: 1, uniques: 3, keep_search: 8 })[key] ?? 2 :
-      ({ chance_bases: 3, crafting_bases: 4, reroll_bases: 4, jewellery: 5, jewels: 6, unidentified: 6, relics: 7 })[root] ?? wizard.draft.step;
+    wizard.draft.step = root === "mapping" && ["bands", "currency", "waystones"].includes(key) ? 0 : 1;
   }
   saveSetupDraft(wizard);
 }
@@ -643,6 +690,28 @@ async function setupClick(wizard, event) {
     drawSetup(wizard);
     root.querySelector(style ? '[data-play-style="' + style + '"]' : '[data-setup="show-all-weapons"]')
       .focus({ preventScroll: true });
+    return;
+  }
+  if (action === "mapping-toggle") {
+    const mapping = draft.document.mapping;
+    const key = button.dataset.collectable;
+    mapping.collectables ??= {};
+    const enabled = mapping.collectables[key] === false;
+    mapping.collectables[key] = enabled;
+    for (const band of mapping.bands ?? []) {
+      if (band.overrides.collectables) delete band.overrides.collectables[key];
+    }
+    button.setAttribute("aria-pressed", enabled);
+    saveSetupDraft(wizard);
+    if (key === "atlas") updateSetupSearch(wizard);
+    return;
+  }
+  if (action === "mapping-preset") {
+    const { band, preset } = button.dataset;
+    updateMappingBand(wizard, "preset", Number(band), preset);
+    saveSetupDraft(wizard);
+    drawSetup(wizard);
+    root.querySelector('[data-band="' + band + '"][data-preset="' + preset + '"]')?.focus({ preventScroll: true });
     return;
   }
   if (action === "gear-class") {
@@ -739,7 +808,7 @@ async function setupClick(wizard, event) {
   drawSetup(wizard, true);
   try {
     if (review) await previewSetup(wizard);
-    else if (draft.flow === "mapping" && draft.step === 8) await updateSetupSearch(wizard);
+    else if (draft.flow === "mapping" && draft.step === 1) await updateSetupSearch(wizard);
   } catch (error) { setupError(wizard, error); }
   finally {
     if (review) {
@@ -759,7 +828,10 @@ async function refreshSetupPrices(wizard) {
     const result = await filterRequest("setup/" + draft.flow + "/prices");
     if (result.prices.length) Object.assign(info, result);
     const target = root.querySelector("[data-setup-prices]");
-    if (target && wizard.info === info) target.innerHTML = setupPriceMarkup(info);
+    if (target && wizard.info === info) {
+      if (draft.flow === "mapping") drawSetup(wizard);
+      else target.innerHTML = setupPriceMarkup(info);
+    }
   } catch (_) {
     // Keep showing the cache with its observation dates if live prices are unavailable.
   } finally {
