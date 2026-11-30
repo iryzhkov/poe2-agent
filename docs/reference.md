@@ -664,11 +664,12 @@ threshold accepts 164, or 50.8%. Guatelitzi's Thesis and Omen of Chance are thin
 reach Top. Orb of Augmentation has sufficient turnover and is quiet below the mapping floors,
 as stackable currency uses the quiet floor rather than Hide.
 
-The storm caster probe on the shipped game-data fixture exercises all 668 generated blocks.
-Mapping samples have zero unmatched drops; 15 samples have no search opinion, below the 25%
-warning target. First compilation produces zero warnings. The filter has 668 blocks and
-288,224 bytes. With upstream NeverSink Regular at
-`1fc5b3ab99644388263fc991f832d9fac24a1f5d`, it has 1,120 blocks and 540,884 bytes.
+The storm caster probe combines the shipped modifier fixture with a trimmed, released exchange
+base catalogue from game data 0.5.5.10. It exercises all 722 generated blocks and checks the
+rendered Thesis and Omen labels. Mapping samples have zero unmatched drops; 27 samples have no
+search opinion, below the 25% warning target. First compilation produces zero warnings. The
+filter has 722 blocks and 447,963 bytes. With upstream NeverSink Regular at
+`1fc5b3ab99644388263fc991f832d9fac24a1f5d`, it has 1,174 blocks and 700,664 bytes.
 Set `LOOT_PROBE_BASE` to an isolated copy of that filter when running the probe to repeat
 the base-size measurement. Run pytest through Chaldea with a scratch HOME and TMPDIR.
 
