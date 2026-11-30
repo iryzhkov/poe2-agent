@@ -23,6 +23,7 @@ from typing import Any
 import yaml
 
 from . import search_goals as goals
+from .gamedata import clean_text
 
 STAGES = ("early", "late")
 INTENTS = ("check", "craft", "keep", "sell", "trash")
@@ -228,6 +229,21 @@ def _matching(data, pool: dict, family: str) -> list:
     return [key for key in pool
             if len(key[3]) == 1 and (frozenset(s.casefold() for s in key[2]) == target
                                      or (stats is None and frozenset(g.casefold() for g in key[1]) == target))]
+
+
+def genesis_affixes(data, item_class: str, base: str, matches, depth: int) -> list[tuple[str, int]]:
+    """Resolve the requested text in the Genesis-only drop pool, up to depth tiers per family."""
+    ordinary = class_pool(data, item_class, base=base)
+    ordinary_ids = {row[0] for rows in ordinary.values() for row in rows}
+    found = []
+    for rows in class_pool(data, item_class, base=base, breach=True).values():
+        eligible = [
+            row for row in rows if row[0] not in ordinary_ids
+            and not (row[0].startswith("GenesisTree") and row[0].endswith("Crafted"))
+            and data.mods[row[0]].get("name") and matches(clean_text(data.mods[row[0]].get("text")))
+        ]
+        found.extend((data.mods[mod_id]["name"], level) for mod_id, level, _ in goals._tiers(eligible, 100, depth))
+    return found
 
 
 def top_tiers(data, item_class: str, families, stage: str | None = None, *, depth: int | None = None,

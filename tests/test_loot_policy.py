@@ -10,7 +10,9 @@ import pytest
 
 from poe2agent import economy, economy_history, economy_snapshots, loot_policy, loot_policy_styles, paths
 from poe2agent.companion.stage import FilterStage
-from poe2agent.filter_store import FilterStore, GameItems, PlanCompiler, PlanStore, check_plan, edit_plan, make_item, new_plan
+from poe2agent.filter_store import (
+    FilterStore, GameItems, PlanCompiler, PlanStore, check_plan, edit_plan, make_item, new_plan, rule_block,
+)
 from poe2agent.filters import Filter, FilterError, FilterItem, evaluate
 from poe2agent.loot_policy_search import PolicySample, compare_policy, compile_policy_searches
 from poe2agent.vendor import SEARCH_LIMIT
@@ -472,6 +474,50 @@ def test_relics_and_identified_jewellery(stash_repoe, tmp_path, ladder):
     assert [row["tier"] for row in rows[:3]] == ["hidden", "detour", "on_the_way"]
     assert [row["tier"] for row in rows[3:]] == ["detour", "wanted", "wanted", "detour", "on_the_way"], rows
     assert all(not row["disagreements"] for row in rows), rows
+
+
+def test_breach_caster_jewellery_uses_top_two_drop_tiers_on_breach_bases(tmp_path):
+    (tmp_path / "item_classes.json").write_text(json.dumps({"Ring": {"name": "Rings"}}), encoding="utf-8")
+    bases = {key: {"name": name, "item_class": "Ring", "domain": "item", "release_state": "released", "tags": ["ring"]}
+             for key, name in (("Breach", "Breach Ring"), ("Iron", "Iron Ring"))}
+    (tmp_path / "base_items.json").write_text(json.dumps(bases), encoding="utf-8")
+    specs = [
+        ("DamageRemovedFromManaBeforeLife", "base_damage_removed_from_mana_before_life_%",
+         "of Damage is taken from Mana before Life",
+         [("Taxing", 23, "4-6"), ("Draining", 39, "7-9"), ("Exhausting", 52, "10-12"), ("Enervating", 77, "13-15")]),
+        ("ArcaneSurgeEffect", "arcane_surge_effect_on_self_+%", "increased effect of Arcane Surge on you",
+         [("Eager", 24, "12-18"), ("Enthusiastic", 47, "19-25"), ("Spirited", 61, "26-32"), ("Passionate", 79, "33-39")]),
+    ]
+    mods = {}
+    for group, stat, text, tiers in specs:
+        for rank, (affix, level, roll) in enumerate(tiers, 1):
+            mods[f"{group}{rank}"] = {
+                "name": affix, "domain": "item", "generation_type": "prefix", "groups": [group],
+                "stats": [{"id": stat}], "text": f"({roll})% {text}", "required_level": level,
+                "spawn_weights": [{"tag": "genesis_tree_caster", "weight": 1}],
+            }
+    template = mods["DamageRemovedFromManaBeforeLife4"]
+    mods["GenesisTreeRingDamageTakenFromManaBeforeLifeCrafted"] = {
+        **template, "name": "Crafted Mana", "required_level": 95,
+    }
+    mods["OrdinaryMana"] = {
+        **template, "name": "Ordinary Mana", "required_level": 93,
+        "spawn_weights": [{"tag": "ring", "weight": 1}],
+    }
+    (tmp_path / "mods.json").write_text(json.dumps(mods), encoding="utf-8")
+
+    config = loot_policy.default_shared_policy()["jewellery"]
+    rules = loot_policy.jewellery_rules(config, GameItems(tmp_path))
+    compiled = Filter(blocks=[rule_block(rule, rule["from"], rule["to"]) for rule in rules])
+    for affix in ("Exhausting", "Enervating", "Spirited", "Passionate",
+                  "Taxing", "Draining", "Eager", "Enthusiastic", "Crafted Mana", "Ordinary Mana"):
+        for base in ("Breach Ring", "Iron Ring"):
+            item = FilterItem("Rings", base, rarity="Magic", item_level=82, identified=True, explicit_mods=[affix])
+            result = evaluate(compiled, item)
+            matched = (result["comment"] or "").startswith("poe2-agent rule: policy-jewellery-mod-")
+            assert matched == (base == "Breach Ring" and affix in {"Exhausting", "Enervating", "Spirited", "Passionate"})
+            if matched:
+                assert result["style"]["SetFontSize"] == "34"
 
 
 def test_shared_base_uniques_and_chance_search(store, ladder, game):

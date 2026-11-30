@@ -334,6 +334,9 @@ def default_shared_policy() -> dict:
                  "chase": True, "source": "breach", "archetype": "caster"},
                 {"class": "Rings", "text": "+# to Level of all Minion Skills", "min_tier": 1,
                  "chase": True, "source": "breach", "archetype": "minion"},
+                *({"class": "Rings", "text": text, "min_tier": 2, "source": "breach", "archetype": "caster"}
+                  for text in ("#% of Damage is taken from Mana before Life",
+                               "#% increased effect of Arcane Surge on you")),
                 {"class": "Belts", "text": "+# to maximum Life", "min_tier": 1, "archetype": "defence"},
                 {"class": "Rings", "text": "+# to maximum Mana", "min_tier": 1, "archetype": "defence"},
                 *({"class": item_class, "text": text, "include_second_above": 80,
@@ -1043,14 +1046,11 @@ def jewellery_rules(config: dict, game) -> list[dict]:
             if entry.get("source") == "breach":
                 if name not in BREACH_RINGS:
                     continue
-                family = "minion-levels" if "minion" in entry["text"].lower() else "spell-levels"
                 try:
-                    tiers = stash_rules.top_tiers(data, item_class, [family], item_level=100, base=name,
-                                                  breach=True, depth=entry.get("min_tier", 1))
+                    found = stash_rules.genesis_affixes(data, item_class, name, pattern.fullmatch,
+                                                       entry.get("min_tier", 1))
                 except (FileNotFoundError, KeyError, ValueError):
                     continue
-                found = [(tier.name, tier.required_level) for tier in tiers
-                         if tier.genesis and tier.name and pattern.search(tier.text)]
             elif item_class == "Amulets" and entry["text"] == "+# to Spirit":
                 try:
                     tiers = stash_rules.top_tiers(data, item_class, ["spirit"], base=name,
