@@ -81,6 +81,22 @@ def test_default_profile_probe(stash_repoe, tmp_path, ladder):
                       "blocks": len(built[0].blocks), "bytes": len(built[0].render().encode())}))
 
 
+def test_currency_floor_sides(store, ladder):
+    for area, floor in ((70, 0.05), (75, 1), (80, 3)):
+        data = snapshot()
+        names = ("Orb of Transmutation", "Orb of Augmentation")
+        for name, value in zip(names, (floor * 0.99, floor * 1.01)):
+            data["items"][name].update(exalted=value, divine=value / 100, volume=value)
+        plan = new_plan("Floor probe", "storm-caster")
+        compiler = PlanCompiler(store, ladder, lambda _: data, loot_policy.default_shared_policy(),
+                                history_source=lambda *args: {})
+        built = compiler.build(plan)
+        rows = compare_policy(plan, compiler, [_sample(FilterItem("Stackable Currency", name, area_level=area))
+                                               for name in names], built=built)
+        assert [row["tier"] for row in rows] == ["quiet", "on_the_way"]
+        assert not any(row["disagreements"] for row in rows)
+
+
 def test_exchange_count():
     assert economy.traded_count({"divine": 0.0003651, "volume": 0.02434}) > 60
     assert economy.traded_count({"divine": 80, "volume": 13.33}) < 1

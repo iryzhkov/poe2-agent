@@ -124,7 +124,13 @@ def compile_change(store, ladder, before, after, old_shared, new_shared, *, per_
     bands = list(_sample_bands(before, after, old_shared, new_shared, store.game, ladder if per_act else None))
     from ..loot_policy_samples import generated_samples
 
-    bands.append(("Generated rule coverage", [_sample(item) for item in generated_samples(second[0], store.game)]))
+    # The regression probe checks every block. Keep the interactive preview to distinct shapes.
+    representative = {}
+    for item in generated_samples(second[0], store.game):
+        key = (item.item_class, item.rarity, item.area_level, item.quality, item.sockets,
+               item.identified, item.unidentified_tier, len(item.explicit_mods))
+        representative.setdefault(key, _sample(item))
+    bands.append(("Generated rule coverage", list(representative.values())))
     samples = [sample for _, group in bands for sample in group]
     baseline = {"policy": {}, **before}
     old_rows = list(map(_outcome, compare_policy(baseline, old, samples, built=first)))
