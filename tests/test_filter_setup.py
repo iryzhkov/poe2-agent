@@ -71,7 +71,7 @@ def test_campaign_setup_copies_loaded_gear_and_applies_through_guards(desk, monk
     assert clash.json()["fields"] == [{"path": ["newName"], "message": "That name is already in use."}]
     _, apply = preview(client, {**update, "baseDocument": stored["policy"]})
     assert post(client, "apply", apply).status_code == 200
-    assert evaluate(FilterStore().load(body["newName"]), rare)["visibility"] == "Hide"
+    assert evaluate(FilterStore().load(body["newName"]), rare)["visibility"] == "Show"
 
 
 @pytest.mark.parametrize("weapons, bases, expected", [
@@ -172,16 +172,16 @@ def test_mapping_setup_keep_search_and_atomic_profile_override(desk, monkeypatch
         entry for card in compiled["cards"] for entry in card["entries"]
     }
     assert next(row["minimum"] for row in compiled["conditions"] if row["id"] == floor["id"]) == 57
-    changed = {"overrides": {"mapping": {"waystones": {"min_tier": 12}}}}
+    changed = {"overrides": {"mapping": {"magic_tiers": [4]}}}
     body = {"mode": "mapping-setup", "document": shared, "baseDocument": options["shared"],
             "profile": options["profile"], "profileDocument": changed, "baseProfile": original}
     assert post(client, "preview", {key: value for key, value in body.items() if key != "baseDocument"}, {}).status_code == 409
     stale = post(client, "preview", {**body, "baseProfile": {}}, {})
     assert stale.status_code == 409 and stale.json()["code"] == "stale-base"
     invalid = deepcopy(body)
-    invalid["profileDocument"]["overrides"]["mapping"]["waystones"]["min_tier"] = 0
+    invalid["profileDocument"]["overrides"]["mapping"]["magic_tiers"] = [0]
     issue = post(client, "preview", invalid, {}).json()["fields"][0]
-    assert issue["path"] == ["profile", "overrides", "mapping", "waystones", "min_tier"]
+    assert issue["path"] == ["profile", "overrides", "mapping", "magic_tiers", 0]
     report, apply = preview(client, body)
     assert {row["plan"] for row in report["profiles"]} == {"First mapper", "Second mapper"}
     with companion.price_previews.lock:

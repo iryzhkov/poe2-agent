@@ -140,6 +140,8 @@ class Hysteresis:
     def matches(self, rule, item, reading, previous):
         worth = rule["price"]
         source = reading.get("source")
+        if source == "fixed":
+            return loot_policy.price_matches(worth, reading, item) and rule["tier"] != "hidden"
         protected = worth.get("live_only") or rule["tier"] == "hidden"
         if source != "live":
             if protected:
