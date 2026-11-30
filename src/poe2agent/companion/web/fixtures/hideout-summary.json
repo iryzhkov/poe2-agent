@@ -99,7 +99,24 @@
     "note": "experience lost on death is not in the log: the rate is net of it"
    },
    "entered": 1795517075.0,
-   "summarySeconds": 20
+   "summarySeconds": 20,
+   "keepSearch": {
+    "cards": [
+     {
+      "id": "mapping-keep",
+      "number": 1,
+      "label": "Tablets & waystones",
+      "length": 246
+     },
+     {
+      "id": "mapping-more",
+      "number": 2,
+      "label": "More rewards",
+      "length": 95
+     }
+    ],
+    "auto": true
+   }
   },
   "bossPrep": null,
   "lastRun": {

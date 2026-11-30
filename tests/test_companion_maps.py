@@ -89,6 +89,24 @@ def test_the_hideout_shows_the_last_map_and_a_long_pause_starts_a_new_session(tm
     assert later["map"]["record"].startswith("2nd time"), "averages reach across sessions"
 
 
+def test_the_hideout_offers_both_mapping_keep_searches(tmp_path):
+    from poe2agent import mapping_mods
+
+    cards = mapping_mods.compile_cards()["cards"]
+    switch = maps.keep_switch(mapping_mods.GOAL)
+    assert switch["auto"] is True, "search 1 is copied on hideout entry while it is the selected goal"
+    assert [(c["id"], c["number"], c["label"]) for c in switch["cards"]] == [
+        ("mapping-keep", 1, "Tablets & waystones"), ("mapping-more", 2, "More rewards")]
+    assert [c["length"] for c in switch["cards"]] == [card["length"] for card in cards]
+    assert all("regex" not in card for card in switch["cards"]), "the server compiles the search from its ID"
+    assert maps.keep_switch("generic-loot")["auto"] is False, "another goal: the switch copies only on a tap"
+    # The server adds the switch in the hideout (the scratch home selects the default goal), not in a map.
+    hideout = companion_for(tmp_path, mapping_log().enter("HideoutCanal", 65, stay=240, seed=8)).state()["maps"]
+    assert hideout["kind"] == "hideout" and hideout["keepSearch"] == switch
+    in_map = companion_for(tmp_path / "map", mapping_log()).state()["maps"]
+    assert in_map["kind"] == "map" and "keepSearch" not in in_map
+
+
 def test_a_pinnacle_map_gets_its_bosses_and_only_a_documented_sketch(tmp_path):
     companion = companion_for(tmp_path, after_campaign().enter("MapUberBoss_JadeCitadel", 80, seed=21))
     card = live_state(companion.tracker, SHIPPED, now=companion.tracker.entered + 5)["maps"]["map"]

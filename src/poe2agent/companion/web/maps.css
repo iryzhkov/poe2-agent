@@ -326,3 +326,27 @@
   .srow { grid-template-rows: auto; min-height: 44px; padding: .4em 0; }
   .srow:has(> small:not(:empty)) { grid-template-rows: auto auto; }
 }
+
+/* ---------- the keep search switch ---------- */
+/* Two large tap targets in the hideout header for the mapping keep searches: the one on the game's
+   clipboard amber (a thing to do: paste it), the other grey. In landscape it sits in the header's
+   empty middle beside the character, so the panels keep their height; in portrait it is a row of
+   its own under the hideout's name, the two targets sharing the width. */
+.hkeep { flex: 0 1 auto; min-width: 0; margin-left: auto; display: flex; flex-direction: column; gap: .5em; }
+.hkeep > .lab { white-space: nowrap; }
+.hkeys { display: flex; gap: .8em; min-width: 0; }
+.hkey { flex: 0 1 auto; min-width: 44px; min-height: 44px; display: flex; align-items: center; gap: .6em; padding: .5em 1.3em; border-radius: .6em; background: #111; box-shadow: inset 0 0 0 2px #333; color: var(--dim); font: 700 max(1.7em, 13px)/1.15 Inter, system-ui, sans-serif; text-align: left; cursor: pointer; }
+.hkey > b { flex: none; font: 800 1.45em/1 "Inter Tight", Inter, sans-serif; }
+.hkey > span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hkey.on { color: var(--here); background: #221c05; box-shadow: inset 0 0 0 2px var(--here); }
+@container app (orientation: portrait) {
+  .hhead { flex-wrap: wrap; row-gap: 1em; }
+  .hhead .hkeep { order: 3; flex: 1 0 100%; margin-left: 0; flex-direction: row; align-items: center; gap: 1.2em; }
+  .hkeys { flex: 1 1 auto; }
+  .hkey { flex: 1 1 0; }
+}
+/* A phone: the label above the two targets, so they have the whole width for their names. */
+@container app (orientation: portrait) and (max-width: 600px) {
+  .hhead .hkeep { flex-direction: column; align-items: stretch; gap: .6em; margin-top: .8em; }
+  .hkey { padding: .5em 1em; }
+}

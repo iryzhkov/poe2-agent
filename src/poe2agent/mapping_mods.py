@@ -42,6 +42,8 @@ KEEP_CARD = ("mapping-keep", "Keep · tablets and waystones",
              "waystones with a top property, including most corrupted waystones with 8 modifiers.")
 MORE_CARD = ("mapping-more", "Keep · more tablet rewards",
              "The tablet rewards that do not fit into the first search.")
+# The cards' names on the hideout's keep search switch, which has room for a few words only.
+KEEP_SHORT, MORE_SHORT = "Tablets & waystones", "More rewards"
 # Values for rendering RePoE templates into proof lines: small and large rolls, the floors the
 # waystone properties use, and a roll with the range the game may show after a value.
 PROOF_VALUES = ("1", "37", "37(30-40)", "58", "62", "105", "120", "999")
@@ -315,12 +317,14 @@ def compile_cards(data=None) -> dict[str, Any]:
     cards = []
     for index, units_ in enumerate(pack(found)):
         card_id, title, explanation = KEEP_CARD if index == 0 else MORE_CARD
+        short = KEEP_SHORT if index == 0 else MORE_SHORT
         if index > 1:
-            card_id, title = f"{card_id}-{index + 1}", f"{title} ({index})"
+            card_id, title, short = f"{card_id}-{index + 1}", f"{title} ({index})", f"{short} ({index})"
         regex = _regex([pattern for pattern, _ in units_])
         rows = [entry for _, group in units_ for entry in group]
         cards.append({
-            "id": card_id, "rule": card_id, "intent": "keep", "title": title, "explanation": explanation,
+            "id": card_id, "rule": card_id, "intent": "keep", "title": title, "short": short,
+            "explanation": explanation,
             "accepts": [entry.describe() for entry in rows], "entries": [entry.id for entry in rows],
             "skips": ["unidentified tablets and waystones (no modifier lines to read)"] if index == 0 else [],
             "regex": regex, "length": len(regex), "limit": vendor.SEARCH_LIMIT,

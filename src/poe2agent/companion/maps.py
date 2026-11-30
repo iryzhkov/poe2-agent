@@ -552,3 +552,34 @@ def mapping_state(tracker: Any, content: Content, now: float) -> dict[str, Any]:
         "xp": xp_rate(list(levels), character, away, clock, session_start),
         "entered": tracker.entered,
     }
+
+
+@lru_cache(maxsize=1)
+def _keep_cards() -> tuple[tuple[str, str, int], ...]:
+    """The mapping keep searches' IDs, short names and lengths. How the catalogue packs into cards
+    does not depend on the game data (that only proves the patterns), so the shipped catalogue is
+    enough and the result never changes while the companion runs."""
+    from .. import mapping_mods
+
+    return tuple((card["id"], card["short"], card["length"]) for card in mapping_mods.compile_cards()["cards"])
+
+
+def keep_switch(selected_goal: str | None) -> dict[str, Any] | None:
+    """The hideout's keep search switch: one tap target per mapping keep search, numbered as the
+    Stash tab numbers them, and whether the first is the search copied by itself on hideout entry
+    (the selected search goal is the mapping keep search). The page sends only a card's ID to
+    /api/stash/copy, which compiles the search again, so no search text is in the state. None when
+    the catalogue does not compile."""
+    from .. import mapping_mods
+
+    try:
+        cards = _keep_cards()
+    except (OSError, ValueError):
+        return None
+    if not cards:
+        return None
+    return {
+        "cards": [{"id": card_id, "number": index + 1, "label": short, "length": length}
+                  for index, (card_id, short, length) in enumerate(cards)],
+        "auto": selected_goal == mapping_mods.GOAL,
+    }

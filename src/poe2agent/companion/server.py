@@ -30,6 +30,7 @@ from starlette.staticfiles import StaticFiles
 from .. import economy_snapshots
 from .. import (bulk_items, filter_watchdog, item_check, mapping_mods, paths, search_goals, search_plan, settings,
                stash_bands, study_queue, trade_study, vendor, vendor_targets)
+from . import maps as maps_view
 from . import plan as build_plan_view
 from . import trade as trade_panel
 from .content import Content
@@ -424,6 +425,12 @@ class Companion:
         state = snapshot(self.tracker, self.content, filter_stage=self.filter_stage)
         state["mapping"] = self.tracker.mapping()
         state["lastSearchSent"] = self.last_search_sent
+        maps = state.get("maps")
+        if maps and maps.get("kind") == "hideout":
+            # The keep search switch: the mapping keep searches, the first of them copied on
+            # hideout entry while it is the selected goal (_auto_copy_mapping_search).
+            maps["keepSearch"] = maps_view.keep_switch(
+                _search_store().settings.get("selected", search_goals.DEFAULT_GOAL))
         if search := self.current_vendor_search():
             state["vendorSearch"] = search.json()
         # Sound for a device that has not chosen yet; a device's own choice is kept in its browser.

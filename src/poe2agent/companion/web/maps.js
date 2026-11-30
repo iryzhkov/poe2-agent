@@ -18,6 +18,7 @@ let hideoutPick = { entered: null, pick: null }; // a tap's choice of panel for 
 let hideoutTimer = null;
 let tradeOpen = null; // phone: the one-line Trade panel expanded by a tap; null follows the panel that leads
 let moversOpen = null; // the pulse row showing its movers
+let keepPick = { entered: null, id: null }; // the keep search last copied by a tap in this hideout visit
 
 function mapsActive(st) {
   return !!(st && st.maps && MAP_KINDS.includes(st.maps.kind));
@@ -175,7 +176,30 @@ function tradeExpanded(lead) {
 function hideoutHeadHtml(m) {
   const who = m.character && m.character.name ? [m.character.name, m.character.level ? `level ${m.character.level}` : ""].filter(Boolean).join(" · ") : "";
   const place = { hideout: "Hideout", hub: "Hub", sanctum: "Sanctum" }[m.kind] || "Between maps";
-  return `<header class="mhero hhead"><div class="mzb"><div class="labrow"><span class="lab">Mapping · ${esc(place)}</span></div><div class="mname">${esc(m.place || place)}</div></div><div class="mstat"><div class="lab">${esc(who)}</div></div></header>`;
+  return `<header class="mhero hhead"><div class="mzb"><div class="labrow"><span class="lab">Mapping · ${esc(place)}</span></div><div class="mname">${esc(m.place || place)}</div></div>${keepSwitchHtml(m)}<div class="mstat"><div class="lab">${esc(who)}</div></div></header>`;
+}
+
+// The keep search switch (server.py keepSearch): one large tap target per mapping keep search, the
+// one on the game's clipboard amber, the other grey. On entering the hideout that is search 1 when
+// it is the selected goal (it is copied by itself then); otherwise none is until a tap copies one.
+function keepSwitchHtml(m) {
+  const keep = m.keepSearch;
+  if (!keep || !keep.cards || !keep.cards.length) return "";
+  const active = keepPick.entered === m.entered ? keepPick.id : keep.auto ? keep.cards[0].id : null;
+  const keys = keep.cards.map((card) => {
+    const on = card.id === active;
+    return `<button class="hkey${on ? " on" : ""}" data-keep="${esc(card.id)}" aria-pressed="${on}" title="${esc(`${card.length}/250 characters`)}"><b>${esc(card.number)}</b><span>${esc(card.label)}</span></button>`;
+  }).join("");
+  return `<nav class="hkeep" aria-label="Keep search"><span class="lab">Keep search</span><div class="hkeys">${keys}</div></nav>`;
+}
+
+// The server compiles the search again from its card ID (the Stash tab's mapping cards), so only the
+// companion's own searches reach the clipboard.
+async function copyKeep(id) {
+  const entered = state.maps.entered;
+  if (await post("/api/stash/copy", { card: id, source: "mapping" }, "Copying the keep search", true) == null) return;
+  keepPick = { entered, id };
+  render();
 }
 
 // Which panel leads: the summary for summarySeconds after entering, then Trade; a tap picks either.
@@ -357,6 +381,8 @@ function mapsRunHtml() {
 document.addEventListener("click", (event) => {
   const target = event.target instanceof Element ? event.target : null;
   if (!target || !state || !state.maps) return;
+  const keep = target.closest("[data-keep]");
+  if (keep) return void copyKeep(keep.dataset.keep);
   const band = target.closest("[data-band]");
   if (band) return void copyBand(band.dataset.band, band.dataset.class);
   const toggle = target.closest("[data-trade-toggle]");
