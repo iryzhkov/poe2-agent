@@ -137,7 +137,7 @@ class FilterStage:
                 "loadedAt": loaded_at,
                 "selected": selected,
                 "needsReload": reload,
-                "loadWarnings": plan.get("loadWarnings", []),
+                **({"loadWarnings": plan["loadWarnings"]} if plan.get("loadWarnings") else {}),
             })
         return rows
 
