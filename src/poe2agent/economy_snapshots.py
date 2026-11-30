@@ -153,7 +153,9 @@ def recent_good_prices(league: str, hours: int, min_volume: float, *, now: float
         rows = connection.execute(
             """SELECT name, category, item_id, value_exalted, divine_rate FROM prices
                WHERE league = ? AND resolution = 'hourly' AND fetched_at BETWEEN ? AND ?
-                 AND volume >= ? AND value_exalted IS NOT NULL AND divine_rate > 0
+                 AND value_exalted > 0 AND divine_rate > 0
+                 AND (CASE WHEN category LIKE 'Stash:%' THEN volume
+                           ELSE volume * divine_rate / value_exalted END) >= ?
                  AND (category LIKE 'Stash:%') = ?
                ORDER BY fetched_at DESC""",
             (league, end - hours * HOUR, end, min_volume, stash),

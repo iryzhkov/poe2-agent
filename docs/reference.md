@@ -532,7 +532,7 @@ Item Filter options.
 | `campaign.levels` | Display tier by group | Weapon, off-hand and defence matches default to `detour` |
 | `currency.ladder`, `hide_below` | Worth ladder and hide floor | Ascending `{at: {value, unit}, tier}` steps. Values increase within each currency unit and the highest matching tier wins. Below the floor, stackable bases show at `quiet` and a live observation can hide other drops |
 | `currency.always_show`, `hide` | Always show, explicitly hide | Each accepts `bases` and `classes`. `always_show` also accepts a `level` and defaults to Whetstones, Scraps, Exalted Orb tiers and Vaal Orbs |
-| `confidence.min_volume`, `min_listings`, `history_hours` | Price confidence | Exchange volume 20, stash listings 10, history 48 hours |
+| `confidence.min_volume`, `min_listings`, `history_hours` | Price confidence | 20 traded items, stash listings 10, history 48 hours |
 | `mapping.bands` | Waystone Tier bands | Ordered `from` and optional exclusive `to`, with `overrides`. Area Level is the Waystone Tier plus 64 |
 | `mapping.waystones`, `tablets` | Waystone Tier, tablet rarities | Schema accepts `min_tier` or `relative_to_current` and tablet `rarities` |
 | `mapping.fragments`, `uniques` | Fragment worth, Unique worth | `hide_below` on fragments, `detour_at` on Uniques. Unique detour defaults to 1 Exalted Orb |
@@ -579,9 +579,12 @@ palette and tier actions are exported as data in `loot_policy_styles`.
 | Salvage | Border accent and no minimap icon |
 
 The exchange snapshot's `volume` is poe.ninja's `volumePrimaryValue`, measured in the primary
-reference currency. Stash snapshots use `listingCount`. A thin or missing price uses the median
+reference currency. Confidence divides this turnover by the item price in the same currency
+before comparing with `min_volume`, for live and hourly history observations. See the
+[poe.ninja API documentation](https://poe.ninja/docs/api). Thin-market prices can promote
+valuable items but never hide them. Stash snapshots use `listingCount`. A thin or missing price uses the median
 of adequate hourly observations in the same league within the history window, or the base
-filter's fixed tier. Without a base tier the fallback is `on_the_way`. Worth floors never hide
+filter's fixed tier, capped at `on_the_way`. Without a base tier the fallback is `quiet`. Worth floors never hide
 on a fallback. The compile report records `live`, `last-good` or `fixed`. The shipped exchange
 defaults are in Exalted Orbs.
 

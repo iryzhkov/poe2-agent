@@ -198,6 +198,12 @@ def details(league: str, kind: str, details_id: str, max_age: int = CACHE_SECOND
     return _get(f"{BASE_URL}/economy/exchange/current/details?{query}", details_cache_name(league, kind, details_id), max_age, stale_ok)
 
 
+def traded_count(item: dict) -> float:
+    """Estimate traded items from primary-currency turnover and price in the same unit."""
+    price, volume = item.get("divine"), item.get("volume")
+    return volume / price if price and price > 0 and volume is not None and volume >= 0 else 0
+
+
 def prices(league: str | None = None, types: list[str] | None = None, max_age: int = CACHE_SECONDS,
            stale_ok: bool = True, *, cache_only: bool = False) -> dict[str, Any]:
     """Prices of every item in the given categories, in Divine, Exalted and Chaos Orbs.

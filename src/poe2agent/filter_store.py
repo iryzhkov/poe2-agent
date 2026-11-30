@@ -1111,7 +1111,7 @@ class PlanCompiler:
         min_volume = confidence["min_volume"]
         current = {
             name: {**item, "source": "live"} for name, item in observed.items()
-            if (name == "Divine Orb" or (item.get("volume") is not None and item["volume"] >= min_volume))
+            if (name == "Divine Orb" or (economy.traded_count(item) >= min_volume))
             and (self.refresh_match is None or self.refresh_match.fresh(
                 snapshot["league"], item.get("category"), snapshot.get("cacheStatus", {}).get(item.get("category"))))
         }
@@ -1123,14 +1123,20 @@ class PlanCompiler:
                 if chaos_rate is not None:
                     reading["chaos"] = item["divine"] * chaos_rate
                 current[name] = reading
+        # Thin exchange markets can promote a valuable item but cannot hide it.
+        for name, item in observed.items():
+            if name not in current and item.get("divine", 0) > 0:
+                current[name] = {**item, "source": "thin"}
         bases = {item["name"]: item for item in self.store.game.bases}
         managed = set(observed) | {name for name, item in bases.items() if item["itemClass"] == loot_policy.CURRENCY}
         for name in sorted(managed - current.keys()):
             info = bases.get(name)
-            level = "on_the_way"
+            level = "quiet"
             if info and base.blocks:
                 item = FilterItem(info["itemClass"], name, item_level=info["dropLevel"], **base_fields(info))
                 level = loot_policy_styles.fixed_tier(evaluate(base, item))
+                if level not in ("quiet", "on_the_way"):
+                    level = "on_the_way"
             current[name] = {"name": name, "source": "fixed", "level": level}
         return current
 

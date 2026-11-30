@@ -1,0 +1,3063 @@
+{
+  "Currency": {
+    "core": {
+      "rates": {
+        "exalted": 530.3,
+        "chaos": 6.85
+      },
+      "primary": "divine",
+      "secondary": "chaos"
+    },
+    "items": [
+      {
+        "id": "alch",
+        "name": "Orb of Alchemy"
+      },
+      {
+        "id": "exalted",
+        "name": "Exalted Orb"
+      },
+      {
+        "id": "ancient-infuser",
+        "name": "Ancient Infuser"
+      },
+      {
+        "id": "chaos",
+        "name": "Chaos Orb"
+      },
+      {
+        "id": "divine",
+        "name": "Divine Orb"
+      },
+      {
+        "id": "annul",
+        "name": "Orb of Annulment"
+      },
+      {
+        "id": "architects-orb",
+        "name": "Architect's Orb"
+      },
+      {
+        "id": "artificers",
+        "name": "Artificer's Orb"
+      },
+      {
+        "id": "aug",
+        "name": "Orb of Augmentation"
+      },
+      {
+        "id": "bauble",
+        "name": "Glassblower's Bauble"
+      },
+      {
+        "id": "chance",
+        "name": "Orb of Chance"
+      },
+      {
+        "id": "core-destabiliser",
+        "name": "Core Destabiliser"
+      },
+      {
+        "id": "crystallised-corruption",
+        "name": "Crystallised Corruption"
+      },
+      {
+        "id": "etcher",
+        "name": "Arcanist's Etcher"
+      },
+      {
+        "id": "fracturing-orb",
+        "name": "Fracturing Orb"
+      },
+      {
+        "id": "greater-regal-orb",
+        "name": "Greater Regal Orb"
+      },
+      {
+        "id": "perfect-chaos-orb",
+        "name": "Perfect Chaos Orb"
+      },
+      {
+        "id": "perfect-exalted-orb",
+        "name": "Perfect Exalted Orb"
+      },
+      {
+        "id": "perfect-jewellers-orb",
+        "name": "Perfect Jeweller's Orb"
+      },
+      {
+        "id": "regal",
+        "name": "Regal Orb"
+      },
+      {
+        "id": "scrap",
+        "name": "Armourer's Scrap"
+      },
+      {
+        "id": "vaal-armourers-infuser",
+        "name": "Vaal Armourer's Infuser"
+      },
+      {
+        "id": "vaal-blacksmiths-infuser",
+        "name": "Vaal Blacksmith's Infuser"
+      },
+      {
+        "id": "vaal-cultivation-orb",
+        "name": "Vaal Cultivation Orb"
+      },
+      {
+        "id": "cryptic-key",
+        "name": "Cryptic Key"
+      },
+      {
+        "id": "hinekoras-lock",
+        "name": "Hinekora's Lock"
+      },
+      {
+        "id": "kopecs-orb-of-sacrifice",
+        "name": "Kopec's Orb of Sacrifice"
+      },
+      {
+        "id": "perfect-regal-orb",
+        "name": "Perfect Regal Orb"
+      },
+      {
+        "id": "lesser-jewellers-orb",
+        "name": "Lesser Jeweller's Orb"
+      },
+      {
+        "id": "vaal-arcanists-infuser",
+        "name": "Vaal Arcanist's Infuser"
+      },
+      {
+        "id": "gcp",
+        "name": "Gemcutter's Prism"
+      },
+      {
+        "id": "greater-chaos-orb",
+        "name": "Greater Chaos Orb"
+      },
+      {
+        "id": "greater-exalted-orb",
+        "name": "Greater Exalted Orb"
+      },
+      {
+        "id": "greater-jewellers-orb",
+        "name": "Greater Jeweller's Orb"
+      },
+      {
+        "id": "greater-orb-of-augmentation",
+        "name": "Greater Orb of Augmentation"
+      },
+      {
+        "id": "greater-orb-of-transmutation",
+        "name": "Greater Orb of Transmutation"
+      },
+      {
+        "id": "kamasas-orb-of-sacrifice",
+        "name": "Kamasa's Orb of Sacrifice"
+      },
+      {
+        "id": "mirror",
+        "name": "Mirror of Kalandra"
+      },
+      {
+        "id": "orb-of-extraction",
+        "name": "Orb of Extraction"
+      },
+      {
+        "id": "perfect-orb-of-augmentation",
+        "name": "Perfect Orb of Augmentation"
+      },
+      {
+        "id": "perfect-orb-of-transmutation",
+        "name": "Perfect Orb of Transmutation"
+      },
+      {
+        "id": "vaal-catalysing-infuser",
+        "name": "Vaal Catalysing Infuser"
+      },
+      {
+        "id": "vaal",
+        "name": "Vaal Orb"
+      },
+      {
+        "id": "whetstone",
+        "name": "Blacksmith's Whetstone"
+      },
+      {
+        "id": "wisdom",
+        "name": "Scroll of Wisdom"
+      },
+      {
+        "id": "yuguls-orb-of-sacrifice",
+        "name": "Yugul's Orb of Sacrifice"
+      }
+    ],
+    "lines": [
+      {
+        "id": "alch",
+        "primaryValue": 0.003704,
+        "volumePrimaryValue": 2
+      },
+      {
+        "id": "exalted",
+        "primaryValue": 0.001886,
+        "volumePrimaryValue": 42.67
+      },
+      {
+        "id": "ancient-infuser",
+        "primaryValue": 0.3448,
+        "volumePrimaryValue": 3.33
+      },
+      {
+        "id": "chaos",
+        "primaryValue": 0.1461,
+        "volumePrimaryValue": 804.3
+      },
+      {
+        "id": "divine",
+        "primaryValue": 1,
+        "volumePrimaryValue": 804.3
+      },
+      {
+        "id": "annul",
+        "primaryValue": 0.4162,
+        "volumePrimaryValue": 92.33
+      },
+      {
+        "id": "architects-orb",
+        "primaryValue": 8.46,
+        "volumePrimaryValue": 131.2
+      },
+      {
+        "id": "artificers",
+        "primaryValue": 0.025,
+        "volumePrimaryValue": 0.3333
+      },
+      {
+        "id": "aug",
+        "primaryValue": 0.0003651,
+        "volumePrimaryValue": 0.02434
+      },
+      {
+        "id": "bauble",
+        "primaryValue": 0.04453,
+        "volumePrimaryValue": 0.423
+      },
+      {
+        "id": "chance",
+        "primaryValue": 0.05988,
+        "volumePrimaryValue": 3.33
+      },
+      {
+        "id": "core-destabiliser",
+        "primaryValue": 1,
+        "volumePrimaryValue": 1.17
+      },
+      {
+        "id": "crystallised-corruption",
+        "primaryValue": 4.3,
+        "volumePrimaryValue": 56.67
+      },
+      {
+        "id": "etcher",
+        "primaryValue": 0.05,
+        "volumePrimaryValue": 2.5
+      },
+      {
+        "id": "fracturing-orb",
+        "primaryValue": 6.43,
+        "volumePrimaryValue": 130.7
+      },
+      {
+        "id": "greater-regal-orb",
+        "primaryValue": 0.02303,
+        "volumePrimaryValue": 1.17
+      },
+      {
+        "id": "perfect-chaos-orb",
+        "primaryValue": 5.79,
+        "volumePrimaryValue": 225.8
+      },
+      {
+        "id": "perfect-exalted-orb",
+        "primaryValue": 2.74,
+        "volumePrimaryValue": 142.3
+      },
+      {
+        "id": "perfect-jewellers-orb",
+        "primaryValue": 0.8669,
+        "volumePrimaryValue": 44.5
+      },
+      {
+        "id": "regal",
+        "primaryValue": 0.0004568,
+        "volumePrimaryValue": 0.06662
+      },
+      {
+        "id": "scrap",
+        "primaryValue": 0.01322,
+        "volumePrimaryValue": 2.5
+      },
+      {
+        "id": "vaal-armourers-infuser",
+        "primaryValue": 0.6404,
+        "volumePrimaryValue": 9.5
+      },
+      {
+        "id": "vaal-blacksmiths-infuser",
+        "primaryValue": 0.3333,
+        "volumePrimaryValue": 2.67
+      },
+      {
+        "id": "vaal-cultivation-orb",
+        "primaryValue": 1.62,
+        "volumePrimaryValue": 20
+      },
+      {
+        "id": "cryptic-key",
+        "primaryValue": 0.05,
+        "volumePrimaryValue": 0.1667
+      },
+      {
+        "id": "hinekoras-lock",
+        "primaryValue": 2775,
+        "volumePrimaryValue": 925
+      },
+      {
+        "id": "kopecs-orb-of-sacrifice",
+        "primaryValue": 2,
+        "volumePrimaryValue": 0.3333
+      },
+      {
+        "id": "perfect-regal-orb",
+        "primaryValue": 0.2069,
+        "volumePrimaryValue": 2
+      },
+      {
+        "id": "lesser-jewellers-orb",
+        "primaryValue": 0.00009428,
+        "volumePrimaryValue": 0.0003143
+      },
+      {
+        "id": "vaal-arcanists-infuser",
+        "primaryValue": 0.02216,
+        "volumePrimaryValue": 0.01477
+      },
+      {
+        "id": "gcp",
+        "primaryValue": 0.04175,
+        "volumePrimaryValue": 3.67
+      },
+      {
+        "id": "greater-chaos-orb",
+        "primaryValue": 0.3519,
+        "volumePrimaryValue": 69.5
+      },
+      {
+        "id": "greater-exalted-orb",
+        "primaryValue": 0.03429,
+        "volumePrimaryValue": 18.33
+      },
+      {
+        "id": "greater-jewellers-orb",
+        "primaryValue": 0.1,
+        "volumePrimaryValue": 1
+      },
+      {
+        "id": "greater-orb-of-augmentation",
+        "primaryValue": 0.001026,
+        "volumePrimaryValue": 0.04431
+      },
+      {
+        "id": "greater-orb-of-transmutation",
+        "primaryValue": 0.009009,
+        "volumePrimaryValue": 0.1667
+      },
+      {
+        "id": "kamasas-orb-of-sacrifice",
+        "primaryValue": 0.3333,
+        "volumePrimaryValue": 0.1667
+      },
+      {
+        "id": "mirror",
+        "primaryValue": 5696,
+        "volumePrimaryValue": 3797
+      },
+      {
+        "id": "orb-of-extraction",
+        "primaryValue": 1.69,
+        "volumePrimaryValue": 3.67
+      },
+      {
+        "id": "perfect-orb-of-augmentation",
+        "primaryValue": 0.05314,
+        "volumePrimaryValue": 9.17
+      },
+      {
+        "id": "perfect-orb-of-transmutation",
+        "primaryValue": 0.06667,
+        "volumePrimaryValue": 0.1667
+      },
+      {
+        "id": "vaal-catalysing-infuser",
+        "primaryValue": 8.87,
+        "volumePrimaryValue": 115.3
+      },
+      {
+        "id": "vaal",
+        "primaryValue": 0.01139,
+        "volumePrimaryValue": 3
+      },
+      {
+        "id": "whetstone",
+        "primaryValue": 0.004367,
+        "volumePrimaryValue": 0.6667
+      },
+      {
+        "id": "wisdom",
+        "primaryValue": 0.000003771,
+        "volumePrimaryValue": 0.0003143
+      },
+      {
+        "id": "yuguls-orb-of-sacrifice",
+        "primaryValue": 0.1461,
+        "volumePrimaryValue": 0.02434
+      }
+    ]
+  },
+  "Fragments": {
+    "core": {
+      "rates": {
+        "exalted": 530.3,
+        "chaos": 6.85
+      },
+      "primary": "divine",
+      "secondary": "chaos"
+    },
+    "items": [
+      {
+        "id": "breachlord-sac",
+        "name": "Breachlord Sac"
+      },
+      {
+        "id": "call-of-the-shadows",
+        "name": "Call of the Shadows"
+      },
+      {
+        "id": "ancient-crisis-fragment",
+        "name": "Ancient Crisis Fragment"
+      },
+      {
+        "id": "faded-crisis-fragment",
+        "name": "Faded Crisis Fragment"
+      },
+      {
+        "id": "kulemaks-invitation",
+        "name": "Kulemak's Invitation"
+      },
+      {
+        "id": "origin-cradle",
+        "name": "Origin Cradle"
+      },
+      {
+        "id": "ravens-reflection",
+        "name": "Raven's Reflection"
+      },
+      {
+        "id": "simulacrum",
+        "name": "Simulacrum"
+      },
+      {
+        "id": "twilight-reliquary-key",
+        "name": "Twilight Reliquary Key"
+      },
+      {
+        "id": "cowardly-fate",
+        "name": "Cowardly Fate"
+      },
+      {
+        "id": "deadly-fate",
+        "name": "Deadly Fate"
+      },
+      {
+        "id": "the-triskelion-reforged",
+        "name": "The Triskelion Reforged"
+      },
+      {
+        "id": "origin-core",
+        "name": "Origin Core"
+      },
+      {
+        "id": "origin-spark",
+        "name": "Origin Spark"
+      },
+      {
+        "id": "ritualistic-reliquary-key",
+        "name": "Ritualistic Reliquary Key"
+      },
+      {
+        "id": "simulacrum-splinter",
+        "name": "Simulacrum Splinter"
+      },
+      {
+        "id": "the-arbiters-reliquary-key",
+        "name": "The Arbiter's Reliquary Key"
+      },
+      {
+        "id": "victorious-fate",
+        "name": "Victorious Fate"
+      },
+      {
+        "id": "weathered-crisis-fragment",
+        "name": "Weathered Crisis Fragment"
+      }
+    ],
+    "lines": [
+      {
+        "id": "breachlord-sac",
+        "primaryValue": 15.22,
+        "volumePrimaryValue": 45.67
+      },
+      {
+        "id": "call-of-the-shadows",
+        "primaryValue": 0.1841,
+        "volumePrimaryValue": 10.83
+      },
+      {
+        "id": "ancient-crisis-fragment",
+        "primaryValue": 1.41,
+        "volumePrimaryValue": 9.67
+      },
+      {
+        "id": "faded-crisis-fragment",
+        "primaryValue": 3.69,
+        "volumePrimaryValue": 19.67
+      },
+      {
+        "id": "kulemaks-invitation",
+        "primaryValue": 1.43,
+        "volumePrimaryValue": 20.67
+      },
+      {
+        "id": "origin-cradle",
+        "primaryValue": 4.66,
+        "volumePrimaryValue": 31.83
+      },
+      {
+        "id": "ravens-reflection",
+        "primaryValue": 0.3061,
+        "volumePrimaryValue": 2.5
+      },
+      {
+        "id": "simulacrum",
+        "primaryValue": 3,
+        "volumePrimaryValue": 109.3
+      },
+      {
+        "id": "twilight-reliquary-key",
+        "primaryValue": 0.01508,
+        "volumePrimaryValue": 0.02765
+      },
+      {
+        "id": "cowardly-fate",
+        "primaryValue": 3.9,
+        "volumePrimaryValue": 20.17
+      },
+      {
+        "id": "deadly-fate",
+        "primaryValue": 4.94,
+        "volumePrimaryValue": 25.5
+      },
+      {
+        "id": "the-triskelion-reforged",
+        "primaryValue": 0.4,
+        "volumePrimaryValue": 1
+      },
+      {
+        "id": "origin-core",
+        "primaryValue": 11.8,
+        "volumePrimaryValue": 49.17
+      },
+      {
+        "id": "origin-spark",
+        "primaryValue": 3.76,
+        "volumePrimaryValue": 26.33
+      },
+      {
+        "id": "ritualistic-reliquary-key",
+        "primaryValue": 8,
+        "volumePrimaryValue": 1.33
+      },
+      {
+        "id": "simulacrum-splinter",
+        "primaryValue": 0.001886,
+        "volumePrimaryValue": 0.1153
+      },
+      {
+        "id": "the-arbiters-reliquary-key",
+        "primaryValue": 84,
+        "volumePrimaryValue": 28
+      },
+      {
+        "id": "victorious-fate",
+        "primaryValue": 3.77,
+        "volumePrimaryValue": 19.5
+      },
+      {
+        "id": "weathered-crisis-fragment",
+        "primaryValue": 0.1312,
+        "volumePrimaryValue": 0.3718
+      }
+    ]
+  },
+  "Runes": {
+    "core": {
+      "rates": {
+        "exalted": 530.3,
+        "chaos": 6.85
+      },
+      "primary": "divine",
+      "secondary": "chaos"
+    },
+    "items": [
+      {
+        "id": "aldurs-legacy",
+        "name": "Aldur's Legacy"
+      },
+      {
+        "id": "ancient-rune-of-prowess",
+        "name": "Ancient Rune of Prowess"
+      },
+      {
+        "id": "ancient-rune-of-retaliation",
+        "name": "Ancient Rune of Retaliation"
+      },
+      {
+        "id": "astrids-creativity",
+        "name": "Astrid's Creativity"
+      },
+      {
+        "id": "betrayal-of-aldur",
+        "name": "Betrayal of Aldur"
+      },
+      {
+        "id": "breath-of-aldur",
+        "name": "Breath of Aldur"
+      },
+      {
+        "id": "cadigans-epiphany",
+        "name": "Cadigan's Epiphany"
+      },
+      {
+        "id": "ancient-rune-of-discovery",
+        "name": "Ancient Rune of Discovery"
+      },
+      {
+        "id": "countess-seskes-rune-of-archery",
+        "name": "Countess Seske's Rune of Archery"
+      },
+      {
+        "id": "farruls-rune-of-the-chase",
+        "name": "Farrul's Rune of the Chase"
+      },
+      {
+        "id": "fenumus-rune-of-draining",
+        "name": "Fenumus' Rune of Draining"
+      },
+      {
+        "id": "greater-desert-rune",
+        "name": "Greater Desert Rune"
+      },
+      {
+        "id": "greater-rune-of-leadership",
+        "name": "Greater Rune of Leadership"
+      },
+      {
+        "id": "greater-stone-rune",
+        "name": "Greater Stone Rune"
+      },
+      {
+        "id": "kolrs-hunt",
+        "name": "Kolr's Hunt"
+      },
+      {
+        "id": "masterwork-rune",
+        "name": "Masterwork Rune"
+      },
+      {
+        "id": "rune-of-foundations",
+        "name": "Rune of Foundations"
+      },
+      {
+        "id": "rune-of-the-blossom",
+        "name": "Rune of the Blossom"
+      },
+      {
+        "id": "saqawals-rune-of-erosion",
+        "name": "Saqawal's Rune of Erosion"
+      },
+      {
+        "id": "warding-rune-of-reinforcement",
+        "name": "Warding Rune of Reinforcement"
+      },
+      {
+        "id": "craiceanns-rune-of-warding",
+        "name": "Craiceann's Rune of Warding"
+      },
+      {
+        "id": "craiceanns-rune-of-recovery",
+        "name": "Craiceann's Rune of Recovery"
+      },
+      {
+        "id": "fenumus-rune-of-agony",
+        "name": "Fenumus' Rune of Agony"
+      },
+      {
+        "id": "greater-vision-rune",
+        "name": "Greater Vision Rune"
+      },
+      {
+        "id": "medveds-tending",
+        "name": "Medved's Tending"
+      },
+      {
+        "id": "perfect-glacial-rune",
+        "name": "Perfect Glacial Rune"
+      },
+      {
+        "id": "perfect-inspiration-rune",
+        "name": "Perfect Inspiration Rune"
+      },
+      {
+        "id": "perfect-mind-rune",
+        "name": "Perfect Mind Rune"
+      },
+      {
+        "id": "saqawals-rune-of-the-sky",
+        "name": "Saqawal's Rune of the Sky"
+      },
+      {
+        "id": "serles-triumph",
+        "name": "Serle's Triumph"
+      },
+      {
+        "id": "storm-rune",
+        "name": "Storm Rune"
+      },
+      {
+        "id": "thane-grannells-rune-of-mastery",
+        "name": "Thane Grannell's Rune of Mastery"
+      },
+      {
+        "id": "thruds-might",
+        "name": "Thrud's Might"
+      },
+      {
+        "id": "warding-rune-of-heart",
+        "name": "Warding Rune of Heart"
+      },
+      {
+        "id": "emergent-vigour",
+        "name": "Emergent Vigour"
+      },
+      {
+        "id": "ancient-rune-of-witchcraft",
+        "name": "Ancient Rune of Witchcraft"
+      },
+      {
+        "id": "fenumus-rune-of-spinning",
+        "name": "Fenumus' Rune of Spinning"
+      },
+      {
+        "id": "greater-adept-rune",
+        "name": "Greater Adept Rune"
+      },
+      {
+        "id": "greater-robust-rune",
+        "name": "Greater Robust Rune"
+      },
+      {
+        "id": "greater-rune-of-nobility",
+        "name": "Greater Rune of Nobility"
+      },
+      {
+        "id": "lesser-desert-rune",
+        "name": "Lesser Desert Rune"
+      },
+      {
+        "id": "thane-girts-rune-of-wildness",
+        "name": "Thane Girt's Rune of Wildness"
+      },
+      {
+        "id": "farruls-rune-of-the-hunt",
+        "name": "Farrul's Rune of the Hunt"
+      },
+      {
+        "id": "greater-body-rune",
+        "name": "Greater Body Rune"
+      },
+      {
+        "id": "greater-charging-rune",
+        "name": "Greater Charging Rune"
+      },
+      {
+        "id": "greater-glacial-rune",
+        "name": "Greater Glacial Rune"
+      },
+      {
+        "id": "greater-iron-rune",
+        "name": "Greater Iron Rune"
+      },
+      {
+        "id": "greater-mind-rune",
+        "name": "Greater Mind Rune"
+      },
+      {
+        "id": "greater-resolve-rune",
+        "name": "Greater Resolve Rune"
+      },
+      {
+        "id": "greater-storm-rune",
+        "name": "Greater Storm Rune"
+      },
+      {
+        "id": "greater-ward-rune",
+        "name": "Greater Ward Rune"
+      },
+      {
+        "id": "hedgewitch-assandras-rune-of-wisdom",
+        "name": "Hedgewitch Assandra's Rune of Wisdom"
+      },
+      {
+        "id": "ire-of-aldur",
+        "name": "Ire of Aldur"
+      },
+      {
+        "id": "katlas-gloom",
+        "name": "Katla's Gloom"
+      },
+      {
+        "id": "lady-hestras-rune-of-winter",
+        "name": "Lady Hestra's Rune of Winter"
+      },
+      {
+        "id": "lesser-glacial-rune",
+        "name": "Lesser Glacial Rune"
+      },
+      {
+        "id": "lesser-inspiration-rune",
+        "name": "Lesser Inspiration Rune"
+      },
+      {
+        "id": "lesser-iron-rune",
+        "name": "Lesser Iron Rune"
+      },
+      {
+        "id": "lesser-stone-rune",
+        "name": "Lesser Stone Rune"
+      },
+      {
+        "id": "lesser-vision-rune",
+        "name": "Lesser Vision Rune"
+      },
+      {
+        "id": "passion-of-aldur",
+        "name": "Passion of Aldur"
+      },
+      {
+        "id": "perfect-desert-rune",
+        "name": "Perfect Desert Rune"
+      },
+      {
+        "id": "perfect-iron-rune",
+        "name": "Perfect Iron Rune"
+      },
+      {
+        "id": "perfect-resolve-rune",
+        "name": "Perfect Resolve Rune"
+      },
+      {
+        "id": "perfect-storm-rune",
+        "name": "Perfect Storm Rune"
+      },
+      {
+        "id": "rune-of-culmination",
+        "name": "Rune of Culmination"
+      },
+      {
+        "id": "rune-of-reach",
+        "name": "Rune of Reach"
+      },
+      {
+        "id": "rune-of-renown",
+        "name": "Rune of Renown"
+      },
+      {
+        "id": "rune-of-the-hunt",
+        "name": "Rune of the Hunt"
+      },
+      {
+        "id": "rune-of-the-prism",
+        "name": "Rune of the Prism"
+      },
+      {
+        "id": "saqawals-rune-of-memory",
+        "name": "Saqawal's Rune of Memory"
+      },
+      {
+        "id": "stone-rune",
+        "name": "Stone Rune"
+      },
+      {
+        "id": "the-greatwolfs-rune-of-claws",
+        "name": "The Greatwolf's Rune of Claws"
+      },
+      {
+        "id": "the-greatwolfs-rune-of-willpower",
+        "name": "The Greatwolf's Rune of Willpower"
+      },
+      {
+        "id": "uhtreds-sidereus",
+        "name": "Uhtred's Sidereus"
+      },
+      {
+        "id": "warding-rune-of-disintegration",
+        "name": "Warding Rune of Disintegration"
+      }
+    ],
+    "lines": [
+      {
+        "id": "aldurs-legacy",
+        "primaryValue": 311.6,
+        "volumePrimaryValue": 415.5
+      },
+      {
+        "id": "ancient-rune-of-prowess",
+        "primaryValue": 0.003771,
+        "volumePrimaryValue": 0.0006285
+      },
+      {
+        "id": "ancient-rune-of-retaliation",
+        "primaryValue": 0.09616,
+        "volumePrimaryValue": 0.01603
+      },
+      {
+        "id": "astrids-creativity",
+        "primaryValue": 1.82,
+        "volumePrimaryValue": 3.33
+      },
+      {
+        "id": "betrayal-of-aldur",
+        "primaryValue": 1,
+        "volumePrimaryValue": 0.5
+      },
+      {
+        "id": "breath-of-aldur",
+        "primaryValue": 0.04714,
+        "volumePrimaryValue": 0.007856
+      },
+      {
+        "id": "cadigans-epiphany",
+        "primaryValue": 1.7,
+        "volumePrimaryValue": 2.83
+      },
+      {
+        "id": "ancient-rune-of-discovery",
+        "primaryValue": 1.31,
+        "volumePrimaryValue": 0.2191
+      },
+      {
+        "id": "countess-seskes-rune-of-archery",
+        "primaryValue": 1,
+        "volumePrimaryValue": 0.3333
+      },
+      {
+        "id": "farruls-rune-of-the-chase",
+        "primaryValue": 1,
+        "volumePrimaryValue": 0.5
+      },
+      {
+        "id": "fenumus-rune-of-draining",
+        "primaryValue": 0.5842,
+        "volumePrimaryValue": 0.09737
+      },
+      {
+        "id": "greater-desert-rune",
+        "primaryValue": 0.009192,
+        "volumePrimaryValue": 0.02451
+      },
+      {
+        "id": "greater-rune-of-leadership",
+        "primaryValue": 4.67,
+        "volumePrimaryValue": 2.33
+      },
+      {
+        "id": "greater-stone-rune",
+        "primaryValue": 0.02921,
+        "volumePrimaryValue": 0.04868
+      },
+      {
+        "id": "kolrs-hunt",
+        "primaryValue": 0.5,
+        "volumePrimaryValue": 0.1667
+      },
+      {
+        "id": "masterwork-rune",
+        "primaryValue": 1.65,
+        "volumePrimaryValue": 17.83
+      },
+      {
+        "id": "rune-of-foundations",
+        "primaryValue": 0.8,
+        "volumePrimaryValue": 0.6667
+      },
+      {
+        "id": "rune-of-the-blossom",
+        "primaryValue": 2.12,
+        "volumePrimaryValue": 0.7059
+      },
+      {
+        "id": "saqawals-rune-of-erosion",
+        "primaryValue": 1.46,
+        "volumePrimaryValue": 0.2434
+      },
+      {
+        "id": "warding-rune-of-reinforcement",
+        "primaryValue": 1.25,
+        "volumePrimaryValue": 0.8333
+      },
+      {
+        "id": "craiceanns-rune-of-warding",
+        "primaryValue": 0.0132,
+        "volumePrimaryValue": 0.0022
+      },
+      {
+        "id": "craiceanns-rune-of-recovery",
+        "primaryValue": 1,
+        "volumePrimaryValue": 0.5
+      },
+      {
+        "id": "fenumus-rune-of-agony",
+        "primaryValue": 1.33,
+        "volumePrimaryValue": 0.6667
+      },
+      {
+        "id": "greater-vision-rune",
+        "primaryValue": 0.05,
+        "volumePrimaryValue": 0.1667
+      },
+      {
+        "id": "medveds-tending",
+        "primaryValue": 1.5,
+        "volumePrimaryValue": 0.5
+      },
+      {
+        "id": "perfect-glacial-rune",
+        "primaryValue": 5.29,
+        "volumePrimaryValue": 6.17
+      },
+      {
+        "id": "perfect-inspiration-rune",
+        "primaryValue": 5,
+        "volumePrimaryValue": 1.67
+      },
+      {
+        "id": "perfect-mind-rune",
+        "primaryValue": 4,
+        "volumePrimaryValue": 2
+      },
+      {
+        "id": "saqawals-rune-of-the-sky",
+        "primaryValue": 0.0187,
+        "volumePrimaryValue": 0.0374
+      },
+      {
+        "id": "serles-triumph",
+        "primaryValue": 8.5,
+        "volumePrimaryValue": 2.83
+      },
+      {
+        "id": "storm-rune",
+        "primaryValue": 1,
+        "volumePrimaryValue": 0.1667
+      },
+      {
+        "id": "thane-grannells-rune-of-mastery",
+        "primaryValue": 1,
+        "volumePrimaryValue": 0.5
+      },
+      {
+        "id": "thruds-might",
+        "primaryValue": 0.5,
+        "volumePrimaryValue": 0.1667
+      },
+      {
+        "id": "warding-rune-of-heart",
+        "primaryValue": 2,
+        "volumePrimaryValue": 1
+      },
+      {
+        "id": "emergent-vigour",
+        "primaryValue": 22,
+        "volumePrimaryValue": 7.33
+      },
+      {
+        "id": "ancient-rune-of-witchcraft",
+        "primaryValue": 0.009428,
+        "volumePrimaryValue": 0.001571
+      },
+      {
+        "id": "fenumus-rune-of-spinning",
+        "primaryValue": 0.009428,
+        "volumePrimaryValue": 0.001571
+      },
+      {
+        "id": "greater-adept-rune",
+        "primaryValue": 0.02263,
+        "volumePrimaryValue": 0.01131
+      },
+      {
+        "id": "greater-robust-rune",
+        "primaryValue": 0.0132,
+        "volumePrimaryValue": 0.0044
+      },
+      {
+        "id": "greater-rune-of-nobility",
+        "primaryValue": 0.3771,
+        "volumePrimaryValue": 0.06285
+      },
+      {
+        "id": "lesser-desert-rune",
+        "primaryValue": 0.01886,
+        "volumePrimaryValue": 0.01257
+      },
+      {
+        "id": "thane-girts-rune-of-wildness",
+        "primaryValue": 0.1886,
+        "volumePrimaryValue": 0.03143
+      },
+      {
+        "id": "farruls-rune-of-the-hunt",
+        "primaryValue": 0.03771,
+        "volumePrimaryValue": 0.006285
+      },
+      {
+        "id": "greater-body-rune",
+        "primaryValue": 0.008799,
+        "volumePrimaryValue": 0.0044
+      },
+      {
+        "id": "greater-charging-rune",
+        "primaryValue": 1,
+        "volumePrimaryValue": 0.1667
+      },
+      {
+        "id": "greater-glacial-rune",
+        "primaryValue": 0.009428,
+        "volumePrimaryValue": 0.01257
+      },
+      {
+        "id": "greater-iron-rune",
+        "primaryValue": 0.1593,
+        "volumePrimaryValue": 0.5842
+      },
+      {
+        "id": "greater-mind-rune",
+        "primaryValue": 1.46,
+        "volumePrimaryValue": 0.2434
+      },
+      {
+        "id": "greater-resolve-rune",
+        "primaryValue": 0.01886,
+        "volumePrimaryValue": 0.009428
+      },
+      {
+        "id": "greater-storm-rune",
+        "primaryValue": 0.007107,
+        "volumePrimaryValue": 0.0154
+      },
+      {
+        "id": "greater-ward-rune",
+        "primaryValue": 1.5,
+        "volumePrimaryValue": 0.5
+      },
+      {
+        "id": "hedgewitch-assandras-rune-of-wisdom",
+        "primaryValue": 1,
+        "volumePrimaryValue": 1.17
+      },
+      {
+        "id": "ire-of-aldur",
+        "primaryValue": 0.02828,
+        "volumePrimaryValue": 0.004714
+      },
+      {
+        "id": "katlas-gloom",
+        "primaryValue": 2,
+        "volumePrimaryValue": 0.3333
+      },
+      {
+        "id": "lady-hestras-rune-of-winter",
+        "primaryValue": 0.03583,
+        "volumePrimaryValue": 0.005971
+      },
+      {
+        "id": "lesser-glacial-rune",
+        "primaryValue": 0.001886,
+        "volumePrimaryValue": 0.0003143
+      },
+      {
+        "id": "lesser-inspiration-rune",
+        "primaryValue": 0.264,
+        "volumePrimaryValue": 0.044
+      },
+      {
+        "id": "lesser-iron-rune",
+        "primaryValue": 0.2357,
+        "volumePrimaryValue": 0.275
+      },
+      {
+        "id": "lesser-stone-rune",
+        "primaryValue": 0.01886,
+        "volumePrimaryValue": 0.003143
+      },
+      {
+        "id": "lesser-vision-rune",
+        "primaryValue": 0.01886,
+        "volumePrimaryValue": 0.003143
+      },
+      {
+        "id": "passion-of-aldur",
+        "primaryValue": 0.0528,
+        "volumePrimaryValue": 0.008799
+      },
+      {
+        "id": "perfect-desert-rune",
+        "primaryValue": 6,
+        "volumePrimaryValue": 3
+      },
+      {
+        "id": "perfect-iron-rune",
+        "primaryValue": 7.5,
+        "volumePrimaryValue": 22.5
+      },
+      {
+        "id": "perfect-resolve-rune",
+        "primaryValue": 7,
+        "volumePrimaryValue": 1.17
+      },
+      {
+        "id": "perfect-storm-rune",
+        "primaryValue": 5,
+        "volumePrimaryValue": 0.8333
+      },
+      {
+        "id": "rune-of-culmination",
+        "primaryValue": 1,
+        "volumePrimaryValue": 0.1667
+      },
+      {
+        "id": "rune-of-reach",
+        "primaryValue": 0.4382,
+        "volumePrimaryValue": 0.2191
+      },
+      {
+        "id": "rune-of-renown",
+        "primaryValue": 0.5,
+        "volumePrimaryValue": 0.1667
+      },
+      {
+        "id": "rune-of-the-hunt",
+        "primaryValue": 1,
+        "volumePrimaryValue": 0.1667
+      },
+      {
+        "id": "rune-of-the-prism",
+        "primaryValue": 0.005657,
+        "volumePrimaryValue": 0.0009428
+      },
+      {
+        "id": "saqawals-rune-of-memory",
+        "primaryValue": 0.04714,
+        "volumePrimaryValue": 0.01571
+      },
+      {
+        "id": "stone-rune",
+        "primaryValue": 0.0132,
+        "volumePrimaryValue": 0.0022
+      },
+      {
+        "id": "the-greatwolfs-rune-of-claws",
+        "primaryValue": 0.06599,
+        "volumePrimaryValue": 0.011
+      },
+      {
+        "id": "the-greatwolfs-rune-of-willpower",
+        "primaryValue": 0.1131,
+        "volumePrimaryValue": 0.1508
+      },
+      {
+        "id": "uhtreds-sidereus",
+        "primaryValue": 0.05657,
+        "volumePrimaryValue": 0.009428
+      },
+      {
+        "id": "warding-rune-of-disintegration",
+        "primaryValue": 0.01886,
+        "volumePrimaryValue": 0.003143
+      }
+    ]
+  },
+  "Essences": {
+    "core": {
+      "rates": {
+        "exalted": 530.3,
+        "chaos": 6.85
+      },
+      "primary": "divine",
+      "secondary": "chaos"
+    },
+    "items": [
+      {
+        "id": "greater-essence-of-insulation",
+        "name": "Greater Essence of Insulation"
+      },
+      {
+        "id": "lesser-essence-of-the-mind",
+        "name": "Lesser Essence of the Mind"
+      },
+      {
+        "id": "perfect-essence-of-enhancement",
+        "name": "Perfect Essence of Enhancement"
+      },
+      {
+        "id": "perfect-essence-of-the-infinite",
+        "name": "Perfect Essence of the Infinite"
+      },
+      {
+        "id": "essence-of-delirium",
+        "name": "Essence of Delirium"
+      },
+      {
+        "id": "essence-of-the-breach",
+        "name": "Essence of the Breach"
+      },
+      {
+        "id": "greater-essence-of-sorcery",
+        "name": "Greater Essence of Sorcery"
+      },
+      {
+        "id": "perfect-essence-of-abrasion",
+        "name": "Perfect Essence of Abrasion"
+      },
+      {
+        "id": "perfect-essence-of-battle",
+        "name": "Perfect Essence of Battle"
+      },
+      {
+        "id": "perfect-essence-of-haste",
+        "name": "Perfect Essence of Haste"
+      },
+      {
+        "id": "essence-of-command",
+        "name": "Essence of Command"
+      },
+      {
+        "id": "essence-of-horror",
+        "name": "Essence of Horror"
+      },
+      {
+        "id": "essence-of-hysteria",
+        "name": "Essence of Hysteria"
+      },
+      {
+        "id": "essence-of-insulation",
+        "name": "Essence of Insulation"
+      },
+      {
+        "id": "essence-of-the-abyss",
+        "name": "Essence of the Abyss"
+      },
+      {
+        "id": "greater-essence-of-abrasion",
+        "name": "Greater Essence of Abrasion"
+      },
+      {
+        "id": "greater-essence-of-enhancement",
+        "name": "Greater Essence of Enhancement"
+      },
+      {
+        "id": "greater-essence-of-grounding",
+        "name": "Greater Essence of Grounding"
+      },
+      {
+        "id": "greater-essence-of-haste",
+        "name": "Greater Essence of Haste"
+      },
+      {
+        "id": "greater-essence-of-thawing",
+        "name": "Greater Essence of Thawing"
+      },
+      {
+        "id": "greater-essence-of-the-infinite",
+        "name": "Greater Essence of the Infinite"
+      },
+      {
+        "id": "lesser-essence-of-enhancement",
+        "name": "Lesser Essence of Enhancement"
+      },
+      {
+        "id": "lesser-essence-of-the-body",
+        "name": "Lesser Essence of the Body"
+      },
+      {
+        "id": "perfect-essence-of-flames",
+        "name": "Perfect Essence of Flames"
+      }
+    ],
+    "lines": [
+      {
+        "id": "greater-essence-of-insulation",
+        "primaryValue": 0.02602,
+        "volumePrimaryValue": 0.02168
+      },
+      {
+        "id": "lesser-essence-of-the-mind",
+        "primaryValue": 0.2191,
+        "volumePrimaryValue": 0.1461
+      },
+      {
+        "id": "perfect-essence-of-enhancement",
+        "primaryValue": 0.0132,
+        "volumePrimaryValue": 0.0022
+      },
+      {
+        "id": "perfect-essence-of-the-infinite",
+        "primaryValue": 0.8763,
+        "volumePrimaryValue": 0.8763
+      },
+      {
+        "id": "essence-of-delirium",
+        "primaryValue": 1.38,
+        "volumePrimaryValue": 3.67
+      },
+      {
+        "id": "essence-of-the-breach",
+        "primaryValue": 0.3333,
+        "volumePrimaryValue": 0.1667
+      },
+      {
+        "id": "greater-essence-of-sorcery",
+        "primaryValue": 0.06667,
+        "volumePrimaryValue": 0.1667
+      },
+      {
+        "id": "perfect-essence-of-abrasion",
+        "primaryValue": 0.3333,
+        "volumePrimaryValue": 0.1667
+      },
+      {
+        "id": "perfect-essence-of-battle",
+        "primaryValue": 0.4545,
+        "volumePrimaryValue": 0.8333
+      },
+      {
+        "id": "perfect-essence-of-haste",
+        "primaryValue": 0.5,
+        "volumePrimaryValue": 0.1667
+      },
+      {
+        "id": "essence-of-command",
+        "primaryValue": 0.1461,
+        "volumePrimaryValue": 0.02434
+      },
+      {
+        "id": "essence-of-horror",
+        "primaryValue": 1.02,
+        "volumePrimaryValue": 0.1704
+      },
+      {
+        "id": "essence-of-hysteria",
+        "primaryValue": 1,
+        "volumePrimaryValue": 1.33
+      },
+      {
+        "id": "essence-of-insulation",
+        "primaryValue": 0.003771,
+        "volumePrimaryValue": 0.0006285
+      },
+      {
+        "id": "essence-of-the-abyss",
+        "primaryValue": 0.1,
+        "volumePrimaryValue": 0.1667
+      },
+      {
+        "id": "greater-essence-of-abrasion",
+        "primaryValue": 0.02483,
+        "volumePrimaryValue": 0.02483
+      },
+      {
+        "id": "greater-essence-of-enhancement",
+        "primaryValue": 0.004243,
+        "volumePrimaryValue": 0.002828
+      },
+      {
+        "id": "greater-essence-of-grounding",
+        "primaryValue": 0.01508,
+        "volumePrimaryValue": 0.01006
+      },
+      {
+        "id": "greater-essence-of-haste",
+        "primaryValue": 0.06599,
+        "volumePrimaryValue": 0.011
+      },
+      {
+        "id": "greater-essence-of-thawing",
+        "primaryValue": 0.4382,
+        "volumePrimaryValue": 0.07303
+      },
+      {
+        "id": "greater-essence-of-the-infinite",
+        "primaryValue": 0.003771,
+        "volumePrimaryValue": 0.0006285
+      },
+      {
+        "id": "lesser-essence-of-enhancement",
+        "primaryValue": 0.2921,
+        "volumePrimaryValue": 0.04868
+      },
+      {
+        "id": "lesser-essence-of-the-body",
+        "primaryValue": 0.3505,
+        "volumePrimaryValue": 0.2921
+      },
+      {
+        "id": "perfect-essence-of-flames",
+        "primaryValue": 0.03651,
+        "volumePrimaryValue": 0.02434
+      }
+    ]
+  },
+  "Ritual": {
+    "core": {
+      "rates": {
+        "exalted": 530.3,
+        "chaos": 6.85
+      },
+      "primary": "divine",
+      "secondary": "chaos"
+    },
+    "items": [
+      {
+        "id": "an-audience-with-the-king",
+        "name": "An Audience with the King"
+      },
+      {
+        "id": "omen-of-abyssal-echoes",
+        "name": "Omen of Abyssal Echoes"
+      },
+      {
+        "id": "omen-of-chaotic-quantity",
+        "name": "Omen of Chaotic Quantity"
+      },
+      {
+        "id": "omen-of-greater-exaltation",
+        "name": "Omen of Greater Exaltation"
+      },
+      {
+        "id": "omen-of-light",
+        "name": "Omen of Light"
+      },
+      {
+        "id": "omen-of-sinistral-crystallisation",
+        "name": "Omen of Sinistral Crystallisation"
+      },
+      {
+        "id": "omen-of-sinistral-exaltation",
+        "name": "Omen of Sinistral Exaltation"
+      },
+      {
+        "id": "omen-of-sinistral-necromancy",
+        "name": "Omen of Sinistral Necromancy"
+      },
+      {
+        "id": "omen-of-chance",
+        "name": "Omen of Chance"
+      },
+      {
+        "id": "omen-of-dextral-annulment",
+        "name": "Omen of Dextral Annulment"
+      },
+      {
+        "id": "omen-of-dextral-crystallisation",
+        "name": "Omen of Dextral Crystallisation"
+      },
+      {
+        "id": "omen-of-dextral-erasure",
+        "name": "Omen of Dextral Erasure"
+      },
+      {
+        "id": "omen-of-sinistral-annulment",
+        "name": "Omen of Sinistral Annulment"
+      },
+      {
+        "id": "head-of-the-king",
+        "name": "Head of the King"
+      },
+      {
+        "id": "omen-of-amelioration",
+        "name": "Omen of Amelioration"
+      },
+      {
+        "id": "omen-of-bartering",
+        "name": "Omen of Bartering"
+      },
+      {
+        "id": "omen-of-catalysing-exaltation",
+        "name": "Omen of Catalysing Exaltation"
+      },
+      {
+        "id": "omen-of-chaotic-effectiveness",
+        "name": "Omen of Chaotic Effectiveness"
+      },
+      {
+        "id": "omen-of-chaotic-monsters",
+        "name": "Omen of Chaotic Monsters"
+      },
+      {
+        "id": "omen-of-chaotic-rarity",
+        "name": "Omen of Chaotic Rarity"
+      },
+      {
+        "id": "omen-of-dextral-exaltation",
+        "name": "Omen of Dextral Exaltation"
+      },
+      {
+        "id": "omen-of-dextral-necromancy",
+        "name": "Omen of Dextral Necromancy"
+      },
+      {
+        "id": "omen-of-putrefaction",
+        "name": "Omen of Putrefaction"
+      },
+      {
+        "id": "omen-of-resurgence",
+        "name": "Omen of Resurgence"
+      },
+      {
+        "id": "omen-of-sanctification",
+        "name": "Omen of Sanctification"
+      },
+      {
+        "id": "omen-of-sinistral-erasure",
+        "name": "Omen of Sinistral Erasure"
+      },
+      {
+        "id": "omen-of-the-ancients",
+        "name": "Omen of the Ancients"
+      },
+      {
+        "id": "omen-of-the-blackblooded",
+        "name": "Omen of the Blackblooded"
+      },
+      {
+        "id": "omen-of-the-blessed",
+        "name": "Omen of the Blessed"
+      },
+      {
+        "id": "omen-of-the-liege",
+        "name": "Omen of the Liege"
+      },
+      {
+        "id": "omen-of-whittling",
+        "name": "Omen of Whittling"
+      }
+    ],
+    "lines": [
+      {
+        "id": "an-audience-with-the-king",
+        "primaryValue": 0.4375,
+        "volumePrimaryValue": 1.17
+      },
+      {
+        "id": "omen-of-abyssal-echoes",
+        "primaryValue": 0.09091,
+        "volumePrimaryValue": 12.5
+      },
+      {
+        "id": "omen-of-chaotic-quantity",
+        "primaryValue": 0.1479,
+        "volumePrimaryValue": 11.17
+      },
+      {
+        "id": "omen-of-greater-exaltation",
+        "primaryValue": 0.04545,
+        "volumePrimaryValue": 0.6667
+      },
+      {
+        "id": "omen-of-light",
+        "primaryValue": 7.32,
+        "volumePrimaryValue": 516.2
+      },
+      {
+        "id": "omen-of-sinistral-crystallisation",
+        "primaryValue": 0.3505,
+        "volumePrimaryValue": 0.5842
+      },
+      {
+        "id": "omen-of-sinistral-exaltation",
+        "primaryValue": 0.02705,
+        "volumePrimaryValue": 0.1217
+      },
+      {
+        "id": "omen-of-sinistral-necromancy",
+        "primaryValue": 0.01667,
+        "volumePrimaryValue": 0.1667
+      },
+      {
+        "id": "omen-of-chance",
+        "primaryValue": 6.25,
+        "volumePrimaryValue": 4.17
+      },
+      {
+        "id": "omen-of-dextral-annulment",
+        "primaryValue": 7.76,
+        "volumePrimaryValue": 42.67
+      },
+      {
+        "id": "omen-of-dextral-crystallisation",
+        "primaryValue": 0.2128,
+        "volumePrimaryValue": 1.67
+      },
+      {
+        "id": "omen-of-dextral-erasure",
+        "primaryValue": 16.78,
+        "volumePrimaryValue": 100.7
+      },
+      {
+        "id": "omen-of-sinistral-annulment",
+        "primaryValue": 21.45,
+        "volumePrimaryValue": 143
+      },
+      {
+        "id": "head-of-the-king",
+        "primaryValue": 4.57,
+        "volumePrimaryValue": 42.67
+      },
+      {
+        "id": "omen-of-amelioration",
+        "primaryValue": 0.1387,
+        "volumePrimaryValue": 3.17
+      },
+      {
+        "id": "omen-of-bartering",
+        "primaryValue": 0.1536,
+        "volumePrimaryValue": 6.83
+      },
+      {
+        "id": "omen-of-catalysing-exaltation",
+        "primaryValue": 0.01886,
+        "volumePrimaryValue": 0.03771
+      },
+      {
+        "id": "omen-of-chaotic-effectiveness",
+        "primaryValue": 0.09206,
+        "volumePrimaryValue": 6.47
+      },
+      {
+        "id": "omen-of-chaotic-monsters",
+        "primaryValue": 0.1789,
+        "volumePrimaryValue": 5.67
+      },
+      {
+        "id": "omen-of-chaotic-rarity",
+        "primaryValue": 0.2057,
+        "volumePrimaryValue": 14.5
+      },
+      {
+        "id": "omen-of-dextral-exaltation",
+        "primaryValue": 0.06667,
+        "volumePrimaryValue": 0.1667
+      },
+      {
+        "id": "omen-of-dextral-necromancy",
+        "primaryValue": 0.06667,
+        "volumePrimaryValue": 6.33
+      },
+      {
+        "id": "omen-of-putrefaction",
+        "primaryValue": 0.03333,
+        "volumePrimaryValue": 0.1667
+      },
+      {
+        "id": "omen-of-resurgence",
+        "primaryValue": 0.03594,
+        "volumePrimaryValue": 0.1917
+      },
+      {
+        "id": "omen-of-sanctification",
+        "primaryValue": 1.67,
+        "volumePrimaryValue": 1.67
+      },
+      {
+        "id": "omen-of-sinistral-erasure",
+        "primaryValue": 30.43,
+        "volumePrimaryValue": 177.5
+      },
+      {
+        "id": "omen-of-the-ancients",
+        "primaryValue": 0.1461,
+        "volumePrimaryValue": 0.7303
+      },
+      {
+        "id": "omen-of-the-blackblooded",
+        "primaryValue": 0.03704,
+        "volumePrimaryValue": 0.3333
+      },
+      {
+        "id": "omen-of-the-blessed",
+        "primaryValue": 2.11,
+        "volumePrimaryValue": 3.17
+      },
+      {
+        "id": "omen-of-the-liege",
+        "primaryValue": 0.0001886,
+        "volumePrimaryValue": 0.0003143
+      },
+      {
+        "id": "omen-of-whittling",
+        "primaryValue": 12.39,
+        "volumePrimaryValue": 479
+      }
+    ]
+  },
+  "SoulCores": {
+    "core": {
+      "rates": {
+        "exalted": 530.3,
+        "chaos": 6.85
+      },
+      "primary": "divine",
+      "secondary": "chaos"
+    },
+    "items": [
+      {
+        "id": "atmohuas-soul-core-of-retreat",
+        "name": "Atmohua's Soul Core of Retreat"
+      },
+      {
+        "id": "soul-core-of-citaqualotl",
+        "name": "Soul Core of Citaqualotl"
+      },
+      {
+        "id": "soul-core-of-jiquani",
+        "name": "Soul Core of Jiquani"
+      },
+      {
+        "id": "soul-core-of-tacati",
+        "name": "Soul Core of Tacati"
+      },
+      {
+        "id": "cholotls-soul-core-of-war",
+        "name": "Cholotl's Soul Core of War"
+      },
+      {
+        "id": "citaqualotls-soul-core-of-foulness",
+        "name": "Citaqualotl's Soul Core of Foulness"
+      },
+      {
+        "id": "atziris-soul-core-of-devotion",
+        "name": "Atziri's Soul Core of Devotion"
+      },
+      {
+        "id": "atziris-soul-core-of-vitality",
+        "name": "Atziri's Soul Core of Vitality"
+      },
+      {
+        "id": "guatelitzis-thesis",
+        "name": "Guatelitzi's Thesis"
+      },
+      {
+        "id": "jiquanis-soul-core-of-abundance",
+        "name": "Jiquani's Soul Core of Abundance"
+      },
+      {
+        "id": "jiquanis-soul-core-of-malediction",
+        "name": "Jiquani's Soul Core of Malediction"
+      },
+      {
+        "id": "jiquanis-soul-core-of-munitions",
+        "name": "Jiquani's Soul Core of Munitions"
+      },
+      {
+        "id": "soul-core-of-azcapa",
+        "name": "Soul Core of Azcapa"
+      },
+      {
+        "id": "soul-core-of-zantipi",
+        "name": "Soul Core of Zantipi"
+      },
+      {
+        "id": "xipocados-soul-core-of-dominion",
+        "name": "Xipocado's Soul Core of Dominion"
+      },
+      {
+        "id": "xopecs-soul-core-of-power",
+        "name": "Xopec's Soul Core of Power"
+      },
+      {
+        "id": "soul-core-of-topotante",
+        "name": "Soul Core of Topotante"
+      },
+      {
+        "id": "jiquanis-soul-core-of-rippling",
+        "name": "Jiquani's Soul Core of Rippling"
+      },
+      {
+        "id": "jiquanis-soul-core-of-severing",
+        "name": "Jiquani's Soul Core of Severing"
+      },
+      {
+        "id": "jiquanis-soul-core-of-targeting",
+        "name": "Jiquani's Soul Core of Targeting"
+      },
+      {
+        "id": "raven-touched-shard",
+        "name": "Raven-Touched Shard"
+      },
+      {
+        "id": "soul-core-of-cholotl",
+        "name": "Soul Core of Cholotl"
+      },
+      {
+        "id": "soul-core-of-puhuarte",
+        "name": "Soul Core of Puhuarte"
+      },
+      {
+        "id": "soul-core-of-quipolatl",
+        "name": "Soul Core of Quipolatl"
+      },
+      {
+        "id": "soul-core-of-zalatl",
+        "name": "Soul Core of Zalatl"
+      },
+      {
+        "id": "topotantes-soul-core-of-dampening",
+        "name": "Topotante's Soul Core of Dampening"
+      },
+      {
+        "id": "tzamotos-soul-core-of-ferocity",
+        "name": "Tzamoto's Soul Core of Ferocity"
+      }
+    ],
+    "lines": [
+      {
+        "id": "atmohuas-soul-core-of-retreat",
+        "primaryValue": 1,
+        "volumePrimaryValue": 1.5
+      },
+      {
+        "id": "soul-core-of-citaqualotl",
+        "primaryValue": 2.67,
+        "volumePrimaryValue": 2.67
+      },
+      {
+        "id": "soul-core-of-jiquani",
+        "primaryValue": 1,
+        "volumePrimaryValue": 1.67
+      },
+      {
+        "id": "soul-core-of-tacati",
+        "primaryValue": 1,
+        "volumePrimaryValue": 1
+      },
+      {
+        "id": "cholotls-soul-core-of-war",
+        "primaryValue": 0.08956,
+        "volumePrimaryValue": 0.02985
+      },
+      {
+        "id": "citaqualotls-soul-core-of-foulness",
+        "primaryValue": 0.06599,
+        "volumePrimaryValue": 0.033
+      },
+      {
+        "id": "atziris-soul-core-of-devotion",
+        "primaryValue": 31,
+        "volumePrimaryValue": 5.17
+      },
+      {
+        "id": "atziris-soul-core-of-vitality",
+        "primaryValue": 23,
+        "volumePrimaryValue": 3.83
+      },
+      {
+        "id": "guatelitzis-thesis",
+        "primaryValue": 80,
+        "volumePrimaryValue": 13.33
+      },
+      {
+        "id": "jiquanis-soul-core-of-abundance",
+        "primaryValue": 2,
+        "volumePrimaryValue": 0.3333
+      },
+      {
+        "id": "jiquanis-soul-core-of-malediction",
+        "primaryValue": 2,
+        "volumePrimaryValue": 0.6667
+      },
+      {
+        "id": "jiquanis-soul-core-of-munitions",
+        "primaryValue": 1,
+        "volumePrimaryValue": 0.1667
+      },
+      {
+        "id": "soul-core-of-azcapa",
+        "primaryValue": 0.06599,
+        "volumePrimaryValue": 0.055
+      },
+      {
+        "id": "soul-core-of-zantipi",
+        "primaryValue": 1,
+        "volumePrimaryValue": 0.1667
+      },
+      {
+        "id": "xipocados-soul-core-of-dominion",
+        "primaryValue": 0.1876,
+        "volumePrimaryValue": 0.06254
+      },
+      {
+        "id": "xopecs-soul-core-of-power",
+        "primaryValue": 7,
+        "volumePrimaryValue": 1.17
+      },
+      {
+        "id": "soul-core-of-topotante",
+        "primaryValue": 0.01037,
+        "volumePrimaryValue": 0.003457
+      },
+      {
+        "id": "jiquanis-soul-core-of-rippling",
+        "primaryValue": 4,
+        "volumePrimaryValue": 0.6667
+      },
+      {
+        "id": "jiquanis-soul-core-of-severing",
+        "primaryValue": 3,
+        "volumePrimaryValue": 0.5
+      },
+      {
+        "id": "jiquanis-soul-core-of-targeting",
+        "primaryValue": 1,
+        "volumePrimaryValue": 0.5
+      },
+      {
+        "id": "raven-touched-shard",
+        "primaryValue": 111,
+        "volumePrimaryValue": 55.5
+      },
+      {
+        "id": "soul-core-of-cholotl",
+        "primaryValue": 3,
+        "volumePrimaryValue": 0.5
+      },
+      {
+        "id": "soul-core-of-puhuarte",
+        "primaryValue": 0.08674,
+        "volumePrimaryValue": 0.01446
+      },
+      {
+        "id": "soul-core-of-quipolatl",
+        "primaryValue": 2.67,
+        "volumePrimaryValue": 1.33
+      },
+      {
+        "id": "soul-core-of-zalatl",
+        "primaryValue": 1,
+        "volumePrimaryValue": 0.1667
+      },
+      {
+        "id": "topotantes-soul-core-of-dampening",
+        "primaryValue": 0.7523,
+        "volumePrimaryValue": 0.1254
+      },
+      {
+        "id": "tzamotos-soul-core-of-ferocity",
+        "primaryValue": 1,
+        "volumePrimaryValue": 0.3333
+      }
+    ]
+  },
+  "Idols": {
+    "core": {
+      "rates": {
+        "exalted": 530.3,
+        "chaos": 6.85
+      },
+      "primary": "divine",
+      "secondary": "chaos"
+    },
+    "items": [
+      {
+        "id": "carved-majesty",
+        "name": "Carved Majesty"
+      },
+      {
+        "id": "carved-mischief",
+        "name": "Carved Mischief"
+      },
+      {
+        "id": "carved-tenacity",
+        "name": "Carved Tenacity"
+      },
+      {
+        "id": "cat-idol",
+        "name": "Cat Idol"
+      },
+      {
+        "id": "idol-of-greust",
+        "name": "Idol of Greust"
+      },
+      {
+        "id": "idol-of-maxarius",
+        "name": "Idol of Maxarius"
+      },
+      {
+        "id": "idol-of-yeena",
+        "name": "Idol of Yeena"
+      },
+      {
+        "id": "carved-cunning",
+        "name": "Carved Cunning"
+      },
+      {
+        "id": "idol-of-eeshta",
+        "name": "Idol of Eeshta"
+      },
+      {
+        "id": "idol-of-egrin",
+        "name": "Idol of Egrin"
+      },
+      {
+        "id": "idol-of-eramir",
+        "name": "Idol of Eramir"
+      },
+      {
+        "id": "idol-of-oak",
+        "name": "Idol of Oak"
+      },
+      {
+        "id": "idol-of-ralakesh",
+        "name": "Idol of Ralakesh"
+      },
+      {
+        "id": "idol-of-the-martyr",
+        "name": "Idol of the Martyr"
+      },
+      {
+        "id": "primate-idol",
+        "name": "Primate Idol"
+      },
+      {
+        "id": "bear-idol",
+        "name": "Bear Idol"
+      },
+      {
+        "id": "boar-idol",
+        "name": "Boar Idol"
+      },
+      {
+        "id": "fox-idol",
+        "name": "Fox Idol"
+      },
+      {
+        "id": "hawk-idol",
+        "name": "Hawk Idol"
+      },
+      {
+        "id": "idol-of-alira",
+        "name": "Idol of Alira"
+      },
+      {
+        "id": "idol-of-kraityn",
+        "name": "Idol of Kraityn"
+      },
+      {
+        "id": "idol-of-sirrius",
+        "name": "Idol of Sirrius"
+      },
+      {
+        "id": "idol-of-the-pharisee",
+        "name": "Idol of the Pharisee"
+      },
+      {
+        "id": "idol-of-the-sycophant",
+        "name": "Idol of the Sycophant"
+      },
+      {
+        "id": "idol-of-thruldana",
+        "name": "Idol of Thruldana"
+      },
+      {
+        "id": "panther-idol",
+        "name": "Panther Idol"
+      },
+      {
+        "id": "rabbit-idol",
+        "name": "Rabbit Idol"
+      },
+      {
+        "id": "snake-idol",
+        "name": "Snake Idol"
+      }
+    ],
+    "lines": [
+      {
+        "id": "carved-majesty",
+        "primaryValue": 181,
+        "volumePrimaryValue": 30.17
+      },
+      {
+        "id": "carved-mischief",
+        "primaryValue": 7,
+        "volumePrimaryValue": 1.17
+      },
+      {
+        "id": "carved-tenacity",
+        "primaryValue": 4,
+        "volumePrimaryValue": 0.6667
+      },
+      {
+        "id": "cat-idol",
+        "primaryValue": 0.001886,
+        "volumePrimaryValue": 0.0003143
+      },
+      {
+        "id": "idol-of-greust",
+        "primaryValue": 0.4382,
+        "volumePrimaryValue": 0.07303
+      },
+      {
+        "id": "idol-of-maxarius",
+        "primaryValue": 0.5842,
+        "volumePrimaryValue": 0.09737
+      },
+      {
+        "id": "idol-of-yeena",
+        "primaryValue": 1.31,
+        "volumePrimaryValue": 0.2191
+      },
+      {
+        "id": "carved-cunning",
+        "primaryValue": 9,
+        "volumePrimaryValue": 1.5
+      },
+      {
+        "id": "idol-of-eeshta",
+        "primaryValue": 3,
+        "volumePrimaryValue": 1
+      },
+      {
+        "id": "idol-of-egrin",
+        "primaryValue": 2,
+        "volumePrimaryValue": 0.3333
+      },
+      {
+        "id": "idol-of-eramir",
+        "primaryValue": 2.33,
+        "volumePrimaryValue": 1.17
+      },
+      {
+        "id": "idol-of-oak",
+        "primaryValue": 0.8,
+        "volumePrimaryValue": 0.6667
+      },
+      {
+        "id": "idol-of-ralakesh",
+        "primaryValue": 3,
+        "volumePrimaryValue": 1
+      },
+      {
+        "id": "idol-of-the-martyr",
+        "primaryValue": 0.5,
+        "volumePrimaryValue": 0.1667
+      },
+      {
+        "id": "primate-idol",
+        "primaryValue": 0.3333,
+        "volumePrimaryValue": 0.1667
+      },
+      {
+        "id": "bear-idol",
+        "primaryValue": 0.009428,
+        "volumePrimaryValue": 0.004714
+      },
+      {
+        "id": "boar-idol",
+        "primaryValue": 0.001886,
+        "volumePrimaryValue": 0.0006285
+      },
+      {
+        "id": "fox-idol",
+        "primaryValue": 8,
+        "volumePrimaryValue": 8
+      },
+      {
+        "id": "hawk-idol",
+        "primaryValue": 2,
+        "volumePrimaryValue": 0.3333
+      },
+      {
+        "id": "idol-of-alira",
+        "primaryValue": 1,
+        "volumePrimaryValue": 0.1667
+      },
+      {
+        "id": "idol-of-kraityn",
+        "primaryValue": 0.1697,
+        "volumePrimaryValue": 0.05657
+      },
+      {
+        "id": "idol-of-sirrius",
+        "primaryValue": 2.33,
+        "volumePrimaryValue": 1.17
+      },
+      {
+        "id": "idol-of-the-pharisee",
+        "primaryValue": 0.3333,
+        "volumePrimaryValue": 0.1667
+      },
+      {
+        "id": "idol-of-the-sycophant",
+        "primaryValue": 0.5657,
+        "volumePrimaryValue": 0.09428
+      },
+      {
+        "id": "idol-of-thruldana",
+        "primaryValue": 1.5,
+        "volumePrimaryValue": 0.5
+      },
+      {
+        "id": "panther-idol",
+        "primaryValue": 2,
+        "volumePrimaryValue": 0.3333
+      },
+      {
+        "id": "rabbit-idol",
+        "primaryValue": 1,
+        "volumePrimaryValue": 2
+      },
+      {
+        "id": "snake-idol",
+        "primaryValue": 0.01131,
+        "volumePrimaryValue": 0.001886
+      }
+    ]
+  },
+  "Abyss": {
+    "core": {
+      "rates": {
+        "exalted": 530.3,
+        "chaos": 6.85
+      },
+      "primary": "divine",
+      "secondary": "chaos"
+    },
+    "items": [
+      {
+        "id": "altered-collarbone",
+        "name": "Altered Collarbone"
+      },
+      {
+        "id": "amanamus-gaze",
+        "name": "Amanamu's Gaze"
+      },
+      {
+        "id": "ancient-collarbone",
+        "name": "Ancient Collarbone"
+      },
+      {
+        "id": "ancient-rib",
+        "name": "Ancient Rib"
+      },
+      {
+        "id": "ancient-jawbone",
+        "name": "Ancient Jawbone"
+      },
+      {
+        "id": "tecrods-gaze",
+        "name": "Tecrod's Gaze"
+      },
+      {
+        "id": "preserved-cranium",
+        "name": "Preserved Cranium"
+      },
+      {
+        "id": "preserved-jawbone",
+        "name": "Preserved Jawbone"
+      },
+      {
+        "id": "gnawed-jawbone",
+        "name": "Gnawed Jawbone"
+      },
+      {
+        "id": "gnawed-rib",
+        "name": "Gnawed Rib"
+      },
+      {
+        "id": "preserved-collarbone",
+        "name": "Preserved Collarbone"
+      },
+      {
+        "id": "preserved-rib",
+        "name": "Preserved Rib"
+      },
+      {
+        "id": "ulamans-gaze",
+        "name": "Ulaman's Gaze"
+      }
+    ],
+    "lines": [
+      {
+        "id": "altered-collarbone",
+        "primaryValue": 5,
+        "volumePrimaryValue": 5
+      },
+      {
+        "id": "amanamus-gaze",
+        "primaryValue": 9,
+        "volumePrimaryValue": 1.5
+      },
+      {
+        "id": "ancient-collarbone",
+        "primaryValue": 3.87,
+        "volumePrimaryValue": 65.83
+      },
+      {
+        "id": "ancient-rib",
+        "primaryValue": 2.16,
+        "volumePrimaryValue": 35.67
+      },
+      {
+        "id": "ancient-jawbone",
+        "primaryValue": 3.33,
+        "volumePrimaryValue": 65
+      },
+      {
+        "id": "tecrods-gaze",
+        "primaryValue": 3.5,
+        "volumePrimaryValue": 1.17
+      },
+      {
+        "id": "preserved-cranium",
+        "primaryValue": 11.17,
+        "volumePrimaryValue": 269.8
+      },
+      {
+        "id": "preserved-jawbone",
+        "primaryValue": 0.009901,
+        "volumePrimaryValue": 0.1667
+      },
+      {
+        "id": "gnawed-jawbone",
+        "primaryValue": 0.01707,
+        "volumePrimaryValue": 0.05405
+      },
+      {
+        "id": "gnawed-rib",
+        "primaryValue": 0.5,
+        "volumePrimaryValue": 0.1667
+      },
+      {
+        "id": "preserved-collarbone",
+        "primaryValue": 0.2079,
+        "volumePrimaryValue": 3.5
+      },
+      {
+        "id": "preserved-rib",
+        "primaryValue": 0.01461,
+        "volumePrimaryValue": 0.07303
+      },
+      {
+        "id": "ulamans-gaze",
+        "primaryValue": 5,
+        "volumePrimaryValue": 0.8333
+      }
+    ]
+  },
+  "Delirium": {
+    "core": {
+      "rates": {
+        "exalted": 530.3,
+        "chaos": 6.85
+      },
+      "primary": "divine",
+      "secondary": "chaos"
+    },
+    "items": [
+      {
+        "id": "ancient-concentrated-liquid-isolation",
+        "name": "Ancient Concentrated Liquid Isolation"
+      },
+      {
+        "id": "ancient-concentrated-liquid-suffering",
+        "name": "Ancient Concentrated Liquid Suffering"
+      },
+      {
+        "id": "ancient-potent-liquid-contempt",
+        "name": "Ancient Potent Liquid Contempt"
+      },
+      {
+        "id": "ancient-concentrated-liquid-fear",
+        "name": "Ancient Concentrated Liquid Fear"
+      },
+      {
+        "id": "ancient-potent-liquid-melancholy",
+        "name": "Ancient Potent Liquid Melancholy"
+      },
+      {
+        "id": "concentrated-liquid-isolation",
+        "name": "Concentrated Liquid Isolation"
+      },
+      {
+        "id": "concentrated-liquid-suffering",
+        "name": "Concentrated Liquid Suffering"
+      },
+      {
+        "id": "liquid-despair",
+        "name": "Liquid Despair"
+      },
+      {
+        "id": "potent-liquid-ferocity",
+        "name": "Potent Liquid Ferocity"
+      },
+      {
+        "id": "concentrated-liquid-fear",
+        "name": "Concentrated Liquid Fear"
+      },
+      {
+        "id": "diluted-liquid-greed",
+        "name": "Diluted Liquid Greed"
+      },
+      {
+        "id": "diluted-liquid-ire",
+        "name": "Diluted Liquid Ire"
+      },
+      {
+        "id": "liquid-disgust",
+        "name": "Liquid Disgust"
+      },
+      {
+        "id": "liquid-envy",
+        "name": "Liquid Envy"
+      },
+      {
+        "id": "potent-liquid-contempt",
+        "name": "Potent Liquid Contempt"
+      },
+      {
+        "id": "potent-liquid-melancholy",
+        "name": "Potent Liquid Melancholy"
+      }
+    ],
+    "lines": [
+      {
+        "id": "ancient-concentrated-liquid-isolation",
+        "primaryValue": 0.5,
+        "volumePrimaryValue": 0.3333
+      },
+      {
+        "id": "ancient-concentrated-liquid-suffering",
+        "primaryValue": 1,
+        "volumePrimaryValue": 0.3333
+      },
+      {
+        "id": "ancient-potent-liquid-contempt",
+        "primaryValue": 9.39,
+        "volumePrimaryValue": 36
+      },
+      {
+        "id": "ancient-concentrated-liquid-fear",
+        "primaryValue": 0.1461,
+        "volumePrimaryValue": 0.04868
+      },
+      {
+        "id": "ancient-potent-liquid-melancholy",
+        "primaryValue": 0.1948,
+        "volumePrimaryValue": 0.09742
+      },
+      {
+        "id": "concentrated-liquid-isolation",
+        "primaryValue": 4.36,
+        "volumePrimaryValue": 10.17
+      },
+      {
+        "id": "concentrated-liquid-suffering",
+        "primaryValue": 0.6937,
+        "volumePrimaryValue": 0.4625
+      },
+      {
+        "id": "liquid-despair",
+        "primaryValue": 0.1735,
+        "volumePrimaryValue": 0.05782
+      },
+      {
+        "id": "potent-liquid-ferocity",
+        "primaryValue": 5.69,
+        "volumePrimaryValue": 30.33
+      },
+      {
+        "id": "concentrated-liquid-fear",
+        "primaryValue": 0.3333,
+        "volumePrimaryValue": 0.6667
+      },
+      {
+        "id": "diluted-liquid-greed",
+        "primaryValue": 0.001886,
+        "volumePrimaryValue": 0.0003143
+      },
+      {
+        "id": "diluted-liquid-ire",
+        "primaryValue": 0.0001571,
+        "volumePrimaryValue": 0.0003143
+      },
+      {
+        "id": "liquid-disgust",
+        "primaryValue": 0.09428,
+        "volumePrimaryValue": 0.04714
+      },
+      {
+        "id": "liquid-envy",
+        "primaryValue": 0.003771,
+        "volumePrimaryValue": 0.001257
+      },
+      {
+        "id": "potent-liquid-contempt",
+        "primaryValue": 3.51,
+        "volumePrimaryValue": 46.17
+      },
+      {
+        "id": "potent-liquid-melancholy",
+        "primaryValue": 0.01791,
+        "volumePrimaryValue": 0.005971
+      }
+    ]
+  },
+  "Breach": {
+    "core": {
+      "rates": {
+        "exalted": 530.3,
+        "chaos": 6.85
+      },
+      "primary": "divine",
+      "secondary": "chaos"
+    },
+    "items": [
+      {
+        "id": "adaptive-catalyst",
+        "name": "Adaptive Catalyst"
+      },
+      {
+        "id": "breach-splinter",
+        "name": "Breach Splinter"
+      },
+      {
+        "id": "breachstone",
+        "name": "Breachstone"
+      },
+      {
+        "id": "eshs-catalyst",
+        "name": "Esh's Catalyst"
+      },
+      {
+        "id": "reaver-catalyst",
+        "name": "Reaver Catalyst"
+      },
+      {
+        "id": "refined-carapace-catalyst",
+        "name": "Refined Carapace Catalyst"
+      },
+      {
+        "id": "refined-chayulas-catalyst",
+        "name": "Refined Chayula's Catalyst"
+      },
+      {
+        "id": "refined-skittering-catalyst",
+        "name": "Refined Skittering Catalyst"
+      },
+      {
+        "id": "refined-tuls-catalyst",
+        "name": "Refined Tul's Catalyst"
+      },
+      {
+        "id": "chayulas-catalyst",
+        "name": "Chayula's Catalyst"
+      },
+      {
+        "id": "carapace-catalyst",
+        "name": "Carapace Catalyst"
+      },
+      {
+        "id": "flesh-catalyst",
+        "name": "Flesh Catalyst"
+      },
+      {
+        "id": "refined-necrotic-catalyst",
+        "name": "Refined Necrotic Catalyst"
+      },
+      {
+        "id": "sibilant-catalyst",
+        "name": "Sibilant Catalyst"
+      },
+      {
+        "id": "uul-netols-catalyst",
+        "name": "Uul-Netol's Catalyst"
+      },
+      {
+        "id": "xophs-catalyst",
+        "name": "Xoph's Catalyst"
+      },
+      {
+        "id": "necrotic-catalyst",
+        "name": "Necrotic Catalyst"
+      },
+      {
+        "id": "neural-catalyst",
+        "name": "Neural Catalyst"
+      },
+      {
+        "id": "refined-adaptive-catalyst",
+        "name": "Refined Adaptive Catalyst"
+      },
+      {
+        "id": "refined-eshs-catalyst",
+        "name": "Refined Esh's Catalyst"
+      },
+      {
+        "id": "refined-flesh-catalyst",
+        "name": "Refined Flesh Catalyst"
+      },
+      {
+        "id": "refined-neural-catalyst",
+        "name": "Refined Neural Catalyst"
+      },
+      {
+        "id": "refined-reaver-catalyst",
+        "name": "Refined Reaver Catalyst"
+      },
+      {
+        "id": "refined-sibilant-catalyst",
+        "name": "Refined Sibilant Catalyst"
+      },
+      {
+        "id": "refined-uul-netols-catalyst",
+        "name": "Refined Uul-Netol's Catalyst"
+      },
+      {
+        "id": "refined-xophs-catalyst",
+        "name": "Refined Xoph's Catalyst"
+      },
+      {
+        "id": "skittering-catalyst",
+        "name": "Skittering Catalyst"
+      },
+      {
+        "id": "tuls-catalyst",
+        "name": "Tul's Catalyst"
+      }
+    ],
+    "lines": [
+      {
+        "id": "adaptive-catalyst",
+        "primaryValue": 0.009737,
+        "volumePrimaryValue": 0.1704
+      },
+      {
+        "id": "breach-splinter",
+        "primaryValue": 0.0003143,
+        "volumePrimaryValue": 0.116
+      },
+      {
+        "id": "breachstone",
+        "primaryValue": 1.69,
+        "volumePrimaryValue": 4.5
+      },
+      {
+        "id": "eshs-catalyst",
+        "primaryValue": 0.0905,
+        "volumePrimaryValue": 6.67
+      },
+      {
+        "id": "reaver-catalyst",
+        "primaryValue": 0.3797,
+        "volumePrimaryValue": 20
+      },
+      {
+        "id": "refined-carapace-catalyst",
+        "primaryValue": 0.25,
+        "volumePrimaryValue": 0.5
+      },
+      {
+        "id": "refined-chayulas-catalyst",
+        "primaryValue": 0.1461,
+        "volumePrimaryValue": 0.3164
+      },
+      {
+        "id": "refined-skittering-catalyst",
+        "primaryValue": 0.1461,
+        "volumePrimaryValue": 0.09737
+      },
+      {
+        "id": "refined-tuls-catalyst",
+        "primaryValue": 0.1461,
+        "volumePrimaryValue": 0.1947
+      },
+      {
+        "id": "chayulas-catalyst",
+        "primaryValue": 0.06364,
+        "volumePrimaryValue": 1.17
+      },
+      {
+        "id": "carapace-catalyst",
+        "primaryValue": 0.1429,
+        "volumePrimaryValue": 0.5
+      },
+      {
+        "id": "flesh-catalyst",
+        "primaryValue": 0.02778,
+        "volumePrimaryValue": 0.3333
+      },
+      {
+        "id": "refined-necrotic-catalyst",
+        "primaryValue": 0.2,
+        "volumePrimaryValue": 0.1667
+      },
+      {
+        "id": "sibilant-catalyst",
+        "primaryValue": 0.3059,
+        "volumePrimaryValue": 36
+      },
+      {
+        "id": "uul-netols-catalyst",
+        "primaryValue": 0.03333,
+        "volumePrimaryValue": 0.1667
+      },
+      {
+        "id": "xophs-catalyst",
+        "primaryValue": 0.1084,
+        "volumePrimaryValue": 1.5
+      },
+      {
+        "id": "necrotic-catalyst",
+        "primaryValue": 0.075,
+        "volumePrimaryValue": 0.5
+      },
+      {
+        "id": "neural-catalyst",
+        "primaryValue": 0.004045,
+        "volumePrimaryValue": 0.03708
+      },
+      {
+        "id": "refined-adaptive-catalyst",
+        "primaryValue": 0.3333,
+        "volumePrimaryValue": 1.67
+      },
+      {
+        "id": "refined-eshs-catalyst",
+        "primaryValue": 0.4643,
+        "volumePrimaryValue": 2.17
+      },
+      {
+        "id": "refined-flesh-catalyst",
+        "primaryValue": 0.3333,
+        "volumePrimaryValue": 1.17
+      },
+      {
+        "id": "refined-neural-catalyst",
+        "primaryValue": 0.1643,
+        "volumePrimaryValue": 0.4382
+      },
+      {
+        "id": "refined-reaver-catalyst",
+        "primaryValue": 11.66,
+        "volumePrimaryValue": 73.83
+      },
+      {
+        "id": "refined-sibilant-catalyst",
+        "primaryValue": 11,
+        "volumePrimaryValue": 34.83
+      },
+      {
+        "id": "refined-uul-netols-catalyst",
+        "primaryValue": 0.3333,
+        "volumePrimaryValue": 3.5
+      },
+      {
+        "id": "refined-xophs-catalyst",
+        "primaryValue": 0.1461,
+        "volumePrimaryValue": 0.2678
+      },
+      {
+        "id": "skittering-catalyst",
+        "primaryValue": 0.963,
+        "volumePrimaryValue": 4.33
+      },
+      {
+        "id": "tuls-catalyst",
+        "primaryValue": 0.06186,
+        "volumePrimaryValue": 1
+      }
+    ]
+  },
+  "Expedition": {
+    "core": {
+      "rates": {
+        "exalted": 530.3,
+        "chaos": 6.85
+      },
+      "primary": "divine",
+      "secondary": "chaos"
+    },
+    "items": [
+      {
+        "id": "aldurs-saga",
+        "name": "Aldur's Saga"
+      },
+      {
+        "id": "blazing-flux",
+        "name": "Blazing Flux"
+      },
+      {
+        "id": "chilling-flux",
+        "name": "Chilling Flux"
+      },
+      {
+        "id": "crackling-flux",
+        "name": "Crackling Flux"
+      },
+      {
+        "id": "thaumaturgic-flux-15",
+        "name": "Thaumaturgic Flux (Level 15)"
+      },
+      {
+        "id": "perfect-flux",
+        "name": "Perfect Flux"
+      },
+      {
+        "id": "expedition-logbook",
+        "name": "Expedition Logbook"
+      },
+      {
+        "id": "medveds-saga",
+        "name": "Medved's Saga"
+      },
+      {
+        "id": "olroths-saga",
+        "name": "Olroth's Saga"
+      },
+      {
+        "id": "thaumaturgic-flux-10",
+        "name": "Thaumaturgic Flux (Level 10)"
+      },
+      {
+        "id": "thaumaturgic-flux-13",
+        "name": "Thaumaturgic Flux (Level 13)"
+      },
+      {
+        "id": "thaumaturgic-flux-20",
+        "name": "Thaumaturgic Flux (Level 20)"
+      },
+      {
+        "id": "uhtreds-saga",
+        "name": "Uhtred's Saga"
+      },
+      {
+        "id": "void-flux",
+        "name": "Void Flux"
+      },
+      {
+        "id": "voranas-saga",
+        "name": "Vorana's Saga"
+      }
+    ],
+    "lines": [
+      {
+        "id": "aldurs-saga",
+        "primaryValue": 49.12,
+        "volumePrimaryValue": 196.5
+      },
+      {
+        "id": "blazing-flux",
+        "primaryValue": 0.5,
+        "volumePrimaryValue": 0.1667
+      },
+      {
+        "id": "chilling-flux",
+        "primaryValue": 0.3333,
+        "volumePrimaryValue": 0.1667
+      },
+      {
+        "id": "crackling-flux",
+        "primaryValue": 0.07303,
+        "volumePrimaryValue": 0.1217
+      },
+      {
+        "id": "thaumaturgic-flux-15",
+        "primaryValue": 0.4382,
+        "volumePrimaryValue": 0.07303
+      },
+      {
+        "id": "perfect-flux",
+        "primaryValue": 53.67,
+        "volumePrimaryValue": 26.83
+      },
+      {
+        "id": "expedition-logbook",
+        "primaryValue": 0.8865,
+        "volumePrimaryValue": 20.83
+      },
+      {
+        "id": "medveds-saga",
+        "primaryValue": 0.05886,
+        "volumePrimaryValue": 0.1373
+      },
+      {
+        "id": "olroths-saga",
+        "primaryValue": 0.164,
+        "volumePrimaryValue": 0.2734
+      },
+      {
+        "id": "thaumaturgic-flux-10",
+        "primaryValue": 0.009428,
+        "volumePrimaryValue": 0.001571
+      },
+      {
+        "id": "thaumaturgic-flux-13",
+        "primaryValue": 0.08862,
+        "volumePrimaryValue": 0.01477
+      },
+      {
+        "id": "thaumaturgic-flux-20",
+        "primaryValue": 0.001886,
+        "volumePrimaryValue": 0.0003143
+      },
+      {
+        "id": "uhtreds-saga",
+        "primaryValue": 0.6429,
+        "volumePrimaryValue": 1.5
+      },
+      {
+        "id": "void-flux",
+        "primaryValue": 0.06599,
+        "volumePrimaryValue": 0.033
+      },
+      {
+        "id": "voranas-saga",
+        "primaryValue": 0.08695,
+        "volumePrimaryValue": 0.1304
+      }
+    ]
+  }
+}
