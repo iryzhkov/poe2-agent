@@ -1,5 +1,8 @@
 """Compare policy intent, rendered filter blocks and the English stash searches."""
 
+import json
+import os
+import time
 from dataclasses import replace
 from pathlib import Path
 
@@ -178,7 +181,9 @@ def test_mapping_bands_and_relative_waystone_floor(store, ladder):
         {"from": 16, "overrides": {"tablets": {"rarities": ["Rare"]}}},
     ]}}}}
     compiler = PlanCompiler(store, ladder, _prices, shared)
-    compiled, _, _ = compiler.build(plan)
+    compiled, ranges, _ = compiler.build(plan)
+    tablet_normal = [entry for entry in ranges if entry["rule"]["name"].startswith("policy-mapping-tablets-normal-")]
+    assert [(entry["from"], entry["to"]) for entry in tablet_normal] == [(65, None)]
     for area, tablet_rarity in ((69, "Magic"), (70, "Rare"), (74, "Rare"), (75, "Magic"), (79, "Magic"), (80, "Rare")):
         current = area - 64
         assert evaluate(compiled, FilterItem("Waystones", "Waystone", area_level=area, waystone_tier=current - 1))["shown"]
@@ -218,6 +223,42 @@ def test_mapping_currency_stacks_and_single_currency_are_quiet(store, ladder, ga
         rows = compare_policy(plan, compiler, samples)
         assert [row["tier"] for row in rows] == ["quiet", "quiet", "quiet", "hidden"]
         assert not any(row["disagreements"] for row in rows)
+
+
+@pytest.mark.parametrize("unique_floor,relic_floor,unique_tier,relic_tier", [
+    (2.5, 1.5, "on_the_way", "detour"),
+    (1.5, 2.5, "detour", "on_the_way"),
+])
+def test_mapping_fragments_use_their_own_floor(store, ladder, unique_floor, relic_floor, unique_tier, relic_tier):
+    shared = loot_policy.default_shared_policy()
+    shared["mapping"]["fragments"] = {"hide_below": {"value": 0.5, "unit": "exalted"}}
+    shared["mapping"]["uniques"] = {"detour_at": {"value": unique_floor, "unit": "exalted"}}
+    shared["relics"]["unique_detour_at"] = {"value": relic_floor, "unit": "exalted"}
+    prices = _prices(None)
+    prices["items"].update({
+        name: {"name": name, "category": category, "exalted": amount, "divine": amount / 100, "volume": 100}
+        for name, category, amount in (("Iron Ring", "Fragments", 2), ("Bone Wand", "Fragments", 0.25),
+                                       ("Twig Focus", "Currency", 2))
+    })
+    uniques = [{"name": name, "base": base} for name, base in (("Ring Unique", "Iron Ring"), ("Relic Unique", "Twig Focus"))]
+    stash_prices = {
+        row["name"]: {**row, "category": "UniqueItems", "exalted": 2, "divine": 0.02, "listingCount": 100}
+        for row in uniques
+    }
+    compiler = PlanCompiler(store, ladder, lambda _: prices, shared, unique_source=lambda: uniques,
+                            stash_price_source=lambda *_: stash_prices)
+    plan = new_plan("Separate floors", "storm-caster")
+    samples = [
+        _sample(FilterItem(item_class, base, rarity=rarity, area_level=80))
+        for item_class, base, rarity in (
+            ("Rings", "Iron Ring", "Normal"), ("Wands", "Bone Wand", "Normal"),
+            ("Foci", "Twig Focus", "Normal"), ("Rings", "Iron Ring", "Unique"),
+            ("Relics", "Twig Focus", "Unique"),
+        )
+    ]
+    rows = compare_policy(plan, compiler, samples)
+    assert [row["tier"] for row in rows] == ["quiet", "hidden", "hidden", unique_tier, relic_tier]
+    assert not any(row["disagreements"] for row in rows)
 
 
 @pytest.mark.parametrize("value, error", [
@@ -491,7 +532,24 @@ def test_dry_compile_and_searches_cannot_refresh_or_write(store, ladder, tmp_pat
     searches = compile_policy_searches(plan, compiler, 70)
     assert report["generatedRuleCount"]
     assert searches["searches"]["keep"]
+    assert report["priceCache"]["exchange"]["Currency"] == "missing"
+    assert searches["priceCache"]["stash"]["UniqueAccessories"] == "missing"
+    assert any("price cache is missing" in note for note in searches["warnings"])
     assert not (tmp_path / "prices").exists()
+    assert not economy_snapshots.db_path().exists()
+
+    cache = tmp_path / "prices"
+    cache.mkdir()
+    for category in ("Currency", "stash-UniqueAccessories"):
+        path = cache / economy.overview_cache_name("Fixture", category)
+        path.write_text('{"lines": []}', encoding="utf-8")
+        past = time.time() - economy.CACHE_SECONDS - 10
+        os.utime(path, (past, past))
+    report = compiler.compile(plan, write=False)
+    timeline = compiler.timeline(plan, levels=[70])
+    assert report["priceCache"]["exchange"]["Currency"] == "stale"
+    assert timeline["priceCache"]["stash"]["UniqueAccessories"] == "stale"
+    assert any("price cache is stale" in note for note in report["warnings"])
     assert not economy_snapshots.db_path().exists()
 
 
@@ -503,12 +561,70 @@ def test_live_stage_collapses_policy_without_calling_unique_library(ladder, monk
     stage = FilterStage(use_settings=False)
     stage._ladder = ladder
     plan = new_plan("Stage probe", "storm-caster")
-    plan["policy"]["wanted"] = [{"unique": "Uncached Unique", "to": "act:2"}, {"class": "Wands"}]
+    plan["policy"]["wanted"] = [
+        {"unique": "Uncached Unique", "to": "act:2"}, {"class": "Wands"}, {"class": "Foci", "from": "act:3"},
+    ]
     early = stage._compute(plan["name"], 15, [plan])
     later = stage._compute(plan["name"], 16, [plan])
     assert early["active"] == ["Loot policy", "Uncached Unique"]
     assert early["next"]["ends"] == ["Uncached Unique"]
     assert later["active"] == ["Loot policy"]
+    assert later["next"]["starts"] == ["Foci"]
+    assert stage._compute(plan["name"], 33, [plan])["active"] == ["Loot policy", "Foci"]
+
+
+def test_default_generated_rules_have_no_equivalent_adjacent_windows(store, ladder):
+    compiler = PlanCompiler(store, ladder, _prices, loot_policy.default_shared_policy())
+    _, ranges, _ = compiler.build(new_plan("Default rules", "storm-caster"))
+    rules = [entry["rule"] for entry in ranges if entry["rule"].get("generated")]
+
+    def body(rule):
+        return {key: value for key, value in rule.items() if key not in {"name", "from", "to"}}
+
+    assert not [(left["name"], right["name"]) for left in rules for right in rules
+                if left["to"] == right["from"] and body(left) == body(right)]
+    top = [rule for rule in rules if rule.get("price") == {"min": 1, "unit": "divine"}]
+    assert len(top) == 24
+    assert all((rule["from"], rule["to"]) == (1, None) for rule in top)
+
+
+def test_campaign_unique_tier_and_map_fallback(store, ladder):
+    shared = loot_policy.default_shared_policy()
+    shared["campaign"]["levels"] = {"unique": "wanted"}
+    shared["campaign"]["currency"]["hide"] = {"classes": ["Rings"]}
+    plan = new_plan("Unique tiers", "storm-caster", base="Hiding")
+    (store.dir / "Hiding.filter").write_text("Hide\n\tRarity Unique\n", encoding="utf-8")
+    compiler = PlanCompiler(store, ladder, _prices, shared)
+    samples = [_sample(FilterItem("Rings", "Iron Ring", rarity="Unique", area_level=area)) for area in (50, 70)]
+    rows = compare_policy(plan, compiler, samples)
+    assert [row["tier"] for row in rows] == ["wanted", "on_the_way"]
+    assert all(row["verdict"] == "keep" and row["filter"]["shown"] for row in rows)
+    assert not any(row["disagreements"] for row in rows)
+
+
+def test_shared_saves_store_deltas_and_null_resets(tmp_path, monkeypatch):
+    store = PlanStore(tmp_path)
+    path = tmp_path / PlanStore.SHARED_FILE
+    original = loot_policy.default_shared_policy
+    store.save_shared_policy({"confidence": {"min_volume": 30}, "gems": {"lineage_wanted_at": {"value": 0.5}}})
+    assert json.loads(path.read_text(encoding="utf-8")) == {
+        "confidence": {"min_volume": 30}, "gems": {"lineage_wanted_at": {"value": 0.5}},
+    }
+
+    def future_defaults():
+        settings = original()
+        settings["confidence"]["min_volume"] = 25
+        settings["gems"]["min_gem_level"] = 22
+        return settings
+
+    monkeypatch.setattr(loot_policy, "default_shared_policy", future_defaults)
+    current = store.shared_policy()
+    assert current["confidence"]["min_volume"] == 30
+    assert current["gems"]["min_gem_level"] == 22
+    assert current["gems"]["lineage_wanted_at"] == {"value": 0.5, "unit": "divine"}
+    reset = store.save_shared_policy({"confidence": {"min_volume": None}, "gems": None})
+    assert reset == future_defaults()
+    assert json.loads(path.read_text(encoding="utf-8")) == {}
 
 
 def test_schema_and_partial_shared_saves(tmp_path):

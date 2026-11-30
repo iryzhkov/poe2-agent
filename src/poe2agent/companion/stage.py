@@ -189,10 +189,10 @@ class FilterStage:
             if "policy" in plan:
                 rules.append(({"name": "loot-policy", "note": "Loot policy"}, None, None))
                 for entry in (*plan["policy"].get("wanted", []), *PlanStore().shared_policy().get("wanted", [])):
-                    if "to" in entry:
+                    if "from" in entry or "to" in entry:
                         name = next(entry[key] for key in ("base", "class", "unique", "currency") if key in entry)
                         rules.append(({"name": name, "note": entry.get("note")}, milestones.level(entry.get("from")),
-                                      milestones.level(entry["to"])))
+                                      milestones.level(entry.get("to"))))
         except Exception:
             logger.exception("Could not compute filter stage for %s", filter_name)
             return {"filter": filter_name, "plan": plan["name"] if plan else None}

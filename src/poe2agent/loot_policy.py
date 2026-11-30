@@ -579,9 +579,7 @@ def _price(worth: dict, bound: str) -> dict:
     return {bound: worth["value"], "unit": worth["unit"]}
 
 
-def currency_rules(currency: dict, start: int, end: int | None, stackable_bases: list[str]) -> tuple[list[dict], list[dict]]:
-    """Return top and ordinary worth decisions for one area window."""
-    name = f"{start}"
+def top_worth_rules(start: int, end: int | None) -> list[dict]:
     top = []
     for category, match in (
         ("relics", {"Class": exact(RELIC_CLASSES)}),
@@ -594,51 +592,67 @@ def currency_rules(currency: dict, start: int, end: int | None, stackable_bases:
         ("currency", {}),
     ):
         for rarity in RARITIES[:-1]:
-            top.append(make_rule(f"top-{category}-{rarity.lower()}-{name}", {**match, "Rarity": rarity}, start, end,
+            top.append(make_rule(f"top-{category}-{rarity.lower()}-{start}", {**match, "Rarity": rarity}, start, end,
                                  category=category, level="top", rarity=rarity, price={"min": 1, "unit": "divine"}))
 
-    ordinary: list[dict] = []
+    return top
 
-    def add(label: str, match: dict, **fields: Any) -> None:
+
+def append_window_rule(slots: dict, key: tuple, rule: dict) -> None:
+    """Extend identical adjacent rules within a stable position in the decision order."""
+    series = slots.setdefault(key, [])
+    if series and series[-1]["to"] == rule["from"] and all(
+        series[-1].get(field) == value for field, value in rule.items() if field not in {"name", "from", "to"}
+    ) and series[-1].keys() == rule.keys():
+        series[-1]["to"] = rule["to"]
+    else:
+        series.append(rule)
+
+
+def currency_rules(currency: dict, start: int, end: int | None, stackable_bases: list[str],
+                   slots: dict, fragments_have_floor: bool) -> None:
+    def add(priority: tuple, label: str, match: dict, *, stop=end, **fields: Any) -> None:
         kind = ("currency_hide" if label in ("hide-bases", "hide-classes") else
                 "currency_protected" if label.startswith("protected-") else "currency")
-        ordinary.append(make_rule(f"currency-{label}-{name}", match, start, end, kind=kind, **fields))
+        append_window_rule(slots, (*priority, label),
+                           make_rule(f"currency-{label}-{start}", match, start, stop, kind=kind, **fields))
 
     ladder = currency.get("ladder", [])
     floor = currency.get("hide_below")
     always = currency.get("always_show", {"bases": list(CRAFTING_CURRENCY)})
-    for field, keyword in (("bases", "BaseType"), ("classes", "Class")):
+    for group, (field, keyword) in enumerate((("bases", "BaseType"), ("classes", "Class"))):
         if names := always.get(field):
-            match = {keyword: exact(names)}
+            match = {keyword: exact(names), "Rarity": "<= Rare"}
             if "level" not in always:
                 for step, row in reversed(list(enumerate(ladder))):
                     worth = _price(row["at"], "min")
                     if field == "bases":
-                        add(f"protected-bases-{step}", {}, level=row["tier"], price={**worth, "only_bases": names})
+                        add((group, -step - 1), f"protected-bases-{step}", {"Rarity": "<= Rare"}, level=row["tier"], price={**worth, "only_bases": names})
                     else:
-                        add(f"protected-classes-{step}", match, level=row["tier"], price=worth)
-            add(f"protected-{field}", match, level=always.get("level", "quiet"))
+                        add((group, -step - 1), f"protected-classes-{step}", match, level=row["tier"], price=worth)
+            add((group, 0), f"protected-{field}", match, level=always.get("level", "quiet"))
     for field, keyword in (("bases", "BaseType"), ("classes", "Class")):
         if names := currency.get("hide", {}).get(field):
-            add(f"hide-{field}", {keyword: exact(names)}, action="hide")
+            add((2, 0), f"hide-{field}", {keyword: exact(names), "Rarity": "<= Rare"}, action="hide")
     stackable = {"Class": exact([CURRENCY])}
     if floor is not None and floor["value"] > 0:
         below = {**_price(floor, "max"), "live_only": True}
-        add("class-quiet-below", stackable, level="quiet", price=below)
-        add("stack-quiet-below", {"StackSize": "> 1"}, level="quiet", price=below)
+        if fragments_have_floor:
+            below["exclude_categories"] = ["Fragments"]
+        add((3, 0), "class-quiet-below", stackable, level="quiet", price=below)
+        add((3, 1), "stack-quiet-below", {"StackSize": "> 1"}, level="quiet", price=below)
         if stackable_bases:
-            add("base-quiet-below", {}, level="quiet", price={**below, "only_bases": stackable_bases})
-        add("hide-below", {"Rarity": "<= Rare"}, action="hide", price=below)
+            add((3, 2), "base-quiet-below", {}, level="quiet", price={**below, "only_bases": stackable_bases})
+        add((3, 3), "hide-below", {"Rarity": "<= Rare"}, action="hide", price=below)
     for step, row in reversed(list(enumerate(ladder))):
-        add(f"worth-{step}", {"Rarity": "<= Rare"}, level=row["tier"], price=_price(row["at"], "min"))
+        add((4, -step), f"worth-{step}", {"Rarity": "<= Rare"}, level=row["tier"], price=_price(row["at"], "min"))
     for level in ("top", "detour", "on_the_way", "quiet"):
-        add(f"fixed-{level}", {"Rarity": "<= Rare"}, level=level, price={"fixed": level})
-    add("economy-below-highlight", {"Rarity": "<= Rare"}, level="quiet",
+        add((5, 0), f"fixed-{level}", {"Rarity": "<= Rare"}, level=level, price={"fixed": level})
+    add((6, 0), "economy-below-highlight", {"Rarity": "<= Rare"}, level="quiet",
         price={"min": 0, "unit": "divine"})
-    add("below-highlight", stackable, level="quiet")
+    add((6, 1), "below-highlight", stackable, level="quiet")
     if start == 1:
-        add("stack-quiet", {"StackSize": "> 1"}, level="quiet")
-    return top, ordinary
+        add((6, 2), "stack-quiet", {"StackSize": "> 1"}, level="quiet", stop=MAPS_AREA_LEVEL)
 
 
 def mapping_settings_at(mapping: dict, tier: int) -> dict:
@@ -648,82 +662,85 @@ def mapping_settings_at(mapping: dict, tier: int) -> dict:
     return mapping
 
 
-def currency_windows(effective: dict) -> list[tuple[dict, int, int | None]]:
+def currency_windows(effective: dict) -> list[tuple[dict, int, int | None, bool]]:
     windows = []
     if "campaign" in effective:
-        windows.append((effective["campaign"].get("currency", {}), 1, MAPS_AREA_LEVEL))
+        windows.append((effective["campaign"].get("currency", {}), 1, MAPS_AREA_LEVEL, False))
     if "mapping" in effective:
         mapping = effective["mapping"]
         for tier in range(1, MAX_WAYSTONE_TIER + 1):
-            currency = mapping_settings_at(mapping, tier).get("currency", {})
+            settings = mapping_settings_at(mapping, tier)
+            currency = settings.get("currency", {})
+            fragments_have_floor = "hide_below" in settings.get("fragments", {})
             start = WAYSTONE_TIER_OFFSET + tier
             end = start + 1 if tier != MAX_WAYSTONE_TIER else None
             previous = windows[-1] if windows else None
-            if previous is not None and previous[1] >= MAPS_AREA_LEVEL and previous[0] == currency:
-                windows[-1] = currency, previous[1], end
+            if (previous is not None and previous[1] >= MAPS_AREA_LEVEL and previous[0] == currency
+                    and previous[3] == fragments_have_floor):
+                windows[-1] = currency, previous[1], end, fragments_have_floor
             else:
-                windows.append((currency, start, end))
+                windows.append((currency, start, end, fragments_have_floor))
     return windows
 
 
 def mapping_rules(mapping: dict, stackable_bases: list[str]) -> list[dict]:
     if not mapping:
         return []
-    rules = []
+    from .loot_policy_bases import TWO_HAND
+
+    slots = {}
     for tier in range(1, MAX_WAYSTONE_TIER + 1):
         settings = mapping_settings_at(mapping, tier)
         start = WAYSTONE_TIER_OFFSET + tier
         end = start + 1 if tier < MAX_WAYSTONE_TIER else None
 
-        def add(name, match, category, *, action="show", level="detour", rarity="Normal", kind="mapping", **fields):
-            rules.append(make_rule(f"mapping-{name}-{tier}", match, start, end, action=action,
-                                   category=category, level=level, rarity=rarity, kind=kind, **fields))
+        def add(priority, name, match, category, *, action="show", level="detour", rarity="Normal",
+                kind="mapping", **fields):
+            append_window_rule(slots, (priority, name),
+                               make_rule(f"mapping-{name}-{tier}", match, start, end, action=action,
+                                         category=category, level=level, rarity=rarity, kind=kind, **fields))
 
         if stones := settings.get("waystones"):
             minimum = stones.get("min_tier", max(1, min(MAX_WAYSTONE_TIER, tier + stones.get("relative_to_current", 0))))
             match = {"Class": exact(["Waystones"]), "Rarity": "<= Rare"}
-            add("waystones", {**match, "WaystoneTier": f">= {minimum}"}, "waystones", kind="waystone")
-            add("waystones-below", match, "waystones", action="hide", kind="waystone")
+            add(0, "waystones", {**match, "WaystoneTier": f">= {minimum}"}, "waystones", kind="waystone")
+            add(1, "waystones-below", match, "waystones", action="hide", kind="waystone")
         if "tablets" in settings:
             ranked = settings["tablets"]["rarities"]
             for rarity in RARITIES[:-1]:
-                add(f"tablets-{rarity.lower()}", {"Class": ["Tablet"], "Rarity": rarity}, "tablets",
+                add(2, f"tablets-{rarity.lower()}", {"Class": ["Tablet"], "Rarity": rarity}, "tablets",
                     action="show" if rarity in ranked else "hide", rarity=rarity)
         if (floor := settings.get("fragments", {}).get("hide_below")) and floor["value"]:
             price = {**_price(floor, "max"), "live_only": True, "categories": ["Fragments"]}
             for name, match in (("fragment-class", {"Class": exact([CURRENCY])}), ("fragment-stack", {"StackSize": "> 1"})):
-                add(name, match, "fragments", level="quiet", price=price)
+                add(3, name, match, "fragments", level="quiet", price=price)
             if stackable_bases:
-                add("fragment-base", {}, "fragments", level="quiet", price={**price, "only_bases": stackable_bases})
-            add("fragment-below", {"Rarity": "<= Rare"}, "fragments", action="hide", price=price)
+                add(3, "fragment-base", {}, "fragments", level="quiet", price={**price, "only_bases": stackable_bases})
+            add(4, "fragment-below", {"Rarity": "<= Rare"}, "fragments", action="hide", price=price)
         if settings.get("exceptional"):
-            from .loot_policy_bases import TWO_HAND
-
             heavy = {name for name in SALVAGE_CLASSES if name == "Body Armours" or name.startswith(TWO_HAND)}
             for rarity in RARITIES[:-1]:
                 match = {"Corrupted": False, "Rarity": rarity}
-                add(f"exceptional-quality-{rarity.lower()}", {**match, "Class": exact(sorted(SALVAGE_CLASSES)), "Quality": "> 20"},
+                add(5, f"exceptional-quality-{rarity.lower()}", {**match, "Class": exact(sorted(SALVAGE_CLASSES)), "Quality": "> 20"},
                     "high_tier_or_exceptional", rarity=rarity, kind="exceptional")
                 for label, group, sockets in (("light", SALVAGE_CLASSES - heavy, 2), ("heavy", heavy, 3)):
-                    add(f"exceptional-{label}-{rarity.lower()}", {**match, "Class": exact(sorted(group)), "Sockets": f">= {sockets}"},
+                    add(6, f"exceptional-{label}-{rarity.lower()}", {**match, "Class": exact(sorted(group)), "Sockets": f">= {sockets}"},
                         "high_tier_or_exceptional", rarity=rarity, kind="exceptional")
         for rank in settings.get("magic_tiers", []):
-            add(f"lucky-magic-{rank}", {"Class": exact(settings.get("magic_classes", sorted(GEAR_CLASSES))), "Rarity": "Magic",
+            add(7, f"lucky-magic-{rank}", {"Class": exact(settings.get("magic_classes", sorted(GEAR_CLASSES))), "Rarity": "Magic",
                                        "UnidentifiedItemTier": rank}, "high_tier_or_exceptional",
                 rarity="Magic", kind="unidentified")
-    return rules
+    return [rule for key in sorted(slots) for rule in slots[key]]
 
 
 def relic_rules(relics: dict) -> list[dict]:
     if not relics:
         return []
     rules = []
-    for rarity in RARITIES:
+    for rarity in RARITIES[:-1]:
         match = {"Class": exact(RELIC_CLASSES), "Rarity": rarity}
         level = relics.get("levels", {}).get(rarity, "on_the_way")
-        if rarity == "Unique" and list(styles.LEVELS).index(level) < list(styles.LEVELS).index("on_the_way"):
-            level = "on_the_way"
-        action = "show" if rarity == "Unique" or rarity in relics.get("rarities", []) else "hide"
+        action = "show" if rarity in relics.get("rarities", []) else "hide"
         rules.append(make_rule(f"relics-{rarity.lower()}", match, 1, None, action=action,
                                category="relics", level=level, rarity=rarity))
     return rules
@@ -821,16 +838,23 @@ def campaign_rules(campaign: dict, resolve: Callable[[Any], int | None]) -> list
             gear(slot, {"Class": exact(classes)}, slot)
 
     windows = []
-    for index, defence in enumerate(campaign.get("defence", []), 1):
+    for defence in campaign.get("defence", []):
         start, end = window(defence, "defence")
-        if any(start < other_end and other_start < end for other_start, other_end in windows):
+        if any(start < other_end and other_start < end for other_start, other_end, _ in windows):
             raise FilterError("policy.campaign.defence windows must not overlap.")
-        windows.append((start, end))
-        for mix in dict.fromkeys(defence["allow"]):
+        windows.append((start, end, defence["allow"]))
+    defence_slots = {}
+    for index, (start, end, mixes) in enumerate(sorted(windows), 1):
+        for mix in dict.fromkeys(mixes):
             parts = mix.split("/")
-            match = {keyword: "> 0" if name in parts else "= 0" for name, keyword in DEFENCES.items()}
-            gear(f"defence-{index}-{mix.replace('/', '-')}", {"Class": exact(ARMOUR), **match}, "defence",
-                 start=start, end=end)
+            match = {"Class": exact(ARMOUR),
+                     **{keyword: "> 0" if name in parts else "= 0" for name, keyword in DEFENCES.items()}}
+            for rarity in RARITIES[:-1]:
+                name = f"defence-{index}-{mix.replace('/', '-')}-{rarity.lower()}"
+                append_window_rule(defence_slots, (mix, rarity),
+                                   make_rule(name, {**match, "Rarity": rarity}, start, end,
+                                             category="wanted_gear", level=levels["defence"], rarity=rarity))
+    rules.extend(rule for series in defence_slots.values() for rule in series)
 
     if crafting := campaign.get("crafting"):
         start, end = window(crafting, "crafting")
@@ -983,6 +1007,11 @@ def unique_rules(effective: dict) -> tuple[list[dict], list[dict]]:
         for start, end, floor in unique_floor_windows(effective, category == "relics"):
             detour.append(make_rule(f"unique-detour-{category}-{start}", match, start, end, category=category,
                                     level="detour", price={"unique_tier": "detour", "unique_base": True, "floor": floor}))
+        if category == "relics" and effective["relics"]:
+            level = effective["relics"].get("levels", {}).get("Unique", "on_the_way")
+            # The generic Unique floor must not promote a relic that misses its own floor.
+            detour.append(make_rule("relics-unique", match, 1, None, category=category, rarity="Unique",
+                                    level="on_the_way" if level == "quiet" else level))
     return top, detour
 
 
@@ -1012,8 +1041,11 @@ def _extra_rules(effective: dict, resolve: Callable, game) -> list[dict]:
         add("uncut-gems-detour", {"Class": ["Uncut"], "BaseType": ["Uncut"],
                                 "ItemLevel": f">= {gems.get('min_gem_level', 19)}"}, "gems", "detour")
     campaign_level = effective.get("campaign", {}).get("levels", {}).get("gems", "on_the_way")
-    add("all-gems-campaign", {"Class": ["Gem"]}, "gems", campaign_level, 1, MAPS_AREA_LEVEL)
-    add("all-gems-mapping", {"Class": ["Gem"]}, "gems", "on_the_way", MAPS_AREA_LEVEL)
+    if campaign_level == "on_the_way":
+        add("all-gems", {"Class": ["Gem"]}, "gems", "on_the_way")
+    else:
+        add("all-gems-campaign", {"Class": ["Gem"]}, "gems", campaign_level, 1, MAPS_AREA_LEVEL)
+        add("all-gems-mapping", {"Class": ["Gem"]}, "gems", "on_the_way", MAPS_AREA_LEVEL)
     if gold := effective["gold"]:
         quiet_from = resolve(gold["quiet_from"]) if "quiet_from" in gold else None
         parts = [(1, quiet_from, "on_the_way", "detour")]
@@ -1046,20 +1078,29 @@ def _extra_rules(effective: dict, resolve: Callable, game) -> list[dict]:
             add("flasks-hide", {**classes, "Rarity": "<= Rare"}, "flasks_and_charms", "hidden",
                 resolve(flasks["hide_from"]), action="hide")
     uniques = effective.get("campaign", {}).get("levels", {}).get("unique", "on_the_way")
-    add("always-unique", {"Rarity": "Unique"}, "unique", "on_the_way" if uniques == "quiet" else uniques)
+    if uniques in {"quiet", "on_the_way"}:
+        add("always-unique", {"Rarity": "Unique"}, "unique", "on_the_way")
+    else:
+        add("campaign-unique", {"Rarity": "Unique"}, "unique", uniques, 1, MAPS_AREA_LEVEL)
+        add("mapping-unique", {"Rarity": "Unique"}, "unique", "on_the_way", MAPS_AREA_LEVEL)
     return rules
 
 
 def rules_for(effective: dict, resolve: Callable, catalogue=None, game=None) -> list[dict]:
     from .loot_policy_bases import crafting_rules, reroll_rules
 
-    top, ordinary = [], []
+    slots = {}
+    top_windows = []
     stackable_bases = sorted(game.stackable_base_names) if game is not None else []
-    for config, start, end in currency_windows(effective):
-        strongest, rest = currency_rules(config, start, end, stackable_bases)
+    for config, start, end, fragments_have_floor in currency_windows(effective):
+        currency_rules(config, start, end, stackable_bases, slots, fragments_have_floor)
         if config:
-            top.extend(strongest)
-        ordinary.extend(rest)
+            if top_windows and top_windows[-1][1] == start:
+                top_windows[-1] = top_windows[-1][0], end
+            else:
+                top_windows.append((start, end))
+    top = [rule for start, end in top_windows for rule in top_worth_rules(start, end)]
+    ordinary = [rule for key in sorted(slots) for rule in slots[key]]
     wanted = wanted_rules(effective["wanted"], resolve, catalogue or _unique_catalogue, game)
     campaign_settings = effective.get("campaign")
     campaign = campaign_rules(campaign_settings, resolve) if campaign_settings is not None else []
@@ -1097,6 +1138,8 @@ def price_matches(worth: dict, reading: dict, base_type: str) -> bool:
     if "chance" in worth:
         return reading.get("chance") == worth["chance"]
     if worth.get("categories") and reading.get("category") not in worth["categories"]:
+        return False
+    if reading.get("category") in worth.get("exclude_categories", ()):
         return False
     if "fixed" in worth:
         return reading.get("source") == "fixed" and reading.get("level") == worth["fixed"]

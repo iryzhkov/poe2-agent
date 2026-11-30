@@ -321,7 +321,8 @@ def compile_policy_searches(plan: dict, compiler: PlanCompiler, area_level: int)
     if "policy" not in plan:
         raise FilterError("The plan has no loot policy.")
     compiled, ranges, _ = compiler.build(plan)
-    return _compile_searches(compiled, ranges, compiler.store.game, area_level)
+    return {**_compile_searches(compiled, ranges, compiler.store.game, area_level),
+            **compiler.price_cache_report()}
 
 
 def _search_outcome(compiled: dict, lines: list[str] | None) -> tuple[list[str], str | None]:

@@ -467,7 +467,8 @@ poe2 filter plan shared
 Use the plan edit `set` operation to set `policy`. The example shows the build-specific part.
 The shared settings are written to `.loot-policy.json` beside the plans with
 `poe2 filter plan shared --set @FILE`. Partial saves keep the shipped defaults and previously
-saved settings. An explicit list replaces the previous list. A profile changes named shared
+saved settings. The file stores only differences from the defaults. Set a key to `null`
+to restore its shipped default. An explicit list replaces the previous list. A profile changes named shared
 settings only under `overrides` and can add temporary `wanted` entries. Custom plan rules run first, then generated `policy-` rules, then the base
 filter. Generated rules have `generated: true` in the compile report and are rebuilt on compile.
 
@@ -614,7 +615,8 @@ defence, an affix, the base under a Magic name, a base-dependent worth rule or a
 override. Missing tooltip data and unknown item classes are also explicit. Mapping compilation applies the tier-specific Waystone floors, tablet rarities, fragment
 worth floors, magic tiers and Exceptional rules. The shipped mapping keep search continues
 to use its own catalogue. Dry compilation and search generation read local price caches and
-snapshot history. A write compile can refresh those prices and the Unique catalogue.
+snapshot history. The report flags missing and stale exchange and stash caches by category.
+A write compile can refresh those prices and the Unique catalogue.
 
 ## Vendor and stash search
 

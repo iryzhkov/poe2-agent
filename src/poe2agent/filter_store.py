@@ -698,26 +698,36 @@ class PlanStore:
         os.replace(temporary, path)
         return plan
 
-    def shared_policy(self) -> dict:
+    def _shared_overrides(self) -> dict:
         path = self.dir / self.SHARED_FILE
         try:
             policy = json.loads(path.read_text(encoding="utf-8"))
         except FileNotFoundError:
-            return loot_policy.default_shared_policy()
+            return {}
         except json.JSONDecodeError as exc:
             raise FilterError(f"Invalid shared loot policy in {path.name}: {exc.msg}.") from exc
-        loot_policy.validate_shared_policy(policy)
-        return loot_policy.merge_shared(loot_policy.default_shared_policy(), policy)
+        if not isinstance(policy, dict):
+            raise FilterError("Saved shared settings must be an object.")
+        return policy
+
+    def shared_policy(self) -> dict:
+        effective = loot_policy.merge_shared(loot_policy.default_shared_policy(), self._shared_overrides())
+        loot_policy.validate_shared_policy(effective)
+        return effective
 
     def save_shared_policy(self, policy: dict) -> dict:
-        loot_policy.validate_shared_policy(policy)
-        policy = loot_policy.merge_shared(self.shared_policy(), policy)
-        loot_policy.validate_shared_policy(policy)
+        if not isinstance(policy, dict):
+            raise FilterError("Shared settings patch must be an object.")
+        defaults = loot_policy.default_shared_policy()
+        overrides = self._patch_shared(self._shared_overrides(), policy)
+        effective = loot_policy.merge_shared(defaults, overrides)
+        loot_policy.validate_shared_policy(effective)
+        overrides = self._shared_difference(defaults, effective)
         self.dir.mkdir(parents=True, exist_ok=True)
         with NamedTemporaryFile(mode="w", dir=self.dir, encoding="utf-8", delete=False) as output:
             temporary = Path(output.name)
             try:
-                output.write(json.dumps(policy, indent=2) + "\n")
+                output.write(json.dumps(overrides, indent=2) + "\n")
             except BaseException:
                 output.close()
                 temporary.unlink(missing_ok=True)
@@ -726,7 +736,38 @@ class PlanStore:
             os.replace(temporary, self.dir / self.SHARED_FILE)
         finally:
             temporary.unlink(missing_ok=True)
-        return policy
+        return effective
+
+    @staticmethod
+    def _patch_shared(previous: dict, patch: dict) -> dict:
+        values = dict(previous)
+        for key, value in patch.items():
+            if value is None:
+                values.pop(key, None)
+            elif isinstance(value, dict):
+                prior = values.get(key)
+                if key == "waystones" and any(setting is not None for setting in value.values()):
+                    prior = {}
+                values[key] = PlanStore._patch_shared(prior if isinstance(prior, dict) else {}, value)
+                if not values[key]:
+                    values.pop(key)
+            else:
+                values[key] = value
+        return values
+
+    @staticmethod
+    def _shared_difference(defaults: dict, effective: dict) -> dict:
+        changes = {}
+        for key, value in effective.items():
+            original = defaults.get(key)
+            if original == value:
+                continue
+            if key != "waystones" and isinstance(original, dict) and isinstance(value, dict):
+                if delta := PlanStore._shared_difference(original, value):
+                    changes[key] = delta
+            else:
+                changes[key] = value
+        return changes
 
     def copy_profile(self, source: str, name: str) -> dict:
         name = _check_name(name)
@@ -932,6 +973,7 @@ class PlanCompiler:
         self._allow_refresh = False
         self._known_uniques: list[dict] | None = None
         self.price_notes: list[dict[str, Any]] = []
+        self._price_cache: dict[str, dict[str, str]] = {}
 
     def reading_for(self, worth: dict, name: str | None = None, override=None) -> dict:
         if worth.get("unique_base"):
@@ -994,7 +1036,21 @@ class PlanCompiler:
         if self.price_source is not None:
             return self.price_source(league)
         types = [*economy.FILTER_TYPES, "LineageSupportGems"] if policy else None
-        return economy.prices(league, types=types, cache_only=not self._allow_refresh)
+        snapshot = economy.prices(league, types=types, cache_only=not self._allow_refresh)
+        if "cacheStatus" in snapshot:
+            self._price_cache.setdefault("exchange", {}).update(snapshot["cacheStatus"])
+        return snapshot
+
+    def price_cache_report(self) -> dict:
+        if not self._price_cache:
+            return {}
+        warnings = []
+        for feed, statuses in sorted(self._price_cache.items()):
+            for state in ("missing", "stale"):
+                affected = sorted(category for category, status in statuses.items() if status == state)
+                if affected:
+                    warnings.append(f"{feed.capitalize()} price cache is {state} for {', '.join(affected)}.")
+        return {"priceCache": self._price_cache, "warnings": warnings}
 
     def _policy_prices(self, snapshot: dict, base: Filter, confidence: dict) -> dict[str, dict]:
         observed = {item["name"]: item for item in snapshot["items"].values()}
@@ -1059,7 +1115,9 @@ class PlanCompiler:
         if self.stash_price_source is not None:
             observed = self.stash_price_source(league, rates)
         elif self._default_stash_prices:
-            observed = economy.stash_unique_prices(league, rates, cache_only=not self._allow_refresh)
+            cache_status = None if self._allow_refresh else self._price_cache.setdefault("stash", {})
+            observed = economy.stash_unique_prices(league, rates, cache_only=not self._allow_refresh,
+                                                   cache_status=cache_status)
         else:
             observed = {}
         if self._allow_refresh:
@@ -1193,6 +1251,7 @@ class PlanCompiler:
             header.append("# No base filter: items that match no rule are shown.")
         blocks = []
         self.price_notes = []
+        self._price_cache = {}
         snapshots: dict[Any, Any] = {}
         self.policy_prices = {}
         self.unique_prices = {}
@@ -1263,6 +1322,9 @@ class PlanCompiler:
             "errors": problems[:50],
             "warnings": self.safety_warnings(compiled, ranges),
         }
+        if cache := self.price_cache_report():
+            report["priceCache"] = cache["priceCache"]
+            report["warnings"].extend(cache["warnings"])
         if "policy" in plan:
             from .loot_policy_bases import computed_bases
 
@@ -1433,7 +1495,7 @@ class PlanCompiler:
                     "hidden": hidden,
                 }
             )
-        return {"plan": plan["name"], "note": TIMELINE_NOTE, "stages": stages}
+        return {"plan": plan["name"], "note": TIMELINE_NOTE, "stages": stages, **self.price_cache_report()}
 
     def safety_warnings(self, compiled: Filter, ranges: list[dict[str, Any]]) -> list[str]:
         warnings = []

@@ -216,10 +216,11 @@ def prices(league: str | None = None, types: list[str] | None = None, max_age: i
     rates: dict[str, float] = {}
     rates_observed: str | None = None
     observed: dict[str, str] = {}
+    cache_status: dict[str, str] = {}
     items: dict[str, dict[str, Any]] = {}
     for kind in types or list(FILTER_TYPES):
         if cache_only:
-            data = _cached_json(overview_cache_name(league, kind))
+            data = _cached_price_data(overview_cache_name(league, kind), kind, max_age, cache_status)
             if not data:
                 continue
         else:
@@ -258,7 +259,9 @@ def prices(league: str | None = None, types: list[str] | None = None, max_age: i
         "ratesObserved": rates_observed,
         "items": items,
     }
-    if not cache_only:
+    if cache_only:
+        snapshot["cacheStatus"] = cache_status
+    else:
         try:  # keep a daily point in the league archive; never let that break a price lookup
             from . import economy_history
 
@@ -281,7 +284,15 @@ def _cached_json(name: str) -> dict:
         return {}
 
 
-def stash_unique_prices(league: str, rates: dict, *, cache_only: bool = False) -> dict[str, dict]:
+def _cached_price_data(name: str, category: str, max_age: int, status: dict[str, str] | None) -> dict:
+    data = _cached_json(name)
+    if status is not None:
+        status[category] = "missing" if not data else "fresh" if is_fresh(name, max_age) else "stale"
+    return data
+
+
+def stash_unique_prices(league: str, rates: dict, *, cache_only: bool = False,
+                        cache_status: dict[str, str] | None = None) -> dict[str, dict]:
     """Unique values grouped later by BaseType, which is all the ground filter can see."""
     items = {}
     divine_rate = rates.get("exalted per divine")
@@ -290,8 +301,10 @@ def stash_unique_prices(league: str, rates: dict, *, cache_only: bool = False) -
         query = urllib.parse.urlencode({"league": league, "type": category})
         cache_name = overview_cache_name(league, f"stash-{category}")
         try:
-            data = (_cached_json(cache_name) if cache_only else
-                    _get(f"{BASE_URL}/economy/stash/current/item/overview?{query}", cache_name, CACHE_SECONDS))
+            if cache_only:
+                data = _cached_price_data(cache_name, category, CACHE_SECONDS, cache_status)
+            else:
+                data = _get(f"{BASE_URL}/economy/stash/current/item/overview?{query}", cache_name, CACHE_SECONDS)
         except (OSError, ValueError, FetchError):
             continue
         for row in data.get("lines", []):
