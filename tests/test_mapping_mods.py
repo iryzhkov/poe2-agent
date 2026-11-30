@@ -346,10 +346,13 @@ def test_keep_switch_refreshes_when_policy_content_changes_with_same_mtime(mappi
     assert maps.keep_switch(mapping_mods.GOAL) is None
 
 
-def test_saved_profile_tier_floor_does_not_change_the_account_search(mapping_home):
-    PlanStore().save({"name": "Maps", "policy": {"overrides": {"mapping": {
-        "waystones": {"min_tier": 16},
-    }}}})
+def test_disabled_profile_tier_floor_does_not_change_the_account_search(mapping_home):
+    from poe2agent.filters import FilterError
+
+    with pytest.raises(FilterError, match="overrides are disabled"):
+        PlanStore().save({"name": "Maps", "policy": {"overrides": {"mapping": {
+            "waystones": {"min_tier": 16},
+        }}}})
     cards = mapping_mods.compile_cards(search_goals.game_data())["cards"]
     card, = cards
     assert card["length"] == 250

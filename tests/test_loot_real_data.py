@@ -9,7 +9,7 @@ from poe2agent.filter_store import Milestones, PlanCompiler, FilterStore, GameIt
 from poe2agent.loot_policy_samples import generated_samples
 from poe2agent.companion.filter_preview import _sample
 from poe2agent.loot_policy_search import compare_policy
-from poe2agent.filters import Filter, FilterItem
+from poe2agent.filters import Filter, FilterItem, evaluate
 from test_filters import game, ladder, store  # noqa: F401
 
 
@@ -51,7 +51,15 @@ def test_real_exchange_confidence(store, ladder):
 
 
 def test_default_profile_probe(stash_repoe, tmp_path, ladder):
-    game = GameItems(stash_repoe)
+    game_dir = tmp_path / "game"
+    game_dir.mkdir()
+    for path in stash_repoe.glob("*.json"):
+        (game_dir / path.name).write_bytes(path.read_bytes())
+    extra = json.loads((Path(__file__).parent / "fixtures/exchange_bases.json").read_text())
+    for name, entries in extra.items():
+        path = game_dir / name
+        path.write_text(json.dumps({**json.loads(path.read_text()), **entries}))
+    game = GameItems(game_dir)
     store = FilterStore(tmp_path, game)
     compiler = PlanCompiler(store, ladder, price_source=lambda _: snapshot(),
                             shared_policy=loot_policy.default_shared_policy(),
@@ -59,6 +67,10 @@ def test_default_profile_probe(stash_repoe, tmp_path, ladder):
                             stash_price_source=lambda *args: {})
     plan = new_plan("Real data probe", "storm-caster")
     built = compiler.build(plan)
+    for name in ("Guatelitzi\'s Thesis", "Omen of Chance"):
+        base = game.base(name)
+        assert base is not None, name
+        assert evaluate(built[0], FilterItem(base["itemClass"], name, area_level=80))["style"]["SetFontSize"] == "45"
     samples = [_sample(item) for item in generated_samples(built[0], game)]
     assert len(samples) > 100
     sampled = {sample.item.label for sample in samples}
