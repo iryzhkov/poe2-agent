@@ -236,8 +236,8 @@ zones:
       kind: sideboss
       at: N
       atConfidence: high
-    - text: Skip Mud Burrow unless under-levelled
-      kind: skip
+    - text: Enter Mud Burrow and kill The Devourer for a level 1 uncut support gem
+      kind: zone-exit
       at: E
       atConfidence: medium
       zone: G1_3
@@ -291,11 +291,11 @@ zones:
   G1_3:
     name: Mud Burrow
     aliases: []
-    route: skip
-    objective: Optional cave with The Devourer.
+    route: optional
+    objective: Kill The Devourer for a level 1 uncut support gem, then go back to Clearfell.
     steps:
-    - text: Skip this zone on a speed route
-      kind: skip
+    - text: Kill The Devourer for a level 1 uncut support gem
+      kind: sideboss
     waypoint: false
     bosses:
     - The Devourer

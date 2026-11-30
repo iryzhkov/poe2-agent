@@ -576,7 +576,8 @@ def zone_exits(
 ) -> dict[str, Any] | None:
     """The zone's ways out that the notes name (steps that lead into another zone), and which of them
     this run has found: a way out is found once the run has entered the zone it leads to. Optional
-    ones (a side zone the notes say to skip) are listed but not counted. unsure marks a way out
+    ones (a side zone the notes say to skip, unless its boss gives an uncut gem) are listed but not
+    counted. unsure marks a way out
     whose place the notes rate low. None when the notes name no way out.
 
     A way out that opens only later (the step's opensAfter: {text, step, boss}) is locked until the
@@ -592,7 +593,10 @@ def zone_exits(
         target = content.canonical(raw["zone"])
         if target == zone_id or not content.zone(target) or target in items:
             continue  # a town is not an exit to discover
-        optional = raw.get("kind") == "skip" or (content.zone(target) or {}).get("route") == "skip"
+        # A side zone with an uncut gem from its boss (Mud Burrow's Devourer) is worth entering on a
+        # campaign run, so its way in is counted like any other, whatever the step or route says.
+        gems = any(boss.get("gems") and content.canonical(boss.get("zone") or "") == target for boss in (content.act(target) or {}).get("sideBosses") or [])
+        optional = not gems and (raw.get("kind") == "skip" or (content.zone(target) or {}).get("route") == "skip")
         gate = raw.get("opensAfter") if isinstance(raw.get("opensAfter"), dict) else None
         opened = gate is None or target in entered or gate.get("step") in done_steps
         if gate is not None and gate.get("boss") and not opened:

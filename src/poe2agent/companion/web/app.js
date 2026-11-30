@@ -1414,6 +1414,21 @@ function zoneOutstanding(st) {
   return farm || upgrade || !!(st.drop && !st.drop.optional);
 }
 
+// Side exits the notes say to skip (Mud Burrow off Clearfell) are not counted, but the tile still
+// names them on one dim line, with where they are when a step says, so an entrance seen on the way
+// is recognised; a side zone already entered carries a tick.
+function sideExitsHtml(st) {
+  const side = ((st.exits && st.exits.items) || []).filter((item) => item.optional);
+  if (!side.length) return "";
+  const steps = stepsOf(st);
+  const one = (item) => {
+    const step = steps.find((s) => s.zone === item.zone && compass(s.at));
+    const at = step ? ` ${compass(step.at)}` : "";
+    return `${String(item.name).replace(/^The /, "")}${at}${item.found ? " ✓" : ""}`;
+  };
+  return `<span class="side">Side · ${esc(side.map(one).join(" · "))}</span>`;
+}
+
 // The exits tile is outline only, never filled, so it is never taken for the upgrade tile. The number
 // still to find is the dominant figure, scaled to the tile's height, with a door pip per exit beside
 // it: hollow amber to find, filled dim green found, a padlock while locked (at most four, then +n).
@@ -1440,9 +1455,9 @@ function exitTileHtml(st) {
       // Where it is, when the notes know: a compass chip and how to find it ("N · farthest edge…").
       const where = exitWhere(st, open[0]);
       const dir = where ? `<span class="xdir"><i>${esc(where.at)}</i>${where.note ? `<em>${esc(where.note)}</em>` : `<em>${esc(COMPASS_NAME[where.at].toLowerCase())}</em>`}</span>` : "";
-      return `<section class="tile texit todo one${where ? " withdir" : ""}" data-news="exits"><div class="tbx"><strong>${pips}<em>1 exit to find${esc(lockedNote)}</em></strong><b class="say">${headChip(where)}Find ${esc(names(open))}</b>${dir}</div></section>`;
+      return `<section class="tile texit todo one${where ? " withdir" : ""}" data-news="exits"><div class="tbx"><strong>${pips}<em>1 exit to find${esc(lockedNote)}</em></strong><b class="say">${headChip(where)}Find ${esc(names(open))}</b>${dir}${sideExitsHtml(st)}</div></section>`;
     }
-    return `<section class="tile texit todo several" data-news="exits"><div class="xnum"><b>${toFind}</b>${pips}</div><div class="tbx"><strong>to find${esc(lockedNote)}</strong><span class="xnames">${esc(names(open))}</span></div></section>`;
+    return `<section class="tile texit todo several" data-news="exits"><div class="xnum"><b>${toFind}</b>${pips}</div><div class="tbx"><strong>to find${esc(lockedNote)}</strong><span class="xnames">${esc(names(open))}</span>${sideExitsHtml(st)}</div></section>`;
   }
   if (locked.length) {
     // Every open exit is found and one is locked. When the route goes on through an open one (its next
@@ -1457,7 +1472,7 @@ function exitTileHtml(st) {
       const busy = zoneOutstanding(st);
       const label = busy ? `Exit found · ${locked.length} locked` : `Exit now · ${locked.length} locked`;
       const head = busy ? `Open exit · ${esc(names([now]))}` : `Exit to ${esc(names([now]))}`;
-      return `<section class="tile texit todo one nowexit${where ? " withdir" : ""}" data-news="exits"><div class="tbx"><strong>${pips}<em>${label}</em></strong><b class="say">${headChip(where)}${head}</b>${dir}<span class="why">${esc(lockedLine(st, locked[0]))}</span></div></section>`;
+      return `<section class="tile texit todo one nowexit${where ? " withdir" : ""}" data-news="exits"><div class="tbx"><strong>${pips}<em>${label}</em></strong><b class="say">${headChip(where)}${head}</b>${dir}<span class="why">${esc(lockedLine(st, locked[0]))}</span>${sideExitsHtml(st)}</div></section>`;
     }
     // Otherwise what opens it leads, in words at the size of an exit name and in amber ("Use the Soul
     // Core altar"), where it leads under it; the zero is only a note.
@@ -1467,7 +1482,7 @@ function exitTileHtml(st) {
     const opens = thing || !gate ? `Opens ${names(locked)}` : `Opens ${names(locked)} after ${gate}`;
     return `<section class="tile texit todo one locked" data-news="exits"><div class="tbx"><strong><em>0 open to find · ${locked.length} locked</em></strong><b class="say">${esc(lead)}</b><span class="why">${esc(opens)}</span></div></section>`;
   }
-  return `<section class="tile texit clear" data-news="exits"><div class="xnum">${pips}</div><div class="tbx"><b class="say">All found</b><span>${esc(names(counted))}</span></div></section>`;
+  return `<section class="tile texit clear" data-news="exits"><div class="xnum">${pips}</div><div class="tbx"><b class="say">All found</b><span>${esc(names(counted))}</span>${sideExitsHtml(st)}</div></section>`;
 }
 
 // Side objectives that give uncut gems are tracked whatever their verdict: a "skip" for speed is

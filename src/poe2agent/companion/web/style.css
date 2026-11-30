@@ -1827,6 +1827,9 @@ button {
 .tile.texit.line .tbx > b.say { font-size: max(2em, 14px); line-height: 1.24; color: #8a8a8a; }
 .tile.texit.line .tbx > span { font-size: max(1.2em, 10px); }
 
+/* Side exits the notes say to skip: one dim line under the exit, never the lead. */
+.tile.texit .tbx > .side { display: block; min-width: 0; font: 700 max(min(5.5cqh, 2.6cqw), 12px)/1.25 Inter, system-ui, sans-serif; letter-spacing: .02em; text-transform: none; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
 /* One exit to find: "Find Bone Pits" in large amber type, the count small above it. */
 .tile.texit.one .tbx { gap: .6em; }
 .tile.texit.one .tbx > strong { display: flex; align-items: center; gap: .7em; font: 800 max(min(9cqh, 4.4cqw), 12px)/1.2 Inter, system-ui, sans-serif; letter-spacing: .08em; color: var(--here); }
