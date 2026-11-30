@@ -198,13 +198,16 @@ def test_thin_shard_quotes_are_capped_by_their_orb(tmp_path, ladder):
         f"{currency}RegalShard": {"name": "Regal Shard", "properties": {
             "stack_size": 10, "full_stack_turns_into": f"{currency}Regal"}},
         f"{currency}Omen": {"name": "Omen of Chance", "properties": {"stack_size": 10}},
+        f"{currency}Wombgift": {"name": "Revelatory Wombgift", "properties": {"stack_size": 1}},
+        f"{currency}BreachSplinter": {"name": "Breach Splinter", "properties": {
+            "stack_size": 300, "full_stack_turns_into": f"{currency}Wombgift"}},
     }
     for base in bases.values():
         base.update(item_class="StackableCurrency", drop_level=1, release_state="released")
     (repoe / "base_items.json").write_text(json.dumps(bases))
     (repoe / "item_classes.json").write_text(json.dumps({"StackableCurrency": {"name": "Stackable Currency"}}))
     game = GameItems(repoe)
-    assert game.shard_orbs == {"Regal Shard": ("Regal Orb", 10)}
+    assert game.shard_orbs == {"Regal Shard": ("Regal Orb", 10)}, "splinters and plain stacks are not shards"
     compiler = PlanCompiler(FilterStore(tmp_path / "filters", game), ladder, history_source=lambda *args: {})
     rate = 396.4
     items = {name: {"name": name, "category": "Currency", "divine": divine, "exalted": divine * rate, "volume": volume}
@@ -212,9 +215,17 @@ def test_thin_shard_quotes_are_capped_by_their_orb(tmp_path, ladder):
                                           ("Omen of Chance", 26.63, 190.8))}
     readings = compiler._policy_prices({"league": "Forbidden Rites", "items": items}, Filter(), loot_policy.PRICE_CONFIDENCE)
     shard = readings["Regal Shard"]
-    assert shard["source"] == "thin" and shard["cappedBy"] == "Regal Orb"
+    assert shard["source"] == "live" and shard["quotedSource"] == "thin" and shard["cappedBy"] == "Regal Orb"
     assert abs(shard["exalted"] - 0.006213 * rate / 10) < 1e-9
     assert abs(shard["divine"] - 0.0006213) < 1e-12
+    # Each unit is capped by the orb's own value in that unit, whatever exchange rate the shard's quote used.
+    history = {"Regal Shard": {"divine": 1.0, "exalted": 1000.0, "volume": 10}}
+    items["Regal Orb"].update(divine=0.1, exalted=20.0)
+    stale = PlanCompiler(FilterStore(tmp_path / "filters", game), ladder, history_source=lambda *args: history)
+    del items["Regal Shard"]
+    shard = stale._policy_prices({"league": "Forbidden Rites", "items": items}, Filter(), loot_policy.PRICE_CONFIDENCE)["Regal Shard"]
+    assert shard["quotedSource"] == "last-good" and shard["exalted"] == 2.0 and shard["divine"] == 0.01
+    items["Regal Shard"] = {"name": "Regal Shard", "category": "Currency", "divine": 0.25, "exalted": 0.25 * rate, "volume": 0.1667}
     # A thin quote for an item that is not a shard still promotes it.
     items["Omen of Chance"]["volume"] = 1
     readings = compiler._policy_prices({"league": "Forbidden Rites", "items": items}, Filter(), loot_policy.PRICE_CONFIDENCE)
