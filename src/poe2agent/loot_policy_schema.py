@@ -69,6 +69,7 @@ MAPPING_VALUES = {
     "currency": CURRENCY,
     "magic_tiers": array(integer(1, 5)),
     "magic_classes": NAMES,
+    "rares_by_class": obj(dict.fromkeys(sorted(policy.GEAR_CLASSES), LEVEL)),
     "exceptional": BOOL,
 }
 MAPPING_BANDS = array(obj({

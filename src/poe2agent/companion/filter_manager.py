@@ -161,6 +161,19 @@ class FilterManager:
             message = exc.detail if isinstance(exc, HTTPException) else str(exc)
             raise FieldError([{"path": ["newName"], "message": message}]) from exc
 
+    def base_options(self):
+        listing = self.store.list()
+        return {**{row["name"]: row["name"] for row in listing["local"]},
+                **{"online:" + row["id"]: row["name"] + " (subscription)" for row in listing["online"]}}
+
+    def choose_base(self, body):
+        options = self.base_options()
+        selected = body.get("baseFilter", next((name for name, label in options.items()
+                                               if "neversink" in label.lower()), ""))
+        if selected and selected not in options:
+            raise FilterError("Choose an available base filter.")
+        return selected or None
+
     def new(self, body):
         name = self.available_name(body.get("name"))
         source, preset = body.get("source"), body.get("preset")
@@ -169,7 +182,7 @@ class FilterManager:
             return self.plans.copy_profile(source, name)
         if not isinstance(preset, str) or preset not in PRESETS:
             raise FilterError("Choose a loot profile preset.")
-        plan = new_plan(name, preset if preset == "storm-caster" else "empty")
+        plan = new_plan(name, preset if preset == "storm-caster" else "empty", base=self.choose_base(body))
         if preset == "mapping":
             plan["policy"] = {"overrides": {"mapping": {}}}
         return self.plans.save(plan)
@@ -305,7 +318,8 @@ class FilterManager:
                 updates[name] = (current, candidate)
 
         if creating:
-            profiles = [new_plan(name, "empty")]
+            plan = new_plan(name, "empty", base=self.choose_base(body))
+            profiles = [plan]
         elif plan is not None and scope is not None:
             profiles = [plan]
         else:
@@ -430,7 +444,7 @@ def manager_routes(companion, write, read_body):
                         "schemas": loot_policy_schema.export_schemas(), "defaults": loot_policy.default_shared_policy(),
                         "signal": {"levels": loot_policy_styles.LEVELS, "categories": loot_policy_styles.CATEGORIES,
                                    "rarities": loot_policy_styles.RARITY_COLOURS},
-                        "presets": PRESETS,
+                        "presets": PRESETS, "baseFilters": desk.base_options(),
                     })
                 if action == "profiles":
                     selection = loaded()

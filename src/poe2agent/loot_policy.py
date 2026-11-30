@@ -33,7 +33,7 @@ CRAFTING_CURRENCY = (
 )
 GEAR_CLASSES = SALVAGE_CLASSES | {"Amulets", "Rings", "Belts", "Jewels"}
 SHOW_LEVELS = tuple(level for level in styles.LEVELS if level != "hidden")
-PRICE_CONFIDENCE = {"min_volume": 20, "min_listings": 10, "history_hours": 48}
+PRICE_CONFIDENCE = {"min_volume": 1, "min_listings": 10, "history_hours": 48}
 UNIQUE_DETOUR = {"value": 1, "unit": "exalted"}
 EXTRA_SECTIONS = {"jewels", "unidentified", "gems", "gold", "flasks_and_charms", "chance_bases", "crafting_bases"}
 RELIC_CLASSES = ("Relics", "Sanctum Relics")
@@ -182,7 +182,7 @@ def _campaign(value: Any) -> None:
 
 MAPPING_FIELDS = {
     "waystones", "tablets", "fragments", "uniques", "currency", "magic_tiers",
-    "exceptional", "magic_classes", "keep_search",
+    "exceptional", "magic_classes", "keep_search", "rares_by_class",
 }
 
 
@@ -210,6 +210,9 @@ def _mapping_settings(data: dict, path: str) -> None:
     if "magic_tiers" in data:
         for tier in _list(data["magic_tiers"], f"{path}.magic_tiers"):
             _integer(tier, f"{path}.magic_tiers", 1, 5)
+    if "rares_by_class" in data:
+        for name, level in _object(data["rares_by_class"], f"{path}.rares_by_class", set(GEAR_CLASSES)).items():
+            _choice(level, f"{path}.rares_by_class.{name}", SHOW_LEVELS)
     if "magic_classes" in data:
         _names(data["magic_classes"], f"{path}.magic_classes")
     if "exceptional" in data and type(data["exceptional"]) is not bool:
@@ -260,7 +263,9 @@ def default_shared_policy() -> dict:
         "confidence": dict(PRICE_CONFIDENCE),
         "price_refresh": {"margin_percent": 10, "repeat_prompt_items": 10},
         "campaign": {"currency": currency(0.05, 0)},
-        "mapping": {"uniques": {"detour_at": dict(UNIQUE_DETOUR)}, "bands": [
+        "mapping": {"waystones": {"relative_to_current": -1},
+                    "tablets": {"rarities": ["Magic", "Rare"]}, "rares_by_class": {},
+                    "uniques": {"detour_at": dict(UNIQUE_DETOUR)}, "bands": [
             {"from": 6, "to": 11, "overrides": {"currency": currency(0.15, 0.05)}},
             {"from": 11, "to": 16, "overrides": {"currency": currency(2, 1)}},
             {"from": 16, "overrides": {"currency": currency(5, 3)}},
@@ -756,6 +761,9 @@ def mapping_rules(mapping: dict, stackable_bases: list[str]) -> list[dict]:
             add(7, f"lucky-magic-{rank}", {"Class": exact(settings.get("magic_classes", sorted(GEAR_CLASSES))), "Rarity": "Magic",
                                        "UnidentifiedItemTier": rank}, "high_tier_or_exceptional",
                 rarity="Magic", kind="unidentified")
+        for item_class, level in settings.get("rares_by_class", {}).items():
+            add(8, f"rare-{item_class}", {"Class": exact([item_class]), "Rarity": "Rare"},
+                "wanted_gear", level=level, rarity="Rare")
     return [rule for key in sorted(slots) for rule in slots[key]]
 
 
@@ -1151,7 +1159,9 @@ def rules_for(effective: dict, resolve: Callable, catalogue=None, game=None) -> 
             *jewellery_rules(effective["jewellery"], game), *crafts, *rerolls, *chances,
             *quests, *currency_overrides, *mapping_rules(effective.get("mapping", {}), stackable_bases),
             *extras, *currency_worth,
-            *campaign, *reroll_hides]
+            *campaign, *reroll_hides,
+            make_rule("mapping-other-gear", {"Class": exact(sorted(GEAR_CLASSES)), "Rarity": "<= Rare"},
+                      MAPS_AREA_LEVEL, None, level="quiet", kind="mapping_fallback")]
 
 
 def decision_blocks(rules: list[dict]) -> list[tuple[dict, Block]]:

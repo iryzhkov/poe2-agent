@@ -70,6 +70,7 @@ function createSetupDraft(wizard, flow) {
   if (flow === "campaign") {
     draft.target = info.profile ? "active" : "new";
     draft.newName = "Campaign";
+    draft.baseFilter = info.baseFilter || "";
     draft.build = info.build;
     draft.buildMode = active || !info.build?.weapons.length ? "manual" : "loaded";
     draft.document = setupCampaignDocument(wizard, active);
@@ -386,6 +387,9 @@ function changeSetupChoice(wizard, key, value) {
       draft.initialDocument = setupCampaignDocument({ ...wizard, draft: { ...draft, buildMode: "manual" } }, active);
       draft.document = setupCampaignDocument(wizard, active);
       break;
+    case "baseFilter":
+      draft.baseFilter = value;
+      break;
     case "newName":
       draft.newName = value;
       if (wizard.errors.some(issue => issue.path[0] === "newName")) {
@@ -446,7 +450,7 @@ function setupBody(wizard) {
   sortFilterLadders(metadata.schemas[campaign ? "policy" : "shared"], draft.document);
   return campaign ? {
     mode: "campaign-setup", document: draft.document,
-    ...(draft.target === "active" ? { profile: draft.profile, baseDocument: draft.baseProfile } : { newName: draft.newName }),
+    ...(draft.target === "active" ? { profile: draft.profile, baseDocument: draft.baseProfile } : { newName: draft.newName, baseFilter: draft.baseFilter }),
   } : {
     mode: "mapping-setup", document: draft.document, baseDocument: draft.baseShared,
     ...(draft.profile ? { profile: draft.profile, baseProfile: draft.baseProfile } : {}),

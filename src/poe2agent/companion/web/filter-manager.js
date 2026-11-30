@@ -193,6 +193,8 @@ function filterDialogMarkup(desk) {
       '</h3><label>Profile name<input name="name" maxlength="80" required></label>' +
       (desk.dialog === "new" ? '<label>Preset<select name="preset">' +
         presets.map(([value, label]) => '<option value="' + esc(value) + '">' + esc(label) + "</option>").join("") +
+        "</select></label>" + '<label>Base filter<select name="baseFilter"><option value="">None</option>' +
+        Object.entries(desk.metadata?.baseFilters || {}).map(([value, label]) => '<option value="' + esc(value) + '">' + esc(label) + "</option>").join("") +
         "</select></label>" : "") + '<div class="fm-controls"><button type="submit" class="fm-primary">Save profile</button>' +
       filterButton("cancel-dialog", "Cancel") + "</div></form>";
   }
@@ -345,7 +347,7 @@ function submitFilterName(desk) {
   const values = new FormData(desk.root.querySelector(".fm-name-form"));
   const body = { name: values.get("name") };
   if (desk.dialog === "copy") body.source = desk.dialogValue;
-  else body.preset = values.get("preset");
+  else { body.preset = values.get("preset"); body.baseFilter = values.get("baseFilter"); }
   return writeFilterChange(desk, { path: "profiles", body, message: "Profile saved. Open it to preview and compile." });
 }
 

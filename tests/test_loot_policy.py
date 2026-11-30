@@ -73,7 +73,7 @@ def test_campaign_invariant(store, ladder, game):
     ]
     expected = [
         "keep", "keep", "keep", "keep", "keep", "keep", "keep", "keep", "keep", "sell", "keep", "ignore",
-        "keep", "keep", "keep", "sell", "salvage", "salvage", "keep", "sell", None,
+        "keep", "keep", "keep", "sell", "salvage", "salvage", "keep", "sell", "keep",
     ]
     rows = compare_policy(plan, compiler, samples)
     assert [row["verdict"] for row in rows] == expected
@@ -85,7 +85,7 @@ def test_campaign_invariant(store, ladder, game):
     assert rows[4]["filter"]["style"]["SetFontSize"] == "26"
     assert rows[9]["visibility"] == "Minimal" and rows[9]["searchMatches"] == ["sell"]
     assert rows[14]["noOpinion"] == "base-defences"
-    assert rows[-1]["noOpinion"] == "base-filter"
+    assert rows[-1]["tier"] == "quiet"
 
     cards = compile_policy_searches(plan, compiler, 16)
     assert all(len(regex) <= SEARCH_LIMIT for group in cards["searches"].values() for regex in group)
@@ -368,10 +368,10 @@ def test_confidence_map_bands_and_base_coverage(store, ladder, game):
     shared = loot_policy.default_shared_policy()
     plan = new_plan("With maps", "storm-caster", base="Default")
     prices = _prices(None)
-    prices["items"]["Orb of Augmentation"]["volume"] = 1
+    prices["items"]["Orb of Augmentation"]["volume"] = 0
 
     def history(league, hours, min_volume):
-        assert (league, hours, min_volume) == ("Fixture", 48, 20)
+        assert (league, hours, min_volume) == ("Fixture", 48, 1)
         return {"Orb of Augmentation": {"category": "Currency", "divine": 0.0001, "exalted": 0.01}}
 
     (store.dir / "Default.filter").write_text('Show\n\tSetFontSize 41\n')
@@ -387,7 +387,7 @@ def test_confidence_map_bands_and_base_coverage(store, ladder, game):
     ]
     rows = compare_policy(plan, compiler, samples)
     assert [row["tier"] for row in rows] == [
-        "quiet", "quiet", "quiet", "quiet", "quiet", "quiet", "quiet", "quiet", "quiet", "top", None,
+        "quiet", "quiet", "quiet", "quiet", "quiet", "quiet", "quiet", "quiet", "quiet", "top", "quiet",
     ]
     assert rows[-1]["decidedByBase"] and rows[-1]["filter"]["style"]["SetFontSize"] == "41"
     assert all(not row["disagreements"] for row in rows), rows
@@ -522,7 +522,7 @@ def test_map_collection_and_crafting_flows(store, ladder, game):
     rows = compare_policy(plan, compiler, [_sample(item) for item in specs])
     assert [row["tier"] for row in rows] == [
         "detour", "on_the_way", "detour", "on_the_way", "detour", "detour", "quiet", "on_the_way", "hidden",
-        "detour", "hidden", "wanted", None, "wanted", "top",
+        "detour", "hidden", "wanted", "quiet", "wanted", "top",
     ]
     for index, flow in ((2, "unidentified"), (11, "reroll"), (13, "crafting")):
         assert flow in rows[index]["searchFlows"], rows[index]

@@ -75,6 +75,8 @@ function setupCampaignMarkup(wizard, editor) {
         (draft.target === "new" ? setupChoice(wizard, "newName", "Profile name", null, draft.newName, "text") +
           (editor.context.errors.some(issue => issue.path[0] === "newName") ?
             '<div role="alert" data-setup-name-errors>' + filterFieldErrors(["newName"], editor.context) + "</div>" : "") : "") +
+        (draft.target === "new" ? setupChoice(wizard, "baseFilter", "Base filter",
+          { "": "None", ...wizard.info.baseFilters }, draft.baseFilter || "") : "") +
         (unresolved.length ? '<p class="fm-help">Could not identify these weapon bases: ' +
           esc(unresolved.join(", ")) + ". Check the weapon classes below.</p>" : "") +
         setupChoice(wizard, "buildMode", "Gear defaults", build, draft.buildMode) +

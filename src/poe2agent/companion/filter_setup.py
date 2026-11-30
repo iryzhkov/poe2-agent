@@ -56,6 +56,7 @@ def setup_options(desk, flow, active):
     plan = active or {}
     shared = desk.plans.shared_policy()
     result = {"profile": plan.get("name"), "policy": plan.get("policy"), "shared": shared,
+              "baseFilters": desk.base_options(), "baseFilter": plan.get("base") or desk.choose_base({}),
               **price_examples(flow, plan.get("league"))}
     if flow == "campaign":
         weapons = set().union(*(classes for kind, classes in vendor_targets.KINDS if kind.endswith("weapons")))

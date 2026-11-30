@@ -499,6 +499,12 @@ weapon class, it opens the manual choices. The resulting classes and defences ar
 act, when to turn down other Rares, the Quality and Sockets rules for salvage, the
 currency worth ladder and any wanted drops.
 
+New profiles in Desk and Campaign setup can select a local or read-only online subscription
+as their base filter. Campaign setup defaults to an available NeverSink filter. Mapping defaults
+keep Waystones from current tier minus one at detour, and Magic and Rare Tablets. Other map
+gear is quiet after collection rules. `mapping.rares_by_class` maps item classes to display tiers.
+Compilation warns about unmatched map samples, with a target of zero.
+
 Mapping setup saves account-wide settings. Set a fixed or relative Waystone Tier
 floor, Tablet rarities, currency and Fragment floors by tier band, Unique worth
 and chance bases, crafting and reroll bases, Breach Ring bases and wanted modifiers,
@@ -532,7 +538,7 @@ Item Filter options.
 | `campaign.levels` | Display tier by group | Weapon, off-hand and defence matches default to `detour` |
 | `currency.ladder`, `hide_below` | Worth ladder and hide floor | Ascending `{at: {value, unit}, tier}` steps. Values increase within each currency unit and the highest matching tier wins. Below the floor, stackable bases show at `quiet` and a live observation can hide other drops |
 | `currency.always_show`, `hide` | Always show, explicitly hide | Each accepts `bases` and `classes`. `always_show` also accepts a `level` and defaults to Whetstones, Scraps, Exalted Orb tiers and Vaal Orbs |
-| `confidence.min_volume`, `min_listings`, `history_hours` | Price confidence | 20 traded items, stash listings 10, history 48 hours |
+| `confidence.min_volume`, `min_listings`, `history_hours` | Price confidence | 1 estimated traded item, stash listings 10, history 48 hours |
 | `mapping.bands` | Waystone Tier bands | Ordered `from` and optional exclusive `to`, with `overrides`. Area Level is the Waystone Tier plus 64 |
 | `mapping.waystones`, `tablets` | Waystone Tier, tablet rarities | Schema accepts `min_tier` or `relative_to_current` and tablet `rarities` |
 | `mapping.fragments`, `uniques` | Fragment worth, Unique worth | `hide_below` on fragments, `detour_at` on Uniques. Unique detour defaults to 1 Exalted Orb |

@@ -1577,6 +1577,13 @@ class PlanCompiler:
 
     def safety_warnings(self, compiled: Filter, ranges: list[dict[str, Any]]) -> list[str]:
         warnings = []
+        if any(entry["rule"].get("generated") for entry in ranges):
+            unmatched = sum(evaluate(compiled, FilterItem(info["itemClass"], info["name"], rarity=rarity,
+                            area_level=area, item_level=area, **base_fields(info)))["block"] is None
+                            for area in (65, 70, 75, 80) for info in self.store.game.bases
+                            if info["dropLevel"] <= area for rarity in ("Normal", "Magic", "Rare"))
+            if unmatched:
+                warnings.append(f"{unmatched} mapping samples are unmatched. Target: 0. Choose a base filter or add rules.")
         probes = [
             FilterItem("Stackable Currency", "Gold", stack_size=50, label="Gold"),
             FilterItem("Stackable Currency", "Orb of Augmentation", label="Orb of Augmentation"),

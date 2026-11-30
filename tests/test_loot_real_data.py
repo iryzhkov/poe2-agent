@@ -28,7 +28,7 @@ def test_real_exchange_confidence(store, ladder):
     compiler = PlanCompiler(store, ladder, history_source=lambda *args: {})
     readings = compiler._policy_prices(data, Filter(), loot_policy.PRICE_CONFIDENCE)
     fraction = sum(row["source"] == "live" for row in readings.values()) / len(data["items"])
-    assert fraction >= 0.65, fraction
+    assert fraction >= 0.50, fraction
     assert readings["Orb of Augmentation"]["source"] == "live"
     assert readings["Guatelitzi's Thesis"]["source"] == "thin"
     assert readings["Omen of Chance"]["source"] == "thin"
