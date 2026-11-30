@@ -184,7 +184,7 @@ def _coverage(rows):
 def compile_change(store, ladder, before, after, old_shared, new_shared, *, per_act=False, quick_mapping=False):
     """Check both policies against the same drops and return the proposed filter text."""
     old = PlanCompiler(store, ladder, shared_policy=old_shared)
-    new = PlanCompiler(store, ladder, shared_policy=new_shared)
+    new = PlanCompiler(store, ladder, shared_policy=new_shared, track_prices=True)
     bases = {}
     first, second = old.build(before, bases=bases), new.build(after, bases=bases)
     new_text = second[0].render()
@@ -242,7 +242,7 @@ def compile_change(store, ladder, before, after, old_shared, new_shared, *, per_
         "warnings": report["warnings"], "priceCache": report.get("priceCache", {}),
         "priceSources": report.get("priceSources", {}), "wantedMods": report.get("wantedMods", []),
         "wantedEntries": report.get("wantedEntries", []),
-    }, new_text, report["blocks"]
+    }, new_text, report["blocks"], new.price_check
 
 
 def checked_output(store, plan):

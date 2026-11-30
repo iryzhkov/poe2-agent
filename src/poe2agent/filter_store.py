@@ -1070,6 +1070,8 @@ class PlanCompiler:
         unique_source: Callable | None = None,
         stash_price_source: Callable | None = None,
         refresh_match: Callable | None = None,
+        *,
+        track_prices: bool = False,
     ) -> None:
         self.store = store
         self._ladder = ladder
@@ -1078,6 +1080,8 @@ class PlanCompiler:
         self.unique_source = unique_source
         self.stash_price_source = stash_price_source
         self.refresh_match = refresh_match
+        self.track_prices = track_prices
+        self.price_check: Callable[[], bool] | None = None
         self._default_stash_prices = price_source is None
         self.policy_prices: dict[str, dict] = {}
         self.unique_prices: dict[str, dict] = {}
@@ -1106,17 +1110,9 @@ class PlanCompiler:
             return {**reading, "source": reading.get("source", "live"), "exalted": override}
         return reading
 
-    def _priced(self, rule: dict[str, Any], plan: dict[str, Any], snapshots: dict[Any, Any],
-                policy_snapshot: dict | None = None) -> dict[str, Any] | None:
+    def _priced(self, rule: dict[str, Any], snapshot: dict) -> dict[str, Any] | None:
         """A price rule turned into an ordinary rule on the base types in its price range, or None if none are."""
         price = rule["price"]
-        league = plan.get("league")
-        if rule.get("generated") and policy_snapshot is not None:
-            snapshot = policy_snapshot
-        else:
-            if league not in snapshots:
-                snapshots[league] = self._snapshot(league, policy=False)
-            snapshot = snapshots[league]
         unit = price.get("unit", "exalted")
         if rule.get("generated"):
             readings = self.reading_for(price)
@@ -1163,6 +1159,33 @@ class PlanCompiler:
         if "cacheStatus" in snapshot:
             self._price_cache.setdefault("exchange", {}).update(snapshot["cacheStatus"])
         return snapshot
+
+    def _read_prices(self, plan, base, shared, generated, custom):
+        league = plan.get("league")
+        policy_snapshot = self._snapshot(league, policy=True) if generated else None
+        if policy_snapshot is not None:
+            confidence = loot_policy.effective_policy(plan["policy"], shared)["confidence"]
+            self.policy_prices = self._policy_prices(policy_snapshot, base, confidence)
+            self._prepare_uniques(policy_snapshot, base, shared, plan)
+        return policy_snapshot, self._snapshot(league, policy=False) if custom else None
+
+    def _price_digest(self, snapshots):
+        # Fetch timestamps are report metadata. The filter uses values and classifications.
+        inputs = ([(snapshot["league"], list(snapshot["items"].items()), snapshot.get("rates"))
+                   for snapshot in snapshots if snapshot is not None],
+                  self.policy_prices, self.unique_prices, self.chance_prices)
+        return hashlib.sha256(json.dumps(inputs, sort_keys=True).encode()).digest()
+
+    def _price_check(self, plan, base, shared, generated, custom, snapshots):
+        digest = self._price_digest(snapshots)
+        store = self.store
+
+        def matches():
+            compiler = PlanCompiler(store)
+            current = compiler._read_prices(plan, base, shared, generated, custom)
+            return compiler._price_digest(current) == digest
+
+        return matches
 
     def price_cache_report(self) -> dict:
         if not self._price_cache:
@@ -1398,21 +1421,21 @@ class PlanCompiler:
         blocks = []
         self.price_notes = []
         self._price_cache = {}
-        snapshots: dict[Any, Any] = {}
         self.policy_prices = {}
         self.unique_prices = {}
         self.chance_prices = {}
-        policy_snapshot = None
-        if any(entry["rule"].get("generated") and entry["rule"].get("price") for entry in ranges):
-            league = plan.get("league")
-            policy_snapshot = self._snapshot(league, policy=True)
-            shared = self._compiled_shared or {}
-            confidence = loot_policy.effective_policy(plan["policy"], shared)["confidence"]
-            self.policy_prices = self._policy_prices(policy_snapshot, base, confidence)
-            self._prepare_uniques(policy_snapshot, base, shared, plan)
+        self.price_check = None
+        priced_rules = [entry["rule"] for entry in ranges if entry["rule"].get("price")]
+        generated = any(rule.get("generated") for rule in priced_rules)
+        custom = any(not rule.get("generated") for rule in priced_rules)
+        shared = self._compiled_shared or {}
+        snapshots = self._read_prices(plan, base, shared, generated, custom)
+        if self.track_prices and priced_rules:
+            self.price_check = self._price_check(plan, base, shared, generated, custom, snapshots)
+        policy_snapshot, custom_snapshot = snapshots
         for entry in ranges:
             if entry["rule"].get("price"):
-                priced = self._priced(entry["rule"], plan, snapshots, policy_snapshot)
+                priced = self._priced(entry["rule"], policy_snapshot if entry["rule"].get("generated") else custom_snapshot)
                 if priced is None:
                     continue
                 entry = {**entry, "rule": priced}

@@ -35,6 +35,15 @@ class PreviewTokens:
         with self.lock:
             self.tokens.pop(token, None)
 
+    def valid(self, token):
+        """Check whether a preview can still be applied while holding the lock."""
+        entry = self.tokens.get(token)
+        return entry is not None and entry[1] > time.monotonic()
+
+    def consume(self, token):
+        """Mark a successful apply while holding the lock."""
+        self.tokens.pop(token, None)
+
     def editing(self, profile):
         """Check for a shared or profile preview while holding the lock."""
         now = time.monotonic()

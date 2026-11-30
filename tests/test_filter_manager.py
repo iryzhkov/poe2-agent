@@ -5,11 +5,13 @@ import socket
 from copy import deepcopy
 from os import linesep
 from threading import get_ident
+from types import SimpleNamespace
+from unittest.mock import patch
 
 import pytest
 from starlette.testclient import TestClient
 
-from poe2agent import filter_store, paths, settings
+from poe2agent import economy, economy_snapshots, filter_store, paths, settings
 from poe2agent.companion import filter_auth, filter_manager
 from poe2agent.companion.filter_manager import FilterManager
 from poe2agent.companion.server import Companion, create_app
@@ -105,7 +107,7 @@ def test_preview_apply_history_and_wanted(desk, monkeypatch):
     store.dir.mkdir()
     (store.dir / "Base.filter").write_text("Hide\n")
     plan_store.save(plan_store.get("Caster") | {"base": "Base"})
-    body = {"profile": "Caster", "document": candidate}
+    body = {"profile": "Caster", "document": candidate, "output": "/arbitrary/path", "path": "Other.filter"}
     result, apply = preview(client, body)
     report = result["profiles"][0]
     assert report["consistency"]["samples"] > 10
@@ -120,7 +122,7 @@ def test_preview_apply_history_and_wanted(desk, monkeypatch):
     missing = post(client, "apply", body)
     assert missing.status_code == 409
     assert missing.json()["error"] == "Preview the change before applying it."
-    saved = post(client, "apply", {**apply, "output": "/arbitrary/path", "path": "Other.filter"})
+    saved = post(client, "apply", apply)
     assert saved.status_code == 200, saved.text
     assert "Reload" in saved.json()["inGame"]
     assert store._local("Caster").exists() and not store._local("Other").exists()
@@ -240,6 +242,91 @@ def test_apply_rechecks_preview_dependencies(desk, monkeypatch, dependency):
     response = post(client, "apply", request)
     assert response.status_code == (409 if dependency in ("base", "output") else 200), response.text
     assert len(builds) == 1
+
+
+def test_apply_rebuilds_when_history_observation_expires(desk, monkeypatch):
+    client, _ = desk
+    create(client)
+    config = settings.config_path()
+    config.parent.mkdir(parents=True, exist_ok=True)
+    config.write_text('[game]\nleague = "Fixture"\n')
+    now = 1_800_000_000
+    clock = SimpleNamespace(time=lambda: now)
+    monkeypatch.setattr(economy_snapshots, "time", clock)
+    shared = PlanStore().shared_policy()
+    hours = shared["confidence"]["history_hours"]
+    with economy_snapshots._connect() as connection:
+        connection.execute(
+            "INSERT INTO prices (fetched_at, league, category, item_id, name, value_exalted,"
+            " divine_rate, volume, resolution) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (now - hours * 3600 + 1, "Fixture", "Currency", "fixture", "Exalted Orb",
+             5.0, 100.0, 10_000, "hourly"),
+        )
+        connection.commit()
+    economy_snapshots.recent_good_prices("Fixture", hours, 0)
+    report, request = preview(client, {"mode": "campaign-setup", "newName": "History caster",
+                                       "document": {"campaign": {}}})
+    assert report["profiles"][0]["priceSources"]["Exalted Orb"]["source"] == "last-good"
+    dependencies = filter_manager._compile_dependencies()
+    now += 2
+    assert filter_manager._compile_dependencies() == dependencies
+    original = filter_store.PlanCompiler.build
+    with (patch.object(filter_store.PlanCompiler, "build", autospec=True, side_effect=original) as build,
+          patch.object(FilterManager, "apply", autospec=True, side_effect=FilterManager.apply) as apply):
+        result = post(client, "apply", request)
+    assert result.status_code in (200, 409), result.text
+    assert apply.call_args_list[0].kwargs == {"cached": True}
+    assert build.call_count == 1
+
+
+def test_apply_rebuilds_when_default_league_changes(desk):
+    client, _ = desk
+    config = settings.config_path()
+    config.parent.mkdir(parents=True, exist_ok=True)
+    config.write_text('[game]\nleague = "First fixture"\n')
+    cache = economy._cache_dir()
+    cache.mkdir(parents=True)
+    for league in ("First fixture", "Second fixture"):
+        (cache / economy.overview_cache_name(league, "Currency")).write_text(json.dumps({
+            "core": {"rates": {"exalted": 100}},
+            "items": [{"id": "fixture", "name": "Exalted Orb"}],
+            "lines": [{"id": "fixture", "primaryValue": 0.01, "volumePrimaryValue": 10_000}],
+        }))
+    create(client)
+    report, request = preview(client, {"mode": "campaign-setup", "newName": "League caster",
+                                       "document": {"campaign": {}}})
+    assert report["profiles"][0]["priceSources"]["Exalted Orb"]["source"] == "live"
+    dependencies = filter_manager._compile_dependencies()
+    config.write_text('[game]\nleague = "Second fixture"\n')
+    assert economy.default_league(cache_only=True) == "Second fixture"
+    assert filter_manager._compile_dependencies() == dependencies
+    original = filter_store.PlanCompiler.build
+    with patch.object(filter_store.PlanCompiler, "build", autospec=True, side_effect=original) as build:
+        result = post(client, "apply", request)
+    assert result.status_code == 200, result.text
+    assert build.call_count == 1
+
+
+def test_apply_rebuilds_then_rejects_a_changed_request(desk):
+    client, _ = desk
+    policy = create(client)["policy"]
+    _, request = preview(client, {"profile": "Caster", "document": policy})
+    original = filter_store.PlanCompiler.build
+    with patch.object(filter_store.PlanCompiler, "build", autospec=True, side_effect=original) as build:
+        response = post(client, "apply", {**request, "path": "Other.filter"})
+    assert response.status_code == 409
+    assert build.call_count == 1
+    assert not FilterStore()._local("Caster").exists()
+
+
+def test_apply_rejects_replay_even_when_nothing_was_written(desk):
+    client, _ = desk
+    original = PlanStore().shared_policy()
+    _, request = preview(client, {"document": original})
+    assert post(client, "apply", request).status_code == 200
+    _, fresh = preview(client, {"document": original})
+    assert post(client, "apply", request).status_code == 409
+    assert post(client, "apply", fresh).status_code == 200
 
 
 def test_http_preview_holds_and_releases_refresh_token(desk):

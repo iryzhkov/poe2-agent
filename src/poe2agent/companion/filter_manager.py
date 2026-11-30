@@ -134,11 +134,18 @@ def _file_hash(path):
 def _compile_dependencies():
     repoe, pob = paths.repoe_dir(), paths.pob_dir()
     history = economy_snapshots.db_path()
+    wal = history.with_name(history.name + "-wal")
+    # SQLite can create an empty WAL when opening the history store for reading.
+    try:
+        wal_revision = paths.file_revision(wal) if wal.stat().st_size else None
+    except FileNotFoundError:
+        wal_revision = None
     files = [paths.registry_file(), *(repoe / name for name in REPOE_FILES),
              repoe / "version.json", pob / "src" / "Data" / "WorldAreas.lua",
-             paths.home() / "loot-unique-catalogue.json", history, history.with_name(history.name + "-wal"),
+             paths.home() / "loot-unique-catalogue.json", history,
              *sorted(economy._cache_dir().glob("*.json"))]
-    return datetime.now(timezone.utc).date(), tuple((path, paths.file_revision(path)) for path in files)
+    return (datetime.now(timezone.utc).date(), wal_revision,
+            tuple((path, paths.file_revision(path)) for path in files))
 
 
 def _preview_request(body, mode):
@@ -182,14 +189,11 @@ class FilterManager:
             raise FieldError([{"path": ["newName"], "message": message}]) from exc
 
     @cached_property
-    def base_filters(self):
+    def base_options(self):
         return self.store.base_options()
 
-    def base_options(self):
-        return self.base_filters
-
     def choose_base(self, body):
-        options = self.base_options()
+        options = self.base_options
         never_sink = [name for name, label in options.items() if "neversink" in label.casefold()]
         automatic = next((name for name in never_sink if "campaign" in options[name].casefold()),
                          never_sink[0] if never_sink else "")
@@ -363,7 +367,7 @@ class FilterManager:
                         raise FieldError([{"path": ["profile", *issue["path"]], "message": issue["message"]}
                                           for issue in exc.issues]) from exc
                     raise
-        reports, writes = [], {}
+        reports, writes, price_checks = [], {}, []
         output_keys = set()
         bases = {}
         for before in profiles:
@@ -383,17 +387,18 @@ class FilterManager:
             output = after.get("output") or after["name"]
             try:
                 if details:
-                    report, compiled, block_count = compile_change(self.store, ladder, before, after, old_shared, new_shared,
+                    report, compiled, block_count, price_check = compile_change(self.store, ladder, before, after, old_shared, new_shared,
                                                        per_act=mode == "campaign-setup",
                                                        quick_mapping=mode == "mapping-setup")
                     reports.append(report)
                 else:
-                    compiler = PlanCompiler(self.store, ladder, shared_policy=new_shared)
+                    compiler = PlanCompiler(self.store, ladder, shared_policy=new_shared, track_prices=True)
                     built = compiler.build(after)
                     compiled = built[0].render()
                     report = compiler.compile_built(after, built, text=compiled,
                                                     mapping_coverage=mode not in ("campaign-setup", "mapping-setup"))
                     block_count = report["blocks"]
+                    price_check = compiler.price_check
             except FilterError as exc:
                 if mode in ("campaign-setup", "mapping-setup"):
                     prefix = ("profile",) if mode == "mapping-setup" and proposed else ()
@@ -402,17 +407,19 @@ class FilterManager:
                         raise FieldError([issue]) from exc
                 raise
             writes[path] = (output, compiled, block_count)
-        fingerprint = [updates.get(None), updates.get(name) if name is not None else None,
+            if price_check is not None:
+                price_checks.append(price_check)
+        fingerprint = [_preview_request(body, mode), updates.get(None), updates.get(name) if name is not None else None,
                        {str(path): digest for path, digest in inputs.items()},
                        {str(path): compiled for path, (_, compiled, _) in writes.items()}]
         token = hashlib.sha256(json.dumps(fingerprint, sort_keys=True).encode()).hexdigest()
         preview = {"token": token, "profiles": reports}
         if details and mode == "mapping-setup":
             preview["keepSearch"] = keep_preview(new_shared)
-        return preview, scope, name, plan, creating, updates, writes, policy_paths, inputs, bases
+        return preview, scope, name, plan, creating, updates, writes, policy_paths, inputs, bases, price_checks
 
     def apply(self, prepared, token, *, cached=False):
-        preview, scope, name, plan, creating, updates, writes, policy_paths, inputs, bases = prepared
+        preview, scope, name, plan, creating, updates, writes, policy_paths, inputs, bases, price_checks = prepared
         current_paths = self.policy_paths(scope)
         if name is not None:
             current_paths.update(self.policy_paths(name))
@@ -422,6 +429,12 @@ class FilterManager:
             if cached:
                 return None
             raise HTTPException(409, "The filter or settings changed. Preview the change again.")
+        # Output reflects the prices at the final check. The next price refresh
+        # picks up any later publication.
+        if not all(check() for check in price_checks):
+            if cached:
+                return None
+            raise HTTPException(409, "Prices or game data changed while saving. Preview again to apply.")
         for path, (output, _, _) in writes.items():
             if checked_output(self.store, {"output": output}) != path:
                 raise HTTPException(409, "The filter output changed. Preview the change again.")
@@ -465,16 +478,19 @@ def manager_routes(companion, write, read_body):
         dependencies = _compile_dependencies()
         prepared = desk.prepare(body, mode)
         preview, scope, *rest = prepared
+        token = preview["token"] + "." + uuid4().hex
         with companion.price_previews.lock:
             if dependencies == _compile_dependencies():
-                token = preview["token"]
-                compiled_previews[token] = (time.monotonic() + PREVIEW_CACHE_SECONDS,
+                now = time.monotonic()
+                for expired in [key for key, entry in compiled_previews.items() if entry[0] <= now]:
+                    del compiled_previews[expired]
+                compiled_previews[token] = (now + PREVIEW_CACHE_SECONDS,
                                             _preview_request(body, mode), dependencies,
-                                            ({"token": token}, scope, *rest))
+                                            ({"token": preview["token"]}, scope, *rest))
                 compiled_previews.move_to_end(token)
                 if len(compiled_previews) > PREVIEW_CACHE_LIMIT:
                     compiled_previews.popitem(last=False)
-        return preview, scope
+        return {**preview, "token": token}, scope
 
     def manager():
         return FilterManager(companion.filter_stage)
@@ -508,7 +524,7 @@ def manager_routes(companion, write, read_body):
                         "schemas": loot_policy_schema.export_schemas(), "defaults": loot_policy.default_shared_policy(),
                         "signal": {"levels": loot_policy_styles.LEVELS, "categories": loot_policy_styles.CATEGORIES,
                                    "rarities": loot_policy_styles.RARITY_COLOURS},
-                        "presets": PRESETS, "baseFilters": desk.base_options(),
+                        "presets": PRESETS, "baseFilters": desk.base_options,
                         "profileWaystoneOverrides": loot_policy.SETUP_PROFILE_WAYSTONE_OVERRIDES,
                     })
                 if action == "profiles":
@@ -587,26 +603,35 @@ def manager_routes(companion, write, read_body):
             if not isinstance(token, str):
                 raise HTTPException(409, "Preview the change before applying it.")
             def apply_change():
-                with companion.price_previews.lock:
+                previews = companion.price_previews
+                fingerprint = token.partition(".")[0]
+                with previews.lock:
+                    if not previews.valid(token):
+                        raise HTTPException(409, "The filter or settings changed. Preview the change again.")
                     entry = compiled_previews.get(token)
                     if entry:
                         expires, request_key, dependencies, prepared = entry
                         if expires <= time.monotonic():
                             compiled_previews.pop(token)
                         elif request_key == _preview_request(body, mode) and dependencies == _compile_dependencies():
-                            result = desk.apply(prepared, token, cached=True)
+                            result = desk.apply(prepared, fingerprint, cached=True)
                             if result is not None:
                                 compiled_previews.pop(token)
+                                previews.consume(token)
                                 return result
                 dependencies = _compile_dependencies()
                 prepared = desk.prepare(body, mode, details=False)
-                with companion.price_previews.lock:
+                with previews.lock:
+                    if not previews.valid(token):
+                        raise HTTPException(409, "The filter or settings changed. Preview the change again.")
                     if dependencies != _compile_dependencies():
-                        raise HTTPException(409, "Game or price data changed. Preview the change again.")
-                    return desk.apply(prepared, token)
+                        raise HTTPException(409, "Prices or game data changed while saving. Preview again to apply.")
+                    result = desk.apply(prepared, fingerprint)
+                    compiled_previews.pop(token, None)
+                    previews.consume(token)
+                    return result
 
             result = await asyncio.to_thread(apply_change)
-            companion.price_previews.release(token)
             return write(lambda: result)
         except StaleSetupBase as exc:
             return JSONResponse({"error": exc.detail, "code": "stale-base"}, status_code=exc.status_code)
