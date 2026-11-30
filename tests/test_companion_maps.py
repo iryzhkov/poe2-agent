@@ -89,10 +89,17 @@ def test_the_hideout_shows_the_last_map_and_a_long_pause_starts_a_new_session(tm
     assert later["map"]["record"].startswith("2nd time"), "averages reach across sessions"
 
 
-def test_the_hideout_offers_both_mapping_keep_searches(tmp_path):
+def test_the_hideout_offers_both_mapping_keep_searches(tmp_path, monkeypatch):
     from poe2agent import mapping_mods
 
-    cards = mapping_mods.compile_cards()["cards"]
+    # The shipped catalogue fits in one search: no switch, the hideout entry copy is enough.
+    assert len(mapping_mods.compile_cards()["cards"]) == 1 and maps.keep_switch(mapping_mods.GOAL) is None
+    in_hideout = companion_for(tmp_path / "one", mapping_log().enter("HideoutCanal", 65, stay=240, seed=8)).state()["maps"]
+    assert in_hideout["kind"] == "hideout" and not in_hideout.get("keepSearch")
+    # A catalogue that needs two searches gets the switch.
+    cards = [{"id": "mapping-keep", "short": "Tablets & waystones", "length": 246},
+             {"id": "mapping-more", "short": "More rewards", "length": 95}]
+    monkeypatch.setattr(maps, "_keep_cards", lambda: tuple((card["id"], card["short"], card["length"]) for card in cards))
     switch = maps.keep_switch(mapping_mods.GOAL)
     assert switch["auto"] is True, "search 1 is copied on hideout entry while it is the selected goal"
     assert [(c["id"], c["number"], c["label"]) for c in switch["cards"]] == [

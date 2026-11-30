@@ -585,31 +585,37 @@ the proof accepts (at least four characters, two on each side of a space, so
 it is unlikely to sit inside a rare item's random name), such as `vebl` for
 Hiveblood or `of way` for waystone quantity. Waystone totals are a piece of
 the property name, `.+` and the floor, and totals with the same floor share
-one number pattern: `(r R.+|c M.+|e Monsters: \+)([6-9]|\d\d)\d`.
+one number pattern: `(em R.+|r R.+)([6-9]|\d\d)\d`.
 
-On game 0.5.5 everything needs two searches (246 and 95 characters):
+On game 0.5.5 everything fits in one search of 249 characters:
 
-| Search | Kept when the item shows |
-| --- | --- |
-| 1 | Waystones: Item Rarity 55%+, Pack Size 25%+, Monster Rarity, Magic Monsters or Rare Monsters 60%+, Waystone Drop Chance 105%+ |
-| 1 | Any tablet: increased Quantity of Waystones; additional random Modifiers |
-| 1 | Breach: additional Rare Monsters when Stabilised; Hiveblood; Wombgift quantity or level |
-| 1 | Ritual: extra, cheaper or free Favour rerolls; Sacrificed Monsters Tribute; Omens |
-| 1 | Delirium: Simulacrum or Breach Splinters; Unique Bosses; Mirror Shards |
-| 2 | Expedition: Verisium Remnants or Sentries; Logbooks; duplicated Runic Monsters |
-| 2 | Abyss: four additional Abysses; Rare Monsters or Desecrated Currency |
-| 2 | Overseer: map boss quantity, rarity and waystones; Temple: Unique Monsters and Crystals; Rare Monsters on any tablet |
+| Kept when the item shows |
+| --- |
+| Waystones: Item Rarity or Monster Rarity 60%+, Pack Size 30%+, Waystone Drop Chance 100%+ |
+| Any tablet: increased Quantity of Waystones; additional random Modifiers |
+| Breach: additional Rare Monsters when Stabilised; Hiveblood; Wombgift quantity or level |
+| Ritual: extra, cheaper or free Favour rerolls; Sacrificed Monsters Tribute; Omens |
+| Delirium: Simulacrum or Breach Splinters; Unique Bosses; Mirror Shards |
+| Expedition: Verisium Remnants or Sentries; duplicated Runic Monsters |
+| Abyss: four additional Abysses; Rare Monsters or Desecrated Currency |
+| Overseer: map boss quantity, rarity and waystones; Temple: Unique Monsters and Crystals; Rare Monsters on any tablet |
 
-Monster Effectiveness, Item Quantity and Experience Gained are in the
-catalogue but off: the first makes monsters harder without a reward of its
-own, and no 0.5.5 waystone modifier adds the other two.
+The floors are rounded to cheap number patterns so everything fits: Item
+Rarity 60 shares Monster Rarity's floor, Pack Size 30 and Drop Chance 100
+(any three-digit number). Magic Monsters, Rare Monsters (from the same
+modifiers as Monster Rarity) and Expedition Logbooks are off to make room;
+switching them on again brings back a second search, and the hideout view then
+shows a switch between the two. Monster Effectiveness, Item Quantity and
+Experience Gained are off too: the first makes monsters harder without a reward
+of its own, and no 0.5.5 waystone modifier adds the other two.
 
 A stash search reads one line at a time: it cannot count modifiers, and it
 cannot require Corrupted in the same OR as a tablet line. Corrupted waystones
 with 8 modifiers are caught through Waystone Drop Chance, which every
 modifier adds to: every 8-modifier waystone in a November 2026 trade sample
 had 105% or more, against half of the 7-modifier ones and one in seven
-6-modifier ones (strong waystones worth keeping anyway). Revives Available
+6-modifier ones (strong waystones worth keeping anyway). The search uses
+100%, a shorter pattern that still catches all of them. Revives Available
 reads 0 from six modifiers up, so it cannot tell them apart.
 
 ```sh

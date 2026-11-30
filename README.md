@@ -224,9 +224,9 @@ wins over a `POE2AGENT_*` environment variable, which wins over the file. Every 
   Custom search (`poe2 search`). [Details](docs/reference.md#bulk-keep-and-sell-searches).
 - **Mapping keep search** (the Stash tab's While mapping card, `poe2 search mapping-keep`): a
   search, copied on hideout entry while mapping, that highlights waystones with a top property
-  (including most 8-modifier corrupted ones) and the tablets with a reward worth keeping, with a
-  second search for the tablet rewards that do not fit. Golfed patterns, proven against every
-  stash line. [Details](docs/reference.md#mapping-keep-search).
+  (including most 8-modifier corrupted ones) and the tablets with a reward worth keeping, in one
+  search (a second one appears only if more is switched on than fits). Golfed patterns, proven
+  against every stash line. [Details](docs/reference.md#mapping-keep-search).
 - **Build planning** (`poe2 load`, `tree`, `item`, `gem`, `library`): Path of Building Community's
   PoE2 engine run headless, for what-if questions about the passive tree, items and gems, levelling
   plans checked against the campaign, and gear theorycrafting. Also an MCP server, so an AI agent can

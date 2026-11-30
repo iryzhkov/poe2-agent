@@ -569,14 +569,15 @@ def keep_switch(selected_goal: str | None) -> dict[str, Any] | None:
     Stash tab numbers them, and whether the first is the search copied by itself on hideout entry
     (the selected search goal is the mapping keep search). The page sends only a card's ID to
     /api/stash/copy, which compiles the search again, so no search text is in the state. None when
-    the catalogue does not compile."""
+    the catalogue does not compile, or fits in one search (then the hideout entry copy is enough and
+    the Stash tab copies it again)."""
     from .. import mapping_mods
 
     try:
         cards = _keep_cards()
     except (OSError, ValueError):
         return None
-    if not cards:
+    if len(cards) < 2:
         return None
     return {
         "cards": [{"id": card_id, "number": index + 1, "label": short, "length": length}

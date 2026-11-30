@@ -141,7 +141,9 @@ groups:
         match: Expeditions have +35% Surpassing chance to contain an additional Verisium Remnant
         miss: Monsters from Verisium Remnants drop 20% increased Verisium
       - id: expedition-logbooks
-        enabled: true
+        # Off so the keep search fits in one stash search (its 20 characters were the longest tablet
+        # pattern left).
+        enabled: false
         label: Increased Quantity of Expedition Logbooks
         # "Logbooks" also lit up Logbooks and their class line; every shorter piece of the line is on
         # another item too.
@@ -222,6 +224,9 @@ groups:
 # pack modifiers, up to 25% each), so they share its floor. Monster Effectiveness makes monsters
 # harder without a reward of its own, and no 0.5.5 waystone modifier adds Item Quantity or
 # Experience, so those three are listed but off.
+# To fit the whole keep search in one stash search (250 characters) the floors are rounded to cheap
+# patterns (Item Rarity 60 shares Monster Rarity's floor, Pack Size 30), and Magic and Rare Monsters
+# are off: Monster Rarity comes from the same modifiers.
 waystones:
   label: Waystones
   properties: [Revives Available, Pack Size, Monster Effectiveness, Item Rarity, Item Quantity, Monster Rarity,
@@ -231,16 +236,16 @@ waystones:
       enabled: true
       label: Item Rarity
       prefix: 'em R.+'
-      minimum: 55
-      match: "Item Rarity: +58%"
-      miss: "Item Rarity: +54%"
+      minimum: 60
+      match: "Item Rarity: +62%"
+      miss: "Item Rarity: +59%"
     - id: pack-size
       enabled: true
       label: Pack Size
       prefix: 'Pac.+'
-      minimum: 25
-      match: "Pack Size: +26%"
-      miss: "Pack Size: +24%"
+      minimum: 30
+      match: "Pack Size: +31%"
+      miss: "Pack Size: +29%"
     - id: monster-rarity
       enabled: true
       label: Monster Rarity
@@ -249,14 +254,14 @@ waystones:
       match: "Monster Rarity: +62%"
       miss: "Monster Rarity: +59%"
     - id: waystone-magic-monsters
-      enabled: true
+      enabled: false
       label: Magic Monsters
       prefix: 'c M.+'
       minimum: 60
       match: "Magic Monsters: +62%"
       miss: "Magic Monsters: +59%"
     - id: waystone-rare-monsters
-      enabled: true
+      enabled: false
       label: Rare Monsters
       prefix: 'e Monsters: \+'
       minimum: 60
@@ -266,10 +271,10 @@ waystones:
       enabled: true
       label: Waystone Drop Chance
       prefix: 'ayst.+'
-      minimum: 105
+      minimum: 100
       eight_mods: true
       match: "Waystone Drop Chance: +115%"
-      miss: "Waystone Drop Chance: +100%"
+      miss: "Waystone Drop Chance: +99%"
     - id: monster-effectiveness
       enabled: false
       label: Monster Effectiveness
@@ -298,15 +303,17 @@ waystones:
 # proxy: in the November 2026 trade sample every 8-modifier waystone (4 prefixes, 4 suffixes) had
 # 105% or more, against 9 of 18 with 7 modifiers and 55 of 382 with 6 (those are high rollers worth
 # keeping anyway). Revives Available reads 0 from 6 modifiers up, so it cannot tell them apart.
+# The floor is 100 rather than 105 because any three-digit number is a much shorter pattern; it
+# still catches every 8-modifier waystone in the sample and lights up a few more 7-modifier ones.
 eight_mods:
-  minimum: 105
+  minimum: 100
   sample: {eight: [8, 8], seven: [9, 18], six: [55, 382]}
 
 # Open questions shown on the keep card until someone checks them in game.
 unverified:
   - id: eight-mod-proxy
     text: >-
-      8-modifier corrupted waystones are found through Waystone Drop Chance 105% or more, because a
+      8-modifier corrupted waystones are found through Waystone Drop Chance 100% or more, because a
       stash search cannot count modifiers. The floor comes from 8 listed 8-modifier waystones; a
       weaker one would be missed, and strong 6- and 7-modifier waystones light up too.
   - id: waystone-property-labels
