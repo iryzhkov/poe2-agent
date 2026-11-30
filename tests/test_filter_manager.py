@@ -497,6 +497,7 @@ def test_delete_uses_url_and_detaches_corrupt_history(desk):
 def test_apply_rechecks_files_after_worker_compile(desk, monkeypatch):
     client, _ = desk
     policy = create(client)["policy"]
+    monkeypatch.setattr(filter_manager, "PREVIEW_CACHE_SECONDS", 0)
     _, body = preview(client, {"profile": "Caster", "document": policy})
     prepare, apply = FilterManager.prepare, FilterManager.apply
     thread_ids = {}
