@@ -1,7 +1,8 @@
 "use strict";
 
 // The Stash tab: searches by task, from the shared stash rules (/api/stash/*).
-//   Check first      valuable-as-is items (Breach bases, +3 amulets, top spell levels, jackpots)
+//   Check first      the mapping keep search (tablets and waystones worth keeping) and
+//                    valuable-as-is items (Breach bases, +3 amulets, top spell levels, jackpots)
 //   Crafting bases   magic items with a top mod or a good prefix and suffix, and white bases
 //   Sort loot        keep (with a build template) and trash
 //   Sell in bands    today's study prices, highest band first
@@ -325,7 +326,7 @@ function drawStashCards() {
     return;
   }
   if (stash.task === "check") {
-    box.innerHTML = `${notice}<h2 class="stash-title">Check these first</h2>
+    box.innerHTML = `${notice}${stashMapping()}<h2 class="stash-title">Check these first</h2>
       <p class="stash-lead">Valuable as they are: price them one by one before any other search.</p>
       ${stashRules(stash.flows.check, "check")}${stashUnavailable(stash.flows.checkUnavailable)}`;
     return;
@@ -358,10 +359,24 @@ function drawStashCards() {
   box.innerHTML = html;
 }
 
+// The mapping keep search (mapping_mods.py): what to keep while mapping, and whether its first card is
+// the search copied on hideout entry.
+function stashMapping() {
+  const cards = stash.flows?.mapping || [];
+  const notes = (stash.flows?.mappingNotes || []).map((note) => `<p class="srule-skips">${esc(note)}</p>`).join("");
+  if (!cards.length) return notes;
+  const hideout = stash.flows.mappingDefault
+    ? `<p class="stash-lead">The first search is copied by itself when you enter your hideout while mapping.</p>`
+    : `<p class="stash-lead">Another search is copied on hideout entry. <button class="btn sm" data-stash="mapping-default">Copy this one instead</button></p>`;
+  return `<h2 class="stash-title">While mapping</h2>
+    <p class="stash-lead">Tablets and waystones worth keeping light up; craft or reforge the rest.</p>
+    ${hideout}${notes}${stashRules(cards, "mapping")}`;
+}
+
 // ---------- actions ----------
 
 function stashCards() {
-  const cards = [...(stash.flows?.check || [])];
+  const cards = [...(stash.flows?.mapping || []), ...(stash.flows?.check || [])];
   for (const plan of Object.values(stash.plans)) cards.push(...plan.cards);
   for (const bands of Object.values(stash.bands)) {
     for (const group of bands.groups) cards.push(...group.bands, ...group.individual);
@@ -407,6 +422,20 @@ async function stashAction(button) {
   }
   if (action === "refresh") return stashLoadCards(true);
   if (action === "copy") return stashCopy(button);
+  if (action === "mapping-default") {
+    button.disabled = true;
+    try {
+      const response = await fetch("/api/searches/select", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ goal: "mapping-keep" }),
+      });
+      if (!response.ok) throw new Error((await response.json()).error || "Could not choose the search");
+      stash.flows.mappingDefault = true;
+      stash.notice = { text: "The mapping keep search is now copied on hideout entry while mapping." };
+    } catch (error) {
+      stash.notice = { text: error.message, bad: true };
+    }
+    return drawStashCards();
+  }
   if (action === "expand") {
     stash.expanded[button.dataset.rule] = true;
     return drawStashCards();

@@ -135,10 +135,11 @@ function drawSearchPreview() {
   updateSearchActions();
 }
 
-const searchKinds = ["Gear", "Waystones", "Tablets", "Jewels", "Rings and amulets", "Mine"];
+const searchKinds = ["Mapping", "Gear", "Waystones", "Tablets", "Jewels", "Rings and amulets", "Mine"];
 
 function searchKind(goal) {
   if (goal.custom) return "Mine";
+  if (goal.kind === "mapping") return "Mapping";
   if (["rings", "amulets"].includes(goal.kind)) return "Rings and amulets";
   for (const [kind, itemClass] of [["Waystones", "Waystone"], ["Tablets", "Tablet"], ["Jewels", "Jewel"]]) {
     if (goal.kind === kind.toLowerCase() || goal.item_class?.includes(itemClass)) return kind;

@@ -1,0 +1,361 @@
+{
+ "example": true,
+ "note": "Synthetic example data: a made-up character, maps and prices. Opens the Stash tab, whose cards (the While mapping keep search first) come from the running companion.",
+ "view": "searches",
+ "state": {
+  "now": 1795517077.0,
+  "mode": "items",
+  "area": "HideoutCanal",
+  "zoneName": "HideoutCanal",
+  "act": "Town",
+  "areaLevel": 65,
+  "zoneSeconds": 2.0,
+  "objective": null,
+  "steps": [],
+  "noNotes": false,
+  "routePosition": null,
+  "exits": null,
+  "levelling": null,
+  "tips": [],
+  "layout": null,
+  "yourNote": null,
+  "yourNoteScope": null,
+  "sources": [],
+  "contentRevision": "0.5.5 r5",
+  "contentVersion": {
+   "notesPatch": "0.5.5",
+   "dataVersion": null,
+   "dataPatch": null,
+   "newer": false,
+   "message": "zone notes are for 0.5.5; no game data installed to compare with"
+  },
+  "game": {
+   "lastLine": 1795517075.0,
+   "running": true,
+   "quietSeconds": 0
+  },
+  "filterStage": null,
+  "filterWarning": null,
+  "rewardsToCollect": [],
+  "nextZones": [],
+  "filter": null,
+  "afk": false,
+  "afkSince": null,
+  "afkReason": null,
+  "controller": false,
+  "zoneAfkSeconds": 0.0,
+  "run": null,
+  "buildPlan": null,
+  "sideBosses": [],
+  "upgrades": null,
+  "nextTrial": null,
+  "zoneComplete": false,
+  "leftBehind": null,
+  "lastAct": null,
+  "levelAdvice": null,
+  "visitingAhead": null,
+  "orderHint": null,
+  "goBack": [],
+  "maps": {
+   "kind": "hideout",
+   "place": "Hideout Canal",
+   "character": {
+    "name": "ExampleSorceress",
+    "class": "Sorceress",
+    "level": 93
+   },
+   "map": null,
+   "session": {
+    "maps": 7,
+    "playedSeconds": 2232,
+    "perHour": 11.3,
+    "averageSeconds": 280,
+    "slowest": {
+     "name": "Backwash",
+     "seconds": 330
+    },
+    "deaths": 1,
+    "deathsPerMap": 0.14,
+    "hideoutSeconds": 45
+   },
+   "sessionStart": 1795514845.0,
+   "lastMap": {
+    "area": "MapAugury",
+    "name": "Augury",
+    "tierWords": "T16",
+    "seconds": 250,
+    "average": 275,
+    "pace": "good",
+    "deaths": 0
+   },
+   "xp": {
+    "level": 93,
+    "rate": 1058524872,
+    "rateWords": "1.06B/h",
+    "needed": 202153736,
+    "minutes": 2.8,
+    "levels": 3,
+    "window": "recent",
+    "source": "https://poe2db.tw/us/Experience",
+    "note": "experience lost on death is not in the log: the rate is net of it"
+   },
+   "entered": 1795517075.0,
+   "summarySeconds": 20
+  },
+  "bossPrep": null,
+  "lastRun": {
+   "id": 1,
+   "character": "ExampleSorceress",
+   "class": "Sorceress",
+   "status": "finished",
+   "ended": 1795514845.0
+  },
+  "campaign": null,
+  "actDots": [],
+  "hero": {
+   "kind": "push",
+   "big": "Push on",
+   "label": "nothing else here",
+   "icon": "onlevel",
+   "tone": "calm"
+  },
+  "verdict": {
+   "kind": "push",
+   "headline": "Push on",
+   "tone": "calm",
+   "upgrade": null,
+   "level": null,
+   "band": false,
+   "severity": "none",
+   "nextUpgrade": null,
+   "visiting": null
+  },
+  "mapping": true
+ },
+ "trade": {
+  "pulse": {
+   "league": "Example League",
+   "rows": [
+    {
+     "key": "mirror_lock",
+     "label": "Mirror \u00b7 Lock",
+     "unit": "divine",
+     "value": 6782.0,
+     "changePct": 1.8,
+     "sparkline": [
+      6653.0,
+      6655.74,
+      6661.48,
+      6667.22,
+      6672.96,
+      6681.7,
+      6684.43,
+      6690.17,
+      6695.91,
+      6701.65,
+      6710.39,
+      6713.13,
+      6718.87,
+      6724.61,
+      6730.35,
+      6739.09,
+      6741.83,
+      6747.57,
+      6753.3,
+      6759.04,
+      6767.78,
+      6770.52,
+      6776.26,
+      6782.0
+     ],
+     "parts": [
+      {
+       "name": "Mirror of Kalandra",
+       "value": 6782.0
+      },
+      {
+       "name": "Hinekora's Lock",
+       "value": 2139.0
+      }
+     ]
+    },
+    {
+     "key": "divine",
+     "label": "Divine",
+     "unit": "exalted",
+     "value": 312.0,
+     "changePct": 4.1,
+     "sparkline": [
+      302.0,
+      299.57,
+      300.13,
+      300.7,
+      301.26,
+      304.83,
+      302.39,
+      302.96,
+      303.52,
+      304.09,
+      307.65,
+      305.22,
+      305.78,
+      306.35,
+      306.91,
+      310.48,
+      308.04,
+      308.61,
+      309.17,
+      309.74,
+      313.3,
+      310.87,
+      311.43,
+      312.0
+     ]
+    },
+    {
+     "key": "omens",
+     "label": "Omens",
+     "unit": "exalted",
+     "value": 72.2,
+     "mean": 1635.9,
+     "changePct": -2.6,
+     "sparkline": [
+      79.0,
+      75.83,
+      75.65,
+      75.48,
+      75.3,
+      78.13,
+      74.96,
+      74.78,
+      74.61,
+      74.43,
+      77.26,
+      74.09,
+      73.91,
+      73.74,
+      73.57,
+      76.39,
+      73.22,
+      73.04,
+      72.87,
+      72.7,
+      75.52,
+      72.35,
+      72.17,
+      72.0
+     ],
+     "movers": {
+      "up": [
+       {
+        "name": "Omen of Light",
+        "changePct": 18.0
+       },
+       {
+        "name": "Omen of Whittling",
+        "changePct": 9.5
+       },
+       {
+        "name": "Omen of Corruption",
+        "changePct": 6.1
+       }
+      ],
+      "down": [
+       {
+        "name": "Omen of Greater Exaltation",
+        "changePct": -12.4
+       },
+       {
+        "name": "Omen of Sinistral Annulment",
+        "changePct": -8.0
+       },
+       {
+        "name": "Omen of Dextral Erasure",
+        "changePct": -5.2
+       }
+      ]
+     }
+    },
+    {
+     "key": "desecration",
+     "label": "Desecration",
+     "unit": "exalted",
+     "value": 4.6,
+     "mean": 38.2,
+     "changePct": 0.2,
+     "sparkline": [
+      7.5,
+      4.5,
+      4.51,
+      4.51,
+      4.52,
+      7.52,
+      4.53,
+      4.53,
+      4.53,
+      4.54,
+      7.54,
+      4.55,
+      4.55,
+      4.56,
+      4.56,
+      7.57,
+      4.57,
+      4.57,
+      4.58,
+      4.58,
+      7.59,
+      4.59,
+      4.6,
+      4.6
+     ],
+     "movers": {
+      "up": [],
+      "down": []
+     }
+    }
+   ]
+  },
+  "sell": {
+   "bands": [
+    {
+     "id": "waystones:0",
+     "itemClass": "Waystones",
+     "label": "Waystones T15 \u2265 2 div",
+     "listAt": "2 divine",
+     "priceDivine": 2.0,
+     "count": null,
+     "freshness": "fresh",
+     "hours": 1.2
+    },
+    {
+     "id": "waystones:1",
+     "itemClass": "Waystones",
+     "label": "Waystones T15 \u2265 1 div",
+     "listAt": "1 divine",
+     "priceDivine": 1.0,
+     "count": null,
+     "freshness": "fresh",
+     "hours": 1.2
+    },
+    {
+     "id": "tablets:0",
+     "itemClass": "Tablet",
+     "label": "Breach tablets \u2265 0.5 div",
+     "listAt": "200 exalted",
+     "priceDivine": 0.5,
+     "count": null,
+     "freshness": "stale",
+     "hours": 31.0
+    }
+   ],
+   "ready": 2,
+   "total": 3
+  },
+  "study": {
+   "running": true,
+   "words": "Pricing waystones \u00b7 12 of 40 \u00b7 prices from 1 h ago",
+   "attention": false
+  }
+ }
+}

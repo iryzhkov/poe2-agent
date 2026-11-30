@@ -20,7 +20,9 @@ import yaml
 from . import paths, vendor, search_shortener
 from .gamedata import GameData, clean_text
 
-DEFAULT_GOAL = "generic-loot"
+GENERIC_GOAL = "generic-loot"
+# The goal copied on hideout entry while mapping until another is selected (mapping_mods.GOAL).
+DEFAULT_GOAL = "mapping-keep"
 DEFAULT_DEPTH = 2
 DEFAULT_LEVEL = 82
 CUSTOM_GOAL_LIMIT = 50
@@ -257,7 +259,7 @@ class SearchGoals:
         return {
             "goals": goals,
             "selected": selected if isinstance(selected, str) and
-                (selected == DEFAULT_GOAL or selected in self.goals({"goals": goals})) else DEFAULT_GOAL,
+                (selected == GENERIC_GOAL or selected in self.goals({"goals": goals})) else DEFAULT_GOAL,
             "depth": depth if type(depth) is int and depth in (1, 2) else DEFAULT_DEPTH,
         }
 
@@ -279,15 +281,17 @@ class SearchGoals:
     def select(self, goal: str) -> None:
         with LOCK:
             settings = self.settings
-            if goal != DEFAULT_GOAL and goal not in self.goals(settings):
+            if goal != GENERIC_GOAL and goal not in self.goals(settings):
                 raise ValueError(f"Unknown search goal: {goal}")
             self._save({**settings, "selected": goal})
 
     @staticmethod
     def goals(settings: dict) -> dict:
         from .bulk_items import scopes
+        from .mapping_mods import GOAL, NAME
 
-        bulk = {"run-waystones": {"name": "Run · good and safe waystones", "item_class": "Waystones",
+        bulk = {GOAL: {"name": NAME, "item_class": "Tablet", "mapping": True},
+                "run-waystones": {"name": "Run · good and safe waystones", "item_class": "Waystones",
                                    "run": True}}
         for scope in scopes():
             profiles = ("any",)
@@ -306,10 +310,10 @@ class SearchGoals:
         return {
             "depth": settings.get("depth", DEFAULT_DEPTH),
             "selected": settings.get("selected", DEFAULT_GOAL),
-            "goals": [{"id": DEFAULT_GOAL, "name": "Generic loot"}] + [
+            "goals": [{"id": GENERIC_GOAL, "name": "Generic loot"}] + [
                 {"id": key, "name": spec["name"], "item_class": spec["item_class"],
                  "depth": spec.get("depth"), "custom": key in settings.get("goals", {}),
-                 "kind": spec["scope"].kind if "scope" in spec else None,
+                 "kind": spec["scope"].kind if "scope" in spec else "mapping" if spec.get("mapping") else None,
                  **({"guided": spec["guided"]} if "guided" in spec else {})}
                 for key, spec in self.goals(settings).items()
             ],
@@ -645,11 +649,15 @@ class SearchGoals:
         global_depth = settings.get("depth", DEFAULT_DEPTH)
         if spec is None:
             goal = goal or settings.get("selected", DEFAULT_GOAL)
-            if goal == DEFAULT_GOAL:
+            if goal == GENERIC_GOAL:
                 return {**self._generic(global_depth), "name": "Generic loot"}
             spec = self.goals(settings).get(goal)
             if spec is None:
                 raise ValueError(f"Unknown search goal: {goal}")
+        if goal is not None and spec.get("mapping"):
+            from . import mapping_mods
+
+            return {**mapping_mods.goal_result(self.data), "goal": goal, "name": spec["name"]}
         if goal is not None and "guided" in spec:
             return {**self.compile_guided(spec["guided"]), "goal": goal, "name": spec["name"]}
         if ("scope" in spec or spec.get("run")) and goal is not None:
@@ -886,7 +894,7 @@ class SearchGoals:
             regex = string(compiled)
         if not compiled:
             notes.append("No generic search fits the available modifier data.")
-        return {**_result(DEFAULT_GOAL, regex, depth, DEFAULT_LEVEL, notes, compiled, []),
+        return {**_result(GENERIC_GOAL, regex, depth, DEFAULT_LEVEL, notes, compiled, []),
                 "savedCharacters": saved}
 
 

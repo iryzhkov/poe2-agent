@@ -28,8 +28,8 @@ from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
 from .. import economy_snapshots
-from .. import (bulk_items, filter_watchdog, item_check, paths, search_goals, search_plan, settings, stash_bands,
-               study_queue, trade_study, vendor, vendor_targets)
+from .. import (bulk_items, filter_watchdog, item_check, mapping_mods, paths, search_goals, search_plan, settings,
+               stash_bands, study_queue, trade_study, vendor, vendor_targets)
 from . import plan as build_plan_view
 from . import trade as trade_panel
 from .content import Content
@@ -962,6 +962,14 @@ def create_app(companion: Companion | None = None) -> Starlette:
             check = await asyncio.to_thread(search_plan.check_first, search_goals.game_data())
             result["check"] = with_receipts(check["cards"])
             result["checkUnavailable"] = check["unavailable"]
+            try:
+                mapping = await asyncio.to_thread(mapping_mods.compile_cards, search_goals.game_data())
+                result["mapping"] = with_receipts(mapping["cards"])
+                result["mappingNotes"] = mapping["notes"]
+                result["mappingDefault"] = await asyncio.to_thread(
+                    lambda: _search_store().listing()["selected"] == mapping_mods.GOAL)
+            except ValueError as exc:
+                result["mapping"], result["mappingNotes"], result["mappingDefault"] = [], [str(exc)], False
             return JSONResponse(result)
         except (OSError, ValueError) as exc:
             return JSONResponse({"error": str(exc)}, status_code=400)
@@ -1002,6 +1010,8 @@ def create_app(companion: Companion | None = None) -> Starlette:
             source = body.get("source", "plan")
             if source == "check":
                 cards = (await asyncio.to_thread(search_plan.check_first, search_goals.game_data()))["cards"]
+            elif source == "mapping":
+                cards = (await asyncio.to_thread(mapping_mods.compile_cards, search_goals.game_data()))["cards"]
             elif source == "band":
                 flow = body.get("band") if isinstance(body.get("band"), dict) else {}
                 item_class = search_plan.item_class(_text(flow, "itemClass", 60) or "")

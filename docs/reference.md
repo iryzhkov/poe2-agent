@@ -535,7 +535,7 @@ with `{"picks": [...]}`, `{"preset": "caster"}` or `{"reset": true}`.
 ### The Stash tab
 
 The companion's **Stash** tab starts from the task, not the item slot. On the
-left: **Check first** (valuable-as-is items: Breach and special bases, amulets
+left: **Check first** (the mapping keep search below, then valuable-as-is items: Breach and special bases, amulets
 with +3 to all spell skills, wands and staves with top spell levels, tablet
 jackpots), **Find crafting bases**, **Sort loot** (keep for the build template
 and trash) and **Sell in bands**, then the item class and an optional base,
@@ -550,13 +550,57 @@ size and how old the prices are. The header switches the league stage
 one-line crumb once a choice is made. **Custom search** opens the goal editor
 described below, unchanged.
 
+### Mapping keep search
+
+One stash search for mapping: it highlights every tablet with a reward
+modifier worth keeping and every waystone with a top property, so you can
+craft or reforge the rest. It is the **Stash → Check first → While mapping**
+card and the default goal copied on hideout entry while mapping. The catalogue
+is `src/poe2agent/data/mapping_mods.yaml`; `mapping_mods.py` compiles it and
+proves every fragment against the lines a tablet or a waystone can show
+(rendered from RePoE): a fragment must match a line of each modifier it names
+and no line of any other, and each entry has one line it must find and one it
+must skip.
+
+The keep search (237 of 250 characters on game 0.5.5):
+
+| Group | Kept when the item shows |
+| --- | --- |
+| Any tablet | increased Quantity of Waystones (Irradiated, any tablet, Overseer boss waystones); additional random Modifiers |
+| Breach | additional Rare Monsters when Stabilised; Hiveblood quantity; Wombgift quantity or Wombgifts one level higher |
+| Ritual | extra, cheaper or free Favour rerolls; Sacrificed Monsters grant increased Tribute; Favours more likely to be Omens |
+| Waystones | Item Rarity 55%+, Pack Size 25%+, Monster Rarity 60%+ or Waystone Drop Chance 105%+ |
+
+The other tablet types do not fit, so a second card (tablets only) keeps
+Delirium splinters, Unique Bosses and Mirror Shards; Expedition Verisium
+Remnants or Sentries, Logbooks and duplicated Runic Monsters; Abyss four
+additional Abysses, Rare Monsters and Desecrated Currency; Overseer map boss
+quantity, rarity and waystones; Temple Vaal Beacon Unique Monsters and
+Crystals; and increased number of Rare Monsters on any tablet.
+
+A stash search reads one line at a time: it cannot count modifiers, and it
+cannot require Corrupted in the same OR as a tablet line. Corrupted waystones
+with 8 modifiers are caught through Waystone Drop Chance, which every
+modifier adds to: every 8-modifier waystone in a November 2026 trade sample
+had 105% or more, against half of the 7-modifier ones and one in seven
+6-modifier ones (strong waystones worth keeping anyway). Revives Available
+reads 0 from six modifiers up, so it cannot tell them apart.
+
+```sh
+poe2 search mapping-keep --json      # the keep card, with the second card in the notes
+poe2 search mapping-keep --copy
+```
+
 ### Mapping item searches
 
 Open **Stash → Custom search** on the companion or use **Items** in a mapping hideout.
-**Generic loot** is selected by default. Choose a goal and tap **Copy to PC**,
+**Mapping · keep tablets and waystones** is selected by default; **Generic loot**
+and the other goals stay one tap away. Choose a goal and tap **Copy to PC**,
 then paste the entire string, including quotes, into the stash or vendor search.
 On hideout entry after the tracker has seen a map or recorded a finished campaign, the companion copies the
 selected goal with the current depth. The same automatic-copy setting applies.
+A goal you selected earlier stays selected; the **While mapping** card offers
+**Copy this one instead** to switch back to the mapping keep search.
 
 **Top 2** is the default. Switch to **Top 1** to use the best available tier for
 each roll. A custom goal can pin Top 1, 2 or 3. The companion remembers the global

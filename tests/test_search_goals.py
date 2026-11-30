@@ -563,7 +563,11 @@ def test_flat_mana_exclusion_ignores_tier_and_other_mana_mods(searches):
     assert not matches(result, *wand, "+164 to maximum Mana")
 
 
-def test_generic_default_matches_magic_and_each_rule(searches):
+def test_generic_loot_matches_magic_and_each_rule(searches):
+    # The mapping keep search is the default; generic loot stays one tap away.
+    assert searches.listing()["selected"] == "mapping-keep"
+    assert searches.listing()["goals"][0]["id"] == "generic-loot"
+    searches.select("generic-loot")
     assert searches.listing()["selected"] == "generic-loot"
     searches.set_depth(1)
     result = searches.compile()
@@ -700,7 +704,7 @@ def test_campaign_and_hideout_copy_current_mapping_choice(searches, content, mon
         now += 4
         append(directory, zone(4, "HideoutCoastal", 60))
         assert "vendorSearch" not in observed.get(timeout=3)
-        assert copied.get(timeout=3) == searches.compile("generic-loot")["regex"]
+        assert copied.get(timeout=3) == searches.compile("mapping-keep")["regex"]
 
         root = "/api/searches"
         assert client.post(root + "/copy").status_code == 415
