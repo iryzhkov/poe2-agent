@@ -77,7 +77,8 @@ MAPPING_BANDS = array(obj({
     "overrides": obj(MAPPING_VALUES),
 }, "from", "overrides"))
 SHARED_FIELDS = {
-    "campaign": obj({"currency": CURRENCY, "levels": obj(dict.fromkeys(policy.DEFAULT_GROUP_LEVELS, LEVEL))}),
+    "campaign": obj({"currency": CURRENCY, "levels": obj(dict.fromkeys(policy.DEFAULT_GROUP_LEVELS, LEVEL)),
+                     "jewellery": obj({"Rare": LEVEL, "Magic": LEVEL})}),
     "mapping": obj({
         **MAPPING_VALUES, "bands": MAPPING_BANDS,
         "keep_search": obj({"entries": record(BOOL),

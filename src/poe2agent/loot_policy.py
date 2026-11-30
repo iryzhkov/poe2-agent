@@ -147,7 +147,9 @@ def _currency(value: Any, path: str) -> None:
 
 def _campaign(value: Any) -> None:
     path = "policy.campaign"
-    campaign = _object(value, path, {"currency", "weapons", "offhand", "defence", "rares", "crafting", "levels"})
+    campaign = _object(value, path, {"currency", "weapons", "offhand", "defence", "rares", "crafting", "levels", "jewellery"})
+    for rarity, level in _object(campaign.get("jewellery", {}), f"{path}.jewellery", {"Rare", "Magic"}).items():
+        _choice(level, f"{path}.jewellery.{rarity}", SHOW_LEVELS)
     if "currency" in campaign:
         _currency(campaign["currency"], f"{path}.currency")
     for key, level in _object(campaign.get("levels", {}), f"{path}.levels", set(DEFAULT_GROUP_LEVELS)).items():
@@ -255,14 +257,16 @@ def default_shared_policy() -> dict:
     """The shared defaults used until the account saves its own settings."""
     def currency(highlight: float, hide: float) -> dict:
         return {
-            "ladder": [{"at": {"value": highlight, "unit": "exalted"}, "tier": "detour"}],
+            "ladder": [{"at": {"value": hide, "unit": "exalted"}, "tier": "on_the_way"},
+                       {"at": {"value": highlight, "unit": "exalted"}, "tier": "detour"}],
             "hide_below": {"value": hide, "unit": "exalted"},
         }
 
     return {
         "confidence": dict(PRICE_CONFIDENCE),
         "price_refresh": {"margin_percent": 10, "repeat_prompt_items": 10},
-        "campaign": {"currency": currency(0.05, 0)},
+        "campaign": {"currency": currency(0.05, 0),
+                     "jewellery": {"Rare": "on_the_way", "Magic": "quiet"}},
         "mapping": {"waystones": {"relative_to_current": -1},
                     "tablets": {"rarities": ["Magic", "Rare"]}, "rares_by_class": {},
                     "uniques": {"detour_at": dict(UNIQUE_DETOUR)}, "bands": [
@@ -457,7 +461,7 @@ def _wanted(value: Any) -> None:
 def validate_shared_policy(policy: Any) -> None:
     shared = _object(policy, "shared policy", {"campaign", "mapping", "confidence", "relics", "wanted", "jewellery", "reroll_bases", "price_refresh"} | EXTRA_SECTIONS)
     if "campaign" in shared:
-        _campaign(_object(shared["campaign"], "shared policy.campaign", {"currency", "levels"}))
+        _campaign(_object(shared["campaign"], "shared policy.campaign", {"currency", "levels", "jewellery"}))
     if "mapping" in shared:
         _mapping(shared["mapping"])
     if "confidence" in shared:
@@ -1094,6 +1098,9 @@ def _extra_rules(effective: dict, resolve: Callable, game) -> list[dict]:
             add(f"gold-small-{start}", match, "currency", small, start, end, kind="gold")
     else:
         add("gold", {"BaseType": exact(["Gold"])}, "currency", "quiet", kind="gold")
+    for rarity, level in effective.get("campaign", {}).get("jewellery", {}).items():
+        add(f"campaign-jewellery-{rarity.lower()}", {"Class": exact(list(JEWELLERY_CLASSES)), "Rarity": rarity},
+            "wanted_gear", level, 1, MAPS_AREA_LEVEL, rarity=rarity)
     if flasks := effective["flasks_and_charms"]:
         classes = {"Class": ["Flask", "Charm"]}
         best = {}
@@ -1104,6 +1111,16 @@ def _extra_rules(effective: dict, resolve: Callable, game) -> list[dict]:
                     best[item_class] = max(best.get(item_class, 0), base["dropLevel"])
         names = (flasks["bases"] if "bases" in flasks else
                  [base["name"] for base in game.bases if best.get(base["itemClass"]) == base["dropLevel"]] if best else [])
+        if game is not None:
+            for item_class in best:
+                bases = sorted((base for base in game.bases if base["itemClass"] == item_class),
+                               key=lambda base: base["dropLevel"])
+                for index, base in enumerate(bases):
+                    start = base["dropLevel"]
+                    end = min(MAPS_AREA_LEVEL, bases[index + 1]["dropLevel"] if index + 1 < len(bases) else MAPS_AREA_LEVEL)
+                    if start < end:
+                        add(f"campaign-flask-{item_class}-{index}", {"BaseType": exact([base["name"]]), "Rarity": "<= Rare"},
+                            "flasks_and_charms", "on_the_way", start, end)
         for rarity in RARITIES[:-1]:
             match = {**classes, "Rarity": rarity}
             add(f"flasks-quality-{rarity.lower()}", {**match, "Quality": f">= {flasks.get('quality', 15)}"},

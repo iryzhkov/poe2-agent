@@ -177,7 +177,7 @@ def reroll_rules(config: list[dict], resolve, game) -> tuple[list[dict], list[di
                 ))
             if band.get("hide_lower_item_levels"):
                 hides.append(policy.make_rule(
-                    f"reroll-hide-{index}-{n}", {**match, "Rarity": "<= Rare", "ItemLevel": f"< {min_level}"},
+                    f"reroll-hide-{index}-{n}", {**match, "Rarity": "<= Magic", "ItemLevel": f"< {min_level}"},
                     start, end, action="hide", kind="reroll",
                 ))
     return rules, hides

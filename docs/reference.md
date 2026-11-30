@@ -643,6 +643,10 @@ unverified. The ordinary movement tiers are `MovementVelocity5` (30% at Item Lev
 and `MovementVelocity6` (35% at 82). Orb of Chance candidates come from unrestricted Unique drops and approved
 chase bases. The compiled report identifies the target and any known minimum drop level.
 
+Campaign currency ladders include an on-the-way step at their floor. Campaign jewellery defaults
+to Rare at on-the-way and Magic at quiet. The best available Flask and Charm bases by drop level
+show at on-the-way. Reroll-base hides at Tier 16 apply only to Normal and Magic items.
+
 #### Filter and search agreement
 
 The compilers and `loot_policy_search.compare_policy` use the ordered
