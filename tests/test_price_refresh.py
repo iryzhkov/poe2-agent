@@ -1,5 +1,6 @@
 """Exercise scheduled policy price refresh against a scratch filter store."""
 
+import os
 from types import SimpleNamespace
 
 from poe2agent import paths
@@ -62,7 +63,7 @@ def test_profile_refresh(store, ladder, tmp_path, monkeypatch):
     assert promoted["changes"][0]["new"] == ["detour"]
     upgraded = output.read_bytes()
     assert upgraded != initial
-    assert custom.encode() in upgraded
+    assert custom.replace("\n", os.linesep).encode() in upgraded
     assert b"poe2-agent rule: My wand" in upgraded
     assert desk.history(plan["name"])[0]["reason"] == "price refresh"
     assert len(store.history(plan["name"])) == 1
