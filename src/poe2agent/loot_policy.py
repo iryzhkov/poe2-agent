@@ -251,6 +251,7 @@ def default_shared_policy() -> dict:
 
     return {
         "confidence": dict(PRICE_CONFIDENCE),
+        "price_refresh": {"margin_percent": 10, "repeat_prompt_items": 10},
         "campaign": {"currency": currency(0.05, 0)},
         "mapping": {"uniques": {"detour_at": dict(UNIQUE_DETOUR)}, "bands": [
             {"from": 6, "to": 11, "overrides": {"currency": currency(0.15, 0.05)}},
@@ -442,7 +443,7 @@ def _wanted(value: Any) -> None:
 
 
 def validate_shared_policy(policy: Any) -> None:
-    shared = _object(policy, "shared policy", {"campaign", "mapping", "confidence", "relics", "wanted", "jewellery", "reroll_bases"} | EXTRA_SECTIONS)
+    shared = _object(policy, "shared policy", {"campaign", "mapping", "confidence", "relics", "wanted", "jewellery", "reroll_bases", "price_refresh"} | EXTRA_SECTIONS)
     if "campaign" in shared:
         _campaign(_object(shared["campaign"], "shared policy.campaign", {"currency", "levels"}))
     if "mapping" in shared:
@@ -552,6 +553,8 @@ def validate_policy(policy: Any) -> None:
     if isinstance(mapping, dict) and "keep_search" in mapping:
         raise FilterError("policy.overrides.mapping.keep_search belongs in shared mapping settings.")
     validate_shared_policy(overrides)
+    if "price_refresh" in overrides:
+        raise FilterError("price_refresh belongs in shared settings.")
     if "wanted" in overrides:
         raise FilterError("Put wanted entries directly in the profile.")
     if "campaign" not in policy and "mapping" not in overrides:

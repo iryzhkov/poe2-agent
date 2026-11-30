@@ -1145,6 +1145,17 @@ poe2 economy snapshots export --name "Divine Orb" --resolution hourly --out divi
   hour; a 429 waits at least 15 minutes, or longer when `Retry-After` asks for it.
 - **Backfill** copies the daily archive (see above) into the same table as `daily` rows dated at
   midnight UTC, so the pulse has a value from 24 hours ago before a day of hourly data exists.
+- **Policy price refresh.** After a successful snapshot, the companion updates generated price
+  rules in compiled policy filters when a tier or hide decision changes. It backs up each
+  changed filter and adds a price refresh entry to the profile history. Open Desk previews
+  pause refresh for the profiles they cover until applied, closed or expired after 15 minutes.
+  Custom rules stay in place. Each profile's last applied tiers are stored in
+  `.price-refresh/` beside the plans. The shared `price_refresh.margin_percent` setting defaults
+  to 10. Promotions need a price above the upper margin and demotions need a price below the
+  lower margin. Fallback prices cannot demote or hide items. The Desk lists the changes and
+  time of the last refresh that rewrote each filter. In town or a hideout, the companion prompts to reload a stale active filter once
+  per game session. A later refresh can prompt again if it changes more items than
+  `price_refresh.repeat_prompt_items` (default 10).
 - **Setting.** `economy.hourly_snapshots` (default `true`) turns the companion's snapshots on or
   off, and takes effect without a restart. The companion itself is opt-in, the load is about one
   page view an hour, and a missed hour cannot be fetched later, so it is on by default.

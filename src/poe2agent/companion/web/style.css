@@ -5,6 +5,29 @@
    height, whichever is smaller. That is 10px on an 1194 x 834 screen, so every em below reads
    as tens of pixels on the target device and the whole page scales as one piece elsewhere. */
 
+.price-reload:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: .4em .8em;
+  padding: .35em .75em;
+  font-size: 14px;
+  line-height: 1.35;
+  color: var(--ink);
+  border-bottom: 1px solid var(--rule);
+}
+.price-reload button {
+  min-height: 44px;
+  padding: 0 .6em;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  font: inherit;
+  cursor: pointer;
+}
+
 :root {
   --bg: #0a0a0a;
   --panel: #101010;

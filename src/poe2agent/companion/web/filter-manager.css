@@ -11,6 +11,8 @@
 .fm-delete-action { margin-inline-start: auto; }
 .fm-stack button.fm-danger { color: #ffad9f; border-color: var(--bad); }
 .fm-stack button.fm-danger:disabled { color: var(--dim); border-color: var(--rule); }
+.fm-refresh { margin-top: 8px; min-width: 0; overflow-wrap: anywhere; }
+.fm-stack .fm-refresh p { margin: 0 0 4px; color: var(--dim); }
 .fm-preview-actions { justify-content: space-between; }
 .fm-stack .fm-preview-summary { color: var(--ink); font-weight: 600; }
 .fm-stack button, .fm-stack input, .fm-stack select, .fm-stack summary {

@@ -31,6 +31,7 @@ SIZES = {"phone": (390, 844), "phone-land": (844, 390), "ipad-land": (1180, 820)
 SELECTORS = ", ".join([
     ".zone", ".pchip", ".ptchip", ".lvl", ".xp", ".tbx > b", ".tbx > strong", ".tbx > span", ".uband b", ".uband span",
     ".zfin b", ".zfin .lab", ".seg .sl", ".ec", ".snote span", ".lead b", ".lead em", ".mchip",
+    ".price-reload span", ".price-reload button",
     ".desk-card h2", ".desk-card li", ".desk-card p", ".desk-game dt", ".desk-game dd",
     ".fm-stack h3", ".fm-stack h4", ".fm-stack label", ".fm-stack summary", ".fm-stack button", ".fm-drop",
 ])
@@ -123,7 +124,8 @@ def main() -> int:
         for size, (width, height) in SIZES.items():
             page = browser.new_page(viewport={"width": width, "height": height})
             for fixture in fixtures:
-                page.goto(f"{base}/?fixture={fixture}")
+                tab = "&tab=desk" if fixture.startswith("desk-") else ""
+                page.goto(f"{base}/?fixture={fixture}{tab}")
                 page.wait_for_timeout(600)
                 page.evaluate("document.fonts.ready.then(() => true)")
                 for name in NAMES:

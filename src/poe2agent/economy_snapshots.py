@@ -650,13 +650,19 @@ class Snapshotter:
         }
 
 
-def start_thread(stop: threading.Event, snapshotter: Snapshotter | None = None, poll: float = 60.0) -> threading.Thread:
+def start_thread(stop: threading.Event, snapshotter: Snapshotter | None = None, poll: float = 60.0,
+                 *, on_snapshot: Callable[[dict[str, Any]], None] | None = None) -> threading.Thread:
     """Drive a Snapshotter from a daemon thread until stop is set; returns the started thread."""
     runner = snapshotter or Snapshotter()
 
     def loop() -> None:
         while not stop.is_set():
-            runner.tick()
+            result = runner.tick()
+            if on_snapshot and result and result.get("ok") and not stop.is_set():
+                try:
+                    on_snapshot(result)
+                except Exception:  # noqa: BLE001 - a consumer failure must not stop snapshots
+                    logger.exception("Economy snapshot callback failed")
             stop.wait(poll)
 
     thread = threading.Thread(target=loop, name="economy-snapshots", daemon=True)

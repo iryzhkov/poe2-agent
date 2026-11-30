@@ -76,12 +76,28 @@ async function mountFilterDesk(root) {
   }
 }
 
+function priceRefreshMarkup(refresh) {
+  if (!refresh) return "";
+  const when = new Date(refresh.time).toLocaleString();
+  const changes = refresh.changes.slice(0, 5).map(move => {
+    const oldTier = move.old.join(", ").replaceAll("_", " ") || "default";
+    const newTier = move.new.join(", ").replaceAll("_", " ") || "default";
+    const price = move.price == null ? "" : " · " + move.price.toLocaleString() + " " + move.unit;
+    const source = move.source ? " · " + move.source : "";
+    return esc(move.item + " · " + oldTier + " → " + newTier + price + source);
+  });
+  const count = refresh.count + (refresh.count === 1 ? " item changed tier" : " items changed tier");
+  return '<div class="fm-refresh"><p>Price refresh · ' + esc(when) + ' · ' + esc(count) + '</p>' +
+    changes.map(move => "<p>" + move + "</p>").join("") + "</div>";
+}
+
 function filterListMarkup(desk) {
   const rows = desk.list.profiles.map(plan => '<li><strong>' + esc(plan.name) + '</strong><span>' +
     (desk.list.active === plan.name || plan.selected ? "Active profile · " : "") +
     (plan.compiledAt == null ? "Uncompiled" : "Compiled") +
     (plan.needsReload ? " · Reload needed" : plan.selected ? " · Last loaded" : "") +
-    '</span><div class="fm-profile-actions"><div class="fm-controls">' + filterButton("edit", "Edit", plan.name) +
+    '</span>' + priceRefreshMarkup(plan.priceRefresh) +
+    '<div class="fm-profile-actions"><div class="fm-controls">' + filterButton("edit", "Edit", plan.name) +
     filterButton("wanted", "Wanted list", plan.name) + filterButton("copy", "Copy", plan.name) +
     '</div><div class="fm-controls fm-delete-action">' + filterButton("delete", "Delete", plan.name) + "</div></div></li>");
   return '<div class="fm-controls">' + filterButton("new", "New profile", undefined, true) +
@@ -101,10 +117,12 @@ function filterEditorMarkup(desk) {
 
 function filterHistoryMarkup(desk) {
   if (!desk.versions.length) return "<p>No previous saves yet.</p>";
-  return '<div class="fm-controls">' + filterButton("undo", "Undo last save", undefined, true) +
+  const canUndo = desk.versions.some(version => version.reason !== "price refresh");
+  return '<div class="fm-controls">' + (canUndo ? filterButton("undo", "Undo last save", undefined, true) : "") +
     '</div><ul class="desk-list">' + desk.versions.map(version => "<li><strong>" +
-      esc(new Date(version.savedAt).toLocaleString()) + '</strong><div class="fm-controls">' +
-      filterButton("restore", "Preview restore", version.id) + "</div></li>").join("") + "</ul>";
+      esc(new Date(version.savedAt).toLocaleString()) + (version.reason ? " · " + esc(version.reason) : "") +
+      '</strong><div class="fm-controls">' +
+      (version.reason === "price refresh" ? "" : filterButton("restore", "Preview restore", version.id)) + "</div></li>").join("") + "</ul>";
 }
 
 function filterMilestoneLabel(value) {
@@ -534,6 +552,9 @@ function filterDeskClick(desk, event) {
       return writeFilterChange(desk, { path, body });
     }
     case "back":
+      if (desk.view === "preview" && desk.preview?.token) {
+        filterRequest("preview", { token: desk.preview.token }, "DELETE").catch(() => {});
+      }
       desk.view = desk.view === "preview" ? desk.previewFrom : desk.view === "history" ? "editor" : "list";
       desk.errors = [];
       desk.message = "";

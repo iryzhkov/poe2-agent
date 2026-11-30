@@ -169,9 +169,9 @@ class FilterManager:
             raise FilterError("Policy history is corrupt.")
         return versions
 
-    def record(self, profile, policy, history):
+    def record(self, profile, policy, history, *, reason=None):
         history = [{"id": uuid4().hex, "savedAt": datetime.now(timezone.utc).isoformat(),
-                    "document": policy}, *history]
+                    "document": policy, **({"reason": reason} if reason else {})}, *history]
         _replace(self.history_path(profile), json.dumps(history[:HISTORY_LIMIT], indent=2).encode())
 
     def delete(self, name, confirmed):
@@ -229,7 +229,8 @@ class FilterManager:
             candidate = self.wanted_change(plan, current, body)
         elif mode == "undo":
             version = body.get("version")
-            entry = next((entry for entry in history if version in (None, entry["id"])), None)
+            entry = next((entry for entry in history if entry.get("reason") != "price refresh"
+                          and version in (None, entry["id"])), None)
             if not entry:
                 raise HTTPException(404, "No saved policy version found.")
             candidate = entry["document"]
@@ -326,9 +327,15 @@ def manager_routes(companion, write, read_body):
                 if action == "profiles":
                     selection = loaded()
                     active = desk.stage.active_profile(selection)
+                    from .price_refresh import read_state
+
                     names = {p["name"] for p in desk.plans.all() if "policy" in p}
-                    return JSONResponse({"active": active["name"] if active else None,
-                                         "profiles": [p for p in desk.stage.plan_summaries(selection) if p["name"] in names]})
+                    profiles = [p for p in desk.stage.plan_summaries(selection) if p["name"] in names]
+                    for profile in profiles:
+                        refresh = read_state(desk.plans, profile["name"])
+                        if {"time", "count", "changes"} <= refresh.keys():
+                            profile["priceRefresh"] = {key: refresh[key] for key in ("time", "count", "changes")}
+                    return JSONResponse({"active": active["name"] if active else None, "profiles": profiles})
                 if action == "options":
                     item_class = request.query_params.get("class")
                     milestones = ["maps", *(f"waystone:{tier}" for tier in range(1, MAX_WAYSTONE_TIER + 1))]
@@ -357,14 +364,29 @@ def manager_routes(companion, write, read_body):
                 raise FilterError("Unknown change type.")
             if action == "wanted":
                 body["profile"] = params["name"]
+            if action == "preview" and method == "DELETE":
+                token = body.get("token")
+                if isinstance(token, str):
+                    companion.price_previews.release(token)
+                return JSONResponse({})
             if action == "preview":
-                preview, *_ = await asyncio.to_thread(desk.prepare, body, mode)
-                return JSONResponse(preview)
+                pending = uuid4().hex
+                profile = body.get("profile")
+                companion.price_previews.hold(pending, _name_stem(profile) if isinstance(profile, str) else None)
+                try:
+                    preview, normalized, *_ = await asyncio.to_thread(desk.prepare, body, mode)
+                    companion.price_previews.hold(preview["token"], normalized)
+                    return JSONResponse(preview)
+                finally:
+                    companion.price_previews.release(pending)
             token = body.get("token")
             if not isinstance(token, str):
                 raise HTTPException(409, "Preview the change before applying it.")
             prepared = await asyncio.to_thread(desk.prepare, body, mode, details=False)
-            return write(lambda: desk.apply(prepared, token))
+            with companion.price_previews.lock:
+                response = write(lambda: desk.apply(prepared, token))
+            companion.price_previews.release(token)
+            return response
         except HTTPException as exc:
             return JSONResponse({"error": exc.detail}, status_code=exc.status_code, headers=exc.headers)
         except FieldError as exc:
@@ -389,7 +411,7 @@ def manager_routes(companion, write, read_body):
         route("/profiles/{name:str}/wanted", "wanted", ["GET", "POST"]),
         route("/shared", "shared", ["GET"]),
         route("/options", "options", ["GET"]),
-        route("/preview", "preview", ["POST"]),
+        route("/preview", "preview", ["POST", "DELETE"]),
         route("/apply", "apply", ["POST"]),
         route("/history", "history", ["GET"]),
         route("/undo", "undo", ["POST"]),

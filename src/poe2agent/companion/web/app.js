@@ -2245,7 +2245,24 @@ function currentView() {
   return override || autoView();
 }
 
+let dismissedPriceReload;
+try { dismissedPriceReload = sessionStorage.getItem("companion.priceReloadDismissed"); } catch (_) { /* Storage is optional. */ }
+
+function renderPriceReload(prompt) {
+  const notice = $("price-reload");
+  notice.hidden = !prompt || dismissedPriceReload === prompt.id;
+  if (notice.hidden) return;
+  const itemWord = prompt.count === 1 ? "item" : "items";
+  $("price-reload-text").textContent = "Reload filter (prices updated: " + prompt.count + " " + itemWord + " changed tier)";
+  $("price-reload-dismiss").onclick = () => {
+    dismissedPriceReload = prompt.id;
+    try { sessionStorage.setItem("companion.priceReloadDismissed", prompt.id); } catch (_) { /* Storage is optional. */ }
+    notice.hidden = true;
+  };
+}
+
 function render() {
+  renderPriceReload(state?.priceReload);
   const view = currentView();
   if (view !== "items" || !planOf(state)) planOpen = false;
   $("scr").dataset.view = view;

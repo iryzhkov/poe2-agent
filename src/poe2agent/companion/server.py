@@ -29,6 +29,7 @@ from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
 from .. import economy_snapshots
+from ..filter_store import PlanStore
 from .. import (bulk_items, filter_watchdog, item_check, mapping_mods, paths, search_goals, search_plan, settings,
                stash_bands, study_queue, trade_study, vendor, vendor_targets)
 from . import maps as maps_view
@@ -37,6 +38,7 @@ from . import trade as trade_panel
 from .content import Content
 from .filter_manager import manager_routes
 from .filter_reminder import FilterReminder
+from . import price_refresh
 from .game_process import GameProcess
 from .trusted_hosts import TrustedHosts
 from .inputwatch import ControllerWatch
@@ -96,6 +98,8 @@ class Companion:
         self.trials = trials_for(self.tracker)
         self.filter_stage = FilterStage()
         self.filter_reminder = FilterReminder(self.filter_stage)
+        self.price_previews = price_refresh.PreviewTokens()
+        self.price_prompt = price_refresh.ReloadPrompt()
         self.game_process = GameProcess()
         self._saved: tuple[int, float | None] = (self.tailer.offset or 0, self.tracker.last_line)
         self._observed = tuple(getattr(self.tracker, key) for key in PERSISTED_OBSERVATION)
@@ -433,6 +437,15 @@ class Companion:
     def state(self) -> dict[str, Any]:
         state = snapshot(self.tracker, self.content, filter_stage=self.filter_stage)
         process = self.game_process.running()
+        warning = state.get("filterWarning")
+        if warning and warning["kind"] == "reload":
+            refresh = price_refresh.read_state(PlanStore(), warning["plan"]).get("lastRewrite")
+            if refresh and refresh.get("compiledAt") == warning["compiled"]:
+                state["filterWarning"] = None
+                if process is not False:
+                    state["priceReload"] = self.price_prompt.message(
+                        refresh, warning, self.tracker.area, self.tracker.game_start
+                    )
         state["game"].update(
             process=process,
             offline=process is False or (process is None and state["game"]["quietSeconds"] > 0),
@@ -557,7 +570,14 @@ def create_app(companion: Companion | None = None) -> Starlette:
         # The hourly poe.ninja snapshots (economy_snapshots; economy.hourly_snapshots, checked on
         # every tick), on a daemon thread that never raises into the server.
         snapshots_stop = threading.Event()
-        economy_snapshots.start_thread(snapshots_stop)
+        loop = asyncio.get_running_loop()
+
+        def refresh_snapshot_prices(result):
+            price_refresh.refresh(companion.filter_stage, companion.price_previews, result)
+            if not snapshots_stop.is_set():
+                loop.call_soon_threadsafe(companion.broadcast)
+
+        economy_snapshots.start_thread(snapshots_stop, on_snapshot=refresh_snapshot_prices)
         yield
         snapshots_stop.set()
         for running in (task, queue_task, *companion._tasks):

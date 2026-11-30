@@ -982,6 +982,7 @@ class PlanCompiler:
         history_source: Callable = economy_snapshots.recent_good_prices,
         unique_source: Callable | None = None,
         stash_price_source: Callable | None = None,
+        refresh_match: Callable | None = None,
     ) -> None:
         self.store = store
         self._ladder = ladder
@@ -989,6 +990,7 @@ class PlanCompiler:
         self.history_source = history_source
         self.unique_source = unique_source
         self.stash_price_source = stash_price_source
+        self.refresh_match = refresh_match
         self._default_stash_prices = price_source is None
         self.policy_prices: dict[str, dict] = {}
         self.unique_prices: dict[str, dict] = {}
@@ -1030,8 +1032,11 @@ class PlanCompiler:
             snapshot = snapshots[league]
         unit = price.get("unit", "exalted")
         if rule.get("generated"):
-            chosen = [item for name, item in self.reading_for(price).items()
-                      if loot_policy.price_matches(price, item, name)]
+            readings = self.reading_for(price)
+            if self.refresh_match is not None:
+                chosen = self.refresh_match(rule, readings)
+            else:
+                chosen = [item for name, item in readings.items() if loot_policy.price_matches(price, item, name)]
             chosen.sort(key=lambda item: (-item.get("divine", 0), item["name"]))
         else:
             chosen = economy.select(snapshot, price.get("min"), price.get("max"), unit, price.get("categories"))
@@ -1083,7 +1088,9 @@ class PlanCompiler:
         min_volume = confidence["min_volume"]
         current = {
             name: {**item, "source": "live"} for name, item in observed.items()
-            if name == "Divine Orb" or (item.get("volume") is not None and item["volume"] >= min_volume)
+            if (name == "Divine Orb" or (item.get("volume") is not None and item["volume"] >= min_volume))
+            and (self.refresh_match is None or self.refresh_match.fresh(
+                snapshot["league"], item.get("category"), snapshot.get("cacheStatus", {}).get(item.get("category"))))
         }
         history = self.history_source(snapshot["league"], confidence["history_hours"], min_volume)
         chaos_rate = snapshot.get("rates", {}).get("chaos per divine")
@@ -1186,6 +1193,8 @@ class PlanCompiler:
             values = {unit: min(option[unit] for option in options)
                       for unit in economy.UNITS if base_name in known_bases and all(unit in option for option in options)}
             self.unique_prices[base_name] = {"name": base_name, **values, "uniques": sorted(options, key=lambda item: item["name"])}
+        for entry in self.unique_prices.values():
+            entry["source"] = "live" if all(row["source"] == "live" for row in entry["uniques"]) else "fallback"
         self.chance_prices = self._chance_bases(effective["chance_bases"], groups)
 
     def _chance_bases(self, config: dict, groups: dict) -> dict:
@@ -1206,14 +1215,21 @@ class PlanCompiler:
                 for floor, tier in (("detour_at", "detour"), ("on_the_way_at", "on_the_way")):
                     if floor not in config:
                         continue
-                    candidates = [item for item in eligible if loot_policy.price_matches(
-                        {"min": config[floor]["value"], "unit": config[floor]["unit"]}, item, base_name)]
+                    worth = config[floor]
+                    was_selected = self.refresh_match and base_name in self.refresh_match.previous.get("policy-chance-" + tier, {})
+                    candidates = [item for item in eligible if (
+                        self.refresh_match.above(item, worth["unit"], worth["value"], was_selected)
+                        if self.refresh_match else loot_policy.price_matches(
+                            {"min": worth["value"], "unit": worth["unit"]}, item, base_name)
+                    )]
                     if candidates:
                         candidate = max(candidates, key=lambda item: item.get("divine", 0))
                         break
                 else:
                     continue
             chosen[base_name] = {"name": base_name, "chance": tier, "unique": candidate["name"],
+                                 **({key: candidate[key] for key in (*economy.UNITS, "source") if key in candidate}
+                                    if self.refresh_match else {}),
                                  "minItemLevel": max(base["dropLevel"], candidate.get("dropLevel", 0))}
         return chosen
 
@@ -1291,6 +1307,8 @@ class PlanCompiler:
             self.policy_prices = self._policy_prices(policy_snapshot, base, confidence)
             self._prepare_uniques(policy_snapshot, base, shared, plan)
         for entry in ranges:
+            if self.refresh_match is not None and not entry["rule"].get("generated"):
+                continue
             if entry["rule"].get("price"):
                 priced = self._priced(entry["rule"], plan, snapshots, policy_snapshot)
                 if priced is None:
@@ -1301,7 +1319,9 @@ class PlanCompiler:
             if "chance" in rule.get("price", {}):
                 by_level: dict[int, list[str]] = {}
                 for name in rule["match"]["BaseType"]["values"]:
-                    by_level.setdefault(self.chance_prices[name]["minItemLevel"], []).append(name)
+                    previous = self.refresh_match.chance_levels.get(name) if self.refresh_match else None
+                    level = previous if previous is not None else self.chance_prices[name]["minItemLevel"]
+                    by_level.setdefault(level, []).append(name)
                 expanded = [
                     {**rule, "match": {**rule["match"], "BaseType": loot_policy.exact(names), "ItemLevel": f">= {level}"}}
                     for level, names in sorted(by_level.items())
