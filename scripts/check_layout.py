@@ -103,6 +103,9 @@ ACCEPTED: dict[tuple[str, str], str] = {
     ("repeat", "button.vt-row.on > span.vt-t > small"): "vendor targets that roll on the same item classes say so on each row",
     ("repeat", "button.vt-row.wait > span.vt-t > small"): "vendor targets that roll on the same item classes say so on each row",
     ("repeat", "button.vt-row.on.wait > span.vt-t > small"): "vendor targets that roll on the same item classes say so on each row",
+    ("repeat", "div.fm-diff-pair > div > span.fm-drop"): "the before and after labels use the same drop name",
+    ("repeat", "div.fm-diff-pair > div > small.fm-display-tier"): "sample labels say which display tier and sound each drop uses",
+    ("repeat", "div.fm-diff-row > small.fm-sample-area"): "campaign samples may share an area level",
 }
 
 CHECK = r"""(opts) => {

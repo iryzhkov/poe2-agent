@@ -46,7 +46,7 @@ function filterDrop(item, result, signal) {
   label ||= result.visibility === "Minimal" ? "Barely shown" : "Shown";
   const sound = style.PlayAlertSound || style.CustomAlertSound || style.PlayAlertSoundPositional;
   return '<span class="fm-drop" style="' + appearance + '">' + icon + esc(item) + "</span>" +
-    '<small>' + esc(label) + (sound ? " · Sound " + esc(sound) : "") + "</small>";
+    '<small class="fm-display-tier">' + esc(label) + (sound ? " · Sound " + esc(sound) : "") + "</small>";
 }
 
 function filterPreviewMarkup(preview, metadata, openBand) {
@@ -66,12 +66,15 @@ function filterPreviewMarkup(preview, metadata, openBand) {
         const changes = band.rows.filter(row => row.changed);
         const rows = changes.length ? [...changes, ...band.rows.filter(row => !row.changed)] : band.rows;
         const key = profile.plan + ":" + index;
+        const area = rows[0]?.areaLevel;
+        const mixedAreas = rows.some(row => row.areaLevel !== area);
         return '<details class="fm-group fm-results" data-fm-open="' + esc(key) + '"' +
           ((openBand ? openBand.has(key) : index === Math.max(0, defaultBand)) ? " open" : "") + "><summary>" +
-          esc(band.label) + " · " + changes.length + " changed</summary>" +
-          rows.slice(0, 4).map(row => filterPreviewRow(row, metadata.signal)).join("") +
+          esc(band.label) + (mixedAreas || !area ? "" : " · Area Level " + area) +
+          " · " + changes.length + " changed</summary>" +
+          rows.slice(0, 4).map(row => filterPreviewRow(row, metadata.signal, mixedAreas)).join("") +
           (rows.length > 4 ? '<details class="fm-more"><summary>Show ' + (rows.length - 4) + " more drops</summary>" +
-            rows.slice(4).map(row => filterPreviewRow(row, metadata.signal)).join("") + "</details>" : "") +
+            rows.slice(4).map(row => filterPreviewRow(row, metadata.signal, mixedAreas)).join("") + "</details>" : "") +
           "</details>";
       }).join("") + '<details class="fm-group"><summary>Compile notes and resolved modifiers</summary>' +
       (profile.warnings.length ? "<ul>" + profile.warnings.map(w => "<li>" + esc(w) + "</li>").join("") + "</ul>" :
@@ -83,10 +86,11 @@ function filterPreviewMarkup(preview, metadata, openBand) {
   }).join("");
 }
 
-function filterPreviewRow(row, signal) {
+function filterPreviewRow(row, signal, mixedAreas) {
   const issues = row.after.disagreements.length ? "Disagreement: " + row.after.disagreements.join(", ") : "";
-  return '<div class="fm-diff-row"><strong>' + esc(row.item) + ' <small>· Area Level ' + row.areaLevel +
-    '</small></strong><div class="fm-diff-pair"><div><small>Before</small>' +
+  const title = row.before.visibility === "Hide" && row.after.visibility === "Hide" ? "<strong>" + esc(row.item) + "</strong> " : "";
+  const area = mixedAreas ? '<small class="fm-sample-area">Area Level ' + row.areaLevel + "</small>" : "";
+  return '<div class="fm-diff-row">' + title + area + '<div class="fm-diff-pair"><div><small>Before</small>' +
     filterDrop(row.item, row.before, signal) + "</div><div><small>After</small>" +
     filterDrop(row.item, row.after, signal) + "</div></div>" +
     (issues ? '<p class="fm-error">' + esc(issues) + "</p>" : "") + "</div>";

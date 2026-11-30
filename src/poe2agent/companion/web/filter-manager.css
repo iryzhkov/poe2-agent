@@ -23,7 +23,12 @@
 .fm-stack button { cursor: pointer; text-align: left; }
 .fm-stack button.fm-primary { color: var(--bg); background: var(--way); border-color: var(--way); font-weight: 700; }
 .fm-stack :is(button, input, select, summary):focus-visible { outline: 2px solid var(--way); outline-offset: 2px; }
-.fm-stack button:disabled { opacity: .65; cursor: default; }
+.fm-stack button:disabled {
+  color: var(--dim);
+  background: var(--bg);
+  border-color: var(--rule);
+  cursor: default;
+}
 .fm-stack label { display: grid; gap: 4px; min-width: 0; }
 .fm-stack input, .fm-stack select { width: 100%; min-width: 0; }
 .fm-stack select { color-scheme: dark; }

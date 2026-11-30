@@ -129,7 +129,7 @@ function filterWantedMarkup(desk) {
       "<li><strong>" + esc(entry.base || entry.class || entry.currency || entry.unique) + "</strong>" +
       (entry.note ? "<span>" + esc(entry.note) + "</span>" : "") +
       (entry.to ? "<span>Ends before " + esc(entry.to) + "</span>" : "") +
-      '<div class="fm-controls">' + filterButton("remove-wanted", "Preview remove", index) + "</div></li>"
+      '<div class="fm-controls">' + filterButton("remove-wanted", "Remove", index) + "</div></li>"
     ).join("") + "</ul>" : "<p>This profile has no wanted items.</p>");
 }
 
