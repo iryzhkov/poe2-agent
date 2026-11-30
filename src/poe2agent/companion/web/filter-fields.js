@@ -74,6 +74,13 @@ function filterFieldErrors(path, context) {
 function filterInput(schema, value, path, context, label) {
   const attr = 'data-fm-value="' + filterFieldPath(path) + '" aria-label="' + esc(label) + '"';
   const key = path.at(-1);
+  const milestone = schema.anyOf && ["from", "to", "quiet_from", "hide_from"].includes(key);
+  if (milestone && context.milestones) {
+    const options = [...new Set([...(value ? [value] : []), ...context.milestones])];
+    const choiceLabels = Object.fromEntries(options.map(option => [option, filterMilestoneLabel(option)]));
+    return filterInput({ enum: [null, ...options] }, value || null, path,
+      { ...context, choiceLabels: { null: "No limit", ...choiceLabels } }, label);
+  }
   if (schema.enum || schema.type === "boolean") {
     const choices = schema.enum || [true, false];
     return "<select " + attr + ">" + choices.map(option => {
@@ -88,7 +95,6 @@ function filterInput(schema, value, path, context, label) {
   const numeric = ["integer", "number"].includes(schema.type);
   const min = schema.minimum === undefined ? "" : ' min="' + schema.minimum + '"';
   const max = schema.maximum === undefined ? "" : ' max="' + schema.maximum + '"';
-  const milestone = schema.anyOf && ["from", "to", "quiet_from", "hide_from"].includes(key);
   return '<input ' + attr + ' type="' + (numeric ? "number" : "text") + '" value="' + esc(value) + '"' +
     (numeric ? min + max + ' step="' + (schema.type === "number" ? "any" : "1") + '"' : "") +
     (milestone ? ' placeholder="e.g. maps"' : "") + ">";

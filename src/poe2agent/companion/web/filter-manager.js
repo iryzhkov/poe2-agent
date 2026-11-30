@@ -424,7 +424,7 @@ function filterDeskInput(desk, event) {
     const path = JSON.parse(input.dataset.fmValue);
     const parent = filterDraftParent(desk, path);
     const key = path.at(-1);
-    parent[key] = input.tagName === "SELECT" ? JSON.parse(input.value) :
+    parent[key] = input.tagName === "SELECT" ? JSON.parse(input.value) ?? undefined :
       input.type === "number" ? (input.value === "" ? undefined : input.valueAsNumber) : input.value;
     if (parent[key] === undefined) delete parent[key];
     const step = input.closest(".fm-step");
@@ -462,7 +462,11 @@ function changeFilterField(desk, button) {
   const inherited = filterGet(filterDeskDefaults(desk), path);
   const present = filterGet(desk.document, path);
   switch (button.dataset.fmField) {
-    case "add": parent[key] = filterFieldValue(spec, key === "overrides" ? undefined : inherited); break;
+    case "add":
+      parent[key] = spec.anyOf && desk.context?.milestones && (key === "from" || key === "to") ?
+        (key === "to" ? "maps" : desk.context.milestones[0]) :
+        filterFieldValue(spec, key === "overrides" ? undefined : inherited);
+      break;
     case "reset":
       if (inherited !== undefined && (desk.profile === null || path.some(part => typeof part === "number"))) {
         parent[key] = structuredClone(inherited);

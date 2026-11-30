@@ -34,6 +34,13 @@ def campaign(page, expect):
 
     for _ in range(6):
         setup.get_by_role("button", name="Next", exact=True).click()
+    setup.get_by_role("button", name="Add wanted item").click()
+    setup.get_by_label("Add an optional field").select_option("class")
+    setup.get_by_label("Item Class", exact=True).fill("Wands")
+    setup.get_by_label("Add an optional field").select_option("to")
+    expiry = setup.get_by_label("Ends before", exact=True)
+    expect(expiry.get_by_text("Act 3", exact=True)).to_have_count(1)
+    expiry.select_option('"act:3"')
     setup.get_by_role("button", name="Review changes").click()
     expect(setup.get_by_role("heading", name="Review and apply")).to_be_visible()
     expect(setup.get_by_text("Act 1", exact=False)).to_be_visible()
@@ -92,9 +99,10 @@ def main():
 
                 def preview(route):
                     if route.request.method == "POST" and route.request.post_data_json["mode"] == "campaign-setup":
-                        document = route.request.post_data_json["document"]["campaign"]
-                        assert "Bows" in document["weapons"]
-                        assert document["offhand"] == ["Foci"]
+                        document = route.request.post_data_json["document"]
+                        assert "Bows" in document["campaign"]["weapons"]
+                        assert document["campaign"]["offhand"] == ["Foci"]
+                        assert document["wanted"] == [{"class": "Wands", "to": "act:3"}]
                         route.fulfill(json={**fixture("campaign-review")["preview"], "token": "example"})
                     else:
                         route.continue_()

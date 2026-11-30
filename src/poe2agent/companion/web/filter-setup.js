@@ -138,7 +138,7 @@ function setupEditor(wizard, profile = false) {
   const issues = errors.filter(issue => profile === (issue.path[0] === "profile"))
     .map(issue => profile ? { ...issue, path: issue.path.slice(1) } : issue);
   editor.context = { ...filterFormContext(filterEditorSchema(editor), document, metadata, issues, shared),
-    guided: true, labels: {} };
+    guided: true, labels: {}, milestones: campaign ? [...wizard.info.acts.map(setupActStart), "maps"] : undefined };
   return editor;
 }
 
