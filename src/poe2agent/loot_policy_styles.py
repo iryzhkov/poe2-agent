@@ -14,7 +14,7 @@ LEVELS = {
             "size": 0, "colour": "Red", "beam": "Red"},
 }
 RARITY_COLOURS = {
-    "Normal": "255 255 255 255",
+    "Normal": "200 200 200 255",
     "Magic": "136 136 255 255",
     "Rare": "255 255 119 255",
     "Unique": "175 96 37 255",

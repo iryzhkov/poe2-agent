@@ -13,13 +13,16 @@ local filter was last loaded at the later of the game start and the settings cha
 
 from __future__ import annotations
 
+import logging
 import re
 from pathlib import Path
 from typing import Any
 
 from .. import paths
-from ..filter_store import Milestones, PlanStore, describe_level, plan_rules
+from ..filter_store import Milestones, PlanStore, describe_level
 from ..library import AreaLadder
+
+logger = logging.getLogger(__name__)
 
 
 def selected_filter() -> str | None:
@@ -172,18 +175,27 @@ class FilterStage:
         return plan if plan and "policy" in plan else None
 
     def _compute(self, filter_name: str, area_level: int, plans: list[dict[str, Any]]) -> dict[str, Any] | None:
+        plan = None
         try:
             plan = self._plan_for(filter_name, plans)
             if plan is None:
                 return {"filter": filter_name, "plan": None}
             milestones = Milestones(self.ladder(), plan.get("milestones"))
             rules = []
-            for rule in plan_rules(plan, milestones):
+            for rule in plan.get("rules", []):
                 if rule.get("disabled"):
                     continue
                 rules.append((rule, milestones.level(rule.get("from")), milestones.level(rule.get("to"))))
-        except Exception:  # noqa: BLE001 - a broken plan must not break the live page
-            return {"filter": filter_name, "plan": None}
+            if "policy" in plan:
+                rules.append(({"name": "loot-policy", "note": "Loot policy"}, None, None))
+                for entry in (*plan["policy"].get("wanted", []), *PlanStore().shared_policy().get("wanted", [])):
+                    if "to" in entry:
+                        name = next(entry[key] for key in ("base", "class", "unique", "currency") if key in entry)
+                        rules.append(({"name": name, "note": entry.get("note")}, milestones.level(entry.get("from")),
+                                      milestones.level(entry["to"])))
+        except Exception:
+            logger.exception("Could not compute filter stage for %s", filter_name)
+            return {"filter": filter_name, "plan": plan["name"] if plan else None}
         label = lambda rule: rule.get("note") or rule["name"].replace("-", " ")  # noqa: E731
         active = [label(rule) for rule, start, end in rules if (start or 1) <= area_level and (end is None or area_level < end)]
         upcoming = sorted({level for _, start, end in rules for level in (start, end) if level is not None and level > area_level})

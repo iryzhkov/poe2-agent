@@ -1,13 +1,14 @@
 """Compare policy intent, rendered filter blocks and the English stash searches."""
 
 from dataclasses import replace
+from pathlib import Path
 
 import pytest
 
-from poe2agent import economy_snapshots, loot_policy, loot_policy_styles, paths
+from poe2agent import economy, economy_history, economy_snapshots, loot_policy, loot_policy_styles, paths
 from poe2agent.companion.stage import FilterStage
-from poe2agent.filter_store import FilterStore, GameItems, Milestones, PlanCompiler, PlanStore, check_plan, edit_plan, make_item, new_plan
-from poe2agent.filters import FilterError, FilterItem, evaluate
+from poe2agent.filter_store import FilterStore, GameItems, PlanCompiler, PlanStore, check_plan, edit_plan, make_item, new_plan
+from poe2agent.filters import Filter, FilterError, FilterItem, evaluate
 from poe2agent.loot_policy_search import PolicySample, compare_policy, compile_policy_searches
 from poe2agent.vendor import SEARCH_LIMIT
 from test_filters import game, ladder, store  # noqa: F401
@@ -25,6 +26,8 @@ def _sample(item, price=None, rarity_text=None):
         lines.append(f"Item Level: {item.item_level}")
     if item.unidentified_tier:
         lines.append(f"Unidentified (Tier {item.unidentified_tier})")
+    if item.waystone_tier:
+        lines.append(f"Waystone Tier: {item.waystone_tier}")
     if item.corrupted:
         lines.append("Corrupted")
     return PolicySample(item, lines, price)
@@ -41,7 +44,6 @@ def _prices(league):
 def test_campaign_invariant(store, ladder, game):
     plan = new_plan("Caster", "storm-caster")
     compiler = PlanCompiler(store, ladder, _prices, loot_policy.default_shared_policy())
-    resolve = Milestones(ladder).level
     make = lambda base, **fields: make_item({"base_type": base, **fields}, game=game)  # noqa: E731
     samples = [
         _sample(make("Orb of Transmutation"), 0.049, "Currency"),
@@ -81,10 +83,6 @@ def test_campaign_invariant(store, ladder, game):
     assert rows[9]["visibility"] == "Minimal" and rows[9]["searchMatches"] == ["sell"]
     assert rows[14]["noOpinion"] == "base-defences"
     assert rows[-1]["noOpinion"] == "base-filter"
-    assert all(
-        loot_policy.policy_verdict(plan["policy"], sample.item, resolve, price=sample.price) == verdict
-        for sample, verdict in zip(samples, expected) if verdict is not None
-    )
 
     cards = compile_policy_searches(plan, compiler, 16)
     assert all(len(regex) <= SEARCH_LIMIT for group in cards["searches"].values() for regex in group)
@@ -96,7 +94,7 @@ def test_salvage_crafting_windows_and_actions(store, ladder):
     gear = FilterItem("Bows", "Basic Bow", rarity="Rare", quality=10, area_level=16)
     compiler = PlanCompiler(store, ladder, _prices, {})
     campaign = plan["policy"]["campaign"]
-    campaign["rares"]["until"] = "act:3"
+    campaign["rares"]["to"] = "act:3"
     campaign["crafting"].update({"from": "act:2", "to": "act:3", "action": "minimal"})
     samples = [_sample(replace(gear, area_level=area)) for area in (15, 16, 32, 33)]
     rows = compare_policy(plan, compiler, samples)
@@ -119,10 +117,10 @@ def test_salvage_crafting_windows_and_actions(store, ladder):
 
 def test_protected_currency_and_explicit_hide(store, ladder, game):
     plan = new_plan("Caster", "storm-caster")
-    plan["policy"]["campaign"]["currency"] = {
+    plan["policy"]["overrides"] = {"campaign": {"currency": {
         "always_show": {"bases": ["Orb of Transmutation"], "level": "on_the_way"},
         "hide": {"bases": ["Orb of Transmutation", "Orb of Augmentation"]},
-    }
+    }}}
     compiler = PlanCompiler(store, ladder, _prices, loot_policy.default_shared_policy())
     rows = compare_policy(plan, compiler, [
         _sample(make_item("Orb of Transmutation", game=game), 0.049, "Currency"),
@@ -164,60 +162,72 @@ def test_custom_precedence_and_legacy_compile(store, ladder, game, monkeypatch):
     assert rows[0]["disagreements"] == []
 
 
-def test_mapping_schema_shared_bands_and_pending_compiler(store, ladder):
+def test_mapping_bands_and_relative_waystone_floor(store, ladder):
     shared = {
-        "campaign": {"currency": {"highlight_at": {"value": 0.05, "unit": "exalted"}}},
         "mapping": {
             "waystones": {"relative_to_current": -1},
-            "tablets": {"rarities": ["Magic", "Rare"]},
-            "fragments": {"hide_below": {"value": 1, "unit": "exalted"}},
-            "uniques": {"detour_at": {"value": 0.1, "unit": "divine"}},
+            "tablets": {"rarities": ["Magic"]},
             "magic_tiers": [4, 5],
+            "magic_classes": ["Wands"],
             "exceptional": True,
-            "keep_search": {"entries": {"waystone-quantity": True}, "floors": {"pack-size": 55}},
-            "bands": [{"from": 15, "overrides": {
-                "currency": {"highlight_at": {"value": 2, "unit": "exalted"}},
-                "tablets": {"rarities": ["Rare"]},
-            }}],
+            "keep_search": {"entries": {"waystone-quantity": True}},
         },
     }
-    profile = {
-        "campaign": {},
-        "mapping": {"bands": [{"from": 16, "overrides": {
-            "crafting_bases": {"bases": ["Acrid Wand"], "min_item_level": 82},
-        }}]},
-    }
-    effective = loot_policy.effective_policy(profile, shared)
-    assert effective["mapping"]["currency"] == shared["campaign"]["currency"]
-    assert effective["mapping"]["bands"][0]["from"] == 15
-    assert effective["mapping"]["bands"][0]["to"] == 16
-    assert effective["mapping"]["bands"][1]["overrides"]["tablets"] == {"rarities": ["Rare"]}
-    assert effective["mapping"]["bands"][1]["overrides"]["crafting_bases"]["min_item_level"] == 82
-
+    plan = {"name": "Maps", "policy": {"overrides": {"mapping": {"bands": [
+        {"from": 6, "to": 11, "overrides": {"tablets": {"rarities": ["Rare"]}}},
+        {"from": 16, "overrides": {"tablets": {"rarities": ["Rare"]}}},
+    ]}}}}
     compiler = PlanCompiler(store, ladder, _prices, shared)
-    combined = {"name": "All stages", "policy": profile}
-    assert any("Mapping policy compilation" in warning for warning in compiler.compile(combined, write=False)["warnings"])
-    mapping = {"name": "Maps", "policy": {"mapping": profile["mapping"]}}
-    check_plan(mapping)
-    with pytest.raises(FilterError, match="mapping loot policy is not yet implemented"):
-        compiler.build(mapping)
-    examples = [
-        FilterItem("Waystones", "Waystone (Tier 15)", area_level=80, waystone_tier=15),
-        FilterItem("Precursor Tablets", "Precursor Tablet", rarity="Rare", area_level=80),
-        FilterItem("Wands", "Acrid Wand", rarity="Magic", area_level=80, item_level=82, unidentified_tier=5),
+    compiled, _, _ = compiler.build(plan)
+    for area, tablet_rarity in ((69, "Magic"), (70, "Rare"), (74, "Rare"), (75, "Magic"), (79, "Magic"), (80, "Rare")):
+        current = area - 64
+        assert evaluate(compiled, FilterItem("Waystones", "Waystone", area_level=area, waystone_tier=current - 1))["shown"]
+        assert not evaluate(compiled, FilterItem("Waystones", "Waystone", area_level=area, waystone_tier=current - 2))["shown"]
+        for rarity in ("Magic", "Rare"):
+            item = FilterItem("Precursor Tablets", "Test Tablet", rarity=rarity, area_level=area)
+            assert evaluate(compiled, item)["shown"] == (rarity == tablet_rarity)
+
+    samples = [
+        _sample(FilterItem("Wands", "Acrid Wand", rarity="Magic", area_level=80, unidentified_tier=4)),
+        _sample(FilterItem("Body Armours", "Rusted Cuirass", rarity="Rare", area_level=80, quality=25)),
+        *(_sample(FilterItem("Waystones", "Waystone", area_level=70, waystone_tier=tier)) for tier in (4, 5)),
     ]
-    rows = compare_policy(mapping, compiler, [_sample(item) for item in examples])
-    assert all(row["noOpinion"] == "mapping" and row["verdict"] is None for row in rows)
+    rows = compare_policy(plan, compiler, samples)
+    assert [row["tier"] for row in rows] == ["detour", "detour", "hidden", "detour"]
+    assert rows[-1]["searchMatches"] == ["keep"]
+    assert not any(row["disagreements"] for row in rows)
+    report = compiler.compile(plan, write=False)
+    assert any("keep-search overrides" in warning for warning in report["warnings"])
+
+
+def test_mapping_currency_stacks_and_single_currency_are_quiet(store, ladder, game):
+    plan = new_plan("Stack guard", "storm-caster")
+    prices = _prices(None)
+    prices["items"]["Orb of Transmutation"].update(exalted=0.01, divine=0.0001)
+    prices["items"]["Iron Ring"] = {"name": "Iron Ring", "category": "Fragments",
+                                    "exalted": 0.01, "divine": 0.0001, "volume": 100}
+    shared = loot_policy.default_shared_policy()
+    shared["mapping"]["fragments"] = {"hide_below": {"value": 1, "unit": "exalted"}}
+    compiler = PlanCompiler(store, ladder, lambda _: prices, shared)
+    for area in (70, 80):
+        samples = [
+            _sample(make_item({"base_type": name, "stack_size": count, "area_level": area}, game=game))
+            for name, count in (("Orb of Transmutation", 5), ("Orb of Transmutation", 1),
+                                ("Iron Ring", 5), ("Iron Ring", 1))
+        ]
+        rows = compare_policy(plan, compiler, samples)
+        assert [row["tier"] for row in rows] == ["quiet", "quiet", "quiet", "hidden"]
+        assert not any(row["disagreements"] for row in rows)
 
 
 @pytest.mark.parametrize("value, error", [
-    ({"campaign": {"currency": {"highlight_at": {"value": float("nan"), "unit": "exalted"}}}}, "nonnegative"),
+    ({"campaign": {}, "overrides": {"campaign": {"currency": {"hide_below": {"value": float("nan"), "unit": "exalted"}}}}}, "nonnegative"),
     ({"campaign": {"offhand": ["Wands"]}}, "offhand"),
     ({"campaign": {"defence": [{"allow": ["armour/quantum"]}]}}, "unknown defence"),
-    ({"mapping": {"bands": [{"from": 15, "overrides": {}}, {"from": 16, "overrides": {}}]}}, "without overlap"),
-    ({"mapping": {"waystones": {"min_tier": 14, "relative_to_current": -1}}}, "exactly one"),
-    ({"mapping": {"magic_tiers": [6]}}, "magic_tiers"),
-    ({"mapping": {"keep_search": {"floors": {"waystone-quantity": 9}}}}, "not a policy field"),
+    ({"overrides": {"mapping": {"bands": [{"from": 15, "overrides": {}}, {"from": 16, "overrides": {}}]}}}, "without overlap"),
+    ({"overrides": {"mapping": {"waystones": {"min_tier": 14, "relative_to_current": -1}}}}, "exactly one"),
+    ({"overrides": {"mapping": {"magic_tiers": [6]}}}, "magic_tiers"),
+    ({"overrides": {"mapping": {"keep_search": {"floors": {"waystone-quantity": 9}}}}}, "not a policy field"),
 ])
 def test_check_plan_validates_policy(value, error):
     with pytest.raises(FilterError, match=error):
@@ -267,7 +277,7 @@ def test_confidence_map_bands_and_base_coverage(store, ladder, game):
     ]
     rows = compare_policy(plan, compiler, samples)
     assert [row["tier"] for row in rows] == [
-        "quiet", "quiet", "hidden", "hidden", "hidden", "hidden", "hidden", "hidden", "quiet", "top", None,
+        "quiet", "quiet", "quiet", "quiet", "quiet", "quiet", "quiet", "quiet", "quiet", "top", None,
     ]
     assert rows[-1]["decidedByBase"] and rows[-1]["filter"]["style"]["SetFontSize"] == "41"
     assert all(not row["disagreements"] for row in rows), rows
@@ -302,7 +312,7 @@ def test_hourly_history_has_volume_and_time_guards():
 def test_wanted_expiry_and_unique_ambiguity(store, ladder, game):
     plan = new_plan("Wanted items", "storm-caster")
     plan["policy"]["wanted"] = [
-        {"class": "Wands", "rarity": "Rare", "min_item_level": 20, "until": "act:3", "note": "An upgrade"},
+        {"class": "Wands", "rarity": "Rare", "min_item_level": 20, "to": "act:3", "note": "An upgrade"},
         {"unique": "First Ring"},
     ]
     library = lambda: [{"name": name, "base": "Iron Ring"} for name in ("First Ring", "Second Ring")]  # noqa: E731
@@ -344,7 +354,7 @@ def test_relics_and_identified_jewellery(stash_repoe, tmp_path, ladder):
     ]
     rows = compare_policy(plan, compiler, samples)
     assert [row["tier"] for row in rows[:3]] == ["hidden", "detour", "on_the_way"]
-    assert [row["tier"] for row in rows[3:]] == ["on_the_way", "wanted", "wanted", "quiet", "on_the_way"], rows
+    assert [row["tier"] for row in rows[3:]] == ["quiet", "wanted", "wanted", "quiet", "on_the_way"], rows
     assert all(not row["disagreements"] for row in rows), rows
 
 
@@ -360,7 +370,7 @@ def test_shared_base_uniques_and_chance_search(store, ladder, game):
                       "divine": value, "exalted": value * 100}
         for row, value in zip(uniques, (0.001, 5))
     }
-    compiler = PlanCompiler(store, ladder, _prices, shared, history_source=lambda *_: {},
+    compiler = PlanCompiler(store, ladder, _prices, shared, history_source=lambda *_, **kwargs: {},
                             unique_source=lambda: uniques, stash_price_source=lambda *_: market)
     samples = [
         _sample(make_item({"base_type": "Iron Ring", "rarity": "Unique", "area_level": 75}, game=game)),
@@ -404,7 +414,7 @@ def test_map_collection_and_crafting_flows(store, ladder, game):
         "detour", "on_the_way", "detour", "on_the_way", "detour", "detour", "quiet", "on_the_way", "hidden",
         "detour", "hidden", "wanted", None, "wanted", "top",
     ]
-    for index, flow in ((2, "unidentified_jewellery"), (11, "reroll"), (13, "crafting")):
+    for index, flow in ((2, "unidentified"), (11, "reroll"), (13, "crafting")):
         assert flow in rows[index]["searchFlows"], rows[index]
     assert all(not row["disagreements"] for row in rows), rows
 
@@ -413,7 +423,7 @@ def test_store_copy_and_active_profile(tmp_path, monkeypatch):
     monkeypatch.setenv("POE2AGENT_HOME", str(tmp_path))
     monkeypatch.setenv("POE2AGENT_FILTER_DIR", str(tmp_path / "game-filters"))
     plans = PlanStore()
-    shared = {"campaign": {"currency": {"highlight_at": {"value": 0.2, "unit": "exalted"}}}}
+    shared = {"campaign": {"currency": {"ladder": [{"at": {"value": 0.2, "unit": "exalted"}, "tier": "detour"}]}}}
     plans.save_shared_policy(shared)
     plan = new_plan("Mage policy", "storm-caster", output="Mage filter", classes=["Staves", "Foci"])
     plans.save(plan)
@@ -423,7 +433,8 @@ def test_store_copy_and_active_profile(tmp_path, monkeypatch):
     assert clone["policy"]["campaign"]["weapons"] == ["Staves"]
     assert clone["policy"]["campaign"]["offhand"] == ["Foci"]
     assert "currency" not in clone["policy"]["campaign"]
-    assert plans.shared_policy() == shared
+    assert plans.shared_policy()["campaign"]["currency"]["ladder"] == shared["campaign"]["currency"]["ladder"]
+    assert plans.shared_policy()["mapping"]["bands"]
 
     config = paths.filter_dir() / "poe2_production_Config.ini"
     config.parent.mkdir(parents=True, exist_ok=True)
@@ -438,3 +449,83 @@ def test_store_copy_and_active_profile(tmp_path, monkeypatch):
     assert clone["policy"] == {"campaign": {"weapons": ["Wands"]}}
     edit_plan(clone, [{"op": "set", "field": "policy", "value": None}])
     assert "policy" not in clone
+
+def test_render_priced_legacy_matches_main(store, ladder, monkeypatch):
+    monkeypatch.setattr("poe2agent.filter_store._now", lambda: "2026-02-01T00:00:00Z")
+    (store.dir / "Golden base.filter").write_text("Show\n\tClass == \"Wands\"\n\tSetFontSize 30\n")
+    plan = {"name": "Priced legacy", "base": "Golden base", "rules": [
+        {"name": "worth", "action": "show", "price": {"min": 0.05, "unit": "exalted"},
+         "match": {"Class": ["Stackable Currency"]}, "style": "currency", "from": "act:2"},
+    ]}
+    snapshot = {"league": "Fixture", "fetched": "2026-02-01T00:00:00Z", "items": {
+        name: {"name": name, "category": "Currency", "exalted": value, "divine": value / 100}
+        for name, value in (("Orb of Transmutation", 0.049), ("Orb of Augmentation", 0.05), ("Divine Orb", 100))
+    }}
+    built, _, _ = PlanCompiler(store, ladder, lambda _: snapshot).build(plan)
+    golden = Path(__file__).parent / "fixtures" / "priced_legacy.filter"
+    assert built.render() == golden.read_text(encoding="utf-8")
+
+
+def test_overlapping_affix_names_cannot_count_as_two():
+    first, second = "Countess'", "Viscountess'"
+    raw = Filter.parse(f'Show\n\tHasExplicitMod >=2 "{first}" "{second}"\nHide\n')
+    item = FilterItem("Amulets", "Test", explicit_mods=[second])
+    assert evaluate(raw, item)["shown"]
+    assert loot_policy.unambiguous_affixes({first, second}, set()) == {second}
+    assert loot_policy.unambiguous_affixes({first}, {second}) == set()
+
+
+def test_dry_compile_and_searches_cannot_refresh_or_write(store, ladder, tmp_path, monkeypatch):
+    monkeypatch.setenv("POE2AGENT_HOME", str(tmp_path))
+
+    def unexpected(*_, **kwargs):
+        pytest.fail("read-only compilation attempted a refresh or write")
+
+    monkeypatch.setattr(economy, "_request", unexpected)
+    monkeypatch.setattr(economy_history, "record_prices", unexpected)
+    monkeypatch.setattr(economy_snapshots, "record_stash_prices", unexpected)
+    monkeypatch.setattr(loot_policy, "_unique_catalogue", unexpected)
+    compiler = PlanCompiler(store, ladder, shared_policy=loot_policy.default_shared_policy())
+    plan = new_plan("Read only", "storm-caster") | {"league": "Fixture"}
+    report = compiler.compile(plan, write=False)
+    searches = compile_policy_searches(plan, compiler, 70)
+    assert report["generatedRuleCount"]
+    assert searches["searches"]["keep"]
+    assert not (tmp_path / "prices").exists()
+    assert not economy_snapshots.db_path().exists()
+
+
+def test_live_stage_collapses_policy_without_calling_unique_library(ladder, monkeypatch):
+    def unexpected():
+        pytest.fail("The live stage called the Unique catalogue.")
+
+    monkeypatch.setattr(loot_policy, "_unique_catalogue", unexpected)
+    stage = FilterStage(use_settings=False)
+    stage._ladder = ladder
+    plan = new_plan("Stage probe", "storm-caster")
+    plan["policy"]["wanted"] = [{"unique": "Uncached Unique", "to": "act:2"}, {"class": "Wands"}]
+    early = stage._compute(plan["name"], 15, [plan])
+    later = stage._compute(plan["name"], 16, [plan])
+    assert early["active"] == ["Loot policy", "Uncached Unique"]
+    assert early["next"]["ends"] == ["Uncached Unique"]
+    assert later["active"] == ["Loot policy"]
+
+
+def test_schema_and_partial_shared_saves(tmp_path):
+    from jsonschema import Draft202012Validator
+    from poe2agent.loot_policy_schema import export_schemas
+
+    schemas = export_schemas()
+    for schema in schemas.values():
+        Draft202012Validator.check_schema(schema)
+    Draft202012Validator(schemas["shared"]).validate(loot_policy.default_shared_policy())
+    Draft202012Validator(schemas["policy"]).validate(new_plan("Caster", "storm-caster")["policy"])
+    store = PlanStore(tmp_path)
+    first = store.save_shared_policy({"confidence": {"min_volume": 30}})
+    second = store.save_shared_policy({"gems": {"min_gem_level": 21}})
+    assert second["confidence"]["min_volume"] == first["confidence"]["min_volume"] == 30
+    assert second["mapping"] == loot_policy.default_shared_policy()["mapping"]
+    assert second["gems"]["min_gem_level"] == 21
+    assert second["gems"]["lineage_wanted_at"] == loot_policy.default_shared_policy()["gems"]["lineage_wanted_at"]
+    with pytest.raises(FilterError, match="not a policy field"):
+        check_plan({"name": "Wrong owner", "policy": {"campaign": {"currency": {}}}})

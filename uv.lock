@@ -398,6 +398,7 @@ name = "poe2-agent"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "jsonschema" },
     { name = "mcp" },
     { name = "platformdirs" },
     { name = "pyyaml" },
@@ -412,6 +413,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "jsonschema", specifier = ">=4.26,<5" },
     { name = "mcp", specifier = ">=2.3,<3" },
     { name = "platformdirs", specifier = ">=4" },
     { name = "pyyaml", specifier = ">=6" },

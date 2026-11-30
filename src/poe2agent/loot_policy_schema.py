@@ -1,0 +1,135 @@
+"""JSON Schema for the shared settings and each plan's loot policy."""
+
+from __future__ import annotations
+
+from copy import deepcopy
+from functools import cache
+
+from jsonschema import Draft202012Validator
+
+from . import loot_policy as policy
+from .filters import FilterError, RARITIES
+from .library import MAX_WAYSTONE_TIER
+
+TEXT = {"type": "string", "minLength": 1}
+BOOL = {"type": "boolean"}
+MILESTONE = {"anyOf": [{"type": "integer", "minimum": 1}, TEXT]}
+
+
+def choice(values):
+    return {"enum": list(values)}
+
+
+def integer(minimum, maximum):
+    return {"type": "integer", "minimum": minimum, "maximum": maximum}
+
+
+def array(items):
+    return {"type": "array", "items": items}
+
+
+def obj(properties, *required):
+    return {"type": "object", "properties": properties, "additionalProperties": False,
+            **({"required": list(required)} if required else {})}
+
+
+def record(values):
+    return {"type": "object", "propertyNames": TEXT, "additionalProperties": values}
+
+
+LEVEL = choice(policy.SHOW_LEVELS)
+RARITY = choice(RARITIES)
+NAMES = array(TEXT)
+WINDOW = {"from": MILESTONE, "to": MILESTONE}
+ITEM_LEVEL = integer(1, 100)
+WORTH = obj({"value": {"type": "number", "minimum": 0}, "unit": choice(policy.economy.UNITS)}, "value", "unit")
+WANTED = array({
+    **obj({**{key: TEXT for key in ("base", "class", "unique", "currency")}, "rarity": RARITY,
+           "min_item_level": ITEM_LEVEL, **WINDOW, "note": {"type": "string"}}),
+    "oneOf": [{"required": [key]} for key in ("base", "class", "unique", "currency")],
+})
+CURRENCY = obj({
+    "ladder": array(obj({"at": WORTH, "tier": LEVEL}, "at", "tier")),
+    "hide_below": WORTH,
+    "always_show": obj({"bases": NAMES, "classes": NAMES, "level": LEVEL}),
+    "hide": obj({"bases": NAMES, "classes": NAMES}),
+})
+MAPPING_VALUES = {
+    "waystones": {
+        **obj({"min_tier": integer(1, MAX_WAYSTONE_TIER),
+               "relative_to_current": integer(1 - MAX_WAYSTONE_TIER, MAX_WAYSTONE_TIER - 1)}),
+        "oneOf": [{"required": [key]} for key in ("min_tier", "relative_to_current")],
+    },
+    "tablets": obj({"rarities": array(RARITY)}, "rarities"),
+    "fragments": obj({"hide_below": WORTH}, "hide_below"),
+    "uniques": obj({"detour_at": WORTH}, "detour_at"),
+    "currency": CURRENCY,
+    "magic_tiers": array(integer(1, 5)),
+    "magic_classes": NAMES,
+    "exceptional": BOOL,
+    "keep_search": obj({"entries": record(BOOL), "floors": record(integer(1, policy.mapping_mods.PROPERTY_LIMIT - 1))}),
+}
+SHARED_FIELDS = {
+    "campaign": obj({"currency": CURRENCY, "levels": obj(dict.fromkeys(policy.DEFAULT_GROUP_LEVELS, LEVEL))}),
+    "mapping": obj({**MAPPING_VALUES, "bands": array(obj({
+        "from": integer(1, MAX_WAYSTONE_TIER), "to": integer(2, MAX_WAYSTONE_TIER + 1),
+        "overrides": obj(MAPPING_VALUES),
+    }, "from", "overrides"))}),
+    "confidence": obj({"min_volume": integer(0, 10**9), "min_listings": integer(0, 10**9),
+                       "history_hours": integer(1, 720)}),
+    "relics": obj({"rarities": array(RARITY), "unique_detour_at": WORTH, "levels": obj(dict.fromkeys(RARITIES, LEVEL))}),
+    "jewels": obj({"levels": obj({"Magic": LEVEL, "Rare": LEVEL})}),
+    "unidentified": obj({"rules": array(obj({
+        "item_tier": integer(1, 5), "tier": LEVEL, "classes": NAMES, "rarities": array(choice(["Magic", "Rare"])),
+    }, "item_tier", "tier"))}),
+    "gems": obj({"min_gem_level": ITEM_LEVEL, "lineage_wanted_at": WORTH}),
+    "gold": obj({"large_stack": integer(1, 1000000), "quiet_from": MILESTONE}),
+    "flasks_and_charms": obj({"quality": ITEM_LEVEL, "hide_from": MILESTONE, "bases": NAMES}),
+    "chance_bases": obj({"always_include": record(TEXT), "detour_at": WORTH, "on_the_way_at": WORTH}),
+    "crafting_bases": obj({"min_item_level": ITEM_LEVEL, "add": NAMES, "remove": NAMES,
+                           "armour_implicits": NAMES, **WINDOW}),
+    "reroll_bases": array(obj({"class": TEXT, "target_mod": TEXT, "bands": array(obj({
+        **WINDOW, "min_item_level": ITEM_LEVEL, "level": LEVEL, "rare_level": LEVEL, "hide_lower_item_levels": BOOL,
+    }, "min_item_level"))}, "class", "target_mod", "bands")),
+    "jewellery": obj({
+        "bases": record(LEVEL), "counts": obj(dict.fromkeys(policy.JEWELLERY_COUNTS, integer(1, 6))),
+        "wanted_mods": array(obj({
+            "class": TEXT, "text": TEXT, "min_tier": integer(1, 20), "chase": BOOL,
+            "source": choice(["ordinary", "breach"]), "include_second_above": ITEM_LEVEL,
+            "archetype": choice(["caster", "attack", "minion", "defence"]),
+        }, "class", "text")),
+    }),
+}
+SCHEMAS = {
+    "shared": obj({**SHARED_FIELDS, "wanted": WANTED}),
+    "policy": {
+        **obj({
+            "campaign": obj({
+                "weapons": NAMES, "offhand": array(choice(policy.OFFHANDS)),
+                "defence": array(obj({**WINDOW, "allow": NAMES}, "allow")),
+                **{key: obj({**WINDOW, "action": choice(policy.ACTIONS)}, "action") for key in ("rares", "crafting")},
+            }),
+            "wanted": WANTED,
+            "overrides": obj(SHARED_FIELDS),
+        }),
+        "anyOf": [{"required": ["campaign"]}, {"required": ["overrides"],
+                   "properties": {"overrides": {"required": ["mapping"]}}}],
+    },
+}
+
+
+def export_schemas() -> dict:
+    return deepcopy({name: {"$schema": "https://json-schema.org/draft/2020-12/schema", **schema}
+                     for name, schema in SCHEMAS.items()})
+
+
+@cache
+def _validator(name: str) -> Draft202012Validator:
+    return Draft202012Validator(SCHEMAS[name])
+
+
+def validate_document(name: str, value) -> None:
+    error = next(_validator(name).iter_errors(value), None)
+    if error is not None:
+        path = ".".join(map(str, error.absolute_path))
+        raise FilterError(f"{name}{'.' + path if path else ''}: {error.message}")

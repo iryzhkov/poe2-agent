@@ -88,13 +88,13 @@ def _result(decisions, overrides, item: FilterItem, bases: list[str], defences: 
 
 def _base_cases(item_class: str, decisions, bases: list[str]) -> list[tuple[tuple[str, ...], list[str]]]:
     if item_class.lower() == policy.CURRENCY.lower() and any(
-        rule["name"].startswith("policy-currency-hide-") for rule, _ in decisions
+        rule.get("kind") == "currency_hide" for rule, _ in decisions
     ):
         # Currency has one unmodified base name on its own line. General equipment
         # can display magic affixes, and matching another line cannot prove its base.
-        selectors = ("policy-gold", "policy-currency-protected-bases-", "policy-currency-hide-bases-")
+        selectors = {"gold", "currency_protected", "currency_hide"}
         exceptions = sorted({
-            name for rule, block in decisions if rule["name"].startswith(selectors)
+            name for rule, block in decisions if rule.get("kind") in selectors
             for line in block.conditions if line.keyword == "BaseType" for name in line.values
         })
         if exceptions:
@@ -110,7 +110,7 @@ def _base_cases(item_class: str, decisions, bases: list[str]) -> list[tuple[tupl
 
 def _special_possible(special, item: FilterItem, base_classes: dict[str, str]) -> bool:
     for rule, block in special:
-        if rule["action"] == "hide" or rule["name"].startswith("policy-unidentified-jewellery-"):
+        if rule["action"] == "hide" or rule.get("kind") in {"unidentified", "waystone"}:
             continue
         if not all(condition_holds(line, item) for line in block.conditions if line.keyword in {"Class", "Rarity"}):
             continue
@@ -151,7 +151,7 @@ def _chance_cards(special, overrides) -> Iterable[str]:
     if overrides:
         return
     for rule, block in special:
-        if not rule["name"].startswith("policy-chance-"):
+        if rule.get("kind") != "chance":
             continue
         names = next(line.values for line in block.conditions if line.keyword == "BaseType")
         item_level = next(line.values[0] for line in block.conditions if line.keyword == "ItemLevel")
@@ -167,11 +167,9 @@ def _targeted_cards(special, overrides, game: GameItems) -> dict[str, list[str]]
         return {}
     flows = defaultdict(list)
     for rule, block in special:
-        flow = rule.get("flow")
-        name = rule["name"]
-        if rule["action"] == "hide" or (not flow and not name.startswith(
-            ("policy-unidentified-jewellery-", "policy-flasks-quality")
-        )):
+        flow = rule["kind"]
+        if rule["action"] == "hide" or flow not in {"crafting", "reroll", "unidentified", "waystone",
+                                                   "flask_quality", "exceptional"}:
             continue
         lines = {line.keyword: line for line in block.conditions}
         rank = lines.get("Rarity")
@@ -187,15 +185,23 @@ def _targeted_cards(special, overrides, game: GameItems) -> dict[str, list[str]]
         if "UnidentifiedItemTier" in lines:
             tier, = lines["UnidentifiedItemTier"].values
             terms.append(rf"^Unidentified \(Tier {tier}\)$")
-            flow = "unidentified_jewellery"
-        if name.startswith("policy-flasks-quality-"):
+            flow = "unidentified"
+        if "Quality" in lines:
             minimum, = lines["Quality"].values
-            terms.append(rf"^Quality: \+?{_at_least(int(minimum), 99)}%")
+            threshold = int(minimum) + int(lines["Quality"].op == ">")
+            terms.append(rf"^Quality: \+?{_at_least(threshold, 999)}%")
+        if "Sockets" in lines:
+            minimum, = lines["Sockets"].values
+            terms.append(rf"^Sockets: (?:\S+ ){{{int(minimum) - 1}}}\S")
+        if "WaystoneTier" in lines:
+            minimum, = lines["WaystoneTier"].values
+            terms.append(rf"^Waystone Tier: {_at_least(int(minimum))}$")
+        if flow == "flask_quality":
             flow = "flasks_and_charms"
         # The ordinary crafting card already covers exceptional bases. A Magic
         # name with affixes cannot identify every base safely across the catalogue.
         if "BaseType" in lines:
-            if "exceptional" in name or "Magic" in rank.values:
+            if rank is not None and "Magic" in rank.values:
                 continue
             for base_name in lines["BaseType"].values:
                 if (base := game.base(base_name)) is not None:
@@ -236,10 +242,10 @@ def _compile_searches(compiled: Filter | None, ranges: list[dict], game: GameIte
         [line for line in rule_block(rule, None, None).conditions if line.keyword in {"Class", "Rarity"}]
         for rule in rules if not rule.get("generated") and not rule.get("continue")
     ]
-    special = [(rule, block) for rule, block in decisions if rule.get("wanted")
-               or rule.get("flow") or rule["name"].startswith(
-                   ("policy-chance-", "policy-flasks-quality", "policy-unidentified-jewellery-"))
-               or any(line.keyword == "HasExplicitMod" for line in block.conditions)]
+    special_kinds = {"wanted", "crafting", "crafting_exceptional", "reroll", "chance", "flask_quality",
+                     "unidentified", "waystone", "exceptional", "affix"}
+    special = [(rule, block) for rule, block in decisions if rule.get("kind") in special_kinds
+               and not (rule["kind"] == "waystone" and rule["action"] == "hide")]
     decisions = [(rule, block) for rule, block in decisions if (rule, block) not in special]
     wanted_cards.extend(_wanted_cards(special, overrides, game, area_level))
     targeted = _targeted_cards(special, overrides, game)
@@ -289,9 +295,12 @@ def _compile_searches(compiled: Filter | None, ranges: list[dict], game: GameIte
         for (verdict, terms), rarities in outcomes.items():
             rarity_names = [name for rarity in rarities for name in (NORMAL_SEARCH if rarity == "Normal" else (rarity,))]
             rarity_terms = () if tuple(rarities) == RARITIES else (f"^Rarity: ({_or(rarity_names)})$",)
-            if verdict in ("salvage", "sell") and item_class in policy.JEWELLERY_CLASSES:
+            if verdict in ("salvage", "sell"):
+                probe = FilterItem(item_class, "")
                 tiers = sorted({line.values[0] for _, block in special for line in block.conditions
-                                if line.keyword == "UnidentifiedItemTier"})
+                                if line.keyword == "UnidentifiedItemTier" and all(
+                                    condition_holds(gate, probe) for gate in block.conditions if gate.keyword == "Class"
+                                )})
                 if tiers:
                     terms = (*terms, rf"!^Unidentified \(Tier ({_or(tiers)})\)$")
             groups[verdict, (*rarity_terms, *terms)].append(item_class)
@@ -311,8 +320,6 @@ def compile_policy_searches(plan: dict, compiler: PlanCompiler, area_level: int)
     """
     if "policy" not in plan:
         raise FilterError("The plan has no loot policy.")
-    if "campaign" not in plan["policy"]:
-        return _compile_searches(None, [], compiler.store.game, area_level)
     compiled, ranges, _ = compiler.build(plan)
     return _compile_searches(compiled, ranges, compiler.store.game, area_level)
 
@@ -352,12 +359,8 @@ def compare_policy(plan: dict, compiler: PlanCompiler, samples: Iterable[PolicyS
     """Return JSON-ready verdict, simulation and search results for each sample."""
     if "policy" not in plan:
         raise FilterError("The plan has no loot policy.")
-    if "campaign" in plan["policy"]:
-        built, ranges, _ = compiler.build(plan)
-        compiled = Filter.parse(built.render())
-    else:
-        ranges = compiler.ranges(plan)
-        compiled = None
+    built, ranges, _ = compiler.build(plan)
+    compiled = Filter.parse(built.render())
     generated = {entry["rule"]["name"]: entry["rule"] for entry in ranges if entry["rule"].get("generated")}
     custom = {entry["rule"]["name"] for entry in ranges if not entry["rule"].get("generated")}
     decisions = policy.decision_blocks(list(generated.values()))
@@ -371,14 +374,7 @@ def compare_policy(plan: dict, compiler: PlanCompiler, samples: Iterable[PolicyS
         searches = searches_by_level[area]
         matches, reason = _search_outcome(searches, sample.lines)
         simulation = evaluate(compiled, item) if compiled is not None else None
-        reading = (compiler.unique_prices.get(item.base_type) if item.rarity == "Unique"
-                   else compiler.policy_prices.get(item.base_type))
-        if item.rarity == "Normal" and item.base_type in compiler.chance_prices:
-            reading = {**(reading or {}), **compiler.chance_prices[item.base_type]}
-        price = sample.price if sample.price is not None else reading
-        if isinstance(price, (int, float)) and item.base_type in compiler.policy_prices:
-            price = {**compiler.policy_prices[item.base_type], "exalted": price}
-        expected = policy.policy_decision(decisions, item, price) if compiled is not None else None
+        expected = policy.policy_decision(decisions, item, sample.price, reading_for=compiler.reading_for)
         if expected is None:
             rows.append({
                 "item": item.name, "areaLevel": area, "verdict": None, "visibility": None,

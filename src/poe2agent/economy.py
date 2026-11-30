@@ -198,20 +198,32 @@ def details(league: str, kind: str, details_id: str, max_age: int = CACHE_SECOND
     return _get(f"{BASE_URL}/economy/exchange/current/details?{query}", details_cache_name(league, kind, details_id), max_age, stale_ok)
 
 
-def prices(league: str | None = None, types: list[str] | None = None, max_age: int = CACHE_SECONDS, stale_ok: bool = True) -> dict[str, Any]:
+def prices(league: str | None = None, types: list[str] | None = None, max_age: int = CACHE_SECONDS,
+           stale_ok: bool = True, *, cache_only: bool = False) -> dict[str, Any]:
     """Prices of every item in the given categories, in Divine, Exalted and Chaos Orbs.
 
     "observed" gives, per category, when the response its prices came from was fetched from
     poe.ninja (it may come from the cache), and "ratesObserved" the same for the Divine Orb rates;
     "fetched" is the oldest of those.
     """
-    league = league or default_league(max_age)
+    if not league:
+        try:
+            league = default_league(max_age, cache_only=True) if cache_only else default_league(max_age)
+        except RuntimeError:
+            if not cache_only:
+                raise
+            league = ""
     rates: dict[str, float] = {}
     rates_observed: str | None = None
     observed: dict[str, str] = {}
     items: dict[str, dict[str, Any]] = {}
     for kind in types or list(FILTER_TYPES):
-        data = overview(league, kind, max_age, stale_ok)
+        if cache_only:
+            data = _cached_json(overview_cache_name(league, kind))
+            if not data:
+                continue
+        else:
+            data = overview(league, kind, max_age, stale_ok)
         observed[kind] = utc_stamp(fetched_at(overview_cache_name(league, kind)) or time.time())
         core = data.get("core", {})
         if not rates and core.get("rates"):
@@ -246,12 +258,13 @@ def prices(league: str | None = None, types: list[str] | None = None, max_age: i
         "ratesObserved": rates_observed,
         "items": items,
     }
-    try:  # keep a daily point in the league archive; never let that break a price lookup
-        from . import economy_history
+    if not cache_only:
+        try:  # keep a daily point in the league archive; never let that break a price lookup
+            from . import economy_history
 
-        economy_history.record_prices(snapshot)
-    except Exception:  # noqa: BLE001 - the archive is a side effect
-        pass
+            economy_history.record_prices(snapshot)
+        except Exception:  # noqa: BLE001 - the archive is a side effect
+            pass
     return snapshot
 
 
@@ -261,7 +274,14 @@ UNIQUE_TYPES = (
 )
 
 
-def stash_unique_prices(league: str, rates: dict) -> dict[str, dict]:
+def _cached_json(name: str) -> dict:
+    try:
+        return json.loads((_cache_dir() / name).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def stash_unique_prices(league: str, rates: dict, *, cache_only: bool = False) -> dict[str, dict]:
     """Unique values grouped later by BaseType, which is all the ground filter can see."""
     items = {}
     divine_rate = rates.get("exalted per divine")
@@ -270,7 +290,8 @@ def stash_unique_prices(league: str, rates: dict) -> dict[str, dict]:
         query = urllib.parse.urlencode({"league": league, "type": category})
         cache_name = overview_cache_name(league, f"stash-{category}")
         try:
-            data = _get(f"{BASE_URL}/economy/stash/current/item/overview?{query}", cache_name, CACHE_SECONDS)
+            data = (_cached_json(cache_name) if cache_only else
+                    _get(f"{BASE_URL}/economy/stash/current/item/overview?{query}", cache_name, CACHE_SECONDS))
         except (OSError, ValueError, FetchError):
             continue
         for row in data.get("lines", []):

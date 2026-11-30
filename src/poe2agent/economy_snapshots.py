@@ -145,9 +145,11 @@ def recent_good_prices(league: str, hours: int, min_volume: float, *, now: float
                        stash: bool = False) -> dict[str, dict]:
     """Median liquid observations within the window, using each row's own Divine exchange rate."""
     end = time.time() if now is None else now
-    with _connect(create=False) as connection:
-        if connection is None:
-            return {}
+    path = db_path()
+    if not path.is_file():
+        return {}
+    with contextlib.closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=30)) as connection:
+        connection.row_factory = sqlite3.Row
         rows = connection.execute(
             """SELECT name, category, item_id, value_exalted, divine_rate FROM prices
                WHERE league = ? AND resolution = 'hourly' AND fetched_at BETWEEN ? AND ?

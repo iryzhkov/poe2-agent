@@ -91,10 +91,14 @@ def computed_bases(game, wanted_implicits: list[str], additions=()) -> dict[str,
             for key, names in sorted(by_class.items())}
 
 
-def crafting_rules(config: dict, campaign: dict, game) -> list[dict]:
+def crafting_rules(config: dict, campaign: dict, game, resolve) -> list[dict]:
     if not config or game is None:
         return []
     min_level = config.get("min_item_level", 82)
+    start = resolve(config["from"]) if "from" in config else eligible_area(min_level)
+    end = resolve(config["to"]) if "to" in config else None
+    if end is not None and end <= start:
+        raise FilterError("crafting_bases.to must follow crafting_bases.from.")
     computed = computed_bases(game, config.get("armour_implicits", []), config.get("add", []))
     removed = set(config.get("remove", []))
     selected = (set(config.get("add", [])) | {base["name"] for bases in computed.values() for base in bases}) - removed
@@ -120,12 +124,12 @@ def crafting_rules(config: dict, campaign: dict, game) -> list[dict]:
             for key, amount in (("Quality", 21), ("Sockets", sockets)):
                 exceptional.append(policy.make_rule(
                     f"crafting-exceptional-{len(exceptional)}", {**match, key: f">= {amount}"},
-                    eligible_area(min_level), None, category="high_tier_or_exceptional",
-                    level="top" if preferred else "wanted", rarity=rank, flow="crafting",
+                    start, end, category="high_tier_or_exceptional",
+                    level="top" if preferred else "wanted", rarity=rank, kind="crafting_exceptional",
                 ))
             ordinary.append(policy.make_rule(
-                f"crafting-base-{len(ordinary)}", match, eligible_area(min_level), None,
-                category="crafting_bases", level="wanted" if preferred else "detour", rarity=rank, flow="crafting",
+                f"crafting-base-{len(ordinary)}", match, start, end,
+                category="crafting_bases", level="wanted" if preferred else "detour", rarity=rank, kind="crafting",
             ))
     return [*exceptional, *ordinary]
 
@@ -145,28 +149,35 @@ def reroll_rules(config: list[dict], resolve, game) -> tuple[list[dict], list[di
         relevant = [(mod["required_level"], mod["name"]) for mod_id, mod in modifiers.items()
                     if re.fullmatch(re.escape(target) + r"\d*", mod_id) and mod.get("name")
                     and mod.get("required_level", 0) >= entry["bands"][0]["min_item_level"]]
+        names = policy.unambiguous_affixes({name for _, name in relevant},
+                                          {mod["name"] for mod in modifiers.values() if mod.get("name")})
         for order, (required_level, name) in enumerate(sorted(set(relevant), reverse=True)):
+            if name not in names:
+                continue
             for rarity in ("Magic", "Rare"):
                 level = "wanted" if order == 0 else "detour"
                 rules.append(policy.make_rule(
                     f"reroll-existing-{index}-{order}-{rarity.lower()}",
                     {**match, "Identified": True, "Rarity": rarity, "ItemLevel": f">= {required_level}",
                      "HasExplicitMod": {"op": ">=", "values": [1, name]}},
-                    1, None, category="wanted_gear", level=level, rarity=rarity,
+                    1, None, category="wanted_gear", level=level, rarity=rarity, kind="affix",
                 ))
         for n, (band, start) in enumerate(zip(entry["bands"], starts)):
-            end = starts[n + 1] if n + 1 < len(starts) else None
+            next_start = starts[n + 1] if n + 1 < len(starts) else None
+            end = resolve(band["to"]) if "to" in band else next_start
+            if end is not None and (end <= start or (next_start is not None and end > next_start)):
+                raise FilterError("reroll_bases bands must be nonempty and cannot overlap.")
             min_level = band["min_item_level"]
             for rarity in ("Normal", "Magic", "Rare"):
                 level = band.get("rare_level", "detour") if rarity == "Rare" else band.get("level", "on_the_way")
                 rules.append(policy.make_rule(
                     f"reroll-base-{index}-{n}-{rarity.lower()}",
                     {**match, "Rarity": rarity, "ItemLevel": f">= {min_level}"}, start, end,
-                    category="crafting_bases", level=level, rarity=rarity, flow="reroll",
+                    category="crafting_bases", level=level, rarity=rarity, kind="reroll",
                 ))
-            if band.get("hide_below"):
+            if band.get("hide_lower_item_levels"):
                 hides.append(policy.make_rule(
                     f"reroll-hide-{index}-{n}", {**match, "Rarity": "<= Rare", "ItemLevel": f"< {min_level}"},
-                    start, end, action="hide", flow="reroll",
+                    start, end, action="hide", kind="reroll",
                 ))
     return rules, hides

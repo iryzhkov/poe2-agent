@@ -76,7 +76,7 @@ STYLE_PRESETS: dict[str, dict[str, str]] = {
         "MinimapIcon": "0 Brown Star",
     },
     "gem": {"SetFontSize": "38", "SetTextColor": "20 240 240 255", "SetBorderColor": "20 240 240 255", "PlayEffect": "Cyan Temp"},
-    "salvage": {"SetFontSize": "34", "SetBorderColor": "105 205 140 255"},
+    "salvage": loot_policy_styles.filter_style("salvage", "on_the_way"),
     "minor": {"SetFontSize": "32"},
     "quiet": {"SetFontSize": "26", "DisableDropSound": ""},
     "none": {},
@@ -146,6 +146,13 @@ class GameItems:
                 }
             )
         return out
+
+    @cached_property
+    def stackable_base_names(self) -> set[str]:
+        return {
+            base["name"] for base in self._data[0].values()
+            if base.get("name") and ((base.get("properties") or {}).get("stack_size") or 0) > 1
+        }
 
     @cached_property
     def base_names(self) -> set[str]:
@@ -700,9 +707,11 @@ class PlanStore:
         except json.JSONDecodeError as exc:
             raise FilterError(f"Invalid shared loot policy in {path.name}: {exc.msg}.") from exc
         loot_policy.validate_shared_policy(policy)
-        return policy
+        return loot_policy.merge_shared(loot_policy.default_shared_policy(), policy)
 
     def save_shared_policy(self, policy: dict) -> dict:
+        loot_policy.validate_shared_policy(policy)
+        policy = loot_policy.merge_shared(self.shared_policy(), policy)
         loot_policy.validate_shared_policy(policy)
         self.dir.mkdir(parents=True, exist_ok=True)
         with NamedTemporaryFile(mode="w", dir=self.dir, encoding="utf-8", delete=False) as output:
@@ -912,29 +921,49 @@ class PlanCompiler:
         self._shared_policy = shared_policy
         self.history_source = history_source
         self.unique_source = unique_source
-        self.stash_price_source = stash_price_source or (economy.stash_unique_prices if price_source is None else None)
+        self.stash_price_source = stash_price_source
+        self._default_stash_prices = price_source is None
         self.policy_prices: dict[str, dict] = {}
         self.unique_prices: dict[str, dict] = {}
         self.chance_prices: dict[str, dict] = {}
         self.policy_block_count = 0
         self._compiled_shared: dict | None = None
-        self.price_source = price_source or (lambda league: economy.prices(league))
-        self.policy_price_source = price_source or (lambda league: economy.prices(
-            league, types=[*economy.FILTER_TYPES, "LineageSupportGems"]
-        ))
+        self.price_source = price_source
+        self._allow_refresh = False
+        self._known_uniques: list[dict] | None = None
         self.price_notes: list[dict[str, Any]] = []
 
-    def _priced(self, rule: dict[str, Any], plan: dict[str, Any], snapshots: dict[Any, Any]) -> dict[str, Any] | None:
+    def reading_for(self, worth: dict, name: str | None = None, override=None) -> dict:
+        if worth.get("unique_base"):
+            prices = self.unique_prices
+        elif "chance" in worth:
+            prices = self.chance_prices
+        else:
+            prices = self.policy_prices
+        if name is None:
+            return prices
+        reading = prices.get(name, {})
+        if isinstance(override, dict):
+            return {**reading, **override}
+        if override is not None:
+            return {**reading, "source": reading.get("source", "live"), "exalted": override}
+        return reading
+
+    def _priced(self, rule: dict[str, Any], plan: dict[str, Any], snapshots: dict[Any, Any],
+                policy_snapshot: dict | None = None) -> dict[str, Any] | None:
         """A price rule turned into an ordinary rule on the base types in its price range, or None if none are."""
         price = rule["price"]
         league = plan.get("league")
-        if league not in snapshots:
-            snapshots[league] = self.price_source(league)
-        snapshot = snapshots[league]
+        if rule.get("generated") and policy_snapshot is not None:
+            snapshot = policy_snapshot
+        else:
+            if league not in snapshots:
+                snapshots[league] = self._snapshot(league, policy=False)
+            snapshot = snapshots[league]
         unit = price.get("unit", "exalted")
         if rule.get("generated"):
-            values = self.unique_prices if price.get("unique_base") else self.chance_prices if "chance" in price else self.policy_prices
-            chosen = [item for name, item in values.items() if loot_policy.price_matches(price, item, name)]
+            chosen = [item for name, item in self.reading_for(price).items()
+                      if loot_policy.price_matches(price, item, name)]
             chosen.sort(key=lambda item: (-item.get("divine", 0), item["name"]))
         else:
             chosen = economy.select(snapshot, price.get("min"), price.get("max"), unit, price.get("categories"))
@@ -960,6 +989,12 @@ class PlanCompiler:
         priced = dict(rule)
         priced["match"] = {**(rule.get("match") or {}), "BaseType": {"op": "==", "values": names}}
         return priced
+
+    def _snapshot(self, league: str | None, *, policy: bool) -> dict:
+        if self.price_source is not None:
+            return self.price_source(league)
+        types = [*economy.FILTER_TYPES, "LineageSupportGems"] if policy else None
+        return economy.prices(league, types=types, cache_only=not self._allow_refresh)
 
     def _policy_prices(self, snapshot: dict, base: Filter, confidence: dict) -> dict[str, dict]:
         observed = {item["name"]: item for item in snapshot["items"].values()}
@@ -987,25 +1022,53 @@ class PlanCompiler:
             current[name] = {"name": name, "source": "fixed", "level": level}
         return current
 
+    def _catalogue(self) -> list[dict]:
+        if self._known_uniques is not None:
+            return self._known_uniques
+        if self.unique_source is not None:
+            self._known_uniques = self.unique_source()
+            return self._known_uniques
+        cache = paths.home() / "loot-unique-catalogue.json"
+        if self._allow_refresh:
+            try:
+                data = loot_policy._unique_catalogue()
+            except Exception:
+                # A local PoB installation is optional. A cached catalogue
+                # can still resolve a requested Unique.
+                pass
+            else:
+                cache.parent.mkdir(parents=True, exist_ok=True)
+                with NamedTemporaryFile(mode="w", encoding="utf-8", dir=cache.parent, delete=False) as output:
+                    temporary = Path(output.name)
+                    json.dump(data, output)
+                try:
+                    os.replace(temporary, cache)
+                finally:
+                    temporary.unlink(missing_ok=True)
+                self._known_uniques = data
+                return data
+        try:
+            self._known_uniques = json.loads(cache.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            self._known_uniques = []
+        return self._known_uniques
+
     def _prepare_uniques(self, snapshot: dict, base: Filter, shared: dict, plan: dict) -> None:
         effective = loot_policy.effective_policy(plan["policy"], shared)
         league, rates = snapshot["league"], snapshot.get("rates", {})
-        observed = self.stash_price_source(league, rates) if self.stash_price_source else {}
-        if self.stash_price_source:
+        if self.stash_price_source is not None:
+            observed = self.stash_price_source(league, rates)
+        elif self._default_stash_prices:
+            observed = economy.stash_unique_prices(league, rates, cache_only=not self._allow_refresh)
+        else:
+            observed = {}
+        if self._allow_refresh:
             economy_snapshots.record_stash_prices(league, observed, rates.get("exalted per divine"))
         confidence = effective["confidence"]
-        previous = economy_snapshots.recent_good_prices(
+        previous = self.history_source(
             league, confidence["history_hours"], confidence["min_listings"], stash=True,
-        ) if self.stash_price_source else {}
-        catalogue = self.unique_source
-        if catalogue is None and self.stash_price_source:
-            catalogue = loot_policy._unique_catalogue
-        known = []
-        if catalogue is not None:
-            try:
-                known = catalogue()
-            except Exception:  # Optional PoB data; leave incomplete bases at the minimum tier.
-                known = []
+        ) if self._default_stash_prices or self.stash_price_source else {}
+        known = self._catalogue() if self._default_stash_prices or self.unique_source is not None else []
         sources = {row["name"]: row for row in known}
         for name, row in {**previous, **observed}.items():
             sources.setdefault(name, {"name": name, "base": row["base"], "source": "unverified"})
@@ -1082,7 +1145,7 @@ class PlanCompiler:
         out = []
         if "policy" in plan and shared is None:
             shared = self.shared_policy()
-        for rule in plan_rules(plan, milestones, shared, game=self.store.game, catalogue=self.unique_source):
+        for rule in plan_rules(plan, milestones, shared, game=self.store.game, catalogue=self._catalogue):
             if rule.get("disabled"):
                 continue
             start, end = milestones.level(rule.get("from")), milestones.level(rule.get("to"))
@@ -1099,10 +1162,16 @@ class PlanCompiler:
             )
         return out
 
-    def build(self, plan: dict[str, Any]) -> tuple[Filter, list[dict[str, Any]], dict[str, Any]]:
+    def build(self, plan: dict[str, Any], *, write: bool = False) -> tuple[Filter, list[dict[str, Any]], dict[str, Any]]:
+        self._allow_refresh = write
+        self._known_uniques = None
+        try:
+            return self._build(plan)
+        finally:
+            self._allow_refresh = False
+
+    def _build(self, plan: dict[str, Any]) -> tuple[Filter, list[dict[str, Any]], dict[str, Any]]:
         check_plan(plan)
-        if "policy" in plan and "campaign" not in plan["policy"]:
-            raise FilterError("Compiling a mapping loot policy is not yet implemented.")
         self._compiled_shared = self.shared_policy() if "policy" in plan else None
         ranges = self.ranges(plan, shared=self._compiled_shared)
         base_info: dict[str, Any] = {}
@@ -1128,16 +1197,17 @@ class PlanCompiler:
         self.policy_prices = {}
         self.unique_prices = {}
         self.chance_prices = {}
+        policy_snapshot = None
         if any(entry["rule"].get("generated") and entry["rule"].get("price") for entry in ranges):
             league = plan.get("league")
-            snapshots[league] = self.policy_price_source(league)
+            policy_snapshot = self._snapshot(league, policy=True)
             shared = self._compiled_shared or {}
-            confidence = {**loot_policy.PRICE_CONFIDENCE, **shared.get("confidence", {})}
-            self.policy_prices = self._policy_prices(snapshots[league], base, confidence)
-            self._prepare_uniques(snapshots[league], base, shared, plan)
+            confidence = loot_policy.effective_policy(plan["policy"], shared)["confidence"]
+            self.policy_prices = self._policy_prices(policy_snapshot, base, confidence)
+            self._prepare_uniques(policy_snapshot, base, shared, plan)
         for entry in ranges:
             if entry["rule"].get("price"):
-                priced = self._priced(entry["rule"], plan, snapshots)
+                priced = self._priced(entry["rule"], plan, snapshots, policy_snapshot)
                 if priced is None:
                     continue
                 entry = {**entry, "rule": priced}
@@ -1168,7 +1238,7 @@ class PlanCompiler:
         return compiled, ranges, base_info
 
     def compile(self, plan: dict[str, Any], write: bool = True) -> dict[str, Any]:
-        compiled, ranges, base_info = self.build(plan)
+        compiled, ranges, base_info = self.build(plan, write=write)
         output = plan.get("output") or plan["name"]
         text = compiled.render()
         # Unknown keywords count as errors unless the base filter already had them.
@@ -1181,7 +1251,7 @@ class PlanCompiler:
             "rules": [
                 {
                     "name": entry["rule"]["name"],
-                    **({"generated": True, "tier": entry["rule"]["tier"]} if entry["rule"].get("generated") else {}),
+                    **({"generated": True, "tier": entry["rule"]["tier"], "kind": entry["rule"]["kind"]} if entry["rule"].get("generated") else {}),
                     **({"wanted": entry["rule"]["wanted"]} if "wanted" in entry["rule"] else {}),
                     "action": entry["rule"].get("action", "show"),
                     "from": entry["fromWhere"] or "start",
@@ -1193,16 +1263,27 @@ class PlanCompiler:
             "errors": problems[:50],
             "warnings": self.safety_warnings(compiled, ranges),
         }
-        if "policy" in plan and ("mapping" in plan["policy"] or "mapping" in (self._compiled_shared or {})):
-            report["warnings"].append("Mapping policy compilation is incomplete. Managed currency is compiled, other mapping rules fall through to the base filter.")
         if "policy" in plan:
             from .loot_policy_bases import computed_bases
 
             effective = loot_policy.effective_policy(plan["policy"], self._compiled_shared or {})
+            report["generatedRuleCount"] = sum(bool(entry["rule"].get("generated")) for entry in ranges)
+            mapping = effective.get("mapping", {})
+            if "keep_search" in mapping or any("keep_search" in band["overrides"] for band in mapping.get("bands", [])):
+                report["warnings"].append("Mapping keep-search overrides are validated and do not yet affect search cards.")
             report["styleLadder"] = {
                 "levels": loot_policy_styles.LEVELS, "categories": loot_policy_styles.CATEGORIES,
                 "rarities": loot_policy_styles.RARITY_COLOURS,
             }
+            report["wantedEntries"] = self._resolved_entries(
+                effective["wanted"], (rule["wanted"] for entry in ranges
+                                      if "wanted" in (rule := entry["rule"])), "resolved", report["warnings"], "wanted"
+            )
+            report["wantedMods"] = self._resolved_entries(
+                effective["jewellery"]["wanted_mods"],
+                (mod for entry in ranges for mod in entry["rule"].get("resolved_mods", [])),
+                "name", report["warnings"], "wanted_mods",
+            )
             if config := effective["crafting_bases"]:
                 computed = computed_bases(self.store.game, config.get("armour_implicits", []), config.get("add", []))
                 excluded = set(config.get("remove", []))
@@ -1235,19 +1316,35 @@ class PlanCompiler:
             )
         return report
 
+    @staticmethod
+    def _resolved_entries(entries, matches, field, warnings, section):
+        resolved: dict[int, set[str]] = {}
+        for match in matches:
+            values = match[field]
+            resolved.setdefault(match["entry"], set()).update(values if isinstance(values, list) else [values])
+        report = []
+        for index, row in enumerate(entries, 1):
+            names = sorted(resolved.get(index, ()))
+            if not names:
+                warnings.append(f"{section}[{index - 1}] resolved to no filter matches.")
+            report.append({**row, "resolved": names})
+        return report
+
     def _unique_report(self, effective: dict, item: dict) -> dict:
-        floor = effective.get("mapping", {}).get("uniques", {}).get("detour_at", {"value": 1, "unit": "exalted"})
-        if info := self.store.game.base(item["name"]):
-            if info["itemClass"] in loot_policy.RELIC_CLASSES:
-                floor = effective["relics"].get("unique_detour_at", floor)
-        if item.get("divine", 0) >= 1:
-            return {**item, "tier": "top"}
-        cut = {"min": floor["value"], "unit": floor["unit"]}
-        if loot_policy.price_matches(cut, item, item["name"]):
-            return {**item, "tier": "detour"}
-        maybe = [unique["name"] for unique in item["uniques"]
-                 if loot_policy.price_matches(cut, unique, item["name"]) or unique.get("divine", 0) >= 1]
-        return {**item, "tier": "on_the_way", **({"mayBe": maybe} if maybe else {})}
+        info = self.store.game.base(item["name"])
+        relic = bool(info and info["itemClass"] in loot_policy.RELIC_CLASSES)
+        reading = self.reading_for({"unique_base": True}, item["name"])
+
+        def assess(floor):
+            tier = loot_policy.unique_tier(reading, floor)
+            maybe = [unique["name"] for unique in reading["uniques"]
+                     if loot_policy.unique_tier(unique, floor) != "on_the_way"]
+            return {"tier": tier, **({"mayBe": maybe} if maybe and tier == "on_the_way" else {})}
+
+        windows = loot_policy.unique_floor_windows(effective, relic)
+        return {**reading, **assess(windows[0][2]), **({"areaBands": [
+            {"from": start, "to": end, **assess(floor)} for start, end, floor in windows
+        ]} if len(windows) > 1 else {})}
 
     def stage_levels(self, ranges: list[dict[str, Any]], extra: Iterable[int] = ()) -> list[int]:
         levels = {1, *extra}
