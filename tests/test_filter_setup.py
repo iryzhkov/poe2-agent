@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from poe2agent import loot_policy, paths, vendor_targets
+from poe2agent import loot_policy, loot_policy_styles, paths, vendor_targets
 from poe2agent.companion import filter_preview, filter_setup
 from poe2agent.companion.filter_manager import FilterManager
 from poe2agent.filter_store import FilterStore, PlanCompiler, PlanStore, new_plan, rule_block
@@ -221,28 +221,85 @@ def test_quick_campaign_armour_windows_and_salvage(store, ladder):
     plan = new_plan("Quick", "empty")
     campaign = {
         "gear_rarities": ["Magic", "Rare"], "hide_other_armour": True, "weapons": ["Wands"],
-        "defence": [{"to": "act:2", "allow": ["armour", "energy_shield", "armour/energy_shield"]},
+        "defence": [{"to": "act:2", "allow": ["armour/energy_shield"]},
                     {"from": "act:2", "allow": ["evasion"]}],
-        "rares": {"action": "minimal"}, "crafting": {"action": "show", "rarities": ["Normal", "Magic"]},
+        "rares": {"action": "hide"}, "crafting": {"action": "show"},
     }
     plan["policy"] = {"campaign": campaign}
     compiler = PlanCompiler(store, ladder)
     for action in ("show", "hide"):
-        campaign["crafting"]["action"] = action
+        campaign["crafting"] = {"action": action,
+                                "rarities": ["Normal", "Magic", "Rare"] if action == "show" else ["Normal", "Magic"]}
         compiled, *_ = compiler.build(plan)
         for rarity in ("Magic", "Rare"):
             hybrid = FilterItem("Body Armours", "Hybrid", rarity=rarity, area_level=15,
                                 base_armour=10, base_energy_shield=10)
             assert evaluate(compiled, hybrid)["visibility"] == "Show"
+            for armour, shield in ((10, 0), (0, 10)):
+                pure = FilterItem("Body Armours", "Pure", rarity=rarity, area_level=15,
+                                  base_armour=armour, base_energy_shield=shield)
+                assert evaluate(compiled, pure)["visibility"] == "Hide"
             hybrid.area_level = 16
             assert evaluate(compiled, hybrid)["visibility"] == "Hide"
             evasion = FilterItem("Boots", "Evasion", rarity=rarity, area_level=16, base_evasion=10)
             assert evaluate(compiled, evasion)["visibility"] == "Show"
         for item in (FilterItem("Wands", "Normal Wand", area_level=15, quality=5),
-                     FilterItem("Boots", "Socketed Boot", rarity="Magic", area_level=15, sockets=1)):
-            assert evaluate(compiled, item)["shown"] == (action == "show")
-        assert not evaluate(compiled, FilterItem("Boots", "Rare Boot", rarity="Rare",
-                                                area_level=15, quality=5))["shown"]
+                     FilterItem("Boots", "Socketed Boot", rarity="Magic", area_level=15, sockets=1),
+                     FilterItem("Boots", "Quality Boot", rarity="Rare", area_level=15, quality=5),
+                     FilterItem("Boots", "Socketed Boot", rarity="Rare", area_level=15, sockets=1)):
+            result = evaluate(compiled, item)
+            assert result["shown"] == (action == "show")
+            if action == "show":
+                assert result["style"]["SetBorderColor"] == "105 135 100 255"
+        matching = FilterItem("Wands", "Quality Wand", rarity="Rare", area_level=15, quality=15)
+        assert evaluate(compiled, matching)["style"]["SetFontSize"] == "42"
+
+
+@pytest.mark.parametrize("show", [False, True])
+def test_campaign_gold_rares_use_quiet_fallback_without_overriding_build(store, ladder, show):
+    plan = new_plan("Gold rares", "empty")
+    plan["policy"] = {"campaign": {
+        "weapons": ["Wands"], "hide_other_armour": True, "defence": [{"allow": ["armour/energy_shield"]}],
+        "rares": {"action": "minimal" if show else "hide"},
+        "crafting": {"action": "hide", "rarities": ["Normal", "Magic"]},
+    }}
+    compiled, *_ = PlanCompiler(store, ladder).build(plan)
+    for cls, name in (("Bows", "Bow"), ("Boots", "Boots"), ("Claws", "Claw")):
+        result = evaluate(compiled, FilterItem(cls, name, rarity="Rare", area_level=15, sockets=1))
+        assert result["visibility"] == ("Minimal" if show else "Hide")
+        if show:
+            assert result["style"]["SetFontSize"] == "26"
+            assert result["style"]["SetTextColor"] == loot_policy_styles.RARITY_COLOURS["Rare"]
+    for item in (FilterItem("Wands", "Wand", rarity="Rare", area_level=15),
+                 FilterItem("Boots", "Hybrid", rarity="Rare", area_level=15, base_armour=5, base_energy_shield=5),
+                 FilterItem("Rings", "Iron Ring", rarity="Rare", area_level=15)):
+        assert evaluate(compiled, item)["style"]["SetFontSize"] == "42"
+
+
+def test_generated_gear_blocks_keep_rarity_text_colours(store, ladder, game):
+    plan = new_plan("Gear colours", "storm-caster")
+    plan["policy"]["wanted"] = [{"class": "Wands"}]
+    compiler = PlanCompiler(store, ladder)
+    compiled, *_ = compiler.build(plan)
+    gear_bases = {base["name"] for base in game.bases if base["itemClass"] in loot_policy.GEAR_CLASSES}
+    found = set()
+    for block in Filter.parse(compiled.render()).blocks:
+        name = block.comment or ""
+        if not name.startswith("poe2-agent rule: policy-") or block.visibility == "Hide":
+            continue
+        classes = block.get("Class")
+        bases = block.get("BaseType")
+        if not ((classes and loot_policy.GEAR_CLASSES.intersection(classes.values))
+                or (bases and gear_bases.intersection(bases.values))
+                or any(label in name for label in ("policy-riverbank-", "policy-other-rares", "policy-always-unique"))):
+            continue
+        rarity = block.get("Rarity")
+        assert rarity is not None and rarity.op in (None, "=", "==") and len(rarity.values) == 1, name
+        rank, = rarity.values
+        colour = block.get("SetTextColor")
+        assert colour is not None and " ".join(colour.values) == loot_policy_styles.RARITY_COLOURS[rank], name
+        found.add(rank)
+    assert found == set(loot_policy_styles.RARITY_COLOURS)
 
 
 def test_campaign_essentials_and_riverbank_with_optional_choices_off(store, ladder):

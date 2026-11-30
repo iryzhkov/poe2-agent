@@ -34,22 +34,19 @@ function setupCampaignDocument(wizard, active) {
   const previous = document.campaign || {};
   const acts = info.acts;
   const defence = (draft.buildMode === "loaded" && draft.build.defences.length > 0) ? draft.build.defences : null;
-  const recommended = {
-    action: "minimal",
-    ...(acts.length > 1 ? { from: setupActStart(acts[1]), before_action: "show" } : {}),
-  };
+  const recommended = { action: "minimal" };
   const windows = acts.map((act, index) => {
     const start = setupActStart(act);
     return {
       ...(index ? { from: start } : {}),
       to: acts[index + 1] ? setupActStart(acts[index + 1]) : "maps",
-      allow: setupDefenceMixes(setupDefenceSelection(defence || (active ? info.defenceByAct?.[index] : undefined) || [])),
+      allow: [...((active ? info.defenceByAct?.[index] : defence) || [])],
     };
   });
   document.campaign = { ...info.defaults, rares: recommended, ...previous, defence: windows };
   setQuickCampaignDefaults(document.campaign);
   document.wanted ??= [];
-  const gear = draft.buildMode === "loaded" ? draft.build : previous;
+  const gear = !active && draft.buildMode === "loaded" ? draft.build : previous;
   document.campaign.weapons = structuredClone(gear.weapons || []);
   document.campaign.offhand = structuredClone(gear.offhand || []);
   return document;
@@ -58,8 +55,13 @@ function setupCampaignDocument(wizard, active) {
 function setQuickCampaignDefaults(campaign) {
   campaign.gear_rarities = ["Magic", "Rare"];
   campaign.hide_other_armour = true;
-  campaign.crafting = { action: campaign.crafting?.action === "hide" ? "hide" : "show",
-    to: "maps", rarities: ["Normal", "Magic"] };
+  setSetupSalvage(campaign, campaign.crafting?.action !== "hide");
+  campaign.rares = { action: campaign.rares?.action === "hide" ? "hide" : "minimal" };
+}
+
+function setSetupSalvage(campaign, enabled) {
+  campaign.crafting = { action: enabled ? "show" : "hide", to: "maps",
+    rarities: enabled ? ["Normal", "Magic", "Rare"] : ["Normal", "Magic"] };
 }
 
 function setupMappingDocument(shared) {
@@ -86,6 +88,8 @@ function createSetupDraft(wizard, flow) {
     draft.buildMode = info.build?.weapons.length || info.build?.offhand.length || info.build?.defences.length ?
       "loaded" : "manual";
     draft.document = setupCampaignDocument(wizard, null);
+    draft.playStyles = setupStylesForWeapons(draft.document.campaign.weapons);
+    draft.armourMixVersion = 1;
   } else {
     draft.baseShared = info.shared;
     draft.document = setupMappingDocument(info.shared);
@@ -102,10 +106,21 @@ function restoreSetupDraft(wizard, saved) {
   if (saved.flow === "campaign" && !saved.quickSetup) {
     const campaign = saved.document.campaign;
     setQuickCampaignDefaults(campaign);
-    for (const row of campaign.defence) {
-      row.allow = setupDefenceMixes(setupDefenceSelection(row.allow));
-    }
     saved.quickSetup = true;
+  }
+  if (saved.flow === "campaign") {
+    const campaign = saved.document.campaign;
+    saved.playStyles ??= setupStylesForWeapons(campaign.weapons);
+    if (!saved.armourMixVersion) {
+      for (const document of [saved.document, saved.initialDocument]) {
+        if (!document?.campaign) continue;
+        setQuickCampaignDefaults(document.campaign);
+        for (const row of document.campaign.defence || []) row.allow = migrateSetupDefence(row.allow);
+      }
+      // Older drafts recorded the selections but did not record how they were made.
+      saved.armourEdited = saved.target === "active" || campaign.defence.some(row => row.allow.length > 0);
+      saved.armourMixVersion = 1;
+    }
   }
   if (saved.initialDocument && (saved.flow !== "campaign" || saved.gearDefaultsVersion === 2)) return;
   if (saved.flow === "mapping") {
@@ -383,14 +398,18 @@ function drawSetup(wizard, focus = false) {
   if (focus) {
     const heading = root.querySelector("[data-setup-heading]");
     heading.focus({ preventScroll: true });
-    const scroller = $("desk");
+    const desk = $("desk");
+    const scroller = getComputedStyle(desk).overflowY === "visible" ? desk.closest(".scr") : desk;
     scroller.scrollTop += root.closest(".desk-card").getBoundingClientRect().top - scroller.getBoundingClientRect().top - 14;
   }
   if (wizard.pin) root.querySelector('input[name="pin"]').focus();
 }
 
 function updateSetupDefenceColumns(wizard) {
-  const defence = wizard.draft.document.campaign.defence;
+  const { draft } = wizard;
+  const defence = draft.document.campaign.defence;
+  const note = wizard.root.querySelector("[data-armour-combination-note]");
+  if (note) note.textContent = setupArmourCombinationNote(draft);
   for (const button of wizard.root.querySelectorAll("[data-defence-column]")) {
     button.setAttribute("aria-pressed", setupDefenceColumn(defence, button.dataset.defenceColumn));
   }
@@ -409,16 +428,22 @@ function setupInput(wizard, event) {
     return;
   }
   if (input.hasAttribute("data-setup-salvage")) {
-    wizard.draft.document.campaign.crafting.action = input.checked ? "show" : "hide";
+    setSetupSalvage(wizard.draft.document.campaign, input.checked);
+    saveSetupDraft(wizard);
+    return;
+  }
+  if (input.hasAttribute("data-setup-gold-rares")) {
+    wizard.draft.document.campaign.rares = { action: input.checked ? "minimal" : "hide" };
     saveSetupDraft(wizard);
     return;
   }
   if (input.dataset.setupDefence !== undefined) {
     const window = wizard.draft.document.campaign.defence[Number(input.dataset.setupDefence)];
-    const picked = setupDefenceSelection(window.allow);
+    const picked = new Set(window.allow);
     if (input.checked) picked.add(input.value);
     else picked.delete(input.value);
     window.allow = setupDefenceMixes(picked);
+    wizard.draft.armourEdited = true;
     updateSetupDefenceColumns(wizard);
     saveSetupDraft(wizard);
     return;
@@ -438,11 +463,6 @@ function setupInput(wizard, event) {
       const key = path.at(-1);
       const values = parent[key] ?? filterGet(editor.defaults, path) ?? [];
       parent[key] = input.checked ? [...new Set([...values, option])] : values.filter(value => value !== option);
-      if (path[0] === "campaign" && ["weapons", "offhand"].includes(key)) {
-        for (const button of wizard.root.querySelectorAll("[data-combination]")) {
-          button.setAttribute("aria-pressed", setupCombinationSelected(parent, setupGearCombinations[button.dataset.combination]));
-        }
-      }
     }
   } else {
     filterDeskInput(editor, event);
@@ -465,6 +485,8 @@ function changeSetupChoice(wizard, key, value) {
       const active = value === "active" ? draft.baseProfile : null;
       draft.initialDocument = setupCampaignDocument({ ...wizard, draft: { ...draft, buildMode: "manual" } }, active);
       draft.document = setupCampaignDocument(wizard, active);
+      draft.armourEdited = value === "active";
+      draft.playStyles = setupStylesForWeapons(draft.document.campaign.weapons);
       break;
     case "baseFilter":
       draft.baseFilter = value;
@@ -487,12 +509,6 @@ function changeSetupChoice(wizard, key, value) {
         }
       }
       break;
-    case "rareAt": {
-      const action = campaign.rares?.action === "hide" ? "hide" : "minimal";
-      campaign.rares = value === "maps" ? { action: "show", to: "maps" } :
-        { action, ...(value === "start" ? {} : { from: value, before_action: "show" }) };
-      break;
-    }
     case "waystoneMode":
       draft.document.mapping.waystones = value === "min_tier" ? { min_tier: 1 } : { relative_to_current: -1 };
       break;
@@ -630,13 +646,36 @@ async function setupClick(wizard, event) {
   }
   const { draft, root } = wizard;
   if (action === "apply") return applySetup(wizard);
+  if (action === "play-style" || action === "show-all-weapons") {
+    const style = button.dataset.playStyle;
+    if (action === "show-all-weapons") draft.showAllWeapons = !draft.showAllWeapons;
+    else draft.playStyles = draft.playStyles.includes(style) ?
+      draft.playStyles.filter(name => name !== style) : [...draft.playStyles, style];
+    saveSetupDraft(wizard);
+    drawSetup(wizard);
+    root.querySelector(style ? '[data-play-style="' + style + '"]' : '[data-setup="show-all-weapons"]')
+      .focus({ preventScroll: true });
+    return;
+  }
+  if (action === "gear-class") {
+    const { gearGroup, gearClass } = button.dataset;
+    const campaign = draft.document.campaign;
+    const picked = campaign[gearGroup];
+    campaign[gearGroup] = picked.includes(gearClass) ?
+      picked.filter(name => name !== gearClass) : [...picked, gearClass];
+    saveSetupDraft(wizard);
+    drawSetup(wizard);
+    const replacement = root.querySelector('[data-gear-class="' + CSS.escape(gearClass) + '"]');
+    (replacement || root.querySelector('[data-setup="show-all-weapons"]')).focus({ preventScroll: true });
+    return;
+  }
   if (action === "gear-combination") {
     const index = Number(button.dataset.combination);
     const [, weapon, offhand, types] = setupGearCombinations[index];
     const campaign = draft.document.campaign;
     campaign.weapons = [weapon];
     campaign.offhand = offhand ? [offhand] : [];
-    for (const row of campaign.defence) row.allow = setupDefenceMixes(new Set(types));
+    setupCombinationArmour(draft, types);
     saveSetupDraft(wizard);
     drawSetup(wizard);
     root.querySelector('[data-combination="' + index + '"]').focus({ preventScroll: true });
@@ -647,7 +686,7 @@ async function setupClick(wizard, event) {
     const defence = draft.document.campaign.defence;
     const clear = setupDefenceColumn(defence, type) === "true";
     for (const row of defence) {
-      const picked = setupDefenceSelection(row.allow);
+      const picked = new Set(row.allow);
       if (clear) picked.delete(type);
       else picked.add(type);
       row.allow = setupDefenceMixes(picked);
@@ -655,6 +694,7 @@ async function setupClick(wizard, event) {
     for (const checkbox of root.querySelectorAll("[data-setup-defence]")) {
       if (checkbox.value === type) checkbox.checked = !clear;
     }
+    draft.armourEdited = true;
     updateSetupDefenceColumns(wizard);
     saveSetupDraft(wizard);
     return;
@@ -663,7 +703,8 @@ async function setupClick(wizard, event) {
     const index = Number(button.dataset.act);
     const defence = draft.document.campaign.defence;
     defence[index].allow = [...defence[index - 1].allow];
-    const picked = setupDefenceSelection(defence[index].allow);
+    const picked = new Set(defence[index].allow);
+    draft.armourEdited = true;
     for (const checkbox of root.querySelectorAll('[data-setup-defence="' + index + '"]')) {
       checkbox.checked = picked.has(checkbox.value);
     }

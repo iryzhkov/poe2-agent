@@ -93,8 +93,15 @@ function deskIcon(name) {
     stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${deskIcons[name]}"/></svg>`;
 }
 
-const setupDefences = [["armour", "Armour", "armour"], ["evasion", "Evasion", "evasion"],
-  ["energy_shield", "Energy Shield", "shield"]];
+const setupDefences = [
+  ["armour", "Armour", "Ar", ["armour"]],
+  ["evasion", "Evasion", "Ev", ["evasion"]],
+  ["energy_shield", "Energy Shield", "ES", ["shield"]],
+  ["armour/evasion", "Armour / Evasion", "Ar/Ev", ["armour", "evasion"]],
+  ["armour/energy_shield", "Armour / Energy Shield", "Ar/ES", ["armour", "shield"]],
+  ["evasion/energy_shield", "Evasion / Energy Shield", "Ev/ES", ["evasion", "shield"]],
+  ["armour/evasion/energy_shield", "Armour / Evasion / Energy Shield", "Ar/Ev/ES", ["armour", "evasion", "shield"]],
+];
 const setupSpellWeapons = info => info.weaponFamilies?.spell || ["Wands", "Staves", "Sceptres"];
 const setupWeaponIcons = {
   Wands: "wand", Staves: "staff", Sceptres: "sceptre", Bows: "bow", Crossbows: "crossbow",
@@ -105,17 +112,45 @@ const setupWeaponIcons = {
   Foci: "focus", Shields: "shield", Bucklers: "buckler", Quivers: "quiver",
 };
 const setupGearCombinations = [
-  ["Wand + Focus", "Wands", "Foci", ["energy_shield"]],
-  ["Staff", "Staves", null, ["energy_shield"]],
-  ["Sceptre + Shield", "Sceptres", "Shields", ["armour", "energy_shield"]],
-  ["Bow + Quiver", "Bows", "Quivers", ["evasion"]],
-  ["Crossbow", "Crossbows", null, ["armour", "evasion"]],
-  ["Quarterstaff", "Quarterstaves", null, ["evasion", "energy_shield"]],
-  ["Spear + Shield", "Spears", "Shields", ["armour", "evasion"]],
-  ["Mace + Shield", "One Hand Maces", "Shields", ["armour"]],
-  ["Two-handed mace", "Two Hand Maces", null, ["armour"]],
+  ["Wand + Focus", "Wands", "Foci", ["energy_shield", "evasion/energy_shield"]],
+  ["Staff", "Staves", null, ["energy_shield", "armour/energy_shield"]],
+  ["Sceptre + Shield", "Sceptres", "Shields", ["armour", "energy_shield", "armour/energy_shield"]],
+  ["Bow + Quiver", "Bows", "Quivers", ["evasion", "evasion/energy_shield"]],
+  ["Crossbow", "Crossbows", null, ["armour", "evasion", "armour/evasion"]],
+  ["Quarterstaff", "Quarterstaves", null, ["evasion", "energy_shield", "evasion/energy_shield"]],
+  ["Spear + Shield", "Spears", "Shields", ["armour", "evasion", "armour/evasion"]],
+  ["Mace + Shield", "One Hand Maces", "Shields", ["armour", "armour/evasion"]],
+  ["Two-handed mace", "Two Hand Maces", null, ["armour", "armour/evasion"]],
 ];
-const setupDefenceSelection = mixes => new Set(mixes.flatMap(mix => mix.split("/")));
+const setupPlayStyles = [
+  ["spell", "Spell", "spell", ["Wands", "Staves", "Sceptres"], ["Foci", "Shields"]],
+  ["melee", "Melee", "weapon", ["One Hand Maces", "Two Hand Maces", "One Hand Axes", "Two Hand Axes",
+    "One Hand Swords", "Two Hand Swords", "Daggers", "Claws", "Flails", "Spears", "Quarterstaves", "Talismans"],
+    ["Shields", "Bucklers"]],
+  ["ranged", "Ranged", "bow", ["Bows", "Crossbows", "Spears"], ["Quivers"]],
+];
+
+function setupStylesForWeapons(weapons) {
+  return setupPlayStyles.filter(([, , , classes]) => classes.some(name => weapons.includes(name))).map(([style]) => style);
+}
+
+function setupVisibleGear(draft, info) {
+  const { weapons, offhand } = draft.document.campaign;
+  const styles = setupPlayStyles.filter(([style]) => draft.playStyles.includes(style));
+  return {
+    weapons: info.weapons.filter(name => draft.showAllWeapons || weapons.includes(name) ||
+      styles.some(([, , , classes]) => classes.includes(name))),
+    offhand: Object.keys(setupOffhands).filter(name => draft.showAllWeapons || offhand.includes(name) ||
+      styles.some(([, , , , classes]) => classes.includes(name))),
+    combinations: setupGearCombinations.filter(([, weapon]) => info.weapons.includes(weapon) &&
+      (draft.showAllWeapons || styles.some(([, , , classes]) => classes.includes(weapon)))),
+  };
+}
+
+function setupCombinationArmour(draft, types) {
+  if (draft.armourEdited) return;
+  for (const row of draft.document.campaign.defence) row.allow = [...types];
+}
 
 function setupCombinationSelected(campaign, [, weapon, offhand]) {
   return campaign.weapons.length === 1 && campaign.weapons[0] === weapon &&
@@ -123,33 +158,51 @@ function setupCombinationSelected(campaign, [, weapon, offhand]) {
 }
 
 function setupDefenceColumn(rows, type) {
-  const selected = rows.filter(row => setupDefenceSelection(row.allow).has(type)).length;
+  const selected = rows.filter(row => row.allow.includes(type)).length;
   return selected === 0 ? "false" : selected === rows.length ? "true" : "mixed";
 }
 
 function setupDefenceMixes(picked) {
-  const mixes = [""];
-  for (const [type] of setupDefences) {
-    if (picked.has(type)) mixes.push(...mixes.map(mix => mix ? mix + "/" + type : type));
-  }
-  return mixes.slice(1);
+  return setupDefences.map(([type]) => type).filter(type => picked.has(type));
 }
 
-function setupGearChips(editor, group, label, classes, labels) {
+function migrateSetupDefence(mixes) {
+  const picked = new Set(mixes);
+  for (const [type] of setupDefences.slice(3)) {
+    if (type.split("/").every(part => mixes.includes(part))) picked.add(type);
+  }
+  return setupDefenceMixes(picked);
+}
+
+function setupGearTiles(editor, group, label, classes, labels) {
   const path = ["campaign", group];
   const picked = editor.document.campaign[group];
-  return `<div class="fm-choice-group" role="group" aria-label="${label}"><h4>${label}</h4>
-    <div class="fm-gear-chips">${classes.map(name => `<label>
-      <input type="checkbox" aria-label="${esc(labels[name] || name)}" data-fm-choice="${esc(JSON.stringify(path))}"
-        value="${esc(JSON.stringify(name))}"${picked.includes(name) ? " checked" : ""}>
-      ${deskIcon(setupWeaponIcons[name] || "weapon")}${esc(labels[name] || name.replace("One Hand ", "1H ").replace("Two Hand ", "2H "))}</label>`).join("")}</div>
+  return `<div class="fm-gear-group" role="group" aria-label="${label}"><h5>${label}</h5>
+    <div class="fm-gear-tiles">${classes.map(name => {
+      const fullName = labels[name] || name;
+      const shortName = fullName.replace("One Hand ", "1H ").replace("Two Hand ", "2H ");
+      return `<button type="button" class="fm-gear-tile" data-setup="gear-class" data-gear-group="${group}"
+        data-gear-class="${esc(name)}" aria-label="${esc(fullName)}" aria-pressed="${picked.includes(name)}">
+        ${deskIcon(setupWeaponIcons[name] || "weapon")}<span>${esc(shortName)}</span></button>`;
+    }).join("")}</div>
     ${filterFieldErrors(path, editor.context)}</div>`;
+}
+
+function setupDefenceChips(types, short = false) {
+  return setupDefences.filter(([type]) => types.includes(type)).map(([type, label, abbreviation]) =>
+    `<span class="fm-defence-chip" data-defence-type="${type}" title="${label}">${short ? abbreviation : label}</span>`).join("");
+}
+
+function setupArmourCombinationNote(draft) {
+  return draft.armourEdited ? "Armour kept as you set it" : "Also sets armour for all acts until you change it";
 }
 
 function setupCampaignMarkup(wizard, editor) {
   const { draft, info } = wizard;
   const campaign = editor.document.campaign;
-  const spell = setupSpellWeapons(info);
+  const visible = setupVisibleGear(draft, info);
+  const columns = info.tripleDefence || campaign.defence.some(row => row.allow.includes(setupDefences.at(-1)[0])) ?
+    setupDefences : setupDefences.slice(0, -1);
 
   const target = draft.profile ? setupChoice(wizard, "target", "Loot profile",
     { new: "Create a new loot profile", active: "Update " + draft.profile }, draft.target) : "";
@@ -163,51 +216,67 @@ function setupCampaignMarkup(wizard, editor) {
         '<div role="alert" data-setup-name-errors>' + filterFieldErrors(["newName"], editor.context) + "</div>" : ""}</div>
     <section class="fm-quick-section">
       <h4>${deskIcon("armour")}Armour by act</h4>
-      <p class="fm-help">Magic and rare bases. Selecting two defences also shows their hybrid.</p>
-      <table class="fm-defence-grid">
-        <thead><tr><th scope="col">Act</th>${setupDefences.map(([type, label, icon]) =>
-          `<th scope="col">${deskIcon(icon)}${label}
-            <button type="button" data-setup="all-act-defence" data-defence-column="${type}"
-              aria-label="${label} for all acts" aria-pressed="${setupDefenceColumn(campaign.defence, type)}">All acts</button>
+      <p class="fm-help">Choose the exact mixes to show. Tap a header to set all acts.</p>
+      <div class="fm-defence-table"><table class="fm-defence-grid">
+        <thead><tr><th scope="col">Act</th>${columns.map(([type, label, short, icons]) =>
+          `<th scope="col" title="${label}" aria-label="${label}" class="${type === "armour/evasion" ? "fm-hybrid-start" : ""}">
+            <button type="button" class="fm-gear-tile fm-defence-tile" data-setup="all-act-defence" data-defence-column="${type}" data-defence-type="${type}"
+              aria-label="${label} for all acts" aria-pressed="${setupDefenceColumn(campaign.defence, type)}">
+              <span class="fm-defence-icons">${icons.map(deskIcon).join("")}</span><span>${short}</span>
+            </button>
           </th>`).join("")}<th scope="col">Copy</th></tr></thead>
         <tbody>${campaign.defence.map(({ allow }, index) => {
           const act = setupActLabel(info.acts[index]);
-          const picked = setupDefenceSelection(allow);
-          return `<tr><th scope="row">${esc(act)}</th>${setupDefences.map(([type, label]) =>
-            `<td><input type="checkbox" aria-label="${esc(act + " " + label)}" data-setup-defence="${index}"
-              value="${type}"${picked.has(type) ? " checked" : ""}></td>`).join("")}
+          return `<tr><th scope="row">${esc(act)}</th>${columns.map(([type, label]) =>
+            `<td class="${type === "armour/evasion" ? "fm-hybrid-start" : ""}">
+              <input type="checkbox" aria-label="${esc(act + " " + label)}" data-setup-defence="${index}" data-defence-type="${type}"
+                value="${type}"${allow.includes(type) ? " checked" : ""}></td>`).join("")}
             <td>${index ? `<button type="button" data-setup="copy-defence" data-act="${index}"
               aria-label="${esc("Copy previous act armour to " + act)}">↑<span> Same</span></button>` : ""}</td></tr>`;
         }).join("")}</tbody>
-      </table>
+      </table></div>
       ${filterFieldErrors(["campaign", "defence"], editor.context)}
     </section>
-    <section class="fm-quick-section">
-      <h4>${deskIcon("weapon")}Weapons and off-hand</h4>
-      <div class="fm-gear-combinations" role="group" aria-label="Weapon combinations">
-        ${setupGearCombinations.map((combination, index) => {
-          const [label, weapon] = combination;
-          return info.weapons.includes(weapon) ?
-            `<button type="button" data-setup="gear-combination" data-combination="${index}"
-              aria-pressed="${setupCombinationSelected(campaign, combination)}">
-              ${deskIcon(setupWeaponIcons[weapon])}${label}</button>` : "";
-        }).join("")}
+    <section class="fm-quick-section fm-weapon-section">
+      <div class="fm-weapon-heading">
+        <h4>${deskIcon("weapon")}Weapons and off-hand</h4>
+        <button type="button" class="fm-show-all" data-setup="show-all-weapons" aria-pressed="${Boolean(draft.showAllWeapons)}">
+          ${draft.showAllWeapons ? "Show selected styles" : "Show all weapons"}</button>
       </div>
-      ${setupGearChips(editor, "weapons", "Spell weapons", info.weapons.filter(name => spell.includes(name)), {})}
-      ${setupGearChips(editor, "weapons", "Attack weapons", info.weapons.filter(name => !spell.includes(name)), {})}
-      ${setupGearChips(editor, "offhand", "Off-hand", Object.keys(setupOffhands), setupOffhands)}
+      <div class="fm-play-styles" role="group" aria-label="Play style">
+        ${setupPlayStyles.map(([style, label, icon]) => `<button type="button" class="fm-gear-tile" data-setup="play-style"
+          data-play-style="${style}" aria-pressed="${draft.playStyles.includes(style)}">${deskIcon(icon)}<span>${label}</span></button>`).join("")}
+      </div>
+      ${visible.combinations.length ? `<div class="fm-gear-combinations" role="group" aria-label="Weapon combinations">
+        ${visible.combinations.map(combination => {
+          const [label, weapon, offhand, types] = combination;
+          return `<button type="button" class="fm-gear-tile" data-setup="gear-combination"
+              data-combination="${setupGearCombinations.indexOf(combination)}" aria-label="${label}"
+              aria-pressed="${setupCombinationSelected(campaign, combination)}">
+              <span class="fm-combination-icons">${deskIcon(setupWeaponIcons[weapon])}${offhand ?
+                deskIcon(setupWeaponIcons[offhand]) : ""}</span><span>${label}</span>${draft.armourEdited ? "" :
+                `<span class="fm-defence-chips" aria-hidden="true">${setupDefenceChips(types, true)}</span>`}</button>`;
+        }).join("")}
+      </div><p class="fm-help" role="status" data-armour-combination-note>${setupArmourCombinationNote(draft)}</p>` : ""}
+      <div class="fm-gear-groups">
+        ${visible.weapons.length ? setupGearTiles(editor, "weapons", "Weapon classes", visible.weapons, {}) : ""}
+        ${visible.offhand.length ? setupGearTiles(editor, "offhand", "Off-hand", visible.offhand, setupOffhands) : ""}
+      </div>
     </section>
-    <section class="fm-quick-section">
-      <h4>${deskIcon("craft")}Salvage gear</h4>
+    <section class="fm-quick-section fm-salvage-section">
+      <h4>${deskIcon("craft")}Salvage and selling</h4>
       <label class="fm-salvage-toggle"><input type="checkbox" role="switch" data-setup-salvage
         ${campaign.crafting.action === "show" ? "checked" : ""}>
-        Show white and magic gear with quality or sockets</label>
+        Show gear with quality or sockets for salvage</label>
       ${filterFieldErrors(["campaign", "crafting", "action"], editor.context)}
+      <label class="fm-salvage-toggle"><input type="checkbox" role="switch" data-setup-gold-rares
+        ${campaign.rares?.action === "hide" ? "" : "checked"}>
+        Show other rares to sell for gold</label>
+      ${filterFieldErrors(["campaign", "rares", "action"], editor.context)}
     </section>
     <details class="fm-group" data-quick-more${more ? " open" : ""}>
       <summary>More options</summary><div class="fm-section-body">
         ${target}
-        ${setupField(editor, ["campaign", "rares", "action"], "Other rare gear")}
         <div data-setup-prices>${setupPriceMarkup(info)}</div>
         ${setupField(editor, ["overrides", "campaign", "currency", "ladder"], "Currency worth ladder")}
         ${setupField(editor, ["wanted"])}
@@ -238,7 +307,8 @@ function setupCampaignReview(wizard) {
       ${gear.length ? row("weapon", "Magic and rare weapons and off-hand", gear.join(", ")) : ""}
       ${families.length ? row("spell", "Weapon affix highlights", families.join(" · ") +
         ". Magic weapons can highlight on the ground. Rare drops are unidentified. Check the shop search or identify the rare to see its affixes.") : ""}
-      ${row("craft", "Salvage gear", campaign.crafting.action === "hide" ? "Hidden" : "White and magic gear with quality or sockets")}
+      ${row("craft", "Salvage gear", campaign.crafting.action === "hide" ? "Salvage highlighting off" : "White, magic and rare gear with quality or sockets")}
+      ${row("currency", "Other rares for gold", campaign.rares?.action === "hide" ? "Hidden" : "Barely shown")}
       ${row("jewellery", "Jewellery", "Rings and amulets at every rarity")}
       ${row("currency", "Crafting materials", "Always shown · economy tiers highlight valuable drops")}
       ${row("gems", "Uncut gems", "Prominent skill, support and spirit gems")}
@@ -246,8 +316,7 @@ function setupCampaignReview(wizard) {
     </ul>
     <div class="fm-act-review">${campaign.defence.map(({ allow }, index) =>
       `<div>${deskIcon("armour")}<strong>${esc(setupActLabel(info.acts[index]))}</strong>
-        <span>${esc(setupDefences.filter(([type]) => setupDefenceSelection(allow).has(type))
-          .map(([, label]) => label).join(" · ") || "No armour selected")}</span></div>`).join("")}</div>
+        <span class="fm-defence-chips">${setupDefenceChips(allow) || "No armour selected"}</span></div>`).join("")}</div>
     <p class="fm-help">All drops show on the Riverbank.</p>`;
 }
 

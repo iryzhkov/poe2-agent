@@ -492,14 +492,19 @@ filter. Generated rules have `generated: true` in the compile report and are reb
 #### Desk setup wizards
 
 Choose **Desk → New campaign profile**. Name the profile, pick defences for each act,
-and choose weapon and off-hand classes. Two defences also include their hybrid.
-Use **Copy** to repeat the previous act's selection and **All acts** to set or clear
-a defence column. A weapon combination such as **Bow + Quiver** replaces both
-slots and sets the matching defences for every act. You can adjust the slots
-and armour afterwards. A loaded Path of Building character can prefill its
-equipped gear. Otherwise weapons, off-hand and armour start empty. The salvage switch controls white and magic
-gear with quality or sockets. **More options** includes other rares, currency
-tiers, wanted drops and updating the active profile.
+and choose weapon and off-hand classes. Each pure or hybrid armour column matches
+that exact mix. Use **Copy** to repeat the previous act's selection and **All** to
+set or clear a column. Play styles filter the gear controls. Selected classes stay
+visible, and **Show all weapons** reveals every class. A weapon combination replaces
+both slots and sets matching defences for every act until you edit armour by hand.
+
+A saved Path of Building build can prefill its equipped items with the game closed.
+The companion's last-seen character record has class and level. Equipment comes
+from the saved build. Without one, the gear selections start empty. Salvage shows white, magic and rare gear with quality
+or sockets. Other rares are barely shown for gold by default. Turn that switch
+off to hide rares that match neither the build nor the salvage rules. Build drops
+keep their stronger styles and gear text keeps its rarity colour. **More options**
+includes currency tiers, wanted drops and updating the active profile.
 
 Quick setup uses NeverSink Campaign if available. Change the base in the profile
 editor. **Advanced: preset profile** opens the preset and base filter form.

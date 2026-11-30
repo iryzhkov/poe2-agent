@@ -994,9 +994,6 @@ def campaign_rules(campaign: dict, resolve: Callable[[Any], int | None]) -> list
                 add(f"salvage-{name}-{rarity.lower()}", {"Class": exact(classes), "Rarity": rarity, keyword: "> 0"},
                     action, "salvage", start, end, category="salvage", level=levels["crafting"], rarity=rarity)
 
-    if campaign.get("hide_other_armour"):
-        add("other-armour", {"Class": exact(ARMOUR), "Rarity": "<= Rare"}, action="hide")
-
     if rares := campaign.get("rares"):
         bounds = {key: rares[key] for key in ("from", "to") if key in rares}
         start, end = window(bounds, "rares")
@@ -1006,6 +1003,8 @@ def campaign_rules(campaign: dict, resolve: Callable[[Any], int | None]) -> list
         add("other-rares", {"Rarity": "Rare"}, rares["action"], "sell", start, end,
             category="wanted_gear", level=levels["rares"], rarity="Rare")
 
+    if campaign.get("hide_other_armour"):
+        add("other-armour", {"Class": exact(ARMOUR), "Rarity": "<= Rare"}, action="hide")
     add("ignore", {}, "hide", "ignore")
     return rules
 
@@ -1213,8 +1212,10 @@ def _extra_rules(effective: dict, resolve: Callable, game) -> list[dict]:
                     start = base["dropLevel"]
                     end = min(MAPS_AREA_LEVEL, bases[index + 1]["dropLevel"] if index + 1 < len(bases) else MAPS_AREA_LEVEL)
                     if start < end:
-                        add(f"campaign-flask-{item_class}-{index}", {"BaseType": exact([base["name"]]), "Rarity": "<= Rare"},
-                            "flasks_and_charms", "on_the_way", start, end)
+                        for rarity in RARITIES[:-1]:
+                            add(f"campaign-flask-{item_class}-{index}-{rarity.lower()}",
+                                {"BaseType": exact([base["name"]]), "Rarity": rarity},
+                                "flasks_and_charms", "on_the_way", start, end, rarity=rarity)
         for rarity in RARITIES[:-1]:
             match = {**classes, "Rarity": rarity}
             add(f"flasks-quality-{rarity.lower()}", {**match, "Quality": f">= {flasks.get('quality', 15)}"},
@@ -1284,8 +1285,10 @@ def rules_for(effective: dict, resolve: Callable, catalogue=None, game=None) -> 
                           "Rarity": "<= Rare"}, MAPS_AREA_LEVEL, None, level="quiet", kind="mapping_fallback")]
               if game is not None and any(base["name"] in game.stackable_base_names and base["itemClass"] != CURRENCY
                                           for base in game.bases) else []),
-            make_rule("mapping-other-gear", {"Class": exact(sorted(GEAR_CLASSES)), "Rarity": "<= Rare"},
-                      MAPS_AREA_LEVEL, None, level="quiet", kind="mapping_fallback")]
+            *(make_rule(f"mapping-other-gear-{rarity.lower()}", {"Class": exact(sorted(GEAR_CLASSES)), "Rarity": rarity},
+                        MAPS_AREA_LEVEL, None, level="quiet", kind="mapping_fallback",
+                        style={**styles.filter_style("currency", "quiet", rarity),
+                               "SetTextColor": styles.RARITY_COLOURS[rarity]}) for rarity in RARITIES[:-1])]
     return rules
 
 

@@ -88,6 +88,8 @@ def setup_options(desk, flow, active):
         result.update(
             newName=new_name,
             build=build,
+            tripleDefence=any(base["itemClass"] in loot_policy.ARMOUR and base["dropLevel"] < loot_policy.MAPS_AREA_LEVEL
+                              and (defence_mix(base) or "").count("/") == 2 for base in desk.store.game.bases),
             weaponFamilies={family: sorted(classes) for family, classes in vendor_targets.WEAPON_FAMILIES.items()},
             defaults=loot_policy.storm_caster_policy()["campaign"],
             weapons=sorted(weapons),

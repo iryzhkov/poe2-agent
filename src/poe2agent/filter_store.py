@@ -1031,7 +1031,11 @@ def plan_rules(plan: dict, milestones: Milestones, shared: dict | None = None, *
                         continue
                     rule = {**rule, "from": 2}
                 opening_rules.append(rule)
-            rules = [*opening_rules, loot_policy.make_rule("riverbank", {}, 1, 2, style={})]
+            rules = [*opening_rules, *(
+                loot_policy.make_rule(f"riverbank-{rarity.lower()}", {"Rarity": rarity}, 1, 2,
+                                      style={"SetTextColor": loot_policy_styles.RARITY_COLOURS[rarity]})
+                for rarity in RARITIES
+            )]
     return rules
 
 
