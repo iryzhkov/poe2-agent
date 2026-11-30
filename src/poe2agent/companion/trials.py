@@ -1263,16 +1263,14 @@ def ladder(compare: Comparison, floor_number: int, elapsed: float) -> list[dict[
 
 def ladder_tone(rows: list[dict[str, Any]], seconds: float) -> str:
     """The tint of a room clock whose type is not known yet, from its ladder (the browser repeats it
-    each second): green (good) while under the fastest best of every type it may still be, white
-    (even) in between, red (bad) once past the slowest of their medians. A rung whose until has
+    each second): white (even) until it is past the slowest median of every type it may still be,
+    then red (bad). Never green: a type that is only a guess cannot earn it. A rung whose until has
     passed (the Escape room) is no longer a candidate. No ladder: even."""
     rungs = [row for row in rows if row.get("until") is None or seconds <= row["until"]]
     if not rungs:
         return "even"
     if seconds > max(row["median"] for row in rungs):
         return "bad"
-    if seconds < min(row["best"] for row in rungs):
-        return "good"
     return "even"
 
 
@@ -1443,12 +1441,19 @@ def summary(run: dict[str, Any], compare: Comparison) -> dict[str, Any]:
         best = compare.floor(floor["number"])
         time_ = floor["finish"] - floor["started"] if floor["finish"] is not None else None
         delta = {"overall": _delta(time_, best["overall"]), "class": _delta(time_, best["class"])}
+        # The one gap a folded floor shows beside its median: to the best floor before this run, of
+        # this class and ascendancy when there is one, else overall.
+        which = "class" if best["class"] is not None else "overall"
+        record = None
+        if time_ is not None and best[which] is not None:
+            record = {"which": which, "best": best[which], "delta": delta[which], "tone": best_tone(delta[which]),
+                      "pb": best_tone(delta[which]) == "good"}
         floors.append({
             "index": floor["index"], "number": floor["number"], "name": floor["name"], "boss": FLOORS.get(floor["number"], {}).get("boss"),
             "seconds": _round(time_ if time_ is not None else floor.get("seconds")), "done": time_ is not None, "best": best,
             "delta": delta, "tone": {which: best_tone(delta[which]) for which in ("overall", "class")},
             "pb": {which: best_tone(delta[which]) == "good" for which in ("overall", "class")},
-            "par": compare.floor_versus(floor["number"], time_),
+            "par": compare.floor_versus(floor["number"], time_), "record": record,
         })
     timed = _whole_ok(run)
     history = compare.history()
@@ -1545,6 +1550,10 @@ def plan(trials: Trials) -> dict[str, Any]:
         for row in rooms:
             row["rank"] = 1 + next(i for i, other in enumerate(rooms) if other["median"] == row["median"])
             row["tied"] = sum(1 for other in rooms if other["median"] == row["median"]) > 1
+        # The rooms that said only that they were done stay unranked, but stand at their place by time
+        # among the ranked types ("at": how many of them come first), so a fast one is not hidden last.
+        if other is not None:
+            other["at"] = sum(1 for row in rooms if row["median"] <= other["median"])
         floors.append({"number": number, "name": FLOORS.get(number, {}).get("name", f"Floor {number}"), "rooms": rooms, "boss": boss, "other": other,
                        "lead": False})
     # The floor about to be played (a run starts on its first floor) leads, set largest; the later

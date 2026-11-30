@@ -305,6 +305,13 @@
       "band": 20,
       "delta": -29,
       "tone": "good"
+     },
+     "record": {
+      "which": "class",
+      "best": 561,
+      "delta": -6,
+      "tone": "good",
+      "pb": true
      }
     },
     {
@@ -335,6 +342,13 @@
       "band": 20,
       "delta": -56,
       "tone": "good"
+     },
+     "record": {
+      "which": "class",
+      "best": 476,
+      "delta": -24,
+      "tone": "good",
+      "pb": true
      }
     },
     {
@@ -365,6 +379,13 @@
       "band": 20,
       "delta": -69,
       "tone": "good"
+     },
+     "record": {
+      "which": "class",
+      "best": 590,
+      "delta": 15,
+      "tone": "bad",
+      "pb": false
      }
     },
     {
@@ -395,6 +416,13 @@
       "band": 20,
       "delta": -87,
       "tone": "good"
+     },
+     "record": {
+      "which": "class",
+      "best": 734,
+      "delta": -40,
+      "tone": "good",
+      "pb": true
      }
     }
    ],

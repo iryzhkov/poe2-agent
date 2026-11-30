@@ -92,13 +92,16 @@ named under it: "Stormweaver · room 3 exit"; green when ahead, red when more th
 behind) and against your medians (the rooms done so far against your median
 for their type); the rooms done sit along the bottom with their times against the same medians,
 each type taken on its own floor. The room clock counts down to your best for the room's type ("0:12
-to best") and is green while you can still beat it, white up to the median and red past it. A room
-whose type the log names only when it is done shows the types it may be on this floor with their
-best and median times, each time dimmed as the clock passes it and the next one named, the clock
-green while under every type's best and red once it has passed them all. The header's split says
+to best", then "0:01 over best" in the same place for the whole room) and is green while you can
+still beat it, white up to the median and red past it; the median sits on the line under it. A room
+whose type the log names only when it is done counts down to the next threshold of the types it may
+be on this floor ("0:11 to Other room best", then "0:19 to Ritual median"), with their best and median
+times in a table under it, each time dimmed as the clock passes it; its clock stays white, never
+green for a guessed type, and turns red once it has passed every median. The header's split says
 where the run stands against your best run at the last room exit ("Run at room 3 exit, +0:18 behind
 best Stormweaver"), beside the run clock. In the lobby before a run a route plan
-ranks each floor's room types from your fastest to your slowest. Every coloured delta is grey while
+ranks each floor's room types from your fastest to your slowest (rooms the log did not name stand
+unranked, with a "?", at their place by time). Every coloured delta is grey while
 it is about even, green when faster and red when slower; a new best gets a green tag. A room just
 done shows its delta to the median large. Chaos shows the round, its encounter and every modifier chosen as an amber
 warning, the newest one largest. After the trial a summary compares the run with its median and with your
@@ -106,8 +109,8 @@ best overall and for the same class and ascendancy, and charts each room type's 
 20 trials in the same league and patch, so you can see the times fall while you tune and then settle;
 each row says in one pill whether it is getting faster (and by how much) or has settled, and a tap
 opens its chart large. A run of
-several floors shows one floor's rooms at a time, the others folded to their headline, with the
-whole run's trend at the top.
+several floors shows one floor's rooms at a time, the others folded to their headline (the floor's
+time against its median and its best), with the whole run's trend at the top.
 
 **Item searches.** Stash and shop searches by item slot, copied to the PC's clipboard for the game's
 search box.

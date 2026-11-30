@@ -305,6 +305,13 @@
       "band": 20,
       "delta": -51,
       "tone": "good"
+     },
+     "record": {
+      "which": "class",
+      "best": 568,
+      "delta": -6,
+      "tone": "good",
+      "pb": true
      }
     },
     {
@@ -335,6 +342,13 @@
       "band": 20,
       "delta": 0,
       "tone": "even"
+     },
+     "record": {
+      "which": "class",
+      "best": 381,
+      "delta": 80,
+      "tone": "bad",
+      "pb": false
      }
     }
    ],

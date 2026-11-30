@@ -657,6 +657,8 @@ def test_a_room_that_names_no_type_is_another_room_and_a_footnote_in_the_plan(tm
     assert [room["type"] for room in floor1["rooms"]] == ["escape", "hourglass"], "not ranked with the named types"
     assert floor1["other"]["label"] == "Other (likely Gauntlet)" and floor1["other"]["median"] == 40
     assert floor1["other"]["confidence"] == "data" and trial["floors"][1]["other"] is None
+    # Unranked, but listed at its place by time: after the 30 s Escape, before the 50 s Hourglass.
+    assert floor1["other"]["at"] == 1 and "rank" not in floor1["other"]
 
 
 def test_a_new_best_point_on_a_chart_is_marked(tmp_path):
@@ -726,12 +728,16 @@ def test_the_summary_floor_header_carries_its_deltas_to_each_best(tmp_path):
     assert floor["best"] == {"overall": 713, "class": 743}
     assert floor["delta"] == {"overall": 40, "class": 10}
     assert floor["tone"] == {"overall": "bad", "class": "bad"} and floor["pb"] == {"overall": False, "class": False}
+    # A folded floor's one gap to a best: the class's when there is one.
+    assert floor["record"] == {"which": "class", "best": 743, "delta": 10, "tone": "bad", "pb": False}
     # The warrior's 713 s beat every earlier floor (743 s at best): a green new best overall, and no
     # earlier run of its class to compare with.
     warrior = runs[5]
     floor = trials.summary(warrior, trials.Comparison(warrior, store._comparable(warrior)))["floors"][0]
     assert floor["delta"] == {"overall": -30, "class": None}
     assert floor["tone"] == {"overall": "good", "class": None} and floor["pb"] == {"overall": True, "class": False}
+    # No earlier floor of its class: the folded floor's gap is to the best overall, a new best.
+    assert floor["record"] == {"which": "overall", "best": 743, "delta": -30, "tone": "good", "pb": True}
 
 
 def test_runs_of_another_league_version_are_never_compared(tmp_path, monkeypatch):
@@ -771,11 +777,12 @@ def test_the_unknown_rooms_clock_is_tinted_by_its_ladder():
         {"type": "room", "best": 50, "median": 57, "until": None},
         {"type": "ritual", "best": 91, "median": 114, "until": None},
     ]
-    # Green while under the fastest best of the types it may still be: the Escape room's until it
-    # drops out at 12 s, then the other room's.
-    assert trials.ladder_tone(rows, 10) == "good"
-    assert trials.ladder_tone(rows, 40) == "good", "past the Escape room's grace, its best no longer counts"
-    # White between the fastest best and the slowest median, red past every median.
+    # Never green, even under every candidate's best: the type is a guess.
+    assert trials.ladder_tone(rows, 10) == "even"
+    assert trials.ladder_tone(rows, 40) == "even"
+    # Past the Escape room's grace its median no longer counts: 41 s is past it but still white.
+    assert trials.ladder_tone(rows, 41) == "even"
+    # White up to the slowest median, red past every median.
     assert trials.ladder_tone(rows, 60) == "even"
     assert trials.ladder_tone(rows, 114) == "even"
     assert trials.ladder_tone(rows, 115) == "bad"

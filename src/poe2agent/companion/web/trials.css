@@ -39,9 +39,15 @@
 .tm-pace.bad { color: var(--bad); }
 .tm-pace.none { color: #5a5a5a; }
 .tm-clock { font: 800 7.2em/.9 "Inter Tight", Inter, sans-serif; font-variant-numeric: tabular-nums; letter-spacing: -.02em; color: var(--ink); }
+/* The run clock holds its width (app.js holdWidth); its figures sit at the right edge of that width,
+   the edge its label and caption are aligned to. */
+.tm-rc > .tm-clock { text-align: right; }
 .tm-sub { font: 600 max(1.6em, 11px)/1.25 Inter, system-ui, sans-serif; color: var(--dim); }
-/* The eyebrow's short form, for narrow screens. */
+/* The eyebrow's short form, for narrow screens and wherever the full one does not fit (trials.js
+   fitTrialNames). */
 .tm-short { display: none; }
+.tm-zb > .lab.short .tm-long { display: none; }
+.tm-zb > .lab.short .tm-short { display: inline; }
 /* Large figures are proportional, as the campaign's timers are, so a 1 never stands apart ("4:1 1");
    the live clocks hold their width (app.js holdWidth) so they do not jitter. */
 .tm-clock, .tm-big, .tm-pace, .tm-floor b, .tm-total, .tm-vs > b, .tm-stat-row > b, .tm-prow > b, .tm-bd b, .tm-rb b, .tm-mclock b, .tm-fhead > b { font-variant-numeric: proportional-nums; }
@@ -91,6 +97,9 @@
 .tm-rb:has(b:empty) { display: none; }
 .tm-rb b { font: 800 2.2em/1 "Inter Tight", Inter, sans-serif; color: var(--ink); }
 .tm-rb b.good { color: var(--good); }
+.tm-rb b.bad { color: var(--bad); }
+/* Past the median, the dim median line says by how much, in red. */
+.tm-tile .tm-sub.bad { color: var(--bad); }
 /* The merchant: not timed, so its clock is small and grey; the large figure is the time left before
    the run falls behind the best run's floor end. */
 .tm-tile.main.merchant { justify-content: flex-start; gap: 1.6em; }
@@ -104,6 +113,11 @@
 .tm-bd b { font: 800 2.6em/1 "Inter Tight", Inter, sans-serif; font-variant-numeric: tabular-nums; color: var(--even); }
 .tm-bd.good b { color: var(--good); }
 .tm-bd.bad b { color: var(--bad); }
+/* A floor done: the large delta, the floor's own time beside it. */
+.tm-fdone { display: flex; align-items: flex-end; gap: .4em 1.4em; flex-wrap: wrap; min-width: 0; }
+.tm-fdone > .tm-big { font-size: min(36cqh, 22cqw); }
+.tm-ftime { display: flex; flex-direction: column; gap: .3em; padding-bottom: .5em; font: 700 max(1.6em, 12px)/1 Inter, system-ui, sans-serif; color: var(--dim); }
+.tm-ftime > b { font: 800 max(3.4em, 26px)/1 "Inter Tight", Inter, sans-serif; font-variant-numeric: proportional-nums; color: var(--ink); }
 .tm-obj { font: 800 max(3.6em, 18px)/1.1 "Inter Tight", Inter, sans-serif; color: var(--here); }
 .tm-obj b { font-size: 1.3em; font-variant-numeric: tabular-nums; }
 .tm-obj.done { color: var(--dim); }
@@ -124,9 +138,12 @@
    room clock has passed dims; a type passed at its median dims whole. Its rows are set as large as
    the tile's height left under the clock allows. */
 .tm-tile.main.lad { justify-content: flex-start; }
-.tm-tile.main.lad .tm-big { font-size: min(30cqh, 26cqw); }
+.tm-tile.main.lad .tm-big { font-size: min(28cqh, 26cqw); }
+/* Its countdown to the next threshold leads, in the slot and size of Escape's "to best"; the ladder
+   under it is supporting weight. */
+.tm-tile.main.lad .tm-rb { margin-top: -.2em; }
 .tm-ladder { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; column-gap: .7em; row-gap: .35em; margin-top: .6em; font: 700 max(2.6em, 15px)/1.15 Inter, system-ui, sans-serif; color: var(--soft); }
-.tm-tile.main.lad .tm-ladder { font-size: max(15px, min(7cqh, 6cqw)); row-gap: .3em; }
+.tm-tile.main.lad .tm-ladder { font-size: max(14px, min(5.8cqh, 4.8cqw)); row-gap: .25em; }
 .tm-lr { display: contents; }
 .tm-lr[hidden] { display: none; }
 .tm-lr > .ico { width: 1.15em; height: 1.15em; }
@@ -140,8 +157,6 @@
 .tm-lh > span:nth-child(n+3) { text-align: right; align-self: end; }
 /* The caption ("Could be") wraps rather than being cut. */
 .tm-lh > span:nth-child(2) { white-space: normal; overflow: visible; }
-/* The boxed time in words, under the ladder: "next: Ritual median 1:54". */
-.tm-lnext { grid-column: 1 / -1; margin-top: .15em; font: 700 max(.6em, 12px)/1.2 Inter, system-ui, sans-serif; color: var(--soft); }
 .tm-lnote { grid-column: 1 / -1; font: 600 max(.5em, 10px)/1.2 Inter, system-ui, sans-serif; color: var(--faint); }
 .tm-tile.side { justify-content: flex-start; gap: 1.4em; }
 .tm-row { display: flex; align-items: center; gap: .6em; min-width: 0; font: 700 max(2.8em, 14px)/1.2 Inter, system-ui, sans-serif; color: var(--soft); }
@@ -206,8 +221,11 @@
 .tm-chip i { font-style: normal; color: var(--bad); }
 .tm-chip.dim, .tm-chip.dim b { color: var(--dim); }
 .tm-chip.died b { color: var(--bad); }
+/* An untimed gap: a thinner chip that says "gap" before its time. */
+.tm-chip.gap { padding-block: .1em; font-size: max(1.5em, 12px); }
+.tm-chip > .tm-gw { font-weight: 600; color: var(--dim); }
 /* The summary's chips name their room before its time. */
-.tm-chip > .tm-cn { font-weight: 600; font-size: .86em; color: var(--soft); }
+.tm-chip > .tm-cn { font-weight: 600; font-size: .86em; color: var(--soft); white-space: nowrap; }
 .tm-chip.dim > .tm-cn { color: var(--dim); }
 .tm-d { font-style: normal; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--dim); }
 .tm-d.good { color: var(--good); }
@@ -218,7 +236,7 @@
 
 /* While away the view dims to its clocks, as the other views do. */
 .scr.dim.trialmode #field > .tm-hero .tm-stat, .scr.dim.trialmode #field > .tm-grid { opacity: 1; }
-.scr.dim.trialmode #field > .tm-grid > .side, .scr.dim.trialmode #field > .tm-grid > .main > :not(.tm-big):not(.tm-next):not(.tm-jd), .scr.dim.trialmode #field > .tm-grid > .main > .tm-jd > :not(.tm-big) { opacity: .08; }
+.scr.dim.trialmode #field > .tm-grid > .side, .scr.dim.trialmode #field > .tm-grid > .main > :not(.tm-big):not(.tm-next):not(.tm-jd):not(.tm-fdone), .scr.dim.trialmode #field > .tm-grid > .main > .tm-jd > :not(.tm-big), .scr.dim.trialmode #field > .tm-grid > .main > .tm-fdone > :not(.tm-big) { opacity: .08; }
 .scr.dim.trialmode #field > .tm-hero .tm-zb, .scr.dim.trialmode #field > .tm-strip { opacity: .08; }
 .scr.dim.trialmode #field > .tm-hero { opacity: 1; }
 .scr.dim.trialmode .tm-tile.main { box-shadow: inset 0 0 0 2px #262626; }
@@ -301,7 +319,9 @@
 /* A row: icon, name (its range and best dim under it), median large, the verdict pill beside it, chart. */
 .tm-stat-head { flex: none; display: grid; grid-template-columns: 2.8em minmax(0, .9fr) max(8em, 52px) max(11em, 100px) minmax(16em, 1.4fr); column-gap: 1.2em; padding-bottom: .3em; font: 600 max(1.2em, 10px)/1.1 Inter, system-ui, sans-serif; color: var(--faint); }
 .tm-stat-head > span:first-child { grid-column: 3; justify-self: end; }
-.tm-stat-head > span:last-child { grid-column: 5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* "trend" over the verdict pills, beside "median". */
+.tm-stat-head > span:nth-child(2) { grid-column: 4; grid-row: 1; }
+.tm-stat-head > span:last-child { grid-column: 5; grid-row: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tm-stat-row { flex: none; display: grid; grid-template-columns: 2.8em minmax(0, .9fr) max(8em, 52px) max(11em, 100px) minmax(16em, 1.4fr); grid-template-areas: "ico sx med verdict chart"; align-items: center; column-gap: 1.2em; padding: .6em 0; border-bottom: 2px solid var(--rule); }
 /* The verdict: one toned pill, about the size of the row's name, read from a metre. */
 .tm-verdict { grid-area: verdict; justify-self: start; display: inline-flex; align-items: center; gap: .25em; max-width: 100%; padding: .22em .5em; border-radius: .45em; background: #1c1c1c; font: 800 max(1.8em, 14px)/1.05 Inter, system-ui, sans-serif; font-style: normal; font-variant-numeric: tabular-nums; color: var(--even); }
@@ -375,6 +395,11 @@
 .tm-stats.dense .tm-sx > span { display: block; font-size: max(1.7em, 14px); white-space: nowrap; text-overflow: ellipsis; }
 .tm-stats.dense .tm-sx > small { font-size: max(1.25em, 10px); }
 .tm-stats.dense .tm-sx > small.tm-rng { font-size: max(1.55em, 12px); }
+/* Dense rows keep to two lines: the name, then the range with the best beside it (cut before it wraps). */
+.tm-stats.dense .tm-sx { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; column-gap: .6em; }
+.tm-stats.dense .tm-sx > span { grid-column: 1 / -1; }
+.tm-stats.dense .tm-sx > small { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tm-stats.dense .tm-sx > small:only-of-type, .tm-stats.dense .tm-sx > small:not(.tm-rng):first-of-type { grid-column: 1 / -1; }
 .tm-stats.dense .tm-stat-row > b { font-size: 2.4em; }
 /* A median of five figures (a long run's "44:42") is set smaller so it stays inside its column. */
 .tm-stat-row > b.long, .tm-stats.dense .tm-stat-row > b.long { font-size: 1.95em; }
@@ -392,16 +417,26 @@
   /* The floor headers' second line of deltas costs height: the rooms under them sit closer. */
   .tm-fhead { margin-top: .6em; }
   .tm-chips.sum { gap: .5em; margin-top: .45em; }
+  /* The open floor's rooms two to a row, so a long floor and its boss stay above the fold. */
+  .tm-chips.sum { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tm-chips.sum .tm-chip { min-width: 0; font-size: max(1.6em, 12px); padding: .3em .5em; }
+  .tm-chips.sum .tm-chip > .tm-cn { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  /* Two to a row, a new best is a small green star (as on a phone), so the room's name keeps its room. */
+  .tm-chips.sum .tm-chip i.tm-pb { margin-left: .1em; padding: 0; background: none; vertical-align: 0; }
+  .tm-chips.sum .tm-chip i.tm-pb > span { display: none; }
+  .tm-chips.sum .tm-chip i.tm-pb::after { content: "★"; font-size: 14px; letter-spacing: 0; color: var(--good); }
 }
 /* The star on a delta taken against the type across all floors. */
 .tm-fb { margin-left: .1em; font-size: .7em; color: var(--dim); }
 
-/* The rooms that only said they were done: a grey footnote under the ranking, not a route choice. */
+/* The rooms that only said they were done: grey and unranked ("?"), listed at their place by time
+   among the ranked types, not a route choice. */
 .tm-pother { display: grid; grid-template-columns: auto 2.6em minmax(0, 1fr) auto; align-items: center; column-gap: .9em; padding: .5em 0; border-bottom: 2px solid var(--rule); color: var(--dim); }
 .tm-pother > .ico { width: 2.2em; height: 2.2em; opacity: .7; }
 .tm-pother > .tm-sx { grid-area: auto; }
 .tm-pother > .tm-sx > span { font-size: max(1.8em, 14px); color: var(--dim); }
 .tm-pother > b { font: 800 max(2.2em, 16px)/1 "Inter Tight", Inter, sans-serif; color: var(--dim); }
+.tm-pother > .tm-rank { color: #5a5a5a; }
 /* The lobby's route plan: a column per floor, its room types fastest first. */
 .tm-pver { margin-top: 1em; }
 .tm-pgrid { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(30em, 1fr)); gap: 1.6em; margin-top: 1em; align-content: start; }
@@ -522,6 +557,7 @@
   .tm-plist { flex: 1 1 auto; }
   .tm-prow { flex: 1 1 auto; max-height: 8em; font-size: 1.35em; }
   .tm-pother { font-size: 1.2em; }
+  .tm-plist > .tm-pother { flex: 1 1 auto; max-height: 8em; }
   /* The footnote's empty rank cell is as wide as a ranked row's, though its font is smaller. */
   .tm-pother > .tm-rank { width: calc(2.2em * 1.35 / 1.2); }
   .tm-pboss { font-size: max(2.4em, 17px); padding-top: .2em; }
@@ -530,10 +566,9 @@
 }
 @container app (orientation: portrait) and (min-width: 601px) {
   .tm-pgrid, .tm-pgrid.compact { grid-template-columns: minmax(0, 1fr); }
-  /* Stacked, the lead floor and the compact ones keep their own heights. */
+  /* Stacked, the lead floor and the compact ones keep their own heights. The boss keeps its row
+     across both columns, its time at the card's right edge with the others'. */
   .tm-pgrid.compact { align-content: start; }
-  /* A card as wide as the screen: the boss shares the last row with the unranked rooms. */
-  .tm-pi.tm-piboss { grid-column: auto; }
 }
 
 /* A short landscape window (a phone on its side): the summary scrolls rather than cut its rows. */
@@ -606,6 +641,9 @@
   .tm-stats.dense .tm-stat-row > .ico { width: max(2.2em, 20px); height: max(2.2em, 20px); }
   .tm-stats.dense .tm-chart { height: max(5em, 32px); }
   .tm-prow > b { font-size: max(3em, 22px); }
+  /* The plan's icons at least the size of a compact row's. */
+  .tm-prow, .tm-pother { grid-template-columns: auto max(2.6em, 24px) minmax(0, 1fr) auto; }
+  .tm-prow > .ico, .tm-pother > .ico { width: max(2.6em, 24px); height: max(2.6em, 24px); }
   .tm-bests { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .tm-vs > b { font-size: max(3.4em, 20px); }
   .tm-seg { grid-template-columns: auto minmax(0, 1fr) auto max(3.4em, 44px); }
@@ -625,4 +663,10 @@
   .tm-stat-head > span:last-child, .tm-stat-head.whole > span:last-child { grid-column: 1 / 3; grid-row: 1; }
   /* The large chart, a little shorter. */
   .tm-lg { grid-template-rows: 170px auto; padding: .8em .6em .6em; }
+  /* The narrow verdict column says "flat" rather than wrap "flat · consistent". */
+  .tm-verdict .tm-vcw { display: none; }
+  /* A chip's new best is a small green star rather than a "best" tag that wraps the chip. */
+  .tm-chip i.tm-pb { margin-left: .1em; padding: 0; background: none; vertical-align: 0; }
+  .tm-chip i.tm-pb > span { display: none; }
+  .tm-chip i.tm-pb::after { content: "★"; font-size: 1.3em; letter-spacing: 0; color: var(--good); }
 }

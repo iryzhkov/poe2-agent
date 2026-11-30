@@ -1444,8 +1444,11 @@ What the log gives, and how it is read:
   against that floor's median; the bests are cards ("previous best" when this run beat one, its
   gain in green), their times aligned at the foot of the cards whether a label takes one line or
   two. A run of more than one floor shows one floor open at a time (the last one played, or the
-  floor header tapped): the other floors are their one-line headlines, in the rooms column and
-  among the room types alike, so a two-floor run fits a landscape screen.
+  floor header tapped): the other floors are their headlines (time, gap to the floor's median and
+  to the best floor before this run, of the class when there is one: `record`), in the rooms column
+  and among the room types alike, so a two-floor run fits a landscape screen. On a landscape
+  tablet the open floor's room chips go two to a row (a new best a small green star, as on a
+  phone), and the room type rows keep to two lines.
 - **Per floor.** A Sekhema room type plays differently on each floor (an Escape room is easy on the
   first floor and hard on the fourth), so its medians, bests, chips, colour band, summary
   statistics and charts are taken for that type on that floor. Only when that floor has no earlier
@@ -1457,8 +1460,9 @@ What the log gives, and how it is read:
   the same class and ascendancy, in the same league, patch and mode), with best, spread ("consistent"
   when within 10% of the median) and how many rooms the median is of, and the floor's boss; types
   with the same median share their rank ("2="), the steadier one first, so a fast route can be picked on the trial map. Rooms
-  that only said they were done are not ranked (no map node is called that): they are a grey
-  footnote, "Other (likely Gauntlet)". With no such run it says so. With more than two floors the
+  that only said they were done are not ranked (no map node is called that): "Other (likely
+  Gauntlet)" is a grey row with "?" for its rank, at its place by time among the ranked types
+  (`other.at`). With no such run it says so. With more than two floors the
   floor about to be played (the first) leads, full size, and the later floors are compact cards
   beside it, their ranked types in a fixed grid of cells (rank, icon, name, median) two to a row,
   set as large as the card allows, with "Other (likely Gauntlet) · not ranked" as a full-width
@@ -1498,14 +1502,15 @@ What the log gives, and how it is read:
   range ("last 5: 1:38–1:50") in larger type, and a tap opens its chart large under it, as wide as
   the column, with its slowest, median and fastest times on the axis. The running room's clock
   counts down to its type's best (green while under the best, white up to the median's band, red
-  past it); once red, the line under it says how far over the median it is, in red, and the best
-  takes the dim reference line. A room of unknown type instead lists the types it may be on its
+  past it); the gap to the best ("0:12 to best", "0:23 over best") keeps its place for the whole
+  room, and the median stays on the dim line under it, which once past it says by how much, in red. A room of unknown type instead lists the types it may be on its
   floor (`ladder`, captioned "Could be": their best and median, fastest first; every name stays
-  equally legible, each time greys once the clock passes it, and the next time to pass is boxed
-  and named under the ladder, "next: Ritual median 1:54"; the Escape room drops out 12 seconds in
-  without a countdown). Its clock is tinted by the ladder (`trials.ladder_tone`, `ladderTone`):
-  green while under the fastest best of the types it may still be, white in between, red once past
-  the slowest of their medians. A room just done holds the main tile for 10 seconds with the next
+  equally legible, each time greys once the clock passes it, and the next time to pass is boxed;
+  the Escape room drops out 12 seconds in without a countdown). The ladder is supporting weight:
+  above it, in the place and size of the known room's "to best" line, a live countdown names the
+  boxed threshold ("0:11 to Other room best", then "0:19 to Ritual median"; past every median "0:08
+  over Ritual median" in red). Its clock (`trials.ladder_tone`, `ladderTone`) is white, never green
+  for a guessed type, and red once past the slowest of the candidates' medians. A room just done holds the main tile for 10 seconds with the next
   room's running clock on the right of the card at about half its size (under it on a phone). A new
   best gets a small green tag, its delta green beside it. A failed Chaos attempt shows "Failed in
   round N" with its final time and no pace, and its modifiers as plain grey lines captioned "active
