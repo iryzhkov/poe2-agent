@@ -122,7 +122,9 @@
 @media (max-width: 450px) {
   .fm-worth, .fm-diff-pair { grid-template-columns: minmax(0, 1fr); }
 }
+.desk-grid:has(#desk-setup[data-setup-open="yes"]) > .desk-card:not(:has(#desk-setup)) { display: none; }
 .desk-card:has(#desk-setup[data-setup-open="yes"]) { grid-column: 1 / -1; }
+.fm-setup details:not([open]) > :not(summary) { display: none; }
 .fm-setup > progress { width: 100%; height: 8px; accent-color: var(--way); }
 .fm-setup-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; }
 .fm-setup-nav { border-top: 1px solid var(--rule); padding-top: 12px; }

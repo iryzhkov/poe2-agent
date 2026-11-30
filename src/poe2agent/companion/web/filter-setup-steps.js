@@ -85,9 +85,15 @@ function setupCampaignMarkup(wizard, editor) {
       const mixes = filterSchemaAt(filterEditorSchema(editor), ["campaign", "defence", 0, "allow", 0]).enum;
       const labels = Object.fromEntries(mixes.map(value =>
         [value, value.split("/").map(part => filterDefenceLabels[part]).join(" / ")]));
-      return campaign.defence.map((window, index) => setupCheckField(editor,
-        ["campaign", "defence", index, "allow"], setupActLabel(info.acts[index]), mixes, labels)).join("") +
-        filterFieldErrors(["campaign", "defence"], editor.context);
+      return campaign.defence.map((_, index) => {
+        const id = String(index);
+        const issue = editor.context.errors.some(error => error.path[1] === "defence" && error.path[2] === index);
+        const open = issue || (wizard.openSetupGroups ? wizard.openSetupGroups.has(id) : index === 0);
+        return '<details class="fm-group" data-setup-group="' + id + '"' + (open ? " open" : "") +
+          '><summary>' + esc(setupActLabel(info.acts[index])) + '</summary><div class="fm-section-body">' +
+          setupCheckField(editor, ["campaign", "defence", index, "allow"], "Allowed defence types", mixes, labels) +
+          "</div></details>";
+      }).join("") + filterFieldErrors(["campaign", "defence"], editor.context);
     }
     case 3: {
       const choices = { start: "From the start", maps: "After the campaign" };
