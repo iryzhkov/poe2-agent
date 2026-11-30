@@ -22,6 +22,7 @@ from typing import Any, AsyncIterator
 
 from starlette.applications import Starlette
 from starlette.exceptions import HTTPException
+from starlette.middleware import Middleware
 from starlette.requests import Request
 from starlette.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from starlette.routing import Mount, Route
@@ -37,6 +38,7 @@ from .content import Content
 from .filter_manager import manager_routes
 from .filter_reminder import FilterReminder
 from .game_process import GameProcess
+from .trusted_hosts import TrustedHosts
 from .inputwatch import ControllerWatch
 from .journal import Journal
 from .logwatch import LogTailer, is_chat, is_town, line_time, parse_line
@@ -1106,7 +1108,7 @@ def create_app(companion: Companion | None = None) -> Starlette:
         Route("/api/runs/{run_id:int}/label", label, methods=["POST"]),
         Mount("/static", RevalidatedStaticFiles(directory=WEB_DIR), name="static"),
     ]
-    return Starlette(routes=routes, lifespan=lifespan)
+    return Starlette(routes=routes, lifespan=lifespan, middleware=[Middleware(TrustedHosts)])
 
 
 class RevalidatedStaticFiles(StaticFiles):

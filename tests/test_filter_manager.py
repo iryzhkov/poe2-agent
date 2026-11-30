@@ -1,6 +1,7 @@
 """Exercise the Desk's policy edits against a scratch plan and filter store."""
 
 import json
+import socket
 from copy import deepcopy
 from threading import get_ident
 
@@ -215,6 +216,18 @@ def test_write_content_type_origin_and_header(desk):
         assert client.request(method, url, json={}).status_code == 401
 
 
+def test_host_allowlist(desk, monkeypatch):
+    client, _ = desk
+    monkeypatch.setenv("POE2AGENT_COMPANION_ALLOWED_HOSTS", "extra.example, desk.example")
+    for host in ("192.168.1.10:8099", "[fd00::1]:8099", "localhost", "desk.example", "extra.example"):
+        assert client.get("/", headers={"Host": host}).status_code == 200
+    hostname = socket.gethostname().rstrip(".")
+    for host in (hostname, hostname + ".local"):
+        assert client.get("/", headers={"Host": host}).status_code == 200
+    for method, url in (("GET", "/"), ("POST", "/api/runs/start")):
+        assert client.request(method, url, headers={"Host": "foreign.example"}).status_code == 400
+
+
 def test_wrong_pins_are_throttled_per_client(desk, monkeypatch):
     client, _ = desk
     now = [100.0]
@@ -229,11 +242,11 @@ def test_wrong_pins_are_throttled_per_client(desk, monkeypatch):
     assert blocked.headers["Retry-After"] == "60"
     other = TestClient(client.app, client=("other-device", 1234))
     assert post(other, "profiles", body).status_code == 200
-    now[0] = 164
+    now[0] = 465
     for _ in range(5):
         assert post(client, "profiles", body, wrong).status_code == 401
     assert post(client, "profiles", body).headers["Retry-After"] == "120"
-    now[0] = 284
+    now[0] = 585
     assert post(client, "profiles", {**body, "name": "Other"}).status_code == 200
 
 

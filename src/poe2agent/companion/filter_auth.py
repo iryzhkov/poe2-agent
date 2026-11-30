@@ -12,12 +12,20 @@ from starlette.exceptions import HTTPException
 from .. import settings
 
 
+ATTEMPT_IDLE_SECONDS = 300
+PENALTY_IDLE_SECONDS = 3600
+
+
 @dataclass
 class Attempts:
     failures: deque = field(default_factory=deque)
     until: float = 0
     penalty: int = 0
     seen: float = 0
+
+    def expires(self):
+        idle = PENALTY_IDLE_SECONDS if self.penalty else ATTEMPT_IDLE_SECONDS
+        return max(self.seen, self.until) + idle
 
 
 def _origin(url):
@@ -51,7 +59,7 @@ class FilterWriteAuth:
         client = request.client.host if request.client else ""
         if now >= self.next_cleanup:
             self.clients = {key: entry for key, entry in self.clients.items()
-                            if now < max(entry.seen, entry.until) + 300}
+                            if now < entry.expires()}
             self.next_cleanup = now + 60
 
         entry = self.clients.get(client)
@@ -68,7 +76,7 @@ class FilterWriteAuth:
             self.clients.pop(client, None)
             return
 
-        if entry is None or now >= max(entry.seen, entry.until) + 300:
+        if entry is None or now >= entry.expires():
             entry = self.clients[client] = Attempts()
         entry.seen = now
         while entry.failures and entry.failures[0] <= now - 60:

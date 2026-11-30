@@ -54,7 +54,7 @@ class SettingsError(ValueError):
 class Key:
     name: str  # dotted, as in the file: [companion] port = 8099 is companion.port
     default: Any
-    kind: str  # str, path, int, float or bool
+    kind: str  # str, str_list, path, int, float or bool
     help: str
     env: str | None = None
     minimum: float | None = None
@@ -84,6 +84,8 @@ KEYS: tuple[Key, ...] = (
     Key("companion.host", "0.0.0.0", "str", "Address the companion listens on: 0.0.0.0 is every network "
         "(for a tablet), 127.0.0.1 this computer only."),
     Key("companion.port", 8099, "int", "Port of the companion page.", minimum=1, maximum=65535),
+    Key("companion.allowed_hosts", (), "str_list", "Extra hostnames accepted by the companion.",
+        env="POE2AGENT_COMPANION_ALLOWED_HOSTS"),
     Key("companion.edit_pin", "0000", "str", "PIN for editing filters from the Desk.",
         env="POE2AGENT_EDIT_PIN"),
     Key("companion.under_level_margin", 3, "int", "A character more than this many levels below the zone "
@@ -157,7 +159,7 @@ def _show(value: Any) -> str:
 def _expected(key: Key) -> str:
     if key.choices:
         return "one of " + ", ".join(f'"{choice}"' for choice in key.choices)
-    kind = {"str": "a string", "path": "a path", "bool": "true or false"}.get(key.kind)
+    kind = {"str_list": "an array of hostnames", "str": "a string", "path": "a path", "bool": "true or false"}.get(key.kind)
     if kind is None:
         noun = "an integer" if key.kind == "int" else "a number"
         if key.minimum is not None and key.maximum is not None:
@@ -180,6 +182,10 @@ def _convert(key: Key, value: Any, base: Path | None) -> Any:
     elif key.kind == "float":
         ok = isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
         value = float(value) if ok else value
+    elif key.kind == "str_list":
+        ok = isinstance(value, list) and all(isinstance(item, str) and item.strip() for item in value)
+        if ok:
+            value = tuple(item.strip() for item in value)
     elif key.kind in ("str", "path"):
         ok = isinstance(value, str) and (key.kind == "str" or value.strip() != "")
     if ok and key.kind in ("int", "float"):
@@ -200,6 +206,8 @@ def _convert(key: Key, value: Any, base: Path | None) -> Any:
 def _from_env(key: Key, raw: str) -> Any:
     if key.auto and raw.strip().lower() == AUTO:
         return AUTO
+    if key.kind == "str_list":
+        return _convert(key, raw.split(",") if raw.strip() else [], None)
     if key.kind == "bool":
         return raw.strip().lower() not in _OFF
     if key.kind == "path":

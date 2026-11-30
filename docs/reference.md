@@ -132,6 +132,7 @@ a suggestion for a likely typo.
 | `companion.afk_idle_seconds` | `90` | | No controller input for this long counts as AFK, from the last input |
 | `companion.silence_seconds` | `600` | | A log silence this long is an unknown gap: not counted |
 | `companion.sound.enabled` | `true` | | Sound for a device that has not chosen yet |
+| `companion.allowed_hosts` | `[]` | `POE2AGENT_COMPANION_ALLOWED_HOSTS` | Extra companion hostnames. Use a TOML array or a comma-separated environment value |
 | `companion.sound.volume` | `0.5` | | Volume (0 to 1) for a device that has not chosen yet |
 | `filters.watchdog` | `true` | `POE2AGENT_FILTER_WATCHDOG` | Recompile price-based filters when the game starts |
 | `economy.hourly_snapshots` | `true` | `POE2AGENT_ECONOMY_HOURLY_SNAPSHOTS` | While the companion runs, store poe.ninja prices hourly for the economy pulse (see Hourly price store) |
@@ -1274,7 +1275,14 @@ The browser remembers a successful PIN in local storage for this origin and asks
 the server rejects it. Writes require `Content-Type: application/json` and the `X-Edit-Pin`
 header. When the request supplies an Origin it must match the companion's origin. Five wrong
 PINs from the same client in a minute trigger a one-minute pause. Repeated lockouts can
-increase the pause up to eight minutes.
+increase the pause up to eight minutes. The escalation expires after one idle hour
+following the last lockout or failed attempt. A successful PIN clears it immediately.
+
+Every companion route checks the HTTP Host header. It accepts IPv4 and IPv6 literals,
+`localhost`, the machine hostname and its `.local` name. Add custom DNS names to
+`companion.allowed_hosts` as a TOML array, such as `allowed_hosts = ["desk.example.net"]`
+under `[companion]`. The `POE2AGENT_COMPANION_ALLOWED_HOSTS` environment variable overrides
+that array with a comma-separated list. Requests to other hosts receive HTTP 400.
 
 | Endpoint under `/api/filter` | Method | Purpose |
 | --- | --- | --- |
