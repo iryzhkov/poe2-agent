@@ -189,6 +189,39 @@ def test_labels_hide_generated_suffixes(stash_repoe, tmp_path, ladder):
                 assert not re.search(r"[0-9_-]", label), label
 
 
+def test_thin_shard_quotes_are_capped_by_their_orb(tmp_path, ladder):
+    repoe = tmp_path / "repoe"
+    repoe.mkdir()
+    currency = "Metadata/Items/Currency/"
+    bases = {
+        f"{currency}Regal": {"name": "Regal Orb", "properties": {"stack_size": 20}},
+        f"{currency}RegalShard": {"name": "Regal Shard", "properties": {
+            "stack_size": 10, "full_stack_turns_into": f"{currency}Regal"}},
+        f"{currency}Omen": {"name": "Omen of Chance", "properties": {"stack_size": 10}},
+    }
+    for base in bases.values():
+        base.update(item_class="StackableCurrency", drop_level=1, release_state="released")
+    (repoe / "base_items.json").write_text(json.dumps(bases))
+    (repoe / "item_classes.json").write_text(json.dumps({"StackableCurrency": {"name": "Stackable Currency"}}))
+    game = GameItems(repoe)
+    assert game.shard_orbs == {"Regal Shard": ("Regal Orb", 10)}
+    compiler = PlanCompiler(FilterStore(tmp_path / "filters", game), ladder, history_source=lambda *args: {})
+    rate = 396.4
+    items = {name: {"name": name, "category": "Currency", "divine": divine, "exalted": divine * rate, "volume": volume}
+             for name, divine, volume in (("Regal Orb", 0.006213, 6.33), ("Regal Shard", 0.25, 0.1667),
+                                          ("Omen of Chance", 26.63, 190.8))}
+    readings = compiler._policy_prices({"league": "Forbidden Rites", "items": items}, Filter(), loot_policy.PRICE_CONFIDENCE)
+    shard = readings["Regal Shard"]
+    assert shard["source"] == "thin" and shard["cappedBy"] == "Regal Orb"
+    assert abs(shard["exalted"] - 0.006213 * rate / 10) < 1e-9
+    assert abs(shard["divine"] - 0.0006213) < 1e-12
+    # A thin quote for an item that is not a shard still promotes it.
+    items["Omen of Chance"]["volume"] = 1
+    readings = compiler._policy_prices({"league": "Forbidden Rites", "items": items}, Filter(), loot_policy.PRICE_CONFIDENCE)
+    assert readings["Omen of Chance"]["source"] == "thin" and "cappedBy" not in readings["Omen of Chance"]
+    assert readings["Omen of Chance"]["exalted"] == 26.63 * rate
+
+
 def test_exchange_count():
     assert economy.traded_count({"divine": 0.0003651, "volume": 0.02434}) > 60
     assert economy.traded_count({"divine": 80, "volume": 13.33}) < 1

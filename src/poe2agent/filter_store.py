@@ -170,6 +170,19 @@ class GameItems:
         }
 
     @cached_property
+    def shard_orbs(self) -> dict[str, tuple[str, int]]:
+        """Each currency shard's orb and the number of shards that make one, from the game data."""
+        bases = self._data[0]
+        out = {}
+        for base in bases.values():
+            properties = base.get("properties") or {}
+            orb = bases.get(properties.get("full_stack_turns_into") or "") or {}
+            size = properties.get("stack_size") or 0
+            if base.get("name") and orb.get("name") and size > 1:
+                out[base["name"]] = (orb["name"], size)
+        return out
+
+    @cached_property
     def base_names(self) -> set[str]:
         return {base["name"] for base in self.bases}
 
@@ -1219,6 +1232,16 @@ class PlanCompiler:
         for name, item in observed.items():
             if name not in current and item.get("divine", 0) > 0:
                 current[name] = {**item, "source": "thin"}
+        # A full stack of shards becomes one orb, so a shard is never worth more than its share of
+        # that orb. Thin quotes have priced Regal Shard and Chance Shard at 100 exalted or more.
+        for name, (orb, size) in self.store.game.shard_orbs.items():
+            shard, whole = current.get(name), current.get(orb)
+            if not shard or not whole or not whole.get("divine") or not shard.get("divine"):
+                continue
+            ratio = whole["divine"] / size / shard["divine"]
+            if ratio < 1:
+                current[name] = {**shard, **{unit: shard[unit] * ratio for unit in economy.UNITS if shard.get(unit)},
+                                 "cappedBy": orb}
         bases = {item["name"]: item for item in self.store.game.bases}
         managed = set(observed) | {name for name, item in bases.items() if item["itemClass"] == loot_policy.CURRENCY}
         for name in sorted(managed - current.keys()):
