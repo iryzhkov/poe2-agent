@@ -32,19 +32,30 @@ function filterProfilePath(profile) {
   return "profiles/" + encodeURIComponent(profile);
 }
 
+async function refreshFilterDesk(desk, created = null) {
+  const refresh = desk.refresh = (desk.refresh || 0) + 1;
+  if (created) {
+    desk.readyProfile = created.name;
+    desk.list = { ...desk.list, profiles: [created, ...desk.list.profiles.filter(row => row.name !== created.name)] };
+    if (desk.view === "list") drawFilterDesk(desk);
+  }
+  try {
+    const next = await filterRequest("profiles");
+    if (filterDesk !== desk || desk.refresh !== refresh) return;
+    if (created && !next.profiles.some(row => row.name === created.name)) return;
+    const changed = JSON.stringify(desk.list) !== JSON.stringify(next) ||
+      desk.stage !== state?.filterStage || desk.warning !== state?.filterWarning;
+    desk.list = next;
+    if (desk.readyProfile === next.active || !next.profiles.some(row => row.name === desk.readyProfile)) {
+      desk.readyProfile = null;
+    }
+    if (changed && desk.view === "list" && !desk.dialog && !desk.busy) drawFilterDesk(desk);
+  } catch (_) { /* The Desk will retry on its next refresh. */ }
+}
+
 async function mountFilterDesk(root) {
   if (filterDesk?.root === root) {
-    if (fixture || filterDesk.view !== "list" || filterDesk.busy) return;
-    try {
-      const previous = filterDesk.list;
-      const next = await filterRequest("profiles");
-      if (filterDesk.root === root && filterDesk.view === "list" && !filterDesk.dialog && !filterDesk.busy &&
-          (JSON.stringify(previous) !== JSON.stringify(next) || filterDesk.stage !== state?.filterStage ||
-           filterDesk.warning !== state?.filterWarning)) {
-        filterDesk.list = next;
-        drawFilterDesk(filterDesk);
-      }
-    } catch (_) { /* The next refresh will try again. */ }
+    if (!fixture && filterDesk.view === "list" && !filterDesk.busy) return refreshFilterDesk(filterDesk);
     return;
   }
   const example = fixture?.filterManager;
@@ -68,7 +79,9 @@ async function mountFilterDesk(root) {
       desk.editorOpen = new Set((example?.fixtureOpen || []).map(key =>
         JSON.stringify(key.split(".").map(part => /^\d+$/.test(part) ? Number(part) : part))));
     } else {
-      [desk.list, desk.metadata] = await Promise.all([filterRequest("profiles"), filterRequest("schema")]);
+      const [list, metadata] = await Promise.all([filterRequest("profiles"), filterRequest("schema")]);
+      desk.metadata = metadata;
+      if (!desk.refresh) desk.list = list;
     }
   } catch (error) {
     desk.message = error.message;
@@ -102,7 +115,7 @@ function priceRefreshMarkup(refresh) {
 function filterListMarkup(desk) {
   const rows = desk.list.profiles.map(plan => '<li><strong>' + esc(plan.name) + '</strong><span>' +
     (desk.list.active === plan.name || plan.selected ? "Active profile · " : "") +
-    (plan.compiledAt == null ? "Uncompiled" : "Compiled") +
+    (desk.readyProfile === plan.name ? "Ready to select" : plan.compiledAt == null ? "Uncompiled" : "Compiled") +
     (plan.needsReload ? " · Reload needed" : plan.selected ? " · Last loaded" : "") +
     '</span>' + (plan.staleReason ? '<span class="warn">Filter stale · ' + esc(plan.staleReason) + '</span>' : "") +
     (plan.loadWarnings || []).map(message => '<p class="warn">' + esc(message) + "</p>").join("") +
@@ -110,7 +123,7 @@ function filterListMarkup(desk) {
     '<div class="fm-profile-actions"><div class="fm-controls">' + filterButton("edit", "Edit", plan.name) +
     filterButton("wanted", "Wanted list", plan.name) + filterButton("copy", "Copy", plan.name) +
     '</div><div class="fm-controls fm-delete-action">' + filterButton("delete", "Delete", plan.name) + "</div></div></li>");
-  return '<div class="fm-controls">' + filterButton("new", "New profile", undefined, true) +
+  return '<div class="fm-controls">' + filterButton("new", "Advanced: preset profile") +
     filterButton("shared", "Shared settings") + "</div>" +
     (desk.list.snapshotError ? '<p class="warn">Price snapshot failed: ' + esc(desk.list.snapshotError) + '</p>' : "") +
     (rows.length ? '<ul class="desk-list fm-profiles">' + rows.join("") + "</ul>" : "<p>No loot profiles yet.</p>");
@@ -195,7 +208,7 @@ function filterDialogMarkup(desk) {
   }
   if (desk.dialog === "new" || desk.dialog === "copy") {
     const presets = Object.entries(desk.metadata?.presets || {});
-    return '<form class="fm-dialog fm-name-form"><h3>' + (desk.dialog === "new" ? "New profile" : "Copy profile") +
+    return '<form class="fm-dialog fm-name-form"><h3>' + (desk.dialog === "new" ? "Advanced profile setup" : "Copy profile") +
       '</h3><label>Profile name<input name="name" maxlength="80" required></label>' +
       (desk.dialog === "new" ? '<label>Preset<select name="preset">' +
         presets.map(([value, label]) => '<option value="' + esc(value) + '">' + esc(label) + "</option>").join("") +
@@ -223,7 +236,7 @@ function drawFilterDesk(desk) {
   const reminder = state?.filterReminder ? "<p>Select filter " + esc(state.filterReminder) + " in the game's options.</p>" : "";
   const status = stateStage?.filter || state?.filter?.filter || "No filter reported";
   const stage = `<dl class="fm-filter-status">
-      <div><dt>Active profile</dt><dd>${esc(desk.list.active || stateStage?.plan || "None")}</dd></div>
+      <div><dt>Active profile</dt><dd>${esc(desk.list.active || stateStage?.plan || (desk.readyProfile ? "Awaiting in-game selection" : "None"))}</dd></div>
       <div><dt>In game</dt><dd>${esc(status)}</dd></div>
       <div><dt>Next change</dt><dd>${esc(stateStage?.next?.where || "None scheduled")}</dd></div>
     </dl>${reload ? `<p class="fm-reload">${deskIcon("warning")}Reload the filter in the game's options.</p>` : ""}

@@ -27,7 +27,12 @@ def test_campaign_setup_prefers_neversink_campaign_as_its_automatic_base(desk):
     body = {"mode": "campaign-setup", "newName": "Automatic base", "document": {"campaign": {}}}
     report, apply = preview(client, body)
     assert report["profiles"][0]["coverage"]["base"] == "NeverSink Campaign"
-    assert post(client, "apply", apply).status_code == 200
+    saved = post(client, "apply", apply)
+    assert saved.status_code == 200
+    assert saved.json()["createdProfile"]["name"] == "Automatic base"
+    assert saved.json()["createdProfile"]["compiledAt"]
+    assert saved.json()["inGame"] == "Select Automatic base in Options → Game → Item Filter."
+    assert client.get(API + "profiles").json()["profiles"][0]["name"] == "Automatic base"
     assert PlanStore().get("Automatic base")["base"] == "NeverSink Campaign"
 
 

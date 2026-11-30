@@ -1023,8 +1023,8 @@ def _game_data(directory: Path, version: tuple[int, ...]) -> GameData:
     return GameData(directory)
 
 
-def game_data() -> GameData:
-    directory = paths.repoe_dir()
+def game_data(directory: Path | None = None) -> GameData:
+    directory = directory or paths.repoe_dir()
     # A long-running companion picks up an in-place RePoE refresh as well as a
     # version switch, while repeated previews reuse its parsed modifier pools.
     return _game_data(directory, tuple(

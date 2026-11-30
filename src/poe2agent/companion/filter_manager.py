@@ -414,9 +414,12 @@ class FilterManager:
         for output in outputs:
             with suppress(OSError):
                 self.store.prune_backups(output)
+        if creating:
+            created = self.stage.plan_summary(plan, None)
+            return {"outputs": outputs, "createdProfile": created,
+                    "inGame": f"Select {created['output']} in Options → Game → Item Filter."}
         return {"outputs": outputs,
-                "inGame": ("Reload the filter in Options > Game > Item Filter. If this is a new profile, "
-                           "select its filter there.") if outputs else "Shared settings saved."}
+                "inGame": "Reload the filter in Options → Game → Item Filter." if outputs else "Shared settings saved."}
 
 
 def manager_routes(companion, write, read_body):

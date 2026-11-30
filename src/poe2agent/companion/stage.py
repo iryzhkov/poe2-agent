@@ -124,22 +124,22 @@ class FilterStage:
 
     def plan_summaries(self, loaded: dict[str, Any] | None) -> list[dict[str, Any]]:
         _, plans = self._all_plans()
-        rows = []
-        for plan in plans:
-            output = plan.get("output") or plan["name"]
-            compiled, loaded_at, selected, reload = self._output_status(output, loaded)
-            rows.append({
-                "name": plan["name"],
-                "base": plan.get("base"),
-                "output": output,
-                "ruleCount": len(plan.get("rules", [])),
-                "compiledAt": compiled,
-                "loadedAt": loaded_at,
-                "selected": selected,
-                "needsReload": reload,
-                **({"loadWarnings": plan["loadWarnings"]} if plan.get("loadWarnings") else {}),
-            })
-        return rows
+        return [self.plan_summary(plan, loaded) for plan in plans]
+
+    def plan_summary(self, plan: dict[str, Any], loaded: dict[str, Any] | None) -> dict[str, Any]:
+        output = plan.get("output") or plan["name"]
+        compiled, loaded_at, selected, reload = self._output_status(output, loaded)
+        return {
+            "name": plan["name"],
+            "base": plan.get("base"),
+            "output": output,
+            "ruleCount": len(plan.get("rules", [])),
+            "compiledAt": compiled,
+            "loadedAt": loaded_at,
+            "selected": selected,
+            "needsReload": reload,
+            **({"loadWarnings": plan["loadWarnings"]} if plan.get("loadWarnings") else {}),
+        }
 
     @staticmethod
     def _output_status(output: str, loaded: dict[str, Any] | None) -> tuple[float | None, float | None, bool, bool]:

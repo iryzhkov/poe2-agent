@@ -50,9 +50,9 @@ function setupCampaignDocument(wizard, active) {
   document.campaign = { ...info.defaults, rares: recommended, ...previous, defence: windows };
   setQuickCampaignDefaults(document.campaign);
   document.wanted ??= [];
-  if (draft.buildMode === "loaded") {
-    document.campaign.weapons = structuredClone(draft.build.weapons);
-    document.campaign.offhand = structuredClone(draft.build.offhand);
+  if (!active || draft.buildMode === "loaded") {
+    document.campaign.weapons = structuredClone(draft.buildMode === "loaded" ? draft.build.weapons : []);
+    document.campaign.offhand = structuredClone(draft.buildMode === "loaded" ? draft.build.offhand : []);
   }
   return document;
 }
@@ -308,8 +308,10 @@ function drawSetup(wizard, focus = false) {
       (wizard.message ? '<p role="status" class="' + (wizard.failed ? "fm-error" : "fm-notice") + '">' +
         esc(wizard.message) + "</p>" : "") +
       '<div class="fm-controls">' + Object.keys(setupSteps).map(flow =>
-        '<button type="button" data-setup="' + flow + '"' + (wizard.busy ? " disabled" : "") + ">" +
-        esc(readSetupDraft(flow) ? "Resume " + setupTitle(flow).toLowerCase() : setupTitle(flow)) + "</button>").join("") +
+        '<button type="button" data-setup="' + flow + '"' + (flow === "campaign" ? ' class="fm-primary"' : "") +
+        (wizard.busy ? " disabled" : "") + ">" +
+        esc(readSetupDraft(flow) ? "Resume " + setupTitle(flow).toLowerCase() :
+          flow === "campaign" ? "New campaign profile" : setupTitle(flow)) + "</button>").join("") +
       "</div></div>";
     return;
   }
@@ -396,6 +398,11 @@ function setupInput(wizard, event) {
     changeSetupChoice(wizard, control.dataset.setupChoice, value);
     saveSetupDraft(wizard);
     if (input.tagName === "SELECT") drawSetup(wizard);
+    return;
+  }
+  if (input.hasAttribute("data-setup-salvage")) {
+    wizard.draft.document.campaign.crafting.action = input.checked ? "show" : "hide";
+    saveSetupDraft(wizard);
     return;
   }
   if (input.dataset.setupDefence !== undefined) {
@@ -566,8 +573,7 @@ async function applySetup(wizard, pin = filterSavedPin()) {
     wizard.failed = false;
     wizard.errors = [];
     wizard.message = result.inGame;
-    const filters = $("desk-filters");
-    if (filters) mountFilterDesk(filters);
+    if (filterDesk) void refreshFilterDesk(filterDesk, result.createdProfile);
   } catch (error) {
     if (error.status === 401) {
       rememberFilterPin(null);
@@ -610,6 +616,16 @@ async function setupClick(wizard, event) {
   }
   const { draft, root } = wizard;
   if (action === "apply") return applySetup(wizard);
+  if (action === "gear-combination") {
+    const index = Number(button.dataset.combination);
+    const [, weapon, offhand] = setupGearCombinations[index];
+    draft.document.campaign.weapons = [weapon];
+    draft.document.campaign.offhand = offhand ? [offhand] : [];
+    saveSetupDraft(wizard);
+    drawSetup(wizard);
+    root.querySelector('[data-combination="' + index + '"]').focus({ preventScroll: true });
+    return;
+  }
   if (action === "copy-defence") {
     const index = Number(button.dataset.act);
     const defence = draft.document.campaign.defence;

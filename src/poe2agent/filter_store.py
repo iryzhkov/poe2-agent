@@ -1015,19 +1015,23 @@ def plan_rules(plan: dict, milestones: Milestones, shared: dict | None = None, *
         effective = loot_policy.effective_policy(
             plan["policy"], PlanStore().shared_policy() if shared is None else shared
         )
-        riverbank = [area for area in milestones.ladder.campaign if area.level == 1]
-        opening = (1 if len(riverbank) == 1 and riverbank[0].key == "G1_1"
-                   and "Riverbank" in riverbank[0].name else None)
-        generated = loot_policy.rules_for(effective, milestones.level, catalogue, game, riverbank_level=opening)
-        if opening and "campaign" in effective:
-            rules = [
-                rule if rule.get("action", "show") == "show" else
-                {**rule, "from": max(2, milestones.level(rule.get("from")) or 1)}
-                for rule in rules if rule.get("action", "show") == "show"
-                or (milestones.level(rule.get("to")) or 100) > 2
-            ]
-        protected = [rule for rule in generated if rule["name"] in {"policy-quest", "policy-campaign-uncut-gems"}]
-        rules = protected + rules + generated[len(protected):]
+        generated = loot_policy.rules_for(effective, milestones.level, catalogue, game)
+        protected_names = {"policy-quest", "policy-campaign-uncut-gems"}
+        rules = ([rule for rule in generated if rule["name"] in protected_names] + rules +
+                 [rule for rule in generated if rule["name"] not in protected_names])
+        level_one = [area for area in milestones.ladder.campaign if area.level == 1]
+        if ("campaign" in effective and len(level_one) == 1 and level_one[0].key == "G1_1"
+                and "Riverbank" in level_one[0].name):
+            # Keep regular Show blocks and defer rules that reduce visibility to Clearfell or later.
+            opening_rules = []
+            for rule in rules:
+                if rule.get("action", "show") != "show" and (milestones.level(rule.get("from")) or 1) < 2:
+                    end = milestones.level(rule.get("to"))
+                    if end is not None and end <= 2:
+                        continue
+                    rule = {**rule, "from": 2}
+                opening_rules.append(rule)
+            rules = [*opening_rules, loot_policy.make_rule("riverbank", {}, 1, 2, style={})]
     return rules
 
 

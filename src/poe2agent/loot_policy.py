@@ -8,7 +8,7 @@ from collections.abc import Callable
 from typing import Any, Literal
 
 from . import economy, loot_policy_styles as styles, mapping_mods, stash_rules, vendor, vendor_targets
-from .gamedata import GameData
+from .search_goals import game_data
 from .filters import Block, FilterError, FilterItem, RARITIES, block_matches
 from .library import MAX_WAYSTONE_TIER, WAYSTONE_TIER_OFFSET
 
@@ -905,7 +905,7 @@ def campaign_weapon_rules(campaign, game) -> list[dict]:
     if game is None:
         return []
     active = vendor_targets.weapon_families(campaign.get("weapons", []))
-    data = GameData(game.dir)
+    data = game_data(game.dir)
     by_family = {"spell": SPELL_AFFIXES, "attack": ATTACK_SKILL_AFFIXES + ATTACK_PHYSICAL_AFFIXES}
     rules = []
     for family, classes in vendor_targets.WEAPON_FAMILIES.items():
@@ -1027,7 +1027,7 @@ def jewellery_rules(config: dict, game) -> list[dict]:
         return []
     classes = set(JEWELLERY_CLASSES) | {entry["class"] for entry in config["wanted_mods"]}
     bases = [base for base in game.bases if base["itemClass"] in classes]
-    data = GameData(game.dir)
+    data = game_data(game.dir)
     rules = []
     for base in bases:
         name, item_class = base["name"], base["itemClass"]
@@ -1234,7 +1234,7 @@ def _extra_rules(effective: dict, resolve: Callable, game) -> list[dict]:
     return rules
 
 
-def rules_for(effective: dict, resolve: Callable, catalogue=None, game=None, *, riverbank_level=None) -> list[dict]:
+def rules_for(effective: dict, resolve: Callable, catalogue=None, game=None) -> list[dict]:
     from .loot_policy_bases import crafting_rules, reroll_rules
 
     slots = {}
@@ -1286,12 +1286,6 @@ def rules_for(effective: dict, resolve: Callable, catalogue=None, game=None, *, 
                                           for base in game.bases) else []),
             make_rule("mapping-other-gear", {"Class": exact(sorted(GEAR_CLASSES)), "Rarity": "<= Rare"},
                       MAPS_AREA_LEVEL, None, level="quiet", kind="mapping_fallback")]
-    if campaign_settings is not None and riverbank_level == 1:
-        # Preserve the regular Show blocks and their styles. Rules that make
-        # drops harder to see only start applying after the opening area.
-        rules = [rule if rule["action"] == "show" else {**rule, "from": max(2, rule["from"])}
-                 for rule in rules if rule["action"] == "show" or rule["to"] != 2]
-        rules.append(make_rule("riverbank", {}, 1, 2, style={}))
     return rules
 
 

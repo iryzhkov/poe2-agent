@@ -208,7 +208,18 @@
 }
 .fm-review-categories p { font-size: 14px; }
 .fm-act-review { display: grid; gap: 4px; font-size: 14px; }
-.fm-act-review > div { display: grid; grid-template-columns: 20px 7ch 1fr; gap: 8px; align-items: center; }
+.fm-act-review > div { display: grid; grid-template-columns: 20px 6rem minmax(0, 1fr); gap: 8px; align-items: center; }
+.fm-act-review strong { white-space: nowrap; }
+.fm-gear-combinations {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.3rem), 1fr));
+  gap: 5px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--rule);
+}
+.fm-gear-combinations button { display: inline-flex; gap: 4px; align-items: center; padding: 4px 5px; font-size: 13px; line-height: 1.2; }
+.fm-stack .fm-salvage-toggle { display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
+.fm-stack .fm-salvage-toggle input { width: 20px; min-height: 20px; flex: 0 0 auto; accent-color: var(--way); }
 .fm-filter-status { display: grid; gap: 5px; margin: 0; }
 .fm-filter-status div { display: flex; flex-wrap: wrap; gap: 2px 10px; justify-content: space-between; }
 .fm-filter-status dt { color: var(--dim); }

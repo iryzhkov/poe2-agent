@@ -16,16 +16,18 @@ def fixture(name):
 
 def campaign(page, expect):
     setup = page.locator("#desk-setup")
-    page.get_by_role("button", name="Campaign setup", exact=True).click()
+    page.get_by_role("button", name="New campaign profile", exact=True).click()
     setup.get_by_label("Profile name").fill("Act practice")
     expect(setup.get_by_label("Base filter")).to_have_count(0)
     setup.get_by_label("Act 1 Armour", exact=True).check()
     setup.get_by_label("Act 1 Energy Shield", exact=True).check()
     setup.get_by_role("button", name="Copy previous act armour to Act 2").click()
-    setup.get_by_label("White and magic gear with quality or sockets").select_option('"hide"')
+    setup.get_by_role("switch", name="Show white and magic gear with quality or sockets").uncheck()
     expect(setup.get_by_role("heading", name="Weapons and off-hand")).to_be_visible()
     expect(setup.get_by_label("Focus", exact=True)).to_be_checked()
-    setup.get_by_label("Bows", exact=True).check()
+    setup.get_by_role("button", name="Bow + Quiver", exact=True).click()
+    expect(setup.get_by_label("Focus", exact=True)).not_to_be_checked()
+    expect(setup.get_by_label("Quiver", exact=True)).to_be_checked()
     setup.get_by_role("button", name="Finish later").click()
 
     page.reload()
@@ -48,7 +50,7 @@ def campaign(page, expect):
     expect(setup.get_by_role("button", name="Create and compile")).to_be_visible()
     setup.get_by_role("button", name="Cancel", exact=True).click()
     page.reload()
-    expect(setup.get_by_role("button", name="Campaign setup", exact=True)).to_be_visible()
+    expect(setup.get_by_role("button", name="New campaign profile", exact=True)).to_be_visible()
     assert page.evaluate("localStorage.getItem('companion.filterSetup.v1.campaign')") is None
 
 
@@ -103,7 +105,8 @@ def main():
                     if route.request.method == "POST" and route.request.post_data_json["mode"] == "campaign-setup":
                         document = route.request.post_data_json["document"]
                         assert "Bows" in document["campaign"]["weapons"]
-                        assert document["campaign"]["offhand"] == ["Foci"]
+                        assert document["campaign"]["weapons"] == ["Bows"]
+                        assert document["campaign"]["offhand"] == ["Quivers"]
                         assert document["campaign"]["defence"][1]["allow"] == document["campaign"]["defence"][0]["allow"]
                         assert "armour/energy_shield" in document["campaign"]["defence"][0]["allow"]
                         assert document["campaign"]["crafting"]["action"] == "hide"

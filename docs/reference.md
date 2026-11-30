@@ -491,19 +491,37 @@ filter. Generated rules have `generated: true` in the compile report and are reb
 
 #### Desk setup wizards
 
-Open **Desk → Setup** while the game is closed. Campaign setup can update the last
-selected loot profile or create a new one. Start with the equipped weapons, off-hand
-and armour in the current Path of Building build, or select gear classes manually.
-The wizard lists any weapon bases it cannot identify. If it finds no equipped
-weapon class, it opens the manual choices. The resulting classes and defences are saved with the profile. Choose defences by
-act, when to turn down other Rares, the Quality and Sockets rules for salvage, the
-currency worth ladder and any wanted drops.
+Choose **Desk → New campaign profile**. Name the profile, pick defences for each act,
+and choose weapon and off-hand classes. Two defences also include their hybrid.
+Use **Copy** to repeat the previous act's selection. A weapon combination such as
+**Bow + Quiver** replaces both slots, and you can adjust either slot with the class
+chips. A loaded Path of Building character can prefill its equipped classes.
+Otherwise both slots start empty. The salvage switch controls white and magic
+gear with quality or sockets. **More options** includes other rares, currency
+tiers, wanted drops and updating the active profile.
 
-New profiles in Desk and Campaign setup can select a local or read-only online subscription
-as their base filter. Campaign setup defaults to an available NeverSink filter. Mapping defaults
-keep Waystones from current tier minus one at detour, and Magic and Rare Tablets. Other map
-gear is quiet after collection rules. `mapping.rares_by_class` maps item classes to display tiers.
-Compilation warns about unmatched map samples, with a target of zero.
+Quick setup uses NeverSink Campaign if available. Change the base in the profile
+editor. **Advanced: preset profile** opens the preset and base filter form.
+
+Campaign loot policy shows uniques, quest drops and permanent quest rewards,
+rings and amulets of all rarities, crafting materials, and uncut skill, support
+and spirit gems. Higher-rarity jewellery has a stronger default signal. Uncut
+gems get a large label, beam, sound and minimap icon. Every drop shows in the
+Riverbank, the only level-1 area.
+
+Selecting a wand, staff or sceptre enables highlights for spell levels or Spirit
+on identified spell weapons. Selecting an attack weapon enables highlights for
+melee or projectile levels and physical affixes from the level-46 tiers upward.
+These rules work throughout the campaign. Magic weapons can highlight on the
+ground. Rare drops are unidentified, so use the shop search or identify the item
+to see its affixes. The first vendor search for the loaded campaign profile
+matches rings, amulets, movement-speed boots, and terms for its weapon families.
+Additional saved vendor targets get their own search cards.
+
+Mapping defaults keep Waystones from current tier minus one at detour, and Magic
+and Rare Tablets. Other map gear is quiet after collection rules.
+`mapping.rares_by_class` maps item classes to display tiers. Mapping compilation
+warns about unmatched map samples, with a target of zero.
 
 Mapping setup saves account-wide settings. Set a fixed or relative Waystone Tier
 floor, Tablet rarities, currency and Fragment floors by tier band, Unique worth
