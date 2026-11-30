@@ -1,10 +1,10 @@
 "use strict";
 
 const deskSections = [
-  { id: "filters", title: "Loot filter", render: deskFilters },
+  { id: "game", title: "Game", render: deskGame, live: true },
+  { id: "filters", title: "Loot filter", render: deskFilters, refreshEveryMs: 15000 },
   { id: "setup", title: "Setup", render: () => "<p>Campaign and mapping wizards are coming.</p>" },
   { id: "runs", title: "Runs", render: deskRuns },
-  { id: "game", title: "Game", render: deskGame, live: true },
 ];
 
 let deskOpen = false;
@@ -35,17 +35,22 @@ function renderDeskSection(section) {
     }
     return;
   }
-  body.innerHTML = "<p>Loading…</p>";
+  body.deskPending = true;
+  if (!body.innerHTML) body.innerHTML = "<p>Loading…</p>";
   markup.then((html) => {
-    body.innerHTML = html;
+    if (body.innerHTML !== html) body.innerHTML = html;
   }).catch(() => {
-    body.innerHTML = `<p>Could not load ${esc(section.title.toLowerCase())}. Reopen Desk to retry.</p>`;
+    const retry = section.refreshEveryMs ? "Retrying automatically." : "Reopen Desk to retry.";
+    body.innerHTML = `<p>Could not load ${esc(section.title.toLowerCase())}. ${retry}</p>`;
+  }).finally(() => {
+    body.deskPending = false;
+    body.deskRefreshedAt = Date.now();
   });
 }
 
 async function deskData(url, examples) {
   if (fixture) return examples || [];
-  const response = await fetch(url);
+  const response = await fetch(url, { cache: "no-store" });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   return response.json();
 }
@@ -81,11 +86,29 @@ function deskGame() {
   </dl>`;
 }
 
+function deskLogAge(seconds) {
+  if (seconds < 60) return "Less than a minute ago";
+  if (seconds < 3600) return `${Math.floor(seconds / 60)} min ago`;
+  if (seconds < 86400) return `${Math.floor(seconds / 3600)} h ago`;
+  const days = Math.floor(seconds / 86400);
+  return `${days} ${days === 1 ? "day" : "days"} ago`;
+}
+
 function tickDesk() {
+  // Compiles can happen outside the companion, even while the game and SSE stream are quiet.
+  if (!fixture) {
+    for (const section of deskSections) {
+      if (!section.refreshEveryMs) continue;
+      const body = $(`desk-${section.id}`);
+      if (!body.deskPending && Date.now() - body.deskRefreshedAt >= section.refreshEveryMs) {
+        renderDeskSection(section);
+      }
+    }
+  }
   const age = $("desk-log-age");
   if (!age) return;
   const last = state.game?.lastLine;
   const elapsed = (state.now || Date.now() / 1000) - last + (fixture ? 0 : (Date.now() - receivedAt) / 1000);
-  const text = last == null ? "No log line seen" : `${clock(elapsed)} ago`;
+  const text = last == null ? "No log line seen" : deskLogAge(elapsed);
   if (age.textContent !== text) age.textContent = text;
 }

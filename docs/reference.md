@@ -1061,8 +1061,9 @@ links to their reports, and the detected process, last log line age and log path
 for the campaign and mapping wizards.
 
 On Linux the server reads process names and command-line arguments from `/proc` every three seconds,
-matching `pathofexile` without regard to case. This also finds the Windows client under Wine or
-Proton. When process detection is unavailable, Auto opens Desk after the log has been quiet for
+matching process names and executable basenames that start with `pathofexile`, regardless of case.
+A separate argument with that prefix and an `.exe` suffix also matches under Wine or Proton.
+When process detection is unavailable, Auto opens Desk after the log has been quiet for
 `companion.silence_seconds` (600 seconds by default). Run timers still follow the log.
 
 The page is meant for a tablet a metre or two away, read mostly out of the corner of the eye. Each

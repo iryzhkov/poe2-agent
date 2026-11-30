@@ -82,12 +82,50 @@ def test_game_process_detection_and_cache(tmp_path, monkeypatch):
     now += 1
     assert detector.running() is False
 
+    (client / "cmdline").write_bytes(b"/games/PathOfExile\0")
+    assert game_process.scan_game_process(proc) is True
     (client / "comm").write_bytes(b"PathOfExileStea\n")
     assert game_process.scan_game_process(proc) is True
     assert game_process.scan_game_process(proc / "missing") is None
 
     monkeypatch.setattr(game_process.sys, "platform", "darwin")
     assert detector.running() is None
+
+
+@pytest.mark.parametrize("cmdline", [
+    b"rg\0PathOfExile\0",
+    b"editor\0notes/pathofexile.md\0",
+    b"bash\0-c\0rg PathOfExile\0",
+    b"editor\0/games/PathOfExile\0",
+    b"wine64\0C:\\PathOfExile\\launcher.exe\0",
+])
+def test_game_process_ignores_non_executable_mentions(tmp_path, cmdline):
+    from poe2agent.companion.game_process import scan_game_process
+
+    pid = tmp_path / "222"
+    pid.mkdir()
+    (pid / "comm").write_bytes(b"python3\n")
+    (pid / "cmdline").write_bytes(cmdline)
+    assert scan_game_process(tmp_path) is False
+
+
+@pytest.mark.parametrize("proc_file", ["comm", "cmdline"])
+def test_game_process_skips_vanished_pid(tmp_path, monkeypatch, proc_file):
+    from poe2agent.companion.game_process import scan_game_process
+
+    pid = tmp_path / "222"
+    pid.mkdir()
+    (pid / "comm").write_bytes(b"wine64\n")
+    (pid / "cmdline").write_bytes(b"wine64\0PathOfExile.exe\0")
+    read_bytes = Path.read_bytes
+
+    def read_proc(path):
+        if path == pid / proc_file:
+            raise ProcessLookupError
+        return read_bytes(path)
+
+    monkeypatch.setattr(Path, "read_bytes", read_proc)
+    assert scan_game_process(tmp_path) is False
 
 
 @pytest.mark.parametrize(

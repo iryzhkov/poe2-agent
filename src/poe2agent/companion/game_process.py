@@ -12,17 +12,28 @@ def scan_game_process(proc_root: Path) -> bool | None:
         for entry in proc_root.iterdir():
             if not entry.name.isdecimal():
                 continue
-            for name in ("comm", "cmdline"):
-                try:
-                    args = (entry / name).read_bytes().lower().split(b"\0")
-                except FileNotFoundError:
-                    continue
-                except OSError:
-                    unreadable = True
-                    continue
-                # Wine may carry the Windows executable as an argument. Ignore directory names.
-                if any(b"pathofexile" in arg.replace(b"\\", b"/").rsplit(b"/", 1)[-1] for arg in args):
+            comm_unreadable = False
+            try:
+                if (entry / "comm").read_bytes().lower().startswith(b"pathofexile"):
                     return True
+            except (FileNotFoundError, ProcessLookupError):
+                continue
+            except OSError:
+                comm_unreadable = True
+            try:
+                args = (entry / "cmdline").read_bytes().lower().split(b"\0")
+            except (FileNotFoundError, ProcessLookupError):
+                continue
+            except OSError:
+                unreadable = True
+                continue
+            unreadable |= comm_unreadable
+            executable, *arguments = (arg.replace(b"\\", b"/").rsplit(b"/", 1)[-1] for arg in args)
+            if executable.startswith(b"pathofexile"):
+                return True
+            # Wine can pass the Windows executable as a separate argument.
+            if any(arg.startswith(b"pathofexile") and arg.endswith(b".exe") for arg in arguments):
+                return True
     except OSError:
         return None
     return None if unreadable else False

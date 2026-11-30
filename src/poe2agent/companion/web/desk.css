@@ -9,7 +9,7 @@
   user-select: text;
   -webkit-user-select: text;
 }
-.desk-page { max-width: 68rem; margin: 0 auto; padding: 24px 2px 12px; }
+.desk-page { max-width: 68rem; margin: 0 auto; padding: 24px 16px 12px; }
 .desk-page h1 { margin: 0 0 18px; font: 700 32px/1.15 "Inter Tight", Inter, sans-serif; }
 .desk-grid {
   display: grid;
@@ -49,15 +49,3 @@
 .desk-game div + div { margin-top: 8px; }
 .desk-game dt { color: var(--dim); font-size: 14px; }
 .desk-game dd { margin: 0; }
-
-@media (prefers-color-scheme: light) {
-  #desk {
-    --bg: #f4f4f4;
-    --panel: #fff;
-    --ink: #141414;
-    --soft: #333;
-    --dim: #555;
-    --rule: #c6c6c6;
-    --way: #005fae;
-  }
-}
