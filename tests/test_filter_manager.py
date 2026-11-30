@@ -429,7 +429,9 @@ def test_apply_rechecks_files_after_worker_compile(desk, monkeypatch):
     response = post(client, "apply", body)
     assert response.status_code == 409
     assert response.json()["error"] == "The filter or settings changed. Preview the change again."
-    assert thread_ids["prepare"] != thread_ids["apply"]
+    event_loop_thread = client.portal.call(get_ident)
+    assert thread_ids["prepare"] != event_loop_thread
+    assert thread_ids["apply"] != event_loop_thread
     assert FilterStore()._local("Caster").read_text() == "Hide\n"
 
 

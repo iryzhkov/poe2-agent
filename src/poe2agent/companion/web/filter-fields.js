@@ -286,7 +286,7 @@ function filterSortLadder(rows, units) {
 }
 
 function filterSchemaAt(schema, path) {
-  return path.reduce((spec, key) => spec.items || spec.properties?.[key] || spec.additionalProperties, schema);
+  return path.reduce((spec, key) => spec?.items || spec?.properties?.[key] || spec?.additionalProperties, schema);
 }
 
 function filterFormContext(schema, document, metadata, errors, shared) {

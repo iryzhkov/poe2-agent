@@ -22,8 +22,8 @@ function setupField(editor, path, label, spec) {
   if (label) context.labels[path.join(".")] = label;
   const value = filterGet(editor.document, path);
   const inherited = filterGet(editor.defaults, path);
-  return filterFields(spec || filterSchemaAt(filterEditorSchema(editor), path),
-    value, path, context, inherited);
+  const field = spec || filterSchemaAt(filterEditorSchema(editor), path);
+  return field ? filterFields(field, value, path, context, inherited) : "";
 }
 
 function setupCheckField(editor, path, label, values, labels) {
