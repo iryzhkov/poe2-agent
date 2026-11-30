@@ -59,7 +59,8 @@
         ],
         "defences": [
           "energy_shield"
-        ]
+        ],
+        "unresolvedWeapons": ["Unrecognised Wand Base"]
       },
       "acts": [
         1,

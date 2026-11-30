@@ -269,8 +269,11 @@ class FilterManager:
             if not entry:
                 raise HTTPException(404, "No saved policy version found.")
             candidate = entry["document"]
-        elif "baseDocument" in body and body["baseDocument"] != (current if name and mode != "mapping-setup" else old_shared):
-            raise HTTPException(409, "These settings changed. Open the editor again.")
+        else:
+            base = current if name and mode != "mapping-setup" else old_shared
+            required = mode == "mapping-setup" or (mode == "campaign-setup" and not creating)
+            if (required and "baseDocument" not in body) or ("baseDocument" in body and body["baseDocument"] != base):
+                raise HTTPException(409, "The saved settings differ from the draft's starting settings.")
 
         if scope is None and not creating:
             _validate("shared", candidate)
@@ -279,15 +282,16 @@ class FilterManager:
         if name is not None:
             if mode == "mapping-setup":
                 if "baseProfile" not in body or body["baseProfile"] != current:
-                    raise HTTPException(409, "The profile changed. Restart Mapping setup.")
+                    raise HTTPException(409, "The saved profile differs from the draft's starting profile.")
                 candidate = body.get("profileDocument")
-            try:
-                _validate("policy", candidate)
-            except FieldError as exc:
-                if mode == "mapping-setup":
-                    raise FieldError([{**issue, "path": ["profile", *issue["path"]]} for issue in exc.issues]) from exc
-                raise
-            updates[name] = (current, candidate)
+            if mode != "mapping-setup" or "profileDocument" in body:
+                try:
+                    _validate("policy", candidate)
+                except FieldError as exc:
+                    if mode == "mapping-setup":
+                        raise FieldError([{**issue, "path": ["profile", *issue["path"]]} for issue in exc.issues]) from exc
+                    raise
+                updates[name] = (current, candidate)
 
         if creating:
             profiles = [new_plan(name, "empty")]
@@ -341,7 +345,10 @@ class FilterManager:
                        {str(path): digest for path, digest in inputs.items()},
                        {str(path): compiled for path, (_, compiled) in writes.items()}]
         token = hashlib.sha256(json.dumps(fingerprint, sort_keys=True).encode()).hexdigest()
-        return {"token": token, "profiles": reports}, scope, name, plan, creating, updates, writes, policy_paths, inputs
+        preview = {"token": token, "profiles": reports}
+        if details and mode == "mapping-setup":
+            preview["keepSearch"] = keep_preview(new_shared)
+        return preview, scope, name, plan, creating, updates, writes, policy_paths, inputs
 
     def apply(self, prepared, token):
         preview, scope, name, plan, creating, updates, writes, policy_paths, inputs = prepared
@@ -401,7 +408,8 @@ def manager_routes(companion, write, read_body):
                     flow = params["flow"]
                     if flow not in ("campaign", "mapping"):
                         raise HTTPException(404, "Unknown setup.")
-                    active = desk.stage.active_profile(loaded())
+                    name = request.query_params.get("profile") if action == "setup" else None
+                    active = desk.profile(_check_name(name)) if name is not None else desk.stage.active_profile(loaded())
                     if action == "setup-prices":
                         league = (active or {}).get("league")
                         return JSONResponse(await asyncio.to_thread(price_examples, flow, league, live=True))

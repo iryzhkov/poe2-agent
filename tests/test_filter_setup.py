@@ -2,6 +2,8 @@
 
 from copy import deepcopy
 
+import pytest
+
 from poe2agent import paths
 from poe2agent.companion import filter_setup
 from poe2agent.filter_store import FilterStore, PlanStore
@@ -30,7 +32,8 @@ def test_campaign_setup_copies_loaded_gear_and_applies_through_guards(desk, monk
     monkeypatch.setattr(filter_setup.Session, "call", items)
     options = client.get(API + "setup/campaign").json()
     assert options["profile"] is None
-    assert options["build"] == {"weapons": ["Wands"], "offhand": ["Foci"], "defences": ["armour"]}
+    assert options["build"] == {"weapons": ["Wands"], "offhand": ["Foci"], "defences": ["armour"],
+                                "unresolvedWeapons": []}
     campaign = {key: options["build"][key] for key in ("weapons", "offhand")}
     campaign.update(defence=[{"allow": options["build"]["defences"]}],
                     rares={"before_action": "show", "from": "act:2", "action": "minimal"})
@@ -60,10 +63,64 @@ def test_campaign_setup_copies_loaded_gear_and_applies_through_guards(desk, monk
     assert options["policy"] == stored["policy"]
     changed = deepcopy(stored["policy"])
     changed["campaign"]["rares"]["action"] = "hide"
-    _, apply = preview(client, {"mode": "campaign-setup", "profile": body["newName"],
-                               "baseDocument": stored["policy"], "document": changed})
+    update = {"mode": "campaign-setup", "profile": body["newName"], "document": changed}
+    assert post(client, "preview", update, {}).status_code == 409
+    _, apply = preview(client, {**update, "baseDocument": stored["policy"]})
     assert post(client, "apply", apply).status_code == 200
     assert evaluate(FilterStore().load(body["newName"]), rare)["visibility"] == "Hide"
+
+
+@pytest.mark.parametrize("weapons, bases, expected", [
+    (["Iron Greatsword"], {"Iron Greatsword": "Two Hand Swords"}, (["Two Hand Swords"], [], [])),
+    (["Shortbow", "Piercing Quiver"], {"Shortbow": "Bows", "Piercing Quiver": "Quivers"}, (["Bows"], ["Quivers"], [])),
+    (["Unknown Edge"], {}, ([], [], ["Unknown Edge"])),
+])
+def test_build_defaults_resolves_equipped_weapon_bases(monkeypatch, tmp_path, weapons, bases, expected):
+    class Game:
+        def base(self, name):
+            return {"itemClass": bases[name]} if name in bases else None
+
+    state = tmp_path / "current.xml"
+    state.touch()
+    class BuildSession:
+        state_file = state
+
+        def call(self, command):
+            assert command == "items"
+            return {"items": [
+                {"slot": f"Weapon {index}", "base": name} for index, name in enumerate(weapons, start=1)
+            ]}
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(filter_setup, "Session", lambda **_: BuildSession())
+    result = filter_setup.build_defaults(Game())
+    assert tuple(result[key] for key in ("weapons", "offhand", "unresolvedWeapons")) == expected
+
+
+def test_mapping_setup_can_preview_again_with_current_shared_document(desk, monkeypatch):
+    client, companion = desk
+    original = create(client, "Mapper", preset="mapping")["policy"]
+    monkeypatch.setattr(companion.filter_stage, "loaded", lambda *_: {"filter": "Mapper", "time": 1})
+    options = client.get(API + "setup/mapping").json()
+    draft = deepcopy(options["shared"])
+    draft["mapping"]["waystones"] = {"relative_to_current": -2}
+    body = {"mode": "mapping-setup", "profile": "Mapper", "baseProfile": original,
+            "baseDocument": options["shared"], "document": draft}
+    latest = deepcopy(options["shared"])
+    latest["mapping"]["tablets"] = {"rarities": ["Rare"]}
+    PlanStore().replace_shared_policy(latest)
+
+    assert post(client, "preview", body, {}).status_code == 409
+    options = client.get(API + "setup/mapping").json()
+    rebased = deepcopy(options["shared"])
+    rebased["mapping"]["waystones"] = draft["mapping"]["waystones"]
+    report, apply = preview(client, {**body, "baseDocument": options["shared"], "document": rebased})
+    assert report["keepSearch"]["cards"]
+    assert post(client, "apply", apply).status_code == 200
+    assert PlanStore().shared_policy() == rebased
+    assert PlanStore().get("Mapper")["policy"] == original
 
 
 def test_setup_currency_examples_use_live_prices_and_report_observation(desk, monkeypatch):
@@ -102,6 +159,8 @@ def test_mapping_setup_keep_search_and_atomic_profile_override(desk, monkeypatch
     changed = {"overrides": {"mapping": {"waystones": {"min_tier": 12}}}}
     body = {"mode": "mapping-setup", "document": shared, "baseDocument": options["shared"],
             "profile": options["profile"], "profileDocument": changed, "baseProfile": original}
+    assert post(client, "preview", {key: value for key, value in body.items() if key != "baseDocument"}, {}).status_code == 409
+    assert post(client, "preview", {**body, "baseProfile": {}}, {}).status_code == 409
     invalid = deepcopy(body)
     invalid["profileDocument"]["overrides"]["mapping"]["waystones"]["min_tier"] = 0
     issue = post(client, "preview", invalid, {}).json()["fields"][0]

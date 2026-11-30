@@ -49,7 +49,7 @@
       "profile": "Early mapping",
       "policy": {
         "overrides": {
-          "mapping": {}
+          "mapping": {"waystones": {"min_tier": 12}}
         }
       },
       "prices": [

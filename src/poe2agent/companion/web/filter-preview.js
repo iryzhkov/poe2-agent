@@ -42,14 +42,15 @@ function filterDrop(item, result, signal, caption = true) {
     (filterColours[colour] || "currentColor") + ";clip-path:" + filterIcons[shape] +
     ";width:" + (size === "0" ? 16 : size === "1" ? 13 : 10) + 'px" role="img" title="' +
     esc(colour + " " + shape) + '" aria-label="' + esc(colour + " " + shape) + '"></span> ' : "";
-  let label = result.customOverride ? "Custom rule" : result.decidedByBase ? "Base filter" : tier?.label;
+  let label = tier?.label;
   label ||= result.visibility === "Minimal" ? "Barely shown" : "Shown";
   const sound = style.PlayAlertSound || style.PlayAlertSoundPositional || style.CustomAlertSound;
   const soundParts = /^(.+?)\s+(\d+)$/.exec(sound || "");
   const soundLabel = soundParts ? "Sound " + soundParts[1] + " · Volume " + soundParts[2] :
     sound ? "Sound " + sound : "";
   return '<span class="fm-drop" style="' + appearance + '">' + icon + esc(item) + "</span>" +
-    (caption ? '<small class="fm-display-tier">' + esc(label) + (soundLabel ? " · " + esc(soundLabel) : "") + "</small>" : "");
+    (caption ? '<small class="fm-display-tier">' + esc(label) + "</small>" +
+      (soundLabel ? '<small class="fm-display-tier">' + esc(soundLabel) + "</small>" : "") : "");
 }
 
 function filterPreviewSummary(preview) {
@@ -58,7 +59,7 @@ function filterPreviewSummary(preview) {
   if (!rows.length) return "";
   const changed = rows.filter(row => row.changed).length;
   const bandCount = new Set(bands.map(band => band.label)).size;
-  return '<p class="fm-preview-summary">' + changed + " of " + rows.length + " drops changed · " +
+  return '<p class="fm-preview-summary">' + changed + " of " + rows.length + " example drops changed · " +
     bandCount + (bandCount === 1 ? " band" : " bands") + "</p>";
 }
 
@@ -106,6 +107,7 @@ function filterPreviewRow(row, signal, mixedAreas) {
   const area = mixedAreas ? '<small class="fm-sample-area">Area Level ' + row.areaLevel + "</small>" : "";
   return '<div class="fm-diff-row">' + title + area + '<div class="fm-diff-pair"><div><small>Before</small>' +
     filterDrop(row.item, row.before, signal) + "</div><div><small>After</small>" +
-    filterDrop(row.item, row.after, signal) + "</div></div>" +
+    filterDrop(row.item, row.after, signal) +
+    (row.after.reason ? '<small class="fm-display-tier">' + esc(row.after.reason) + "</small>" : "") + "</div></div>" +
     (issues ? '<p class="fm-error">' + esc(issues) + "</p>" : "") + "</div>";
 }

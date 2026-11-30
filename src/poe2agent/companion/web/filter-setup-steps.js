@@ -69,10 +69,13 @@ function setupCampaignMarkup(wizard, editor) {
       const choices = { new: "Create a new loot profile" };
       if (draft.profile) choices.active = "Update " + draft.profile;
       const build = { manual: "Pick weapon classes manually" };
-      if (draft.build) build.loaded = "Use the loaded build";
+      if (draft.build?.weapons.length) build.loaded = "Use the loaded build";
+      const unresolved = draft.build?.unresolvedWeapons || [];
       return setupChoice(wizard, "target", "Loot profile", choices, draft.target) +
         (draft.target === "new" ? setupChoice(wizard, "newName", "Profile name", null, draft.newName, "text") +
           filterFieldErrors(["newName"], editor.context) : "") +
+        (unresolved.length ? '<p class="fm-help">Could not identify these weapon bases: ' +
+          esc(unresolved.join(", ")) + ". Check the weapon classes below.</p>" : "") +
         setupChoice(wizard, "buildMode", "Gear defaults", build, draft.buildMode) +
         (draft.buildMode === "loaded" ? "<p>" + esc([...draft.build.weapons, ...draft.build.offhand.map(name => setupOffhands[name] || name)].join(", ") ||
           "Defences from equipped armour") + "</p>" :
@@ -84,14 +87,15 @@ function setupCampaignMarkup(wizard, editor) {
     case 2: {
       const mixes = filterSchemaAt(filterEditorSchema(editor), ["campaign", "defence", 0, "allow", 0]).enum;
       const labels = Object.fromEntries(mixes.map(value =>
-        [value, value.split("/").map(part => filterDefenceLabels[part]).join(" / ")]));
+        [value, value.split("/").map(part => filterDefenceLabels[part].replace(/^Base /, "")).join(" / ") +
+          (draft.build?.defences.includes(value) ? " (from build)" : "")]));
       return campaign.defence.map((_, index) => {
         const id = String(index);
         const issue = editor.context.errors.some(error => error.path[1] === "defence" && error.path[2] === index);
         const open = issue || (wizard.openSetupGroups ? wizard.openSetupGroups.has(id) : index === 0);
         return '<details class="fm-group" data-setup-group="' + id + '"' + (open ? " open" : "") +
           '><summary>' + esc(setupActLabel(info.acts[index])) + '</summary><div class="fm-section-body">' +
-          setupCheckField(editor, ["campaign", "defence", index, "allow"], "Allowed defence types", mixes, labels) +
+          setupCheckField(editor, ["campaign", "defence", index, "allow"], "Show armour bases with", mixes, labels) +
           "</div></details>";
       }).join("") + filterFieldErrors(["campaign", "defence"], editor.context);
     }
@@ -118,14 +122,30 @@ function setupCampaignMarkup(wizard, editor) {
   return "";
 }
 
-function setupWaystones(wizard, editor, path, key, inherit = false) {
+function setupWaystoneExample(wizard, floor) {
+  if (floor?.relative_to_current == null) return "";
+  const max = filterSchemaAt(wizard.metadata.schemas.shared, ["mapping", "bands", 0, "from"]).maximum;
+  const minimum = Math.max(1, Math.min(max, 10 + floor.relative_to_current));
+  return "At Waystone Tier 10, show Tier " + minimum + " and higher.";
+}
+
+function setupWaystones(wizard, editor) {
+  const path = ["mapping", "waystones"];
   const floor = filterGet(editor.document, path);
   const choices = { relative_to_current: "Relative to current tier", min_tier: "Fixed minimum tier" };
-  if (inherit) choices.inherit = "Use account settings";
-  const mode = floor?.min_tier !== undefined ? "min_tier" : floor ? "relative_to_current" : "inherit";
-  return setupChoice(wizard, key, "Waystone floor", choices, mode) +
-    (mode === "inherit" ? "" : setupField(editor, [...path, mode], mode === "min_tier" ? "Minimum Waystone Tier" :
-      "Tiers above or below the current tier")) + filterFieldErrors(path, editor.context);
+  const mode = floor?.min_tier !== undefined ? "min_tier" : "relative_to_current";
+  return setupChoice(wizard, "waystoneMode", "Waystone floor", choices, mode) +
+    setupField(editor, [...path, mode], mode === "min_tier" ? "Minimum Waystone Tier" :
+      "Tiers above or below the current tier") + (mode === "relative_to_current" ?
+      '<p class="fm-help" data-setup-waystone-example>' + esc(setupWaystoneExample(wizard, floor)) + "</p>" : "") +
+    filterFieldErrors(path, editor.context);
+}
+
+function setupMappingOverrideNote(info, key) {
+  if (!info.policy?.overrides?.mapping?.[key]) return "";
+  return '<p class="fm-help">The active profile has a ' + (key === "waystones" ? "Waystone" : "Tablet") +
+    ' override, so its filter can differ from the stash search. <a href="#desk-filters" data-setup-profile-editor="' +
+    esc(info.profile) + '">Open profile editor</a> to remove it.</p>';
 }
 
 function setupMappingDefaults(wizard, document) {
@@ -193,12 +213,60 @@ function setupKeepMarkup(wizard, editor) {
       }).join("") + "</div></details>").join("");
 }
 
+function setupKeepConditions(wizard) {
+  const keep = wizard.draft.document.mapping.keep_search;
+  const waystones = [];
+  const tablets = new Set();
+  const rounded = new Map(wizard.search.roundedFloors.map(row => [row.id, row.used]));
+  for (const entry of wizard.info.keep) {
+    if (!(keep.entries?.[entry.id] ?? entry.enabled)) continue;
+    if (entry.minimum == null) tablets.add(entry.name.toLowerCase());
+    else waystones.push("at least " + (rounded.get(entry.id) ?? keep.floors?.[entry.id] ?? entry.minimum) +
+      "% " + entry.name.replace(/^Waystone /, ""));
+  }
+  const list = new Intl.ListFormat(undefined, { type: "disjunction" });
+  const clauses = [];
+  if (waystones.length) clauses.push("Waystones with " + list.format(waystones));
+  if (tablets.size) {
+    const names = [...tablets];
+    clauses.push("Tablets with " + list.format(names.slice(0, 2)) +
+      (names.length > 2 ? " or " + (names.length - 2) + " other selected rewards" : ""));
+  }
+  return "Matches " + clauses.join(", and ") + ".";
+}
+
+function setupKeepReview(wizard) {
+  const { draft, info, preview } = wizard;
+  const before = draft.baseShared.mapping.keep_search || {};
+  const after = draft.document.mapping.keep_search;
+  const changes = [];
+  for (const entry of info.keep) {
+    const enabled = after.entries?.[entry.id] ?? entry.enabled;
+    if (enabled !== (before.entries?.[entry.id] ?? entry.enabled)) {
+      changes.push(entry.name + " switched " + (enabled ? "on" : "off"));
+    }
+    const floor = after.floors?.[entry.id] ?? entry.minimum;
+    const savedFloor = before.floors?.[entry.id] ?? entry.minimum;
+    if (floor !== savedFloor) changes.push(entry.name + " floor changed from " + savedFloor + "% to " + floor + "%");
+  }
+  if (Boolean(before.exact_floors) !== Boolean(after.exact_floors)) {
+    changes.push("Exact floors switched " + (after.exact_floors ? "on" : "off"));
+  }
+  const cards = (preview.keepSearch || wizard.search)?.cards;
+  const count = cards ? "<p>" + cards.length + (cards.length === 1 ? " search card" : " search cards") +
+    (cards.length ? " · " + cards.map(card => card.length + " characters").join(", ") : "") + "</p>" : "";
+  return '<section class="fm-field-group"><h4>Stash search changes</h4>' +
+    (changes.length ? "<ul>" + changes.map(change => "<li>" + esc(change) + "</li>").join("") + "</ul>" :
+      "<p>No changes to keep conditions.</p>") + count + "</section>";
+}
+
 function setupSearchMarkup(wizard) {
   if (wizard.searchError) return '<p class="fm-error">' + esc(wizard.searchError) + "</p>";
   if (!wizard.search) return "<p>Calculating stash search…</p>";
   if (!wizard.search.cards.length) return "<p>Choose an entry to make a stash search.</p>";
   const names = Object.fromEntries(wizard.info.keep.map(entry => [entry.id, entry.name]));
-  return wizard.search.cards.map((card, index) => '<div class="fm-search-result"><p>' +
+  return "<h4>Stash search</h4><p>" + esc(setupKeepConditions(wizard)) + "</p>" +
+    wizard.search.cards.map((card, index) => '<div class="fm-search-result"><p>' +
     (wizard.search.cards.length > 1 ? "Search " + (index + 1) + " · " : "") +
     card.length + " / " + card.limit + " characters</p><code>" + esc(card.regex) + "</code></div>").join("") +
     wizard.search.roundedFloors.map(row => "<p>" + esc(names[row.id]) +
@@ -219,25 +287,14 @@ function setupMappingMarkup(wizard, editor) {
   const { draft } = wizard;
   const path = ["mapping"];
   const fields = (...paths) => paths.map(parts => setupField(editor, parts)).join("");
-  const profilePath = ["overrides", "mapping"];
-  const profile = wizard.profileEditor;
   switch (draft.step) {
     case 0:
-      return setupWaystones(wizard, editor, [...path, "waystones"], "waystoneMode") +
-        (draft.profile ? setupChoice(wizard, "tuneProfile", "Settings for " + draft.profile,
-          { no: "Keep current profile overrides", yes: "Edit Waystone and tablet overrides" }, draft.tuneProfile ? "yes" : "no") : "") +
-        (draft.tuneProfile ? '<div class="fm-setup-override"><h4>' + esc(draft.profile) + " override</h4>" +
-          setupWaystones(wizard, profile, [...profilePath, "waystones"], "profileWaystoneMode", true) + "</div>" : "");
+      return setupWaystones(wizard, editor) + setupMappingOverrideNote(wizard.info, "waystones");
     case 1: {
       const tabletPath = [...path, "tablets", "rarities"];
       const rarities = filterSchemaAt(filterEditorSchema(editor), [...tabletPath, 0]).enum;
       return setupCheckField(editor, tabletPath, "Keep these tablet rarities", rarities) +
-        (draft.tuneProfile ? '<div class="fm-setup-override"><h4>' + esc(draft.profile) + " override</h4>" +
-          setupChoice(wizard, "profileTablets", "Tablet rarities", { inherit: "Use account settings", custom: "Choose rarities" },
-            filterGet(draft.profileDocument, [...profilePath, "tablets"]) ? "custom" : "inherit") +
-          (filterGet(draft.profileDocument, [...profilePath, "tablets"]) ?
-            setupCheckField(profile, [...profilePath, "tablets", "rarities"], "Keep these rarities for this profile", rarities) : "") +
-          "</div>" : "");
+        setupMappingOverrideNote(wizard.info, "tablets");
     }
     case 2: return '<div data-setup-prices>' + setupPriceMarkup(wizard.info) + "</div>" +
       setupMappingBandCurrency(wizard, editor);

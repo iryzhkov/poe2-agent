@@ -98,6 +98,11 @@
   padding-block: 6px;
 }
 .fm-step-worth { display: grid; gap: 8px; grid-template-columns: minmax(4.75rem, .75fr) minmax(8rem, 1.25fr); }
+.fm-step-guided {
+  grid-template-columns: minmax(13.25rem, 1.2fr) minmax(0, 1.5fr) 44px;
+  align-items: end;
+}
+.fm-step-guided [data-fm-worth-example] { grid-column: 1 / -1; }
 .fm-step-worth select { padding-inline: 6px; }
 .fm-step-sample { display: grid; justify-items: start; gap: 3px; min-width: 0; }
 .fm-example-caption { white-space: nowrap; }

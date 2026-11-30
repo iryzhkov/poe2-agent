@@ -428,10 +428,12 @@ function filterDeskInput(desk, event) {
       input.type === "number" ? (input.value === "" ? undefined : input.valueAsNumber) : input.value;
     if (parent[key] === undefined) delete parent[key];
     const step = input.closest(".fm-step");
-    if (step && (key === "tier" || key === "unit")) {
+    if (step && ["tier", "unit", "value"].includes(key)) {
       const row = filterGet(desk.document, path.slice(0, key === "tier" ? -1 : -2));
-      step.querySelector("[data-fm-tier-sample]").innerHTML =
-        filterTierSample(row.tier, desk.metadata.signal, row.at?.unit);
+      const example = step.querySelector("[data-fm-worth-example]");
+      const sample = step.querySelector("[data-fm-tier-sample]");
+      if (example) example.textContent = filterWorthExample(row, desk.metadata.signal);
+      if (sample) sample.innerHTML = filterTierSample(row.tier, desk.metadata.signal, row.at?.unit);
     }
     refreshFilterDefaults(desk);
     if (step && key !== "tier" && event.type === "change") {

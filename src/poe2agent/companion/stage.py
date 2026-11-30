@@ -20,7 +20,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from .. import paths, settings
+from .. import economy_snapshots, paths, settings
 from ..filter_store import DATA_VERSION_HEADER, Milestones, PlanStore, describe_level
 from ..library import AreaLadder
 
@@ -186,7 +186,7 @@ class FilterStage:
         state = read_state(plans, name) if (_mtime(state_path(plans, name)) or 0) >= compiled else {}
         if state.get("lastError"):
             return "Last price refresh failed"
-        if not settings.get("economy.hourly_snapshots"):
+        if not economy_snapshots.enabled():
             fetched = state.get("pricesFetched")
             try:
                 priced_at = datetime.fromisoformat(fetched).timestamp() if fetched else compiled

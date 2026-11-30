@@ -93,8 +93,10 @@ def _sample_bands(before, after, old_shared, new_shared, game, ladder=None):
 
 def _outcome(row):
     result = row["filter"]
+    reason = ("Custom rule" if row["customOverride"] else "Base filter" if row["decidedByBase"] else
+              (result.get("comment") or "").removeprefix("poe2-agent rule: ").replace("-", " ").capitalize())
     return {
-        "visibility": result["visibility"], "tier": row["tier"], "style": result["style"],
+        "visibility": result["visibility"], "tier": row["filterTier"], "style": result["style"], "reason": reason,
         "verdict": row["verdict"], "searchMatches": row["searchMatches"], "noOpinion": row["noOpinion"],
         "disagreements": row["disagreements"], "decidedByBase": row["decidedByBase"],
         "customOverride": row["customOverride"], "unmatched": result["block"] is None,

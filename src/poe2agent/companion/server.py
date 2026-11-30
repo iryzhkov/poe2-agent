@@ -298,7 +298,7 @@ class Companion:
         snapshot = self.economy_snapshotter.last_result
         fetched = economy_snapshots.last_fetch()
         live = (snapshot is None and fetched is None or
-                not settings.get("economy.hourly_snapshots") and time.time() - (fetched or 0) > 86400)
+                not economy_snapshots.enabled() and time.time() - (fetched or 0) > 86400)
 
         def policy(name):
             return price_refresh.refresh(

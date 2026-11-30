@@ -51,6 +51,15 @@ function setupCampaignDocument(wizard, active) {
   return document;
 }
 
+function setupMappingDocument(shared) {
+  const document = structuredClone(shared);
+  const mapping = document.mapping;
+  mapping.waystones ??= { relative_to_current: -1 };
+  mapping.tablets ??= { rarities: ["Magic", "Rare", "Unique"] };
+  mapping.keep_search = { exact_floors: false, ...mapping.keep_search };
+  return document;
+}
+
 function createSetupDraft(wizard, flow) {
   const { info } = wizard;
   const active = info.policy;
@@ -60,19 +69,130 @@ function createSetupDraft(wizard, flow) {
     draft.target = info.profile ? "active" : "new";
     draft.newName = "Campaign";
     draft.build = info.build;
-    draft.buildMode = active || !info.build ? "manual" : "loaded";
+    draft.buildMode = active || !info.build?.weapons.length ? "manual" : "loaded";
     draft.document = setupCampaignDocument(wizard, active);
   } else {
-    const document = structuredClone(info.shared);
-    const mapping = document.mapping;
-    mapping.waystones ??= { relative_to_current: -1 };
-    mapping.tablets ??= { rarities: ["Magic", "Rare", "Unique"] };
-    mapping.keep_search = { exact_floors: true, ...mapping.keep_search };
     draft.baseShared = info.shared;
-    draft.document = document;
-    draft.tuneProfile = false;
-    draft.profileDocument = structuredClone(active || {});
+    draft.document = setupMappingDocument(info.shared);
   }
+  draft.initialDocument = flow === "campaign" && draft.buildMode === "loaded" ?
+    setupCampaignDocument({ info, draft: { ...draft, buildMode: "manual" } }, active) :
+    structuredClone(draft.document);
+}
+
+function restoreSetupDraft(wizard, saved) {
+  wizard.draft = saved;
+  if (saved.initialDocument) return;
+  if (saved.flow === "mapping") {
+    saved.initialDocument = setupMappingDocument(saved.baseShared);
+    // Older drafts started with exact floors on regardless of the saved setting.
+    if (!saved.initialDocument.mapping.keep_search.exact_floors && saved.document.mapping.keep_search.exact_floors) {
+      saved.document.mapping.keep_search.exact_floors = false;
+    }
+  } else {
+    const active = saved.target === "active" ? saved.baseProfile : null;
+    const info = { ...wizard.info, acts: saved.acts ?? wizard.info.acts };
+    if (active && !setupEqual(active.campaign?.defence, info.policy?.campaign?.defence)) {
+      const starts = info.acts.map(setupActStart);
+      const position = (value, fallback) => value == null ? fallback :
+        value === "maps" ? starts.length : starts.indexOf(String(value));
+      info.defenceByAct = starts.map((_, index) =>
+        active.campaign?.defence?.find(row =>
+          position(row.from, 0) <= index && index < position(row.to, starts.length))?.allow ??
+        (active.campaign?.defence?.length ? [] : null));
+    }
+    saved.initialDocument = setupCampaignDocument({ info, draft: { ...saved, buildMode: "manual" } }, active);
+    if (!saved.build?.weapons.length) saved.buildMode = "manual";
+  }
+}
+
+function setupEqual(left, right) {
+  if (left === right) return true;
+  if (!left || !right || typeof left !== "object" || typeof right !== "object" ||
+      Array.isArray(left) !== Array.isArray(right)) return false;
+  const keys = Object.keys(left);
+  return keys.length === Object.keys(right).length && keys.every(key =>
+    Object.hasOwn(right, key) && setupEqual(left[key], right[key]));
+}
+
+function setupRebaseChanges(base, draft, current, path = []) {
+  if (setupEqual(base, draft) || setupEqual(draft, current)) return [];
+  const record = value => value && typeof value === "object" && !Array.isArray(value);
+  const objectEdits = record(draft) && [base, current].every(value => value === undefined || record(value)) &&
+    (current !== undefined || base === undefined);
+  const sameWaystoneMode = path.join(".") !== "mapping.waystones" ||
+    [draft, current].every(value => (value?.min_tier !== undefined) === (base?.min_tier !== undefined));
+  const sameUnit = base?.unit === undefined || (base.unit === draft?.unit && base.unit === current?.unit);
+  const records = objectEdits && sameWaystoneMode && sameUnit;
+  const fields = path.join(".") === "reroll_bases" ? ["class"] : ["from", "to"];
+  const alignedRows = ["campaign.defence", "mapping.bands", "reroll_bases"].includes(path.join(".")) &&
+    [base, draft, current].every(value => Array.isArray(value) && value.length === base.length) &&
+    base.every((row, index) => [draft[index], current[index]].every(other => fields.every(key => row[key] === other[key])));
+  if (records || alignedRows) {
+    return [...new Set([...Object.keys(base || {}), ...Object.keys(draft)])].flatMap(key =>
+      setupRebaseChanges(base?.[key], draft[key], current?.[key], [...path, key]));
+  }
+  return [{ path, draft, current, conflict: !setupEqual(base, current) }];
+}
+
+function setupOptionsPath(flow, draft) {
+  return "setup/" + flow + (draft?.target === "active" ?
+    "?profile=" + encodeURIComponent(draft.profile) : "");
+}
+
+async function startSetupRebase(wizard) {
+  const { draft } = wizard;
+  wizard.busy = true;
+  drawSetup(wizard);
+  try {
+    const info = await filterRequest(setupOptionsPath(draft.flow, draft));
+    const document = draft.flow === "mapping" ? setupMappingDocument(info.shared) :
+      setupCampaignDocument({ info, draft: { ...draft, buildMode: "manual" } },
+        draft.target === "active" ? info.policy : null);
+    const changes = setupRebaseChanges(draft.initialDocument, draft.document, document);
+    wizard.rebase = { info, document, changes };
+    wizard.message = "";
+    if (!changes.some(change => change.conflict)) finishSetupRebase(wizard);
+  } catch (error) { setupError(wizard, error); }
+  finally {
+    wizard.busy = false;
+    drawSetup(wizard, true);
+  }
+}
+
+function finishSetupRebase(wizard) {
+  const { info, document, changes } = wizard.rebase;
+  const { draft } = wizard;
+  draft.initialDocument = structuredClone(document);
+  changes.forEach(({ path, draft: value, conflict }, index) => {
+    if (conflict && !wizard.root.querySelector('[data-setup-conflict="' + index + '"]').checked) return;
+    const parent = path.slice(0, -1).reduce((node, key) => node[key] ??= {}, document);
+    const key = path.at(-1);
+    if (value === undefined) delete parent[key];
+    else parent[key] = structuredClone(value);
+  });
+  wizard.info = info;
+  draft.profile = info.profile;
+  draft.baseProfile = info.policy;
+  draft.baseShared = info.shared;
+  draft.acts = info.acts;
+  draft.document = document;
+  wizard.search = null;
+  wizard.rebase = null;
+  wizard.stale = false;
+  saveSetupDraft(wizard);
+  if (draft.flow === "mapping" && draft.step === 8) updateSetupSearch(wizard);
+}
+
+function setupRebaseMarkup(wizard) {
+  const show = value => esc(value === undefined ? "Unset" : typeof value === "boolean" ?
+    (value ? "On" : "Off") : typeof value === "object" ? JSON.stringify(value) : value);
+  return '<div class="fm-stack"><h4>Conflicting changes</h4><p>Uncheck any edit you want to drop.</p>' +
+    wizard.rebase.changes.map((change, index) => change.conflict ?
+      '<div><label><input type="checkbox" checked data-setup-conflict="' + index + '"> Keep my change to ' +
+      esc(change.path.map(part => /^\d+$/.test(part) ? "Entry " + (Number(part) + 1) : filterLabel(part)).join(" / ")) +
+      "</label><p>Draft " + show(change.draft) + "</p><p>Saved " + show(change.current) + "</p></div>" : "").join("") +
+    '<button type="button" data-setup="finish-rebase">Update draft</button></div>';
 }
 
 function mountFilterSetup(root) {
@@ -94,6 +214,7 @@ function mountFilterSetup(root) {
     wizard.info = example.info;
     createSetupDraft(wizard, example.flow);
     wizard.draft.step = example.step;
+    if (example.keepSearch) wizard.draft.document.mapping.keep_search = structuredClone(example.keepSearch);
     wizard.preview = example.preview;
     wizard.search = example.search;
   }
@@ -106,17 +227,21 @@ async function openSetup(wizard, flow) {
   wizard.errors = [];
   wizard.search = null;
   wizard.searchError = "";
+  wizard.stale = false;
+  wizard.rebase = null;
   drawSetup(wizard);
   try {
-    [wizard.metadata, wizard.info] = await Promise.all([filterRequest("schema"), filterRequest("setup/" + flow)]);
     const saved = readSetupDraft(flow);
-    if (saved) wizard.draft = saved;
-    else createSetupDraft(wizard, flow);
+    [wizard.metadata, wizard.info] = await Promise.all([filterRequest("schema"), filterRequest(setupOptionsPath(flow, saved))]);
+    if (saved) {
+      restoreSetupDraft(wizard, saved);
+      if (flow === "mapping" && saved.profile !== wizard.info.profile) wizard.stale = true;
+    } else createSetupDraft(wizard, flow);
     wizard.info.acts = wizard.draft.flow === "campaign" ?
       (wizard.draft.acts ?? wizard.info.acts) : undefined;
     wizard.draft.acts = wizard.info.acts;
     saveSetupDraft(wizard);
-    if (wizard.draft.step === setupSteps[flow].length) await previewSetup(wizard);
+    if (wizard.draft.step === setupSteps[flow].length && !wizard.stale) await previewSetup(wizard);
     else if (wizard.draft.flow === "mapping" && wizard.draft.step === 8) await updateSetupSearch(wizard);
   } catch (error) { setupError(wizard, error); }
   finally {
@@ -126,17 +251,16 @@ async function openSetup(wizard, flow) {
   }
 }
 
-function setupEditor(wizard, profile = false) {
+function setupEditor(wizard) {
   const { draft, root, metadata, errors } = wizard;
   const campaign = draft.flow === "campaign";
-  const shared = !campaign && !profile;
-  const document = profile ? draft.profileDocument : draft.document;
+  const shared = !campaign;
+  const document = draft.document;
   const defaults = shared ? setupMappingDefaults(wizard, document) :
     { overrides: campaign ? wizard.info.shared : {} };
   const editor = { root, metadata, document, defaults, errors, profile: shared ? null : draft.profile || "",
     render: () => drawSetup(wizard) };
-  const issues = errors.filter(issue => profile === (issue.path[0] === "profile"))
-    .map(issue => profile ? { ...issue, path: issue.path.slice(1) } : issue);
+  const issues = errors;
   editor.context = { ...filterFormContext(filterEditorSchema(editor), document, metadata, issues, shared),
     guided: true, labels: {}, milestones: campaign ? [...wizard.info.acts.map(setupActStart), "maps"] : undefined };
   return editor;
@@ -167,9 +291,9 @@ function drawSetup(wizard, focus = false) {
   const [title, reason] = review ? ["Review and apply", "Compare the ground labels before saving your changes."] :
     setupSteps[draft.flow][draft.step];
   wizard.editor = setupEditor(wizard);
-  if (draft.tuneProfile) wizard.profileEditor = setupEditor(wizard, true);
   const preview = wizard.preview;
-  const content = review ? (preview ? filterPreviewSummary(preview) +
+  const content = wizard.rebase ? setupRebaseMarkup(wizard) :
+    review ? (preview ? filterPreviewSummary(preview) + (draft.flow === "mapping" ? setupKeepReview(wizard) : "") +
     filterPreviewMarkup(preview, wizard.metadata, open.length ? new Set(open) : undefined) :
     "<p>Build a preview to see the changes.</p>") :
     draft.flow === "campaign" ? setupCampaignMarkup(wizard, wizard.editor) : setupMappingMarkup(wizard, wizard.editor);
@@ -180,15 +304,18 @@ function drawSetup(wizard, focus = false) {
     (wizard.message ? '<p class="fm-error" role="alert">' + esc(wizard.message) + "</p>" : "") +
     (wizard.storageError ? '<p class="fm-error">This browser could not save the draft for later.</p>' : "") +
     (wizard.busy ? '<p role="status">Working…</p>' : "") +
+    (wizard.stale && !wizard.rebase ? '<button type="button" data-setup="rebase"' +
+      (wizard.busy ? ' disabled' : '') + '>Update draft to current settings</button>' : "") +
     (wizard.pin ? filterDialogMarkup({ dialog: "pin" }) : "") +
     '<fieldset class="fm-surface"' + (wizard.busy || wizard.pin ? " disabled" : "") + ">" + content +
     '<div class="fm-controls fm-setup-nav">' +
     (draft.step ? '<button type="button" data-setup="back">Back</button>' : "") +
     '<button type="button" data-setup="cancel">Cancel</button>' +
     '<button type="button" data-setup="later">Finish later</button>' +
-    '<button type="button" class="fm-primary" data-setup="' + (review ? (preview ? "apply" : "preview") : "next") + '">' +
-    (review ? (preview ? "Apply and compile" : "Preview changes") : (draft.step === total - 2 ? "Review changes" : "Next")) +
-    "</button></div></fieldset></div>";
+    (wizard.rebase || wizard.stale ? "" :
+      '<button type="button" class="fm-primary" data-setup="' + (review ? (preview ? "apply" : "preview") : "next") + '">' +
+      (review ? (preview ? "Apply and compile" : "Preview changes") : (draft.step === total - 2 ? "Review changes" : "Next")) +
+      "</button>") + "</div></fieldset></div>";
   if (focus) {
     const heading = root.querySelector("[data-setup-heading]");
     heading.focus({ preventScroll: true });
@@ -200,8 +327,8 @@ function drawSetup(wizard, focus = false) {
 
 function setupInput(wizard, event) {
   const input = event.target;
-  if (!wizard.draft || wizard.busy) return;
-  const editor = input.closest(".fm-setup-override") ? wizard.profileEditor : wizard.editor;
+  if (!wizard.draft || wizard.busy || wizard.rebase) return;
+  const editor = wizard.editor;
   const control = input.closest("[data-setup-choice]");
   if (control) {
     const value = input.tagName === "SELECT" ? JSON.parse(input.value) : input.value;
@@ -229,6 +356,8 @@ function setupInput(wizard, event) {
   } else {
     filterDeskInput(editor, event);
   }
+  const waystoneExample = wizard.root.querySelector("[data-setup-waystone-example]");
+  if (waystoneExample) waystoneExample.textContent = setupWaystoneExample(wizard, wizard.draft.document.mapping.waystones);
   saveSetupDraft(wizard);
   if (wizard.draft.flow === "mapping" && wizard.draft.step === 8 && event.type === "change") updateSetupSearch(wizard);
 }
@@ -239,7 +368,9 @@ function changeSetupChoice(wizard, key, value) {
   switch (key) {
     case "target":
       draft.target = value;
-      draft.document = setupCampaignDocument(wizard, value === "active" ? draft.baseProfile : null);
+      const active = value === "active" ? draft.baseProfile : null;
+      draft.initialDocument = setupCampaignDocument({ ...wizard, draft: { ...draft, buildMode: "manual" } }, active);
+      draft.document = setupCampaignDocument(wizard, active);
       break;
     case "newName": draft.newName = value; break;
     case "buildMode":
@@ -261,19 +392,7 @@ function changeSetupChoice(wizard, key, value) {
     case "waystoneMode":
       draft.document.mapping.waystones = value === "min_tier" ? { min_tier: 1 } : { relative_to_current: -1 };
       break;
-    case "tuneProfile": draft.tuneProfile = value === "yes"; break;
-    case "profileWaystoneMode":
-    case "profileTablets": {
-      const profile = draft.profileDocument;
-      profile.overrides ??= {};
-      profile.overrides.mapping ??= {};
-      const mapping = profile.overrides.mapping;
-      const field = key === "profileWaystoneMode" ? "waystones" : "tablets";
-      if (value === "inherit") delete mapping[field];
-      else if (field === "tablets") mapping.tablets = structuredClone(draft.document.mapping.tablets);
-      else mapping.waystones = value === "min_tier" ? { min_tier: 1 } : { relative_to_current: -1 };
-      break;
-    }
+
   }
 }
 
@@ -300,13 +419,13 @@ function setupBody(wizard) {
     ...(draft.target === "active" ? { profile: draft.profile, baseDocument: draft.baseProfile } : { newName: draft.newName }),
   } : {
     mode: "mapping-setup", document: draft.document, baseDocument: draft.baseShared,
-    ...(draft.tuneProfile ? { profile: draft.profile, baseProfile: draft.baseProfile,
-      profileDocument: draft.profileDocument } : {}),
+    ...(draft.profile ? { profile: draft.profile, baseProfile: draft.baseProfile } : {}),
   };
 }
 
 function setupError(wizard, error) {
   wizard.message = error.message;
+  if (error.status === 409) wizard.stale = true;
   wizard.failed = true;
   wizard.errors = error.fields || [];
   const path = wizard.errors[0]?.path;
@@ -372,6 +491,16 @@ async function applySetup(wizard, pin = filterSavedPin()) {
 }
 
 async function setupClick(wizard, event) {
+  const editorLink = event.target.closest("[data-setup-profile-editor]");
+  if (editorLink && !wizard.busy && !fixture && filterDesk) {
+    event.preventDefault();
+    releaseSetupPreview(wizard);
+    wizard.draft = null;
+    drawSetup(wizard);
+    await openFilterEditor(filterDesk, editorLink.dataset.setupProfileEditor);
+    filterDesk.root.scrollIntoView({ block: "start" });
+    return;
+  }
   const button = event.target.closest("button");
   if (!button || wizard.busy || fixture) return;
   const action = button.dataset.setup;
@@ -383,13 +512,19 @@ async function setupClick(wizard, event) {
     return;
   }
   if (button.dataset.fmField) {
-    const editor = button.closest(".fm-setup-override") ? wizard.profileEditor : wizard.editor;
-    changeFilterField(editor, button);
+    changeFilterField(wizard.editor, button);
     saveSetupDraft(wizard);
     return;
   }
   const { draft, root } = wizard;
   if (action === "apply") return applySetup(wizard);
+  if (action === "rebase") return startSetupRebase(wizard);
+  if (action === "finish-rebase") {
+    finishSetupRebase(wizard);
+    drawSetup(wizard, true);
+    return;
+  }
+  if (wizard.rebase && !["cancel", "later"].includes(action)) return;
   if (!action) return;
   wizard.message = "";
   wizard.errors = [];

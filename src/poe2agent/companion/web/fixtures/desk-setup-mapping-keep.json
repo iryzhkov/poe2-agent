@@ -326,8 +326,8 @@
     "search": {
       "cards": [
         {
-          "regex": "\"em R.+[6-9]0|ck S.+[3-9]0\"",
-          "length": 27,
+          "regex": "\"em R.+[6-9]0|ck S.+[3-9]0|erolli|ll fa|no tr\"",
+          "length": 46,
           "limit": 250
         }
       ],

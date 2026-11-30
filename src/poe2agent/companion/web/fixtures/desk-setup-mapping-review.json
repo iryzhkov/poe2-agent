@@ -45,6 +45,11 @@
   "filterSetup": {
     "flow": "mapping",
     "step": 9,
+    "keepSearch": {
+      "entries": {"pack-size": false},
+      "floors": {"item-rarity": 70},
+      "exact_floors": true
+    },
     "info": {
       "profile": "Early mapping",
       "policy": {
@@ -273,6 +278,10 @@
       }
     },
     "preview": {
+      "keepSearch": {
+        "cards": [{"regex": "\"em R.+[7-9]0|erolli|ll fa|no tr\"", "length": 33, "limit": 250}],
+        "roundedFloors": []
+      },
       "profiles": [
         {
           "plan": "Early mapping",
@@ -325,6 +334,7 @@
                   "after": {
                     "visibility": "Show",
                     "tier": "detour",
+                    "reason": "Currency worth ladder",
                     "style": {
                       "SetTextColor": "240 207 132 255",
                       "SetBorderColor": "240 207 132 255",
@@ -378,6 +388,7 @@
                   "before": {
                     "visibility": "Show",
                     "tier": "detour",
+                    "reason": "Currency worth ladder",
                     "style": {
                       "SetTextColor": "240 207 132 255",
                       "SetBorderColor": "240 207 132 255",
@@ -392,6 +403,7 @@
                   "after": {
                     "visibility": "Show",
                     "tier": "detour",
+                    "reason": "Currency worth ladder",
                     "style": {
                       "SetTextColor": "240 207 132 255",
                       "SetBorderColor": "240 207 132 255",

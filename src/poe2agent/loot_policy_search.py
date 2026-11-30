@@ -411,7 +411,7 @@ def compare_policy(plan: dict, compiler: PlanCompiler, samples: Iterable[PolicyS
                 "noOpinion": reason or "base-filter", "customOverride": False,
                 "disagreements": ["mapping-keep"] if keep_conflict else [], **mapping,
                 "decidedByBase": bool(simulation and simulation["block"] is not None
-                                      and simulation["block"] >= compiler.policy_block_count), "tier": None,
+                                      and simulation["block"] >= compiler.policy_block_count), "tier": None, "filterTier": None,
             })
             continue
         actual_name = (simulation["comment"] or "").removeprefix("poe2-agent rule: ")
@@ -432,6 +432,7 @@ def compare_policy(plan: dict, compiler: PlanCompiler, samples: Iterable[PolicyS
         rows.append({
             "item": item.name, "areaLevel": area, "verdict": expected["verdict"], "visibility": visibility,
             "filter": simulation, "filterVerdict": actual["verdict"] if actual is not None else None,
+            "filterTier": actual["tier"] if actual is not None else None,
             "searchMatches": matches, "noOpinion": reason, "customOverride": custom_override,
             "disagreements": disagreements, "decidedByBase": False, "tier": expected["tier"], **mapping,
             "searchWanted": bool(sample.lines and any(search_matches(card, sample.lines) for card in searches["wanted"])),

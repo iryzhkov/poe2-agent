@@ -247,16 +247,17 @@ def test_reload_prompt_keeps_session_across_restart(tmp_path):
         tracker.close()
 
 
-@pytest.mark.parametrize("has_snapshot, age, live", [
-    (False, None, True), (True, 0, False), (False, 86401, True), (False, 0, False),
+@pytest.mark.parametrize("hourly, has_snapshot, age, live", [
+    ("0", False, None, True), ("0", True, 0, False), ("0", False, 86401, True), ("0", False, 0, False),
+    ("1", False, 86401, False),
 ])
 def test_game_start_refreshes_custom_price_without_restarting_margin(
-    store, ladder, tmp_path, monkeypatch, has_snapshot, age, live,
+    store, ladder, tmp_path, monkeypatch, hourly, has_snapshot, age, live,
 ):
     monkeypatch.setenv("POE2AGENT_HOME", str(tmp_path))
     monkeypatch.setenv("POE2AGENT_FILTER_DIR", str(store.dir))
     monkeypatch.setenv("POE2AGENT_REPOE", str(store.game.dir))
-    monkeypatch.setenv("POE2AGENT_ECONOMY_HOURLY_SNAPSHOTS", "0")
+    monkeypatch.setenv("POE2AGENT_ECONOMY_HOURLY_SNAPSHOTS", hourly)
     companion = server.Companion(tmp_path / "tracker.db", log=tmp_path / "Client.txt")
     companion.filter_stage._ladder = ladder
     plan = new_plan("Caster", "storm-caster")

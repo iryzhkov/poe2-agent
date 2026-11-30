@@ -154,18 +154,34 @@ function filterTierSample(tier, signal, unit) {
   return filterDrop(name, { visibility: "Show", tier, style }, signal, false);
 }
 
+function filterWorthExample(step, signal) {
+  const { value, unit } = step.at || {};
+  if (value == null || !filterUnitLabels[unit]) return "";
+  const currency = filterUnitLabels[unit];
+  const worth = value + " " + (value === 1 ? currency.slice(0, -1) : currency);
+  const tier = signal.levels[step.tier]?.label || step.tier;
+  return "A drop worth " + worth + " meets this threshold and is shown as ‘" + tier + "’.";
+}
+
 function filterLadder(schema, value, path, context) {
   return '<div class="fm-steps">' + value.map((step, index) => {
     const row = [...path, index];
     const label = "Step " + (index + 1);
     const errors = [row, [...row, "at"], [...row, "at", "value"], [...row, "at", "unit"], [...row, "tier"]]
       .map(p => filterFieldErrors(p, context)).join("");
-    return '<div class="fm-step"><div class="fm-step-worth">' +
-      filterWorthInputs(schema.items.properties.at, step.at, [...row, "at"], context, label + " worth") +
-      "</div>" + filterInput(schema.items.properties.tier, step.tier, [...row, "tier"], context, label + " display tier") +
-      '<div class="fm-step-sample"><small class="fm-example-caption">Example drop</small><div data-fm-tier-sample>' +
-      filterTierSample(step.tier, context.signal, step.at?.unit) + "</div></div>" +
-      filterFieldAction("remove", row, "×", "Remove " + label) + errors + "</div>";
+    const worth = filterWorthInputs(schema.items.properties.at, step.at, [...row, "at"], context,
+      context.guided ? "Worth at least" : label + " worth");
+    const tier = filterInput(schema.items.properties.tier, step.tier, [...row, "tier"], context,
+      context.guided ? "Show as" : label + " display tier");
+    return '<div class="fm-step' + (context.guided ? " fm-step-guided" : "") + '">' +
+      (context.guided ? '<div><small>Worth at least</small><div class="fm-step-worth">' + worth +
+        '</div></div><div><small>Show as</small>' + tier + "</div>" :
+        '<div class="fm-step-worth">' + worth + "</div>" + tier +
+        '<div class="fm-step-sample"><small class="fm-example-caption">Example drop</small><div data-fm-tier-sample>' +
+        filterTierSample(step.tier, context.signal, step.at?.unit) + "</div></div>") +
+      filterFieldAction("remove", row, "×", "Remove " + label) +
+      (context.guided ? '<p class="fm-help" data-fm-worth-example>' + esc(filterWorthExample(step, context.signal)) + "</p>" : "") +
+      errors + "</div>";
   }).join("") + "</div>" + filterFieldAction("append", path, "Add step");
 }
 

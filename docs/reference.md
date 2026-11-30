@@ -494,22 +494,28 @@ filter. Generated rules have `generated: true` in the compile report and are reb
 Open **Desk → Setup** while the game is closed. Campaign setup can update the last
 selected loot profile or create a new one. Start with the equipped weapons, off-hand
 and armour in the current Path of Building build, or select gear classes manually.
-The resulting classes and defences are saved with the profile. Choose defences by
+The wizard lists any weapon bases it cannot identify. If it finds no equipped
+weapon class, it opens the manual choices. The resulting classes and defences are saved with the profile. Choose defences by
 act, when to turn down other Rares, the Quality and Sockets rules for salvage, the
 currency worth ladder and any wanted drops.
 
 Mapping setup saves account-wide settings. Set a fixed or relative Waystone Tier
 floor, Tablet rarities, currency and Fragment floors by tier band, Unique worth
 and chance bases, crafting and reroll bases, Breach Ring bases and wanted modifiers,
-Jewel and unidentified gear tiers, and Relic rarities. You can give the active
-profile its own Waystone floor and Tablet rarities. The final settings step edits
-the mapping keep search and shows the length of each resulting search. Exact floors
-can split the stash search into several cards, each at most 250 characters.
+Jewel and unidentified gear tiers, and Relic rarities. Mapping setup edits shared
+Waystone and Tablet settings. If the active profile overrides them, the wizard
+links to the profile editor because those overrides can make the filter and stash
+search disagree. The final settings step edits the mapping keep search and shows
+the length of each resulting search. Exact floors start at the saved setting,
+which defaults to off. They can split the stash search into several cards, each
+at most 250 characters. Review lists the changed keep conditions and card lengths.
 
 The currency steps refresh example exchange prices and show their observation dates.
 If the fetch fails, the wizard can show cached prices. Back and Next keep a draft
 in this browser. Choose Finish later and reopen the same wizard to resume, or use
-Cancel to discard the draft. Review compares ground labels
+Cancel to discard the draft. If the saved settings have changed, choose Update draft
+to current settings. The wizard carries your edits forward and lets you keep or
+drop each edit that conflicts with a saved change. Review compares ground labels
 by act and Waystone Tier. Apply uses the same edit PIN, backups and profile history
 as the filter manager. Select a new filter or reload an updated one in the game's
 Item Filter options.
@@ -1181,8 +1187,10 @@ poe2 economy snapshots export --name "Divine Orb" --resolution hourly --out divi
   lower margin. Fallback prices cannot demote or hide items. The Desk lists the last check,
   any error or skip reason, the latest snapshot failure, and changes from the last rewrite.
   At game start the watchdog recompiles legacy plans and uses the same refresh as the hourly
-  updater for policy profiles. It reads the latest snapshot prices, or fetches live prices when
-  no snapshot exists or hourly snapshots are off and the last fetch is over a day old. Custom priced rules use current prices directly. Other custom rules stay
+  updater for policy profiles. It uses cached prices when hourly snapshots are on and
+  any prices have been fetched. It fetches live prices if no snapshot or cached
+  fetch exists, or if snapshots are off and the last fetch is over a day old.
+  Custom priced rules use current prices directly. Other custom rules stay
   in place during a merge. If the compiled rules cannot be merged, a full compile restarts the
   margin and records the restart on Desk. An open preview defers either kind of write.
   The active filter is marked stale when its profile, shared settings or game data changed, when

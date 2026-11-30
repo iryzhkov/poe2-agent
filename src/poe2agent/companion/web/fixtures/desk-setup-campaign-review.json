@@ -192,6 +192,7 @@
                   "after": {
                     "visibility": "Show",
                     "tier": "detour",
+                    "reason": "Currency worth ladder",
                     "style": {
                       "SetTextColor": "240 207 132 255",
                       "SetBorderColor": "240 207 132 255",
@@ -216,6 +217,7 @@
                   "before": {
                     "visibility": "Show",
                     "tier": "detour",
+                    "reason": "Currency worth ladder",
                     "style": {
                       "SetTextColor": "240 207 132 255",
                       "SetBorderColor": "240 207 132 255",
@@ -230,6 +232,7 @@
                   "after": {
                     "visibility": "Show",
                     "tier": "detour",
+                    "reason": "Currency worth ladder",
                     "style": {
                       "SetTextColor": "240 207 132 255",
                       "SetBorderColor": "240 207 132 255",

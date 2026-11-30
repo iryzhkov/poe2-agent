@@ -29,10 +29,15 @@ def build_defaults(game):
     armour = [base for item in equipped if (base := game.base(item.get("base") or ""))
               and base["itemClass"] in loot_policy.ARMOUR]
     mixes = list(dict.fromkeys(mix.replace("ES", "energy_shield") for base in armour if (mix := defence_mix(base))))
-    if not classes and not mixes:
+    unresolved = list(dict.fromkeys(
+        name for item in equipped if str(item.get("slot", "")).startswith("Weapon")
+        and (name := item.get("base")) and not game.base(name)
+    ))
+    if not classes and not mixes and not unresolved:
         return None
     defaults = loot_policy.storm_caster_policy(classes)["campaign"]
-    return {"weapons": defaults["weapons"], "offhand": defaults["offhand"], "defences": mixes}
+    return {"weapons": defaults["weapons"], "offhand": defaults["offhand"],
+            "defences": mixes, "unresolvedWeapons": unresolved}
 
 
 def price_examples(flow, league, *, live=False):
