@@ -238,7 +238,7 @@
       "ok": true,
       "time": 1795599000
     },
-    "filterWarning": { "kind": "reload", "filter": "example-campaign", "plan": "example plan", "compiled": 1795599100, "loaded": 1795599000 },
+    "filterWarning": { "kind": "stale", "filter": "example-campaign", "plan": "example plan", "reason": "Last price refresh failed" },
     "filterStage": {
       "filter": "example-campaign",
       "plan": "example plan",

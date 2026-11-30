@@ -1688,7 +1688,7 @@ function footHtml(st, plain) {
   // A filter that is not one of the filter plans' outputs hides what the plan would show; a
   // recompiled one takes effect only after a reload in the game's options.
   const warning = st.filterWarning;
-  if (warning) html += filterWarningHtml(warning);
+  if (warning && (warning.kind !== "stale" || currentView() !== "field")) html += filterWarningHtml(warning);
   if (st.filterReminder) {
     html += '<div class="shrink"><span class="lab warn">Filter</span><em class="warn">Select filter ' +
       esc(st.filterReminder) + " in the game's options</em></div>";
@@ -1712,6 +1712,9 @@ function footHtml(st, plain) {
 function filterWarningHtml(warning) {
   if (warning.kind === "reload") {
     return `<div class="shrink first"><span class="lab warn">Filter · reload</span><em class="warn">${esc(warning.filter)} was compiled again; reload it in the game's options</em></div>`;
+  }
+  if (warning.kind === "stale") {
+    return `<div class="shrink first"><span class="lab warn">Filter · stale</span><em class="warn">${esc(warning.reason)}. Check Desk.</em></div>`;
   }
   const loaded = `${warning.source === "log" ? "online filter " : ""}${warning.filter}`;
   const wanted = (warning.planned || []).join(" or ");
@@ -2326,7 +2329,11 @@ function render() {
   const linkWords = fixture ? "" : link === "live" ? "Live" : link === "down" ? "Reconnecting…" : "";
   linkEl.innerHTML = linkWords ? `<span>${linkWords}</span>` : "";
   linkEl.title = linkWords;
-  if (view === "field") setHtml("field", trialView ? trialFieldHtml() : mapsActive(state) ? mapsFieldHtml() : fieldHtml());
+  if (view === "field") {
+    const stale = state?.filterWarning?.kind === "stale"
+      ? `<div class="filter-stale" role="status">${filterWarningHtml(state.filterWarning)}</div>` : "";
+    setHtml("field", stale + (trialView ? trialFieldHtml() : mapsActive(state) ? mapsFieldHtml() : fieldHtml()));
+  }
   else if (view === "items" && !searchView) setHtml("items", itemsHtml());
   else if (view === "run") setHtml("run", mapsRunHtml() + runHtml());
   renderDesk(view === "desk");

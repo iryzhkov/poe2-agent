@@ -340,7 +340,7 @@ class FilterStore:
         self.dir.mkdir(parents=True, exist_ok=True)
         self._backup(name, f"before: {reason}")
         temporary = path.with_name(f".{path.name}.tmp")
-        temporary.write_text(text, encoding="utf-8")
+        temporary.write_text(text, encoding="utf-8", newline="" if expected_hash is not None else None)
         os.replace(temporary, path)
         return {"name": path.stem, "path": str(path), "blocks": len(Filter.parse(text).blocks), "reason": reason}
 
@@ -360,7 +360,8 @@ class FilterStore:
         os.replace(temporary, path)
         backup.unlink(missing_ok=True)
         self._save_history(name, history)
-        return {"name": path.stem, "restored": entry, "remainingUndo": len(history)}
+        return {"name": path.stem, "restored": entry, "remainingUndo": len(history),
+                "revertedPriceRefresh": entry.get("reason") == "before: price refresh"}
 
     def fork(self, source: str, name: str, overwrite: bool = False) -> dict[str, Any]:
         """Copy a filter (local or online) to a new local filter that can be edited."""
@@ -1326,7 +1327,7 @@ class PlanCompiler:
             self.policy_prices = self._policy_prices(policy_snapshot, base, confidence)
             self._prepare_uniques(policy_snapshot, base, shared, plan)
         for entry in ranges:
-            if self.refresh_match is not None and not entry["rule"].get("generated"):
+            if self.refresh_match is not None and not (entry["rule"].get("generated") or entry["rule"].get("price")):
                 continue
             if entry["rule"].get("price"):
                 priced = self._priced(entry["rule"], plan, snapshots, policy_snapshot)

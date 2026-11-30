@@ -15,10 +15,12 @@ from __future__ import annotations
 
 import logging
 import re
+import time
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from .. import paths
+from .. import paths, settings
 from ..filter_store import Milestones, PlanStore, describe_level
 from ..library import AreaLadder
 
@@ -45,6 +47,18 @@ def _mtime(path: Path) -> float | None:
         return path.stat().st_mtime
     except OSError:
         return None
+
+
+def stale_input(plans, name, compiled):
+    if compiled is None:
+        return "Filter has not been compiled"
+    inputs = (
+        ("Profile changed", plans._path(name)),
+        ("Shared settings changed", plans.dir / plans.SHARED_FILE),
+        ("Game data changed", paths.repoe_dir() / "base_items.json"),
+        ("Game data changed", paths.repoe_dir() / "item_classes.json"),
+    )
+    return next((reason for reason, path in inputs if (_mtime(path) or 0) > compiled), None)
 
 
 # A compiled filter written within this many seconds of the load is taken to be the loaded one.
@@ -131,7 +145,7 @@ class FilterStage:
             return None
         try:
             _, plans = self._all_plans()
-            outputs = {str(plan.get("output") or plan["name"]): plan["name"] for plan in plans}
+            outputs = {str(plan.get("output") or plan["name"]): plan for plan in plans}
         except Exception:  # noqa: BLE001 - a broken plan folder must not break the live page
             return None
         if not outputs:
@@ -141,8 +155,33 @@ class FilterStage:
         if output is None:
             return {"kind": "unplanned", "filter": name, "source": loaded["source"], "planned": sorted(outputs)}
         compiled, loaded_at, _, reload = self._output_status(output, loaded)
+        plan = outputs[output]
+        if "policy" in plan:
+            reason = self.stale_reason(plan["name"], compiled)
+            if reason:
+                return {"kind": "stale", "filter": output, "plan": plan["name"], "reason": reason}
         if reload:
-            return {"kind": "reload", "filter": output, "plan": outputs[output], "compiled": compiled, "loaded": loaded_at}
+            return {"kind": "reload", "filter": output, "plan": plan["name"], "compiled": compiled, "loaded": loaded_at}
+        return None
+
+    def stale_reason(self, name, compiled):
+        from .price_refresh import read_state, state_path
+
+        plans = PlanStore()
+        reason = stale_input(plans, name, compiled)
+        if reason:
+            return reason
+        state = read_state(plans, name) if (_mtime(state_path(plans, name)) or 0) >= compiled else {}
+        if state.get("lastError"):
+            return "Last price refresh failed"
+        if not settings.get("economy.hourly_snapshots"):
+            fetched = state.get("pricesFetched")
+            try:
+                priced_at = datetime.fromisoformat(fetched).timestamp() if fetched else compiled
+            except (TypeError, ValueError):
+                priced_at = compiled
+            if time.time() - priced_at > 86400:
+                return "Prices are over a day old and hourly snapshots are off"
         return None
 
     def __call__(self, filter_name: str | None, area_level: int, *, selected: bool = False) -> dict[str, Any] | None:

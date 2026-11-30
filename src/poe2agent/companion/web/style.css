@@ -5,6 +5,9 @@
    height, whichever is smaller. That is 10px on an 1194 x 834 screen, so every em below reads
    as tens of pixels on the target device and the whole page scales as one piece elsewhere. */
 
+.filter-stale { padding: .35em .75em; font-size: max(.8125rem, 1.4em); }
+.filter-stale .lab { margin-inline-end: .5em; }
+
 .price-reload:not([hidden]) {
   display: flex;
   flex-wrap: wrap;
@@ -847,7 +850,7 @@ button {
 /* What stays readable: the timers, in town the rewards still to collect, the end-of-act card and the
    known campaign's end card (both are read once, on arrival in town), and the warning about a zone
    left with something still to do. */
-.scr.dim .view > *:not(.hero):not(.cols):not(.actrun):not(.leftbar):not(.collect), .scr.dim .top, .scr.dim .hero .zb, .scr.dim .bar, .scr.dim .eta,
+.scr.dim .view > *:not(.filter-stale):not(.hero):not(.cols):not(.actrun):not(.leftbar):not(.collect), .scr.dim .top, .scr.dim .hero .zb, .scr.dim .bar, .scr.dim .eta,
 .scr.dim .cols > .col:not(:has(.rews)):not(:has(.actrun)):not(:has(.goback)), .scr.dim .col:has(.rews) > *:not(.labs):not(.rews),
 .scr.dim .col:has(.actrun) > *:not(.actrun), .scr.dim .col:has(.goback) > *:not(.labs):not(.goback) { opacity: .08; }
 .scr .view > *, .scr .cols > .col, .scr .col > * { transition: opacity 1.2s ease; }

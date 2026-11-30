@@ -2,8 +2,8 @@
 plan that has a price rule.
 
 The companion server calls this when the game starts (the log's "LOG FILE OPENING" line), so the
-legacy filter the game loads at the login screen has recent prices. The hourly updater handles
-policy profiles so their hysteresis and open Desk previews carry through game starts. `poe2 filter
+legacy filter the game loads at the login screen has recent prices. The companion routes policy
+profiles through the same refresh it runs after hourly snapshots. `poe2 filter
 refresh-prices` recompiles on demand. Plans without price rules are left alone, and a plan
 whose compile fails keeps its previous filter: the compiler refuses to write a filter with errors,
 and a failed price fetch stops the compile before anything is written.
@@ -86,6 +86,7 @@ def refresh(
     max_age: int = FRESH_SECONDS,
     trigger: str = "manual",
     clock: Callable[[], float] = time.time,
+    policy_refresh: Callable[[str], dict] | None = None,
 ) -> dict[str, Any]:
     """Fetch prices (cached ones younger than max_age are kept) and compile every plan with a
     price rule. Never raises: failures are listed under errors and those plans keep their filter."""
@@ -112,7 +113,17 @@ def refresh(
             name = plan.get("name", "?") if isinstance(plan, dict) else "?"
             # Everything about one plan, inspecting it included, stays inside its own error boundary.
             try:
-                if (trigger == "game start" and "policy" in plan) or not uses_prices(plan):
+                if trigger == "game start" and "policy" in plan:
+                    result = policy_refresh(name) if policy_refresh else {}
+                    if result.get("lastError"):
+                        outcome["errors"].append({"plan": name, "error": result["lastError"][:ERROR_LIMIT]})
+                    elif result.get("compiled"):
+                        outcome["compiled"].append({"plan": name, "output": plan.get("output") or name,
+                                                    "priceItems": result["count"]})
+                    else:
+                        outcome["skipped"].append(name)
+                    continue
+                if not uses_prices(plan):
                     outcome["skipped"].append(name)
                     continue
                 report = compiler.compile(plan)

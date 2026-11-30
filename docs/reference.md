@@ -1153,9 +1153,16 @@ poe2 economy snapshots export --name "Divine Orb" --resolution hourly --out divi
   `.price-refresh/` beside the plans. The shared `price_refresh.margin_percent` setting defaults
   to 10. Promotions need a price above the upper margin and demotions need a price below the
   lower margin. Fallback prices cannot demote or hide items. The Desk lists the last check,
-  any error, and the changes from the last refresh that rewrote each filter. The game-start
-  watchdog recompiles legacy plans. Policy profiles use the hourly refresh to preserve the margin
-  and honor open Desk previews. Price refresh keeps up to 10 separate compiled-filter backups.
+  any error or skip reason, the latest snapshot failure, and changes from the last rewrite.
+  At game start the watchdog recompiles legacy plans and uses the same refresh as the hourly
+  updater for policy profiles. It reads the latest snapshot prices, or fetches prices when there
+  is no snapshot yet. Custom priced rules use current prices directly. Other custom rules stay
+  in place during a merge. If the compiled rules cannot be merged, a full compile restarts the
+  margin and records the restart on Desk. An open preview defers either kind of write.
+  The active filter is marked stale when its profile, shared settings or game data changed, when
+  its last refresh failed, or when hourly snapshots are off and its prices are over a day old.
+  Price refresh keeps up to 10 separate compiled-filter backups. Undo after an automatic backup
+  reverts that price refresh.
   In town or a hideout, the companion prompts to reload a stale active filter once
   per game session. A later refresh can prompt again if it changes more items than
   `price_refresh.repeat_prompt_items` (default 10). Dismissal is saved by the browser for the game session.

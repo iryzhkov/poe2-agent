@@ -99,13 +99,14 @@ class Companion:
         self.filter_stage = FilterStage()
         self.filter_reminder = FilterReminder(self.filter_stage)
         self.price_previews = price_refresh.PreviewTokens()
+        self.economy_snapshotter = economy_snapshots.Snapshotter()
         self.price_prompt = price_refresh.ReloadPrompt(self.tracker)
         self.game_process = GameProcess()
         self._saved: tuple[int, float | None] = (self.tailer.offset or 0, self.tracker.last_line)
         self._observed = tuple(getattr(self.tracker, key) for key in PERSISTED_OBSERVATION)
         self._running = self.tracker.is_running()
         # Refreshes price-based filters when the game starts (POE2AGENT_FILTER_WATCHDOG=0 turns it off).
-        self.watchdog = watchdog if watchdog is not None else filter_watchdog.Watchdog() if filter_watchdog.enabled() else None
+        self.watchdog = watchdog if watchdog is not None else filter_watchdog.Watchdog(run=self._watchdog_refresh) if filter_watchdog.enabled() else None
         self._live = True  # False while catch_up reads the backlog
         self._game_start: float | None = None  # time of a game-start line read live and not yet acted on
         self._tasks: set[asyncio.Task[Any]] = set()
@@ -292,6 +293,17 @@ class Companion:
         if start is None or self.watchdog is None:
             return False
         return self.watchdog.should_run(start, now or time.time())
+
+    def _watchdog_refresh(self):
+        snapshot = self.economy_snapshotter.last_result
+
+        def policy(name):
+            return price_refresh.refresh(
+                self.filter_stage, self.price_previews, snapshot, profile=name,
+                live=snapshot is None and economy_snapshots.last_fetch() is None,
+            ).get(name, {})
+
+        return filter_watchdog.refresh(trigger="game start", policy_refresh=policy)
 
     async def refresh_filters(self) -> dict[str, Any]:
         """Refresh prices and recompile the price-based filter plans on a worker thread, so the log
@@ -577,7 +589,7 @@ def create_app(companion: Companion | None = None) -> Starlette:
             if not snapshots_stop.is_set():
                 loop.call_soon_threadsafe(companion.broadcast)
 
-        economy_snapshots.start_thread(snapshots_stop, on_snapshot=refresh_snapshot_prices)
+        economy_snapshots.start_thread(snapshots_stop, companion.economy_snapshotter, on_snapshot=refresh_snapshot_prices)
         yield
         snapshots_stop.set()
         for running in (task, queue_task, *companion._tasks):

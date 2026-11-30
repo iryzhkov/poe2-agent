@@ -347,10 +347,15 @@ def manager_routes(companion, write, read_body):
                         if ("filterHash" in refresh
                                 and refresh["filterHash"] == _file_hash(desk.store._local(profile["output"]))):
                             profile["priceRefresh"] = {
-                                key: refresh[key] for key in ("time", "count", "changes", "lastRun", "lastError")
+                                key: refresh[key] for key in ("time", "count", "changes", "lastRun", "lastError", "lastSkip", "marginRestarted")
                                 if key in refresh
                             }
-                    return JSONResponse({"active": active["name"] if active else None, "profiles": profiles})
+                        if profile["selected"]:
+                            profile["staleReason"] = desk.stage.stale_reason(profile["name"], profile["compiledAt"])
+                    response = {"active": active["name"] if active else None, "profiles": profiles}
+                    if error := companion.economy_snapshotter.last_error:
+                        response["snapshotError"] = error
+                    return JSONResponse(response)
                 if action == "options":
                     item_class = request.query_params.get("class")
                     milestones = ["maps", *(f"waystone:{tier}" for tier in range(1, MAX_WAYSTONE_TIER + 1))]

@@ -79,7 +79,9 @@ async function mountFilterDesk(root) {
 function priceRefreshMarkup(refresh) {
   if (!refresh) return "";
   const status = (refresh.lastRun ? "<p>Last checked " + esc(new Date(refresh.lastRun).toLocaleString()) + "</p>" : "") +
-    (refresh.lastError ? "<p>Price refresh failed: " + esc(refresh.lastError) + "</p>" : "");
+    (refresh.lastError ? '<p class="warn">Price refresh failed: ' + esc(refresh.lastError) + "</p>" : "") +
+    (refresh.lastSkip ? "<p>Skipped: " + esc(refresh.lastSkip) + "</p>" : "") +
+    (refresh.marginRestarted ? "<p>Full compile restarted the price margin.</p>" : "");
   if (!refresh.time) return '<div class="fm-refresh">' + status + "</div>";
   const when = new Date(refresh.time).toLocaleString();
   const changes = refresh.changes.slice(0, 5).map(move => {
@@ -99,12 +101,14 @@ function filterListMarkup(desk) {
     (desk.list.active === plan.name || plan.selected ? "Active profile · " : "") +
     (plan.compiledAt == null ? "Uncompiled" : "Compiled") +
     (plan.needsReload ? " · Reload needed" : plan.selected ? " · Last loaded" : "") +
-    '</span>' + priceRefreshMarkup(plan.priceRefresh) +
+    '</span>' + (plan.staleReason ? '<span class="warn">Filter stale · ' + esc(plan.staleReason) + '</span>' : "") +
+    priceRefreshMarkup(plan.priceRefresh) +
     '<div class="fm-profile-actions"><div class="fm-controls">' + filterButton("edit", "Edit", plan.name) +
     filterButton("wanted", "Wanted list", plan.name) + filterButton("copy", "Copy", plan.name) +
     '</div><div class="fm-controls fm-delete-action">' + filterButton("delete", "Delete", plan.name) + "</div></div></li>");
   return '<div class="fm-controls">' + filterButton("new", "New profile", undefined, true) +
     filterButton("shared", "Shared settings") + "</div>" +
+    (desk.list.snapshotError ? '<p class="warn">Price snapshot failed: ' + esc(desk.list.snapshotError) + '</p>' : "") +
     (rows.length ? '<ul class="desk-list fm-profiles">' + rows.join("") + "</ul>" : "<p>No loot profiles yet.</p>");
 }
 

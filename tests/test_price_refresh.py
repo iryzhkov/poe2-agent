@@ -60,7 +60,7 @@ def test_profile_refresh(store, ladder, tmp_path, monkeypatch):
 
     value = 0.056
     previews.hold("open", plan["name"])
-    assert run() is None
+    assert run()["skip"]
     assert output.read_bytes() == initial
     previews.release("open")
     write = store.write
@@ -71,7 +71,7 @@ def test_profile_refresh(store, ladder, tmp_path, monkeypatch):
 
     with monkeypatch.context() as patch:
         patch.setattr(store, "write", concurrent_write)
-        assert run() is None
+        assert run()["skip"]
     assert output.read_bytes().endswith(b"# CLI update\n")
     assert store.history(plan["name"]) == []
     output.write_bytes(initial)
@@ -96,6 +96,14 @@ def test_profile_refresh(store, ladder, tmp_path, monkeypatch):
     good = True
     assert run()["count"] == 1
     assert len(store.history(plan["name"])) == 2
+    assert store.undo(plan["name"])["revertedPriceRefresh"] is True
+
+    def cannot_merge(*args):
+        raise price_refresh.MergeError("Generated rules changed")
+
+    monkeypatch.setattr(price_refresh, "_merge", cannot_merge)
+    assert run()["marginRestarted"] is True
+    assert read_state(desk.plans, plan["name"])["marginRestarted"] is True
 
 
 @pytest.mark.parametrize("config", [
@@ -221,6 +229,113 @@ def test_reload_prompt_keeps_session_across_restart(tmp_path):
         assert prompt.message(rewrite, warning, "Hideout", 40)
     finally:
         tracker.close()
+
+
+@pytest.mark.parametrize("has_snapshot", [False, True])
+def test_game_start_refreshes_custom_price_without_restarting_margin(store, ladder, tmp_path, monkeypatch, has_snapshot):
+    monkeypatch.setenv("POE2AGENT_HOME", str(tmp_path))
+    monkeypatch.setenv("POE2AGENT_FILTER_DIR", str(store.dir))
+    monkeypatch.setenv("POE2AGENT_REPOE", str(store.game.dir))
+    monkeypatch.setenv("POE2AGENT_ECONOMY_HOURLY_SNAPSHOTS", "0")
+    companion = server.Companion(tmp_path / "tracker.db", log=tmp_path / "Client.txt")
+    companion.filter_stage._ladder = ladder
+    plan = new_plan("Caster", "storm-caster")
+    plan["rules"] = [
+        {"name": "Custom price", "price": {"min": 0.045, "unit": "exalted", "categories": ["Currency"]},
+         "style": "highlight"},
+    ]
+    desk = FilterManager(companion.filter_stage)
+    plan = desk.plans.save(plan)
+    value = 0.04
+    cache_only = []
+
+    def prices(*args, **kwargs):
+        if "cache_only" in kwargs:
+            cache_only.append(kwargs["cache_only"])
+        row = {"name": "Orb of Transmutation", "category": "Currency", "exalted": value,
+               "divine": value / 100, "volume": 100}
+        return {"league": "Fixture", "fetched": "2026-01-01T00:00:00Z", "items": {"orb": row}}
+
+    try:
+        monkeypatch.setattr(price_refresh.economy, "prices", prices)
+        monkeypatch.setattr(price_refresh.economy, "stash_unique_prices", lambda *_: {})
+        monkeypatch.setattr(price_refresh.economy_snapshots, "last_fetch", lambda: None)
+        PlanCompiler(store, ladder, price_source=prices).compile(plan)
+        output = store._local("Caster")
+        assert "poe2-agent rule: Custom price" not in output.read_text()
+        value = 0.054
+        if has_snapshot:
+            companion.economy_snapshotter.last_result = {"league": "Fixture", "changed": ["Currency"]}
+        companion.price_previews.hold("open", "Caster")
+        assert companion._watchdog_refresh()["skipped"] == ["Caster"]
+        assert read_state(desk.plans, "Caster")["lastSkip"] == "Preview open"
+        assert not cache_only
+        companion.price_previews.release("open")
+        outcome = companion._watchdog_refresh()
+        assert cache_only and all(cached == has_snapshot for cached in cache_only)
+        assert outcome["ok"] and outcome["compiled"][0]["plan"] == "Caster"
+        assert "poe2-agent rule: Custom price" in output.read_text()
+        state = read_state(desk.plans, "Caster")
+        assert state["marginRestarted"] is False
+        assert any(group.get("Orb of Transmutation", [None])[0] == "quiet"
+                   for name, group in state["tiers"].items() if name != "Custom price")
+        assert state["tiers"]["Custom price"]["Orb of Transmutation"][0] == "custom"
+    finally:
+        companion.tracker.close()
+
+
+def test_unique_detour_can_inherit_top_margin():
+    matcher = Hysteresis({"policy-unique-top-rings": {"Iron Ring": ["top", None]}}, 0.1)
+    rule = {"name": "policy-unique-detour-rings-1", "tier": "detour",
+            "price": {"unique_tier": "detour", "floor": {"unit": "divine", "value": 0.95}}}
+    reading = {"name": "Iron Ring", "source": "live", "divine": 0.89}
+    assert matcher.matches(rule, "Iron Ring", reading, False)
+    assert not Hysteresis({}, 0.1).matches(rule, "Iron Ring", reading, False)
+
+    old = Filter.parse("# Rule top\nShow # poe2-agent rule: policy-unique-top-rings\n"
+                       "  BaseType == \"Iron Ring\"\n")
+    built = Filter.parse("# Rule detour\nShow # poe2-agent rule: policy-unique-detour-rings-1\n"
+                         "  BaseType == \"Iron Ring\"\n")
+    rules = {"policy-unique-top-rings": {"tier": "top"}, rule["name"]: rule}
+    after = price_refresh.memberships(built.blocks, rules)
+    merged = price_refresh._merge(old, built, rules, after, {"policy-unique-top-rings": 0, rule["name"]: 1})
+    assert price_refresh.memberships(Filter.parse(merged).blocks, rules) == after
+
+
+@pytest.mark.parametrize("trigger, reason", [
+    ("profile", "Profile changed"), ("shared", "Shared settings changed"),
+    ("game", "Game data changed"), ("failure", "Last price refresh failed"),
+    ("disabled", "Prices are over a day old and hourly snapshots are off"),
+])
+def test_active_policy_stale_warning(trigger, reason, tmp_path, monkeypatch):
+    import time
+    from poe2agent.companion.stage import FilterStage
+
+    monkeypatch.setenv("POE2AGENT_HOME", str(tmp_path))
+    monkeypatch.setenv("POE2AGENT_FILTER_DIR", str(tmp_path / "filters"))
+    monkeypatch.setenv("POE2AGENT_REPOE", str(tmp_path / "repoe"))
+    monkeypatch.setenv("POE2AGENT_ECONOMY_HOURLY_SNAPSHOTS", "1")
+    desk = FilterManager(None)
+    plan = desk.plans.save(new_plan("Caster", "storm-caster"))
+    output = desk.store._local(plan["name"])
+    output.parent.mkdir()
+    output.write_text("Show\n")
+    now = time.time()
+    inputs = {"profile": desk.plans._path("Caster"), "shared": desk.plans.dir / desk.plans.SHARED_FILE,
+              "game": paths.repoe_dir() / "base_items.json"}
+    if trigger in inputs:
+        path = inputs[trigger]
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if not path.exists():
+            path.write_text("{}")
+        os.utime(path, (now + 1, now + 1))
+    elif trigger == "failure":
+        write_state(desk.plans, "Caster", {"lastError": "Offline"})
+    else:
+        write_state(desk.plans, "Caster", {"pricesFetched": "2000-01-01T00:00:00Z"})
+        monkeypatch.setenv("POE2AGENT_ECONOMY_HOURLY_SNAPSHOTS", "0")
+    warning = FilterStage(use_settings=False).warning({"filter": "Caster", "time": now, "source": "log"})
+    assert warning["kind"] == "stale" and warning["reason"] == reason
 
 
 def test_fallback_cannot_hide():
