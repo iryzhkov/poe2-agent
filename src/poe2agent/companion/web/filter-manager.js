@@ -120,6 +120,9 @@ function filterEditorMarkup(desk) {
   const defaults = filterDeskDefaults(desk);
   return '<div class="fm-controls">' + filterButton("preview", "Preview changes", undefined, true) +
     filterButton("history", "History") + "</div>" +
+    (shared ? "" : '<label>Base filter<select data-fm-base><option value="">None</option>' +
+      Object.entries(desk.metadata.baseFilters || {}).map(([value, label]) => '<option value="' + esc(value) + '"' +
+        (value === desk.baseFilter ? " selected" : "") + ">" + esc(label) + "</option>").join("") + "</select></label>") +
     filterFields(schema, desk.document, [], context, defaults);
 }
 
@@ -264,6 +267,7 @@ function openFilterEditor(desk, profile) {
     const path = profile === null ? "shared" : filterProfilePath(profile);
     const [result, shared] = await Promise.all([filterRequest(path), profile === null ? null : filterRequest("shared")]);
     desk.document = result.document;
+    desk.baseFilter = result.baseFilter || "";
     desk.baseDocument = structuredClone(result.document);
     desk.shared = shared?.document;
     desk.profile = profile;
@@ -418,6 +422,7 @@ function filterEditorSchema(desk) {
 }
 
 function filterDeskInput(desk, event) {
+  if (event.target.matches("[data-fm-base]")) { desk.baseFilter = event.target.value; return; }
   const input = event.target;
   if (input.dataset.fmAddField && event.type === "change" && input.value) {
     const path = [...JSON.parse(input.dataset.fmAddField), input.value];
@@ -545,7 +550,8 @@ function filterDeskClick(desk, event) {
     case "wanted": return openFilterWanted(desk, value);
     case "preview":
       sortFilterLadders(filterEditorSchema(desk), desk.document);
-      return previewFilterChange(desk, { document: desk.document, baseDocument: desk.baseDocument });
+      return previewFilterChange(desk, { document: desk.document, baseDocument: desk.baseDocument,
+        ...(desk.profile == null ? {} : { baseFilter: desk.baseFilter }) });
     case "history":
       return filterWork(desk, async () => {
         const query = desk.profile === null ? "" : "?profile=" + encodeURIComponent(desk.profile);

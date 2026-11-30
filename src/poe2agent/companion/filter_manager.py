@@ -274,6 +274,8 @@ class FilterManager:
         plan = self.profile(name) if name is not None and not creating else None
         if plan and _check_name(plan["name"]).casefold() != name.casefold():
             raise FilterError("The saved plan name does not match its file.")
+        if plan and "baseFilter" in body:
+            plan = {**plan, "base": self.choose_base(body)}
         old_shared = self.plans.shared_policy()
         new_shared = old_shared
         updates = {}
@@ -317,6 +319,8 @@ class FilterManager:
                     raise
                 updates[name] = (current, candidate)
 
+        if plan and "baseFilter" in body and name not in updates:
+            updates[name] = (current, current)
         if creating:
             plan = new_plan(name, "empty", base=self.choose_base(body))
             profiles = [plan]
@@ -339,6 +343,8 @@ class FilterManager:
         for before in profiles:
             proposed = updates.get(before["name"])
             after = {**before, "policy": proposed[1]} if proposed else before
+            if plan and before["name"] == plan["name"]:
+                after = {**after, "base": plan.get("base")}
             path = checked_output(self.store, after)
             if path.name.casefold() in output_keys:
                 raise FilterError("More than one profile writes the same filter.")
@@ -392,9 +398,9 @@ class FilterManager:
             paths.append(self.history_path(target))
         with _recover_files(paths, backup_dirs):
             for target, (current, candidate) in updates.items():
-                if current == candidate:
+                if current == candidate and (target is None or self.plans.get(target).get("base") == (plan or {}).get("base")):
                     continue
-                if current is not None:
+                if current is not None and current != candidate:
                     self.record(target, current, self.history(target))
                 if target is None:
                     self.plans.replace_shared_policy(candidate)
@@ -482,7 +488,8 @@ def manager_routes(companion, write, read_body):
                     return JSONResponse({"versions": desk.history(name)})
                 if action == "wanted":
                     return JSONResponse({"wanted": plan["policy"].get("wanted", [])})
-                return JSONResponse({"document": plan["policy"] if plan else desk.plans.shared_policy()})
+                return JSONResponse({"document": plan["policy"] if plan else desk.plans.shared_policy(),
+                                     "baseFilter": plan.get("base") if plan else None})
 
             if action not in ("preview", "keep-preview"):
                 auth.check(request)

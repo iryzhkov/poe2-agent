@@ -65,7 +65,7 @@ function setupMappingDocument(shared) {
 function createSetupDraft(wizard, flow) {
   const { info } = wizard;
   const active = info.policy;
-  const draft = { flow, step: 0, profile: info.profile, baseProfile: active };
+  const draft = { flow, step: 0, profile: info.profile, baseProfile: active, baseFilter: info.baseFilter || "" };
   wizard.draft = draft;
   if (flow === "campaign") {
     draft.target = info.profile ? "active" : "new";
@@ -450,10 +450,11 @@ function setupBody(wizard) {
   const campaign = draft.flow === "campaign";
   sortFilterLadders(metadata.schemas[campaign ? "policy" : "shared"], draft.document);
   return campaign ? {
-    mode: "campaign-setup", document: draft.document,
+    mode: "campaign-setup", document: draft.document, baseFilter: draft.baseFilter,
     ...(draft.target === "active" ? { profile: draft.profile, baseDocument: draft.baseProfile } : { newName: draft.newName, baseFilter: draft.baseFilter }),
   } : {
     mode: "mapping-setup", document: draft.document, baseDocument: draft.baseShared,
+    ...(draft.profile ? { baseFilter: draft.baseFilter } : {}),
     ...(draft.profile ? { profile: draft.profile, baseProfile: draft.baseProfile } : {}),
     ...(setupProfileOverrides(draft) && !setupEqual(draft.baseProfile, draft.profileDocument) ?
       { profileDocument: draft.profileDocument } : {}),

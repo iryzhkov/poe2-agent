@@ -75,8 +75,8 @@ function setupCampaignMarkup(wizard, editor) {
         (draft.target === "new" ? setupChoice(wizard, "newName", "Profile name", null, draft.newName, "text") +
           (editor.context.errors.some(issue => issue.path[0] === "newName") ?
             '<div role="alert" data-setup-name-errors>' + filterFieldErrors(["newName"], editor.context) + "</div>" : "") : "") +
-        (draft.target === "new" ? setupChoice(wizard, "baseFilter", "Base filter",
-          { "": "None", ...wizard.info.baseFilters }, draft.baseFilter || "") : "") +
+        setupChoice(wizard, "baseFilter", "Base filter",
+          { "": "None", ...wizard.info.baseFilters }, draft.baseFilter || "") +
         (unresolved.length ? '<p class="fm-help">Could not identify these weapon bases: ' +
           esc(unresolved.join(", ")) + ". Check the weapon classes below.</p>" : "") +
         setupChoice(wizard, "buildMode", "Gear defaults", build, draft.buildMode) +
@@ -308,7 +308,9 @@ function setupMappingMarkup(wizard, editor) {
   const fields = (...paths) => paths.map(parts => setupField(editor, parts)).join("");
   switch (draft.step) {
     case 0:
-      return setupWaystones(wizard, editor) + setupProfileMappingMarkup(wizard, "waystones");
+      return (draft.profile ? setupChoice(wizard, "baseFilter", "Base filter",
+        { "": "None", ...wizard.info.baseFilters }, draft.baseFilter || "") : "") +
+        setupWaystones(wizard, editor) + setupProfileMappingMarkup(wizard, "waystones");
     case 1: {
       const tabletPath = [...path, "tablets", "rarities"];
       const rarities = filterSchemaAt(filterEditorSchema(editor), [...tabletPath, 0]).enum;
