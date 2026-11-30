@@ -336,19 +336,12 @@ def _desirable(item_class: str) -> list[str]:
     return list(rules_data()["desirable"].get(item_class, ()))
 
 
-def shared_spell_minimum() -> int:
-    from .filter_store import PlanStore
-
-    return PlanStore().shared_policy().get("mapping", {}).get("spell_levels", 0)
-
-
 def spell_level_lines(data, item_class: str, stage: str | None = None,
                       element: str | None = None, *, depth: int | None = None,
-                      minimum: int | None = None) -> tuple[Line, ...]:
+                      minimum: int = 0) -> tuple[Line, ...]:
     """Top spell levels on a wand or staff: all spells, or one element (every element when none
     is given), at the stage's spell-level depth and roll."""
     options = stage_options(stage)
-    minimum = shared_spell_minimum() if minimum is None else minimum
     spec = rules_data()["spell_levels"].get(item_class, {"all": "spell-levels", "element": []})
     elements = [f"{element}-levels"] if element else spec["element"]
     depth = depth or options["spell_level_depth"]
@@ -371,11 +364,10 @@ def special_bases(item_class: str | None = None) -> list[dict]:
             if item_class is None or base["item_class"] == item_class]
 
 
-def valuable_rules(data, stage: str | None = None) -> list[Rule]:
+def valuable_rules(data, stage: str | None = None, *, spell_minimum: int = 0) -> list[Rule]:
     """Items valuable as they are, checked before every other search."""
     from . import bulk_items
 
-    spell_minimum = shared_spell_minimum()
     options = stage_options(stage)
     rules = []
     for spec in rules_data()["valuable"]:
@@ -500,7 +492,8 @@ def bulk_rule(rule_id: str, intent: str, title: str, explanation: str, item_clas
 
 
 def intent_rules(data, item_class: str, intent: str, stage: str | None = None, *,
-                 build: dict | None = None, element: str | None = None, variant_name: str | None = None) -> list[Rule]:
+                 build: dict | None = None, element: str | None = None, variant_name: str | None = None,
+                 spell_minimum: int = 0) -> list[Rule]:
     """The rules for one item class and intent at a stage. build is an archetype (keep needs one);
     element narrows wand and staff spell levels; variant_name is a base or a tablet type."""
     if intent not in INTENTS:
@@ -510,7 +503,7 @@ def intent_rules(data, item_class: str, intent: str, stage: str | None = None, *
     options = stage_options(stage)
     name = options["name"]
     if intent == "check":
-        return [rule for rule in valuable_rules(data, name) if rule.scope.item_class == item_class]
+        return [rule for rule in valuable_rules(data, name, spell_minimum=spell_minimum) if rule.scope.item_class == item_class]
     chosen = variant(data, item_class, variant_name)
     slug = (chosen.label or item_class).lower()
     rule_slug = slug.replace(" ", "-")
@@ -549,7 +542,7 @@ def intent_rules(data, item_class: str, intent: str, stage: str | None = None, *
     rules: list[Rule] = []
     if intent == "craft":
         if spells:
-            found = spell_level_lines(data, item_class, name, element)
+            found = spell_level_lines(data, item_class, name, element, minimum=spell_minimum)
             rules.append(Rule(f"craft-{rule_slug}-spell-levels", intent, f"Magic {slug} with top spell levels",
                               "A magic item with a top spell-level suffix: add a prefix and it is done.",
                               Scope(item_class, ("Magic",), chosen.bases), (Group("Top spell levels", found),),
@@ -581,7 +574,8 @@ def intent_rules(data, item_class: str, intent: str, stage: str | None = None, *
         rarity = ("Rare",) if intent == "sell" else ("Magic", "Rare")
         verb = "Keep" if intent == "keep" else "Sell"
         if spells:
-            found = spell_level_lines(data, item_class, name, element if intent == "keep" else None)
+            found = spell_level_lines(data, item_class, name, element if intent == "keep" else None,
+                                      minimum=spell_minimum)
             rules.append(Rule(f"{intent}-{rule_slug}-spell-levels", intent, f"{verb}: {slug} with top spell levels",
                               "Top spell levels are what wands and staves are worth.",
                               Scope(item_class, rarity, chosen.bases), (Group("Top spell levels", found),),
@@ -599,7 +593,7 @@ def intent_rules(data, item_class: str, intent: str, stage: str | None = None, *
                                   groups, priority=20, unverified=questions, **common))
     elif intent == "trash":
         if spells:
-            keep = spell_level_lines(data, item_class, name)
+            keep = spell_level_lines(data, item_class, name, minimum=spell_minimum)
             what = "top spell levels"
         else:
             keep = top

@@ -370,13 +370,16 @@ def test_default_search_one_card_with_tier_settings(mapping_data, mapping, omitt
     assert any("tier guard left out" in note for note in result["notes"]) == omitted
 
 
-def test_each_mapping_band_search_keeps_its_own_absolute_floor(mapping_data):
+@pytest.mark.parametrize("exact", [False, True])
+def test_each_mapping_band_search_keeps_its_own_absolute_floor(mapping_data, exact):
     shared = _settings(entries={"extra-modifiers": False, "ritual-rerolls": False})
     shared["mapping"].update(waystones={"min_tier": 8}, bands=[
         {"from": 10, "overrides": {"waystones": {"min_tier": 5}}},
     ])
+    shared["mapping"]["keep_search"]["exact_floors"] = exact
     result = mapping_mods.compile_cards(mapping_data, shared=shared)
     early, late, tablets = result["cards"]
+    assert any("Exact percentage floors are retained across 3 search cards" in note for note in result["notes"]) == exact
     assert all(card["length"] <= 250 for card in result["cards"])
     assert "T1–9 maps · T8+" in early["title"]
     assert "T10–16 maps · T5+" in late["title"]
@@ -385,6 +388,16 @@ def test_each_mapping_band_search_keeps_its_own_absolute_floor(mapping_data):
     assert not search_matches(late["regex"], _waystone(4, "Item Rarity: +100%"))
     assert search_matches(late["regex"], _waystone(5, "Item Rarity: +100%"))
     assert search_matches(tablets["regex"], _tablet("Breach", "45% increased Quantity of Hiveblood found in Map"))
+
+
+def test_relative_mapping_band_title(mapping_data):
+    shared = _settings()
+    shared["mapping"].update(waystones={"relative_to_current": -1}, bands=[
+        {"from": 14, "overrides": {"waystones": {"min_tier": 11}}},
+    ])
+    cards = mapping_mods.compile_cards(mapping_data, shared=shared)["cards"]
+    assert any(card["title"] == "Relative waystone cutoff" for card in cards)
+    assert all(card["length"] <= 250 for card in cards)
 
 
 def test_overflow_notes_name_the_entry_or_floor(mapping_data):

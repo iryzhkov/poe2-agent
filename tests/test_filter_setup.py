@@ -2,6 +2,7 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
+from hashlib import sha256
 from threading import Event
 from types import SimpleNamespace
 
@@ -356,6 +357,56 @@ def test_riverbank_preserves_low_tier_currency_colour(store, ladder):
     assert not evaluate(compiled, item)["shown"]
 
 
+def test_default_mapping_rules_match_main_golden():
+    shared = loot_policy.default_shared_policy()
+    mapping = loot_policy.effective_policy({"overrides": {"mapping": {}}}, shared)["mapping"]
+    rules = loot_policy.mapping_rules(mapping, [])
+    rendered = Filter(blocks=[block for _, block in loot_policy.decision_blocks(rules)]).render()
+    # Rendered on main at bbf1ec2 using the same shipped policy.
+    assert sha256(rendered.encode()).hexdigest() == "3c622ba262d26b4ec87119df01a0ddf5d8b5d6b405c9e407f40163554dcf5c25"
+
+
+def test_untouched_mapping_setup_keeps_compiled_filter_bytes(desk):
+    client, _ = desk
+    create(client, "Mapper", preset="mapping")
+    output = paths.filter_dir() / "Mapper.filter"
+    shared = client.get(API + "setup/mapping").json()["shared"]
+    _, initial = preview(client, {"mode": "mapping-setup", "baseDocument": shared, "document": shared})
+    assert post(client, "apply", initial).status_code == 200
+    original = output.read_bytes()
+    document = deepcopy(shared)
+    document["mapping"]["keep_search"] = {"exact_floors": False, **shared["mapping"].get("keep_search", {})}
+    report, apply = preview(client, {"mode": "mapping-setup", "baseDocument": shared, "document": document})
+    assert report["profiles"][0]["rawDiff"] == ""
+    assert post(client, "apply", apply).status_code == 200
+    assert output.read_bytes() == original
+
+
+def test_mapping_atlas_off_shows_waystones_and_tablets_quietly():
+    mapping = {**loot_policy.default_shared_policy()["mapping"], "collectables": {"atlas": False}}
+    compiled = Filter(blocks=[block for _, block in loot_policy.decision_blocks(loot_policy.mapping_rules(mapping, []))])
+    for item_class in ("Waystones", "Tablets"):
+        for rarity in ("Normal", "Magic", "Rare"):
+            drop = evaluate(compiled, FilterItem(item_class, item_class, rarity=rarity, area_level=80))
+            assert drop["shown"] and drop["style"]["SetFontSize"] == str(loot_policy_styles.LEVELS["quiet"]["font"])
+
+
+def test_campaign_vendor_ignores_shared_mapping_spell_minimum(desk, monkeypatch):
+    client, companion = desk
+    monkeypatch.setattr(companion.tracker, "mapping", lambda: False)
+    monkeypatch.setattr(companion, "vendor_level", lambda: 42)
+    monkeypatch.setattr(companion, "campaign_vendor_families", lambda: frozenset({"spell"}))
+    baseline = client.get("/api/vendor-targets")
+    assert baseline.status_code == 200
+    shared = PlanStore().shared_policy()
+    shared["mapping"]["spell_levels"] = 3
+    PlanStore().replace_shared_policy(shared)
+    assert client.get("/api/vendor-targets").json() == baseline.json()
+    assert companion.mapping_spell_minimum() == 0
+    monkeypatch.setattr(companion.tracker, "mapping", lambda: True)
+    assert companion.mapping_spell_minimum() == 3
+
+
 def test_mapping_band_waystones_and_search_share_cutoffs():
     shared = loot_policy.default_shared_policy()
     shared["mapping"]["bands"] = [
@@ -383,7 +434,7 @@ def test_mapping_collectable_switch_preserves_campaign_and_other_bands(key):
     mapping = {"collectables": {key: False}, "bands": [
         {"from": 14, "to": 16, "overrides": {"collectables": {key: True}}}
     ]}
-    windows = loot_policy.mapping_collectable_rules([rule], mapping, key)
+    windows = loot_policy.mapping_collectable_rules([rule], loot_policy.mapping_disabled_tiers(mapping)[key])
     assert [(row["from"], row["to"]) for row in windows] == [(1, 65), (78, 80)]
 
 

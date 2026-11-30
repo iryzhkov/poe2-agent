@@ -241,11 +241,8 @@ def compile_picks(level: int, picks: list[str], profile: str | None = None,
 
 
 def search(level: int, character_class: str | None = None, profile: str | None = None,
-           *, families: frozenset[str] | None = None) -> TargetSearch:
+           *, families: frozenset[str] | None = None, spell_minimum: int = 0) -> TargetSearch:
     """The vendor search for a character: the class's saved picks, or the profile's own search."""
-    from .filter_store import PlanStore
-
-    spell_minimum = PlanStore().shared_policy().get("mapping", {}).get("spell_levels", 0)
     saved = load_picks(character_class)
     if families is not None:
         plain = vendor.campaign_search(level, families, profile, spell_minimum=spell_minimum)
@@ -269,10 +266,10 @@ def search(level: int, character_class: str | None = None, profile: str | None =
 
 
 def view(level: int, character_class: str | None = None, profile: str | None = None,
-         *, families: frozenset[str] | None = None) -> dict[str, Any]:
+         *, families: frozenset[str] | None = None, spell_minimum: int = 0) -> dict[str, Any]:
     """What the picker shows: the catalogue by group with each target's state, the presets and the
     compiled cards."""
-    found = search(level, character_class, profile, families=families)
+    found = search(level, character_class, profile, families=families, spell_minimum=spell_minimum)
     picked = set(found.picks)
     groups = []
     for group in catalogue()["groups"]:

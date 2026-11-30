@@ -484,7 +484,9 @@ function setupSearchMarkup(wizard) {
   return pending + "<h4>Stash search</h4><p>" + esc(setupKeepConditions(wizard.search.conditions)) + "</p>" +
     wizard.search.cards.map((card, index) => '<div class="fm-search-result"><p>' +
     (wizard.search.cards.length > 1 ? "Search " + (index + 1) + " · " : "") +
-    card.length + " / " + card.limit + " characters</p><code>" + esc(card.regex) + "</code></div>").join("") +
+    esc(card.title) + " · " + card.length + " / " + card.limit + " characters</p><code>" + esc(card.regex) + "</code></div>").join("") +
+    (exact && wizard.search.cards.length > 1 ? "<p>Exact percentage floors are retained across " +
+      wizard.search.cards.length + " search cards.</p>" : "") +
     wizard.search.roundedFloors.map(row => "<p>" + esc(names[row.id]) +
       " uses " + row.used + "% instead of " + row.requested + "%.</p>").join("");
 }
@@ -561,6 +563,33 @@ function mappingSetupPriceStatus(info) {
       "Today’s exchange prices" : "Recent exchange prices";
 }
 
+const mappingCurrencyUnits = { exalted: "ex", divine: "div", chaos: "c" };
+
+function mappingConvertFloor(floor, unit, info) {
+  if (floor.unit === unit || floor.value === 0) return { value: floor.value, unit };
+  const quote = info.prices?.find(price => price.worth?.[floor.unit] > 0 && price.worth?.[unit] > 0);
+  if (!quote) return null;
+  return { value: Number((floor.value * quote.worth[unit] / quote.worth[floor.unit]).toPrecision(4)), unit };
+}
+
+function mappingWaystoneLabel(value) {
+  if (value?.min_tier != null) return "T" + value.min_tier + "+";
+  const offset = value?.relative_to_current ?? -1;
+  return "Current map tier" + (offset < 0 ? " − " + -offset : offset > 0 ? " + " + offset : "");
+}
+
+function mappingBandPrices(info, floor) {
+  const shown = [], below = [];
+  for (const price of info.prices ?? []) {
+    const worth = price.worth?.[floor.unit] ?? (floor.unit === "exalted" ? price.value : null);
+    if (worth == null) continue;
+    const items = worth < floor.value && (price.worth?.divine ?? 0) < 1 ? below : shown;
+    items.push(esc(price.name) + " " + Number(worth.toPrecision(3)));
+  }
+  return [[shown, "Shown"], [below, "Quiet or hidden"]].filter(([items]) => items.length)
+    .map(([items, label]) => `<div><strong>${label}</strong> ${items.join(" · ")}</div>`).join("");
+}
+
 function mappingBandMarkup(wizard, band, index, rows) {
   const { draft, info, metadata } = wizard;
   const offset = info.areaOffset ?? 64;
@@ -573,37 +602,42 @@ function mappingBandMarkup(wizard, band, index, rows) {
     setupEqual(floor, mappingSetupPreset(metadata.defaults, band.from, preset)));
   const next = rows[index + 1];
   const options = (end, make) => Array.from({ length: end - band.from - 1 }, (_, i) => make(i + band.from + 1)).join("");
-  const prices = (info.prices ?? []).map(price => {
-    const worth = price.worth?.[floor.unit] ?? (floor.unit === "exalted" ? price.value : null);
-    if (worth == null) return "";
-    return `<span class="${worth < floor.value ? "fm-price-below" : ""}">${esc(price.name)} ${Number(worth.toPrecision(3))}</span>`;
-  }).join("");
+  const invalid = Boolean(draft.invalidFloors?.[index]);
+  const suggested = band.from < 14 && band.to === 16;
   return `<section class="fm-mapping-band">
     <div class="fm-band-title"><h5>${deskIcon("waystones")}${label} · Area ${levels}</h5>
       <span>${info.modUnlocks ? (info.modUnlocks[first] ?? 0) + " mod tiers unlock at " + first : "RePoE counts unavailable"}${first === 80 ?
         " · drops can reach ilvl 82" : ""}</span></div>
     <label>Currency floor <span class="fm-mapping-pair">
-      <input type="number" min="0" step="any" value="${floor.value}" data-mapping="currency" data-band="${index}" aria-label="${label} currency floor">
+      <input type="number" min="0" step="any" required value="${invalid ? "" : floor.value}" data-mapping="currency" data-band="${index}"
+        aria-label="${label} currency floor" aria-invalid="${invalid}" aria-describedby="mapping-floor-error-${index}">
       <select data-mapping="unit" data-band="${index}" aria-label="${label} currency unit">
         ${(metadata.units ?? ["exalted", "divine", "chaos"]).map(unit =>
-          `<option value="${unit}"${floor.unit === unit ? " selected" : ""}">${esc(filterUnitLabels[unit] ?? unit)}</option>`).join("")}
-      </select></span></label>
+          `<option value="${unit}"${floor.unit === unit ? " selected" : ""}${mappingConvertFloor(floor, unit, info) ? "" : " disabled"}>
+            ${esc(filterUnitLabels[unit] ?? unit)}</option>`).join("")}
+      </select></span><small class="fm-error" id="mapping-floor-error-${index}"${invalid ? "" : " hidden"}>Enter a floor of 0 or more</small></label>
     <label>Lowest waystone
       <select data-mapping="waystone" data-band="${index}" aria-label="${label} lowest waystone">
-        <option value="">Relative (${draft.document.mapping.waystones?.relative_to_current ?? -1})</option>
+        <option value="">${mappingWaystoneLabel({ relative_to_current: waystones?.relative_to_current ??
+          draft.document.mapping.waystones?.relative_to_current ?? -1 })}</option>
         ${Array.from({ length: mappingSetupMax(wizard) }, (_, i) => i + 1).map(tier =>
           `<option value="${tier}"${waystones?.min_tier === tier ? " selected" : ""}>Tier ${tier}</option>`).join("")}
       </select></label>
     <div class="fm-band-presets" role="group" aria-label="${label} currency presets">
-      ${["all", "default", "strict"].map(preset => `<button type="button" data-setup="mapping-preset" data-band="${index}" data-preset="${preset}"
-        aria-pressed="${preset === activePreset}">${esc(filterLabel(preset))}</button>`).join("")}</div>
+      ${["all", "default", "strict"].map(preset => {
+        const amount = mappingSetupPreset(metadata.defaults, band.from, preset);
+        return `<button type="button" data-setup="mapping-preset" data-band="${index}" data-preset="${preset}"
+          aria-pressed="${!invalid && preset === activePreset}">${esc(filterLabel(preset))}
+          ${amount.value}${amount.value ? " " + mappingCurrencyUnits[amount.unit] : ""}</button>`;
+      }).join("")}</div>
     <div class="fm-band-edges">
       ${next ? `<select data-mapping="edge" data-band="${index}" aria-label="${label} end tier">${options(next.to, edge =>
-        `<option value="${edge}"${edge === band.to ? " selected" : ""}>End T${edge - 1}</option>`)}</select>` : ""}
-      ${band.to > band.from + 1 ? `<select data-mapping="split" data-band="${index}" aria-label="Split ${label}"><option value="">Split…</option>${options(band.to, split =>
-        `<option value="${split}">${mappingSetupTierLabel(split, band.to)}${split === 14 && band.to === 16 ? " (suggested)" : ""}</option>`)}</select>` : ""}
+        `<option value="${edge}"${edge === band.to ? " selected" : ""}>Band ends at T${edge - 1}</option>`)}</select>` : ""}
+      ${band.to > band.from + 1 ? `<select data-mapping="split" data-band="${index}" aria-label="Split ${label}"><option value="">Split band…</option>${options(band.to, split =>
+        `<option value="${split}">Start new band at T${split}</option>`)}</select>` : ""}
+      ${suggested ? `<button type="button" data-setup="mapping-suggestion" data-band="${index}">Start new band at T14</button>` : ""}
     </div>
-    ${prices ? `<div class="fm-band-prices" aria-label="${label} example prices">${prices}</div>` : ""}
+    <div class="fm-band-prices" data-mapping-prices="${index}" aria-label="${label} example prices">${invalid ? "" : mappingBandPrices(info, floor)}</div>
   </section>`;
 }
 
@@ -613,7 +647,7 @@ function setupMappingMarkup(wizard, editor) {
   if (draft.step === 0) {
     const rows = mappingSetupBands(mapping, mappingSetupMax(wizard));
     return `<p class="fm-help" data-setup-prices>${mappingSetupPriceStatus(info)}.
-      Dimmed prices fall below the floor. Stackables stay quiet below it. Divine value and above stands out.</p>
+      Below the floor, stackable currency stays quiet and other priced drops are hidden. Divine value and above stands out.</p>
       <div class="fm-mapping-bands">${rows.map((band, index) => mappingBandMarkup(wizard, band, index, rows)).join("")}</div>
       ${filterFieldErrors(["mapping", "bands"], editor.context)}`;
   }
@@ -640,19 +674,66 @@ function setupMappingMarkup(wizard, editor) {
 
 function setupMappingReview(wizard) {
   const { draft, preview } = wizard;
-  const mapping = draft.document.mapping;
+  const max = mappingSetupMax(wizard);
+  const previous = draft.baseShared;
+  const current = draft.document;
+  const rows = mappingSetupBands(current.mapping, max);
+  const past = mappingSetupBands(previous.mapping, max);
+  const floorLabel = (floor, compact = false) => {
+    const amount = floor ?? { value: 0, unit: "exalted" };
+    if (compact) return amount.value ? amount.value + " " + mappingCurrencyUnits[amount.unit] : "0";
+    const units = { exalted: "Exalted", divine: "Divine", chaos: "Chaos" };
+    return amount.value + " " + units[amount.unit];
+  };
+  const changes = [];
+  const add = (label, before, after) => {
+    if (before !== after) changes.push(`<li><strong>${esc(label)}</strong> ${esc(before)} → ${esc(after)}</li>`);
+  };
+  const labels = bands => bands.map(band => mappingSetupTierLabel(band.from, band.to)).join(", ");
+  add("Tier bands", labels(past), labels(rows));
+  for (const [key, label] of mappingCollectables) {
+    add(label, previous.mapping.collectables?.[key] === false ? "off" : "on", current.mapping.collectables?.[key] === false ? "off" : "on");
+  }
+  add("Spell skill level minimum", previous.mapping.spell_levels ?? 0, current.mapping.spell_levels ?? 0);
+  if (!setupEqual(previous.wanted ?? [], current.wanted ?? [])) {
+    const wanted = document => (document.wanted ?? []).map(entry =>
+      entry.base || entry.unique || entry.class || entry.currency).join(", ") || "None";
+    add("Wanted items", wanted(previous), wanted(current));
+  }
   const tile = (icon, value) => `<span>${deskIcon(icon)}${esc(value)}</span>`;
-  return `<div class="fm-mapping-bands">${mappingSetupBands(mapping, mappingSetupMax(wizard)).map(band => {
-    const { currency, waystones } = mappingSetupSettings(draft.document, band);
-    const floor = currency.hide_below;
-    const collectables = { ...mapping.collectables, ...band.overrides.collectables };
-    const spell = band.overrides.spell_levels ?? mapping.spell_levels;
-    return `<section class="fm-mapping-band fm-mapping-review"><h5>${mappingSetupTierLabel(band.from, band.to)}</h5>
-      ${tile("currency", floor?.value ? floor.value + " " + (filterUnitLabels[floor.unit] ?? floor.unit) + " floor" : "All currency")}
-      ${tile("waystones", collectables.atlas === false ? "Waystones and tablets off" :
-        waystones?.min_tier != null ? "T" + waystones.min_tier + "+ waystones" : "Relative waystone cutoff")}
+  const details = [];
+  const comparisons = rows.map(band => {
+    const label = mappingSetupTierLabel(band.from, band.to);
+    const { currency, waystones } = mappingSetupSettings(current, band);
+    const overlapping = past.filter(old => old.from < band.to && old.to > band.from);
+    const oldSettings = overlapping.map(old => mappingSetupSettings(previous, old));
+    const unique = (values) => [...new Set(values)].join(" / ");
+    add(label + " floor", unique(oldSettings.map(old => floorLabel(old.currency.hide_below))), floorLabel(currency.hide_below));
+    add(label + " waystones", unique(oldSettings.map(old => mappingWaystoneLabel(old.waystones))), mappingWaystoneLabel(waystones));
+    const collectables = { ...current.mapping.collectables, ...band.overrides.collectables };
+    const spell = band.overrides.spell_levels ?? current.mapping.spell_levels;
+    details.push(`<section class="fm-mapping-band fm-mapping-review"><h5>${label}</h5>
+      ${tile("currency", currency.hide_below?.value ? floorLabel(currency.hide_below) + " floor" : "All currency")}
+      ${tile("waystones", mappingWaystoneLabel(waystones))}
+      ${tile("maps", collectables.atlas === false ? "Tablets and waystones stay quiet" : "Tablets and waystones")}
       ${spell ? tile("spell", "+" + spell + " spell skill levels") : ""}
       ${mappingCollectables.filter(([key]) => key !== "atlas" && collectables[key] !== false)
-        .map(([, label, icon]) => tile(icon, label)).join("")}</section>`;
-  }).join("")}</div>${preview ? setupKeepReview(wizard) : ""}`;
+        .map(([, name, icon]) => tile(icon, name)).join("")}</section>`);
+    return `<tr><th scope="row">${label}</th>
+      <td>${esc(unique(oldSettings.map(old => floorLabel(old.currency.hide_below, true))))}</td>
+      <td>${esc(floorLabel(currency.hide_below, true))}</td>
+      <td>${esc(unique(oldSettings.map(old => mappingWaystoneLabel(old.waystones))))}</td>
+      <td>${esc(mappingWaystoneLabel(waystones))}</td></tr>`;
+  }).join("");
+  const atlasOn = current.mapping.collectables?.atlas !== false;
+  return `<section class="fm-quick-section"><h4>${deskIcon("ready")}Changes</h4>
+    ${changes.length ? "<ul class='fm-mapping-changes'>" + changes.join("") + "</ul>" : "<p>No changes to quick mapping settings.</p>"}</section>
+    <div class="fm-mapping-comparison"><table>
+      <thead><tr><th rowspan="2" scope="col">Band</th><th colspan="2" scope="colgroup">Currency floor</th>
+        <th colspan="2" scope="colgroup">Tablets and waystones${atlasOn ? "" : " · quiet"}</th></tr>
+      <tr><th scope="col">Before</th><th scope="col">After</th><th scope="col">Before</th><th scope="col">After</th></tr></thead>
+      <tbody>${comparisons}</tbody>
+    </table></div>
+    <details class="fm-group"><summary>What stands out in each band</summary><div class="fm-mapping-bands">${details.join("")}</div></details>
+    ${preview ? setupKeepReview(wizard) : ""}`;
 }

@@ -397,6 +397,13 @@ class Companion:
         campaign = (plan or {}).get("policy", {}).get("campaign")
         return vendor_targets.weapon_families(campaign.get("weapons", [])) if campaign is not None else None
 
+    def mapping_spell_minimum(self) -> int:
+        if not self.tracker.mapping():
+            return 0
+        from ..filter_store import PlanStore
+
+        return PlanStore().shared_policy().get("mapping", {}).get("spell_levels", 0)
+
     def current_vendor_search(self) -> vendor_targets.TargetSearch | None:
         """The vendor search (vendor_targets: the class's picks, or the profile's search) during a run
         or in town; None while mapping."""
@@ -664,6 +671,7 @@ def create_app(companion: Companion | None = None) -> Starlette:
             return JSONResponse(await asyncio.to_thread(
                 vendor_targets.view, companion.vendor_level(), companion.vendor_class(),
                 families=companion.campaign_vendor_families(),
+                spell_minimum=companion.mapping_spell_minimum(),
             ))
         except ValueError as exc:
             return JSONResponse({"error": str(exc)}, status_code=400)
@@ -1025,14 +1033,16 @@ def create_app(companion: Companion | None = None) -> Starlette:
 
     def stash_plan(flow: dict[str, Any]) -> dict[str, Any]:
         result = search_plan.plan(search_goals.game_data(), flow["itemClass"], flow["intent"], flow["stage"],
-                                  element=flow["element"], variant=flow["variant"])
+                                  element=flow["element"], variant=flow["variant"],
+                                  spell_minimum=companion.mapping_spell_minimum())
         with_receipts(result["cards"])
         return result
 
     async def stash_flows(request: Request) -> Response:
         try:
             result = await asyncio.to_thread(search_plan.flows, search_goals.game_data())
-            check = await asyncio.to_thread(search_plan.check_first, search_goals.game_data())
+            check = await asyncio.to_thread(search_plan.check_first, search_goals.game_data(),
+                                            spell_minimum=companion.mapping_spell_minimum())
             result["check"] = with_receipts(check["cards"])
             result["checkUnavailable"] = check["unavailable"]
             try:
@@ -1080,7 +1090,8 @@ def create_app(companion: Companion | None = None) -> Starlette:
             # own searches reach the clipboard.
             source = body.get("source", "plan")
             if source == "check":
-                cards = (await asyncio.to_thread(search_plan.check_first, search_goals.game_data()))["cards"]
+                cards = (await asyncio.to_thread(search_plan.check_first, search_goals.game_data(),
+                                            spell_minimum=companion.mapping_spell_minimum()))["cards"]
             elif source == "mapping":
                 cards = (await asyncio.to_thread(mapping_mods.compile_cards, search_goals.game_data()))["cards"]
             elif source == "band":

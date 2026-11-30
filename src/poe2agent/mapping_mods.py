@@ -380,14 +380,15 @@ def _band_searches(shared: dict, found: list[Entry]):
     for tier in range(1, MAX_WAYSTONE_TIER + 1):
         settings = loot_policy.mapping_settings_at(mapping, tier)
         floor = settings.get("waystones", {})
-        minimum = floor.get("min_tier", 1)
+        minimum = floor.get("min_tier")
         groups.setdefault(minimum, []).append(tier)
     searches = []
     for minimum, tiers in groups.items():
-        guard = _tier_guard(minimum) if minimum > 1 else None
+        guard = _tier_guard(minimum) if minimum is not None and minimum > 1 else None
         ranges = f"T{tiers[0]}–{tiers[-1]}" if tiers == list(range(tiers[0], tiers[-1] + 1)) and len(tiers) > 1 else (
             ", ".join(f"T{tier}" for tier in tiers))
-        searches.extend((card, guard, f"{ranges} maps · T{minimum}+ waystones") for card in pack(stones, guard))
+        title = "Relative waystone cutoff" if minimum is None else f"{ranges} maps · T{minimum}+ waystones"
+        searches.extend((card, guard, title) for card in pack(stones, guard))
     return searches + [(card, None, "Tablets") for card in pack([row for row in found if not row.waystone])]
 
 
@@ -414,7 +415,7 @@ def compile_cards(data=None, *, shared: dict | None = None) -> dict[str, Any]:
         found = []
     band_searches = _band_searches(shared, found)
     packed = pack(found)
-    if not keep.get("exact_floors") and floors and len(packed) > 1 and any(entry.id in floors for entry in found):
+    if band_searches is None and not keep.get("exact_floors") and floors and len(packed) > 1 and any(entry.id in floors for entry in found):
         notes.append(f"No higher rounded floor up to {PROPERTY_LIMIT - 1}% fits in one search.")
     tier_guard = None
     if band_searches is None and tier_minimum > 1 and any(entry.waystone for entry in found):
@@ -424,7 +425,7 @@ def compile_cards(data=None, *, shared: dict | None = None) -> dict[str, Any]:
         else:
             reason = "for the split search cards" if len(packed) > 1 else "to keep one search"
             notes.append(f"Waystone tier guard left out {reason}; the filter hides those waystones on the ground.")
-    if len(packed) > 1:
+    if band_searches is None and len(packed) > 1:
         configured = [f"{entry.id} {entry.minimum}%" if entry.id in floors else entry.id
                       for entry in found if entry.id in floors or toggles.get(entry.id)]
         overflow = [entry.id for card in packed[1:] for _, group in card for entry in group]
@@ -475,6 +476,8 @@ def compile_cards(data=None, *, shared: dict | None = None) -> dict[str, Any]:
             "itemClass": "Tablet", "details": [],
             "unverified": unverified if index == 0 else [],
         })
+    if keep.get("exact_floors") and len(cards) > 1:
+        notes.append(f"Exact percentage floors are retained across {len(cards)} search cards.")
     for card in cards:
         card["parts"] = len(cards)
         card["partLabel"] = f"Search {card['part']} of {len(cards)}" if len(cards) > 1 else ""

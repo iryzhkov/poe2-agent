@@ -505,13 +505,14 @@ def compile_rules(data, rules: list[Rule], *, penalties: list[str] | None = None
 
 
 def plan(data, item_class: str, intent: str, stage: str | None = None, *, build: str | dict | None = None,
-         element: str | None = None, variant: str | None = None, penalties: list[str] | None = None) -> dict[str, Any]:
+         element: str | None = None, variant: str | None = None, penalties: list[str] | None = None,
+         spell_minimum: int = 0) -> dict[str, Any]:
     """The ordered search cards for one item class and intent. build is a template name or dict
     (default: the stash.archetype setting); stage defaults to stash.league_stage."""
     stage = stash_rules.stage_name(stage)
     template = build if isinstance(build, dict) else stash_rules.archetype(build)
     rules = stash_rules.intent_rules(data, item_class, intent, stage, build=template, element=element,
-                                     variant_name=variant)
+                                     variant_name=variant, spell_minimum=spell_minimum)
     cards, unavailable = compile_rules(data, rules, penalties=penalties)
     return {"itemClass": item_class, "intent": intent, "stage": stage, "variant": variant, "element": element,
             "build": template["id"] if template else None, "cards": [card.json() for card in cards],
@@ -574,8 +575,8 @@ def flows(data, stage: str | None = None) -> dict[str, Any]:
     }
 
 
-def check_first(data, stage: str | None = None) -> dict[str, Any]:
+def check_first(data, stage: str | None = None, *, spell_minimum: int = 0) -> dict[str, Any]:
     """The valuable-as-is cards, checked before any other search."""
     stage = stash_rules.stage_name(stage)
-    cards, unavailable = compile_rules(data, stash_rules.valuable_rules(data, stage))
+    cards, unavailable = compile_rules(data, stash_rules.valuable_rules(data, stage, spell_minimum=spell_minimum))
     return {"stage": stage, "cards": [card.json() for card in cards], "unavailable": unavailable}

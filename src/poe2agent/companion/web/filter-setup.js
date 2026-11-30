@@ -102,6 +102,44 @@ function createSetupDraft(wizard, flow) {
     structuredClone(draft.document);
 }
 
+const legacyMappingFields = [
+  [["mapping", "tablets", "rarities"], "Tablet rarities"],
+  [["mapping", "uniques"], "Unique worth"],
+  [["mapping", "fragments"], "Fragment floors"],
+  [["chance_bases"], "Chance bases"],
+  [["crafting_bases"], "Crafting bases"],
+  [["reroll_bases"], "Reroll bases"],
+  [["jewellery", "bases"], "Jewellery bases"],
+  [["jewellery", "wanted_mods"], "Jewellery wanted modifiers"],
+  [["jewels"], "Jewels"],
+  [["unidentified"], "Unidentified gear"],
+  [["relics"], "Relics"],
+];
+
+function legacyMappingChanges(saved) {
+  const labels = legacyMappingFields.filter(([path]) =>
+    !setupEqual(filterGet(saved.baseShared, path), filterGet(saved.document, path))).map(([, label]) => label);
+  const fragments = document => (document.mapping?.bands ?? []).filter(band => band.overrides.fragments)
+    .map(band => [band.from, band.to, band.overrides.fragments]);
+  if (!labels.includes("Fragment floors") && !setupEqual(fragments(saved.baseShared), fragments(saved.document))) {
+    labels.push("Fragment floors");
+  }
+  return labels;
+}
+
+function resolveLegacyMapping(wizard, keep) {
+  const saved = wizard.legacyMapping;
+  wizard.legacyMapping = null;
+  if (keep) {
+    restoreSetupDraft(wizard, saved);
+    wizard.mappingNotice = "Kept the old mapping draft, including its advanced edits.";
+  } else {
+    removeSetupDraft("mapping");
+    createSetupDraft(wizard, "mapping");
+    wizard.mappingNotice = "Discarded the old mapping draft and started from saved settings.";
+  }
+}
+
 function restoreSetupDraft(wizard, saved) {
   wizard.draft = saved;
   if (saved.flow === "mapping" && !saved.quickMapping) {
@@ -277,6 +315,7 @@ function mountFilterSetup(root) {
 async function openSetup(wizard, flow) {
   wizard.busy = true;
   wizard.message = "";
+  wizard.mappingNotice = "";
   wizard.errors = [];
   wizard.search = null;
   wizard.searchError = "";
@@ -287,7 +326,11 @@ async function openSetup(wizard, flow) {
     const saved = readSetupDraft(flow);
     [wizard.metadata, wizard.info] = await Promise.all([filterRequest("schema"), filterRequest(setupOptionsPath(flow, saved))]);
     SETUP_PROFILE_WAYSTONE_OVERRIDES = Boolean(wizard.metadata.profileWaystoneOverrides);
-    if (saved) {
+    if (saved?.flow === "mapping" && !saved.quickMapping) {
+      wizard.legacyMapping = saved;
+      if (legacyMappingChanges(saved).length) return;
+      resolveLegacyMapping(wizard, false);
+    } else if (saved) {
       restoreSetupDraft(wizard, saved);
       if (setupProfileOverrides(saved) && saved.profile !== wizard.info.profile) wizard.stale = true;
     } else createSetupDraft(wizard, flow);
@@ -324,6 +367,14 @@ function setupEditor(wizard, profile = false) {
 function drawSetup(wizard, focus = false) {
   const { root, draft } = wizard;
   root.dataset.setupOpen = draft ? "yes" : "no";
+  if (wizard.legacyMapping) {
+    root.innerHTML = '<div class="fm-stack"><h3>Old mapping draft</h3>' +
+      '<p>These edits are outside quick setup. Keep them and resume, or discard the draft and start from saved settings.</p><ul>' +
+      legacyMappingChanges(wizard.legacyMapping).map(label => "<li>" + esc(label) + "</li>").join("") +
+      '</ul><div class="fm-controls"><button type="button" data-setup="legacy-keep">Keep</button>' +
+      '<button type="button" data-setup="legacy-discard">Discard</button></div></div>';
+    return;
+  }
   if (!draft) {
     delete root.dataset.setupStep;
     root.innerHTML = '<div class="fm-stack">' +
@@ -384,6 +435,7 @@ function drawSetup(wizard, focus = false) {
     '" style="--progress-from:' + startProgress + '%;--progress-to:' + endProgress + '%"><span></span></div>' +
     '<h4 tabindex="-1" data-setup-heading>' + deskIcon(icon) + esc(title) + '</h4>' +
     (reason ? '<p class="fm-help">' + esc(reason) + "</p>" : "") +
+    (wizard.mappingNotice && draft.flow === "mapping" ? '<p class="fm-notice" role="status">' + esc(wizard.mappingNotice) + "</p>" : "") +
     (wizard.message && !wizard.errors.some(issue => issue.path[0] === "newName") ?
       '<p class="fm-error" role="alert">' + esc(wizard.message) + "</p>" : "") +
     (wizard.storageError ? '<p class="fm-error">This browser could not save the draft for later.</p>' : "") +
@@ -452,8 +504,9 @@ function updateMappingBand(wizard, action, index, value) {
     default: {
       const floor = mappingSetupSettings(document, band).currency.hide_below ?? { value: 0, unit: "exalted" };
       const cutoff = action === "preset" ? mappingSetupPreset(wizard.metadata.defaults, band.from, value) :
-        action === "unit" ? { ...floor, unit: value } : { ...floor, value };
-      band.overrides.currency = { ...band.overrides.currency, hide_below: cutoff };
+        action === "unit" ? mappingConvertFloor(floor, value, wizard.info) : { ...floor, value };
+      if (cutoff) band.overrides.currency = { ...band.overrides.currency, hide_below: cutoff };
+      if (action === "preset" && wizard.draft.invalidFloors) delete wizard.draft.invalidFloors[index];
     }
   }
   document.mapping.bands = rows;
@@ -464,14 +517,40 @@ function setupInput(wizard, event) {
   if (!wizard.draft || wizard.busy || wizard.rebase) return;
   const editor = input.closest("[data-setup-profile-override]") ? wizard.profileEditor : wizard.editor;
   if (input.dataset.mapping) {
-    if (event.type !== "change" || !input.validity.valid) return;
     const action = input.dataset.mapping;
+    if (action === "currency") {
+      const invalid = !input.value || !Number.isFinite(input.valueAsNumber) || input.valueAsNumber < 0;
+      const index = input.dataset.band;
+      const errors = wizard.draft.invalidFloors ??= {};
+      if (invalid) errors[index] = true;
+      else delete errors[index];
+      input.setCustomValidity(invalid ? "Enter a floor of 0 or more" : "");
+      input.setAttribute("aria-invalid", String(invalid));
+      wizard.root.querySelector('[id="mapping-floor-error-' + index + '"]').hidden = !invalid;
+      if (!invalid) updateMappingBand(wizard, action, Number(index), input.valueAsNumber);
+      const prices = wizard.root.querySelector('[data-mapping-prices="' + index + '"]');
+      const unit = wizard.root.querySelector('[data-mapping="unit"][data-band="' + index + '"]').value;
+      prices.innerHTML = invalid ? "" : mappingBandPrices(wizard.info, { value: input.valueAsNumber, unit });
+      const tier = mappingSetupBands(wizard.draft.document.mapping, mappingSetupMax(wizard))[Number(index)].from;
+      const presetButtons = wizard.root.querySelectorAll('[data-preset][data-band="' + index + '"]');
+      const selected = invalid ? null : ["default", "all", "strict"].find(preset =>
+        setupEqual({ value: input.valueAsNumber, unit }, mappingSetupPreset(wizard.metadata.defaults, tier, preset)));
+      for (const button of presetButtons) button.setAttribute("aria-pressed", String(button.dataset.preset === selected));
+      saveSetupDraft(wizard);
+      return;
+    }
+    if (event.type !== "change" || !input.validity.valid) return;
     if (action === "spell") {
       wizard.draft.document.mapping.spell_levels = Number(input.value);
       saveSetupDraft(wizard);
       return;
     }
     if (action === "split" && !input.value) return;
+    if (["edge", "split"].includes(action) && Object.keys(wizard.draft.invalidFloors ?? {}).length) {
+      drawSetup(wizard);
+      wizard.root.querySelector("input:invalid")?.reportValidity();
+      return;
+    }
     const band = Number(input.dataset.band);
     updateMappingBand(wizard, action, band, action === "unit" ? input.value : Number(input.value));
     saveSetupDraft(wizard);
@@ -668,6 +747,13 @@ async function setupClick(wizard, event) {
   if (!button || wizard.busy || fixture) return;
   const action = button.dataset.setup;
   if (action === "campaign" || action === "mapping") return openSetup(wizard, action);
+  if (wizard.legacyMapping && ["legacy-keep", "legacy-discard"].includes(action)) {
+    resolveLegacyMapping(wizard, action === "legacy-keep");
+    saveSetupDraft(wizard);
+    drawSetup(wizard, true);
+    refreshSetupPrices(wizard);
+    return;
+  }
   if (!wizard.draft) return;
   if (button.dataset.fmAction === "cancel-dialog") {
     wizard.pin = false;
@@ -704,6 +790,14 @@ async function setupClick(wizard, event) {
     button.setAttribute("aria-pressed", enabled);
     saveSetupDraft(wizard);
     if (key === "atlas") updateSetupSearch(wizard);
+    return;
+  }
+  if (action === "mapping-suggestion") {
+    if (Object.keys(draft.invalidFloors ?? {}).length) return root.querySelector("input:invalid")?.reportValidity();
+    updateMappingBand(wizard, "split", Number(button.dataset.band), 14);
+    saveSetupDraft(wizard);
+    drawSetup(wizard);
+    root.querySelector('[data-band="' + button.dataset.band + '"][data-mapping="split"]')?.focus();
     return;
   }
   if (action === "mapping-preset") {

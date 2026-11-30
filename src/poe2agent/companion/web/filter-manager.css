@@ -346,17 +346,26 @@
 .fm-mapping-band > label:first-of-type { grid-area: currency; }
 .fm-mapping-band > label:last-of-type { grid-area: waystones; }
 .fm-band-presets { grid-area: presets; }
-.fm-band-edges { grid-area: edges; flex-wrap: nowrap; }
+.fm-band-edges { grid-area: edges; flex-wrap: wrap; }
 .fm-band-edges select { width: auto; min-width: 0; flex: 1; }
-.fm-band-prices { grid-area: prices; display: flex; flex-wrap: wrap; gap: 1px 8px; color: var(--ink); }
-.fm-price-below { color: var(--dim); }
+.fm-band-prices { grid-area: prices; display: grid; gap: 2px; color: var(--soft); }
+.fm-band-prices strong { color: var(--ink); }
+.fm-stack .fm-mapping-band [data-setup="mapping-suggestion"] { border-color: var(--way); color: var(--way); }
 .fm-stack .fm-mapping-band :is(button, input, select) { font-size: 13px; padding: 3px 6px; min-height: 32px; }
+@container app (orientation: portrait) {
+  .fm-stack .fm-band-presets button, .fm-stack .fm-band-edges :is(button, select) { min-width: 44px; min-height: 44px; }
+}
 .fm-mapping-band button[aria-pressed="true"] { border-color: var(--way); color: var(--way); }
 .fm-mapping-loot { display: grid; gap: 8px; }
 .fm-mapping-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 5px; }
 .fm-mapping-tiles .fm-toggle-tile { min-height: 64px; }
 .fm-mapping-review { display: flex; flex-wrap: wrap; gap: 5px 12px; font-size: 13px; }
 .fm-mapping-review h5 { min-width: 4rem; }
+.fm-mapping-changes { margin: 0; padding-inline-start: 20px; display: grid; gap: 4px; }
+.fm-mapping-comparison { overflow-x: auto; }
+.fm-mapping-comparison table { width: 100%; border-collapse: collapse; text-align: left; font-size: 13px; }
+.fm-mapping-comparison :is(th, td) { padding: 6px; border-bottom: 1px solid var(--rule); }
+.fm-mapping-comparison th { color: var(--ink); }
 .fm-setup-nav .fm-primary { margin-inline-start: auto; text-align: center; }
 .fm-choice-group h4 { margin-bottom: 6px; }
 .fm-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 6px; }

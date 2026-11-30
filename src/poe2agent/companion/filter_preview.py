@@ -5,7 +5,8 @@ from difflib import unified_diff
 
 from .. import loot_policy
 from ..filter_store import PlanCompiler, base_fields
-from ..filters import FilterError, FilterItem
+from ..filters import Filter, FilterError, FilterItem, block_matches, condition_holds
+from ..loot_policy_samples import generated_samples
 from ..library import MAX_WAYSTONE_TIER, WAYSTONE_TIER_OFFSET
 from ..loot_policy_search import PolicySample, compare_policy
 
@@ -100,6 +101,60 @@ def _sample_bands(before, after, old_shared, new_shared, game, ladder=None):
         yield label, samples
 
 
+def _mapping_probes(compiled, previous, game, area):
+    tier = area - WAYSTONE_TIER_OFFSET
+    probes = [FilterItem("Waystones", f"Waystone (Tier {tier})", rarity=rarity, waystone_tier=tier)
+              for rarity in ("Normal", "Magic")]
+    for key, rarities in (("Tablet", ("Normal", "Magic")), ("Relic", ("Rare",))):
+        base = next((base for base in game.bases if key in base["itemClass"] and base["dropLevel"] <= area), None)
+        if base:
+            probes.extend(FilterItem(base["itemClass"], base["name"], rarity=rarity) for rarity in rarities)
+    checks = (
+        ("mapping-spell-wands", "Wand with spell levels"),
+        ("jewellery-mod-", "Breach ring with wanted modifiers"),
+        ("crafting-exceptional-", "Item level 82 exceptional base"),
+        ("reroll-existing-", "Movement speed boots"),
+    )
+    blocks = [*compiled.blocks, *previous.blocks]
+    sample_area = FilterItem("Waystones", "Waystone", area_level=area)
+    for name, label in checks:
+        for block in blocks:
+            if not (block.comment or "").startswith("poe2-agent rule: policy-" + name):
+                continue
+            if name == "jewellery-mod-" and not set(loot_policy.BREACH_RINGS).intersection(
+                    (block.get("BaseType").values if block.get("BaseType") else [])):
+                continue
+            if any(condition_holds(line, sample_area) is not True for line in block.conditions if line.keyword == "AreaLevel"):
+                continue
+            sample = next(generated_samples(Filter(blocks=[block]), game), None)
+            if sample:
+                probes.append(replace(sample, area_level=area, label=label))
+                break
+    return [_sample(replace(probe, area_level=area, item_level=max(probe.item_level, area))) for probe in probes]
+
+
+def _unmatched_mapping_classes(compiled, game, areas):
+    """Check one eligible base per item class and rarity at each band start."""
+    unmatched = 0
+    conditions = [(block, block.get("Class"), [line for line in block.conditions if line.keyword == "AreaLevel"])
+                  for block in compiled.blocks]
+    for area in areas:
+        classes = {}
+        for base in game.bases:
+            if base["dropLevel"] <= area:
+                classes.setdefault(base["itemClass"], base)
+        for item_class, base in classes.items():
+            item = FilterItem(item_class, base["name"], area_level=area, item_level=area, **base_fields(base))
+            candidates = [block for block, cls, bounds in conditions
+                          if (cls is None or condition_holds(cls, item))
+                          and all(condition_holds(line, item) for line in bounds)]
+            for rarity in ("Normal", "Magic", "Rare"):
+                item.rarity = rarity
+                if not any(block_matches(block, item)[0] for block in candidates):
+                    unmatched += 1
+    return unmatched
+
+
 def _outcome(row):
     result = row["filter"]
     reason = ("Custom rule" if row["customOverride"] else "Base filter" if row["decidedByBase"] else
@@ -129,9 +184,18 @@ def compile_change(store, ladder, before, after, old_shared, new_shared, *, per_
     full_coverage = not (per_act or quick_mapping)
     report = new.compile_built(after, second, mapping_coverage=full_coverage)
     bands = list(_sample_bands(before, after, old_shared, new_shared, store.game, ladder if per_act else None))
+    if quick_mapping:
+        areas = set()
+        for label, group in bands:
+            if not label.startswith("Waystone Tier") or not group:
+                continue
+            area = group[0].item.area_level
+            areas.add(area)
+            group.extend(_mapping_probes(second[0], first[0], store.game, area))
+        unmatched = _unmatched_mapping_classes(second[0], store.game, sorted(areas))
+        if unmatched:
+            report["warnings"].append(f"{unmatched} representative mapping drops are unmatched at band starts. Target: 0.")
     if full_coverage:
-        from ..loot_policy_samples import generated_samples
-
         # The regression probe checks every block. Keep the interactive preview to distinct shapes.
         representative = {}
         for item in generated_samples(second[0], store.game):

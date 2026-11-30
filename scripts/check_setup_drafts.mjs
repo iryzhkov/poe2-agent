@@ -160,14 +160,27 @@ async function failPreview(wizard, status, payload) {
   const legacy = {
     flow: "mapping", step: 9,
     baseShared: { mapping: {} },
-    document: { mapping: { keep_search: { exact_floors: true } } },
+    document: { mapping: { keep_search: { exact_floors: true }, tablets: { rarities: ["Rare"] } },
+      relics: { rarities: ["Rare"] } },
   };
-  const wizard = {};
-  restoreSetupDraft(wizard, legacy);
+  assert.deepEqual(legacyMappingChanges(legacy), ["Tablet rarities", "Relics"]);
+  const legacyInfo = { shared: { mapping: {} } };
+  const discarded = { info: legacyInfo, legacyMapping: structuredClone(legacy) };
+  resolveLegacyMapping(discarded, false);
+  assert.match(discarded.mappingNotice, /Discarded the old mapping draft/);
+  assert.equal(discarded.draft.document.relics, undefined);
+  assert.deepEqual(legacyMappingChanges({ ...legacy, document: { mapping: { keep_search: { exact_floors: true } } } }), []);
+  const wizard = { info: legacyInfo, legacyMapping: legacy };
+  resolveLegacyMapping(wizard, true);
+  assert.match(wizard.mappingNotice, /Kept the old mapping draft/);
+  assert.deepEqual(wizard.draft.document.relics, { rarities: ["Rare"] });
   assert.equal(legacy.document.mapping.keep_search.exact_floors, true);
   assert.equal(legacy.step, 0);
   assert.equal(legacy.quickMapping, true);
   assert.match(setupSearchMarkup(wizard), /Pending change.*will switch on/);
+  assert.deepEqual(mappingConvertFloor({ value: 40, unit: "exalted" }, "divine",
+    { prices: [{ worth: { exalted: 400, divine: 1 } }] }), { value: 0.1, unit: "divine" });
+  assert.equal(mappingConvertFloor({ value: 40, unit: "exalted" }, "divine", {}), null);
 })()
 `, sandbox);
 console.log("Setup draft error handling, merge and legacy exact floors passed.");
