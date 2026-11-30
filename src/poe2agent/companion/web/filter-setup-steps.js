@@ -129,7 +129,7 @@ function setupCampaignMarkup(wizard, editor) {
             `<td><input type="checkbox" aria-label="${esc(act + " " + label)}" data-setup-defence="${index}"
               value="${type}"${picked.has(type) ? " checked" : ""}></td>`).join("")}
             <td>${index ? `<button type="button" data-setup="copy-defence" data-act="${index}"
-              aria-label="${esc("Copy previous act armour to " + act)}">↑ Same</button>` : ""}</td></tr>`;
+              aria-label="${esc("Copy previous act armour to " + act)}">↑<span> Same</span></button>` : ""}</td></tr>`;
         }).join("")}</tbody>
       </table>
       ${filterFieldErrors(["campaign", "defence"], editor.context)}
