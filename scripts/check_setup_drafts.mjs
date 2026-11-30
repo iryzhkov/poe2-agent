@@ -57,17 +57,21 @@ async function failPreview(wizard, status, payload) {
 
   const base = {
     selection: "first",
+    reselected: "original",
     obsolete: true,
     campaign: { defence: [{ to: "act:2", allow: ["armour"] }, { from: "act:2", allow: ["evasion"] }] },
     mapping: { waystones: { relative_to_current: -1 } },
   };
   const draft = structuredClone(base);
   draft.selection = "second";
+  draft.reselected = "temporary";
+  draft.reselected = "original";
   delete draft.obsolete;
   draft.campaign.defence[0].allow = ["energy_shield"];
   draft.mapping.waystones = { min_tier: 10 };
   const saved = structuredClone(base);
   saved.selection = "second";
+  saved.reselected = "new saved value";
   saved.campaign.defence[1].allow = ["armour"];
   saved.mapping.waystones = { relative_to_current: -2 };
   const changes = setupRebaseChanges(base, draft, saved);
@@ -87,6 +91,7 @@ async function failPreview(wizard, status, payload) {
     finishSetupRebase(wizard);
     assert.ok(!Object.hasOwn(document, "obsolete"));
     assert.equal(document.selection, "second");
+    assert.equal(document.reselected, "new saved value");
     assert.equal(document.campaign.defence[0].allow[0], "energy_shield");
     assert.equal(document.campaign.defence[1].allow[0], "armour");
     assert.ok(setupEqual(document.mapping.waystones, keep ? { min_tier: 10 } : { relative_to_current: -2 }));
