@@ -29,6 +29,11 @@ PRESETS = {"storm-caster": "Storm caster", "mapping": "Mapping"}
 PREFIX = "/api/filter"
 
 
+class StaleSetupBase(HTTPException):
+    def __init__(self, detail):
+        super().__init__(409, detail)
+
+
 def _replace(path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
     with NamedTemporaryFile(dir=path.parent, delete=False) as file:
@@ -149,6 +154,13 @@ class FilterManager:
             raise HTTPException(409, "A filter output already uses that name.")
         return name
 
+    def setup_name(self, name):
+        try:
+            return self.available_name(name)
+        except (FilterError, HTTPException) as exc:
+            message = exc.detail if isinstance(exc, HTTPException) else str(exc)
+            raise FieldError([{"path": ["newName"], "message": message}]) from exc
+
     def new(self, body):
         name = self.available_name(body.get("name"))
         source, preset = body.get("source"), body.get("preset")
@@ -238,11 +250,7 @@ class FilterManager:
             raise FilterError("A profile name is required.")
         creating = mode == "campaign-setup" and supplied is None
         if creating:
-            try:
-                name = self.available_name(body.get("newName"))
-            except (FilterError, HTTPException) as exc:
-                message = exc.detail if isinstance(exc, HTTPException) else str(exc)
-                raise FieldError([{"path": ["newName"], "message": message}]) from exc
+            name = self.setup_name(body.get("newName"))
         else:
             name = _check_name(supplied) if supplied is not None else None
         scope = None if mode == "mapping-setup" or creating else name
@@ -273,7 +281,10 @@ class FilterManager:
             base = current if name and mode != "mapping-setup" else old_shared
             required = mode == "mapping-setup" or (mode == "campaign-setup" and not creating)
             if (required and "baseDocument" not in body) or ("baseDocument" in body and body["baseDocument"] != base):
-                raise HTTPException(409, "The saved settings differ from the draft's starting settings.")
+                message = "The saved settings differ from the draft's starting settings."
+                if required:
+                    raise StaleSetupBase(message)
+                raise HTTPException(409, "These settings changed. Open the editor again.")
 
         if scope is None and not creating:
             _validate("shared", candidate)
@@ -282,7 +293,7 @@ class FilterManager:
         if name is not None:
             if mode == "mapping-setup":
                 if "baseProfile" not in body or body["baseProfile"] != current:
-                    raise HTTPException(409, "The saved profile differs from the draft's starting profile.")
+                    raise StaleSetupBase("The saved profile differs from the draft's starting profile.")
                 candidate = body.get("profileDocument")
             if mode != "mapping-setup" or "profileDocument" in body:
                 try:
@@ -359,7 +370,7 @@ class FilterManager:
                 or any(_file_hash(path) != digest for path, digest in inputs.items())):
             raise HTTPException(409, "The filter or settings changed. Preview the change again.")
         if creating:
-            self.available_name(name)
+            self.setup_name(name)
         backup_dirs = [self.store._backup_dir(output) for output, _ in writes.values()]
         paths = [*writes]
         for target in updates:
@@ -498,6 +509,8 @@ def manager_routes(companion, write, read_body):
                 response = write(lambda: desk.apply(prepared, token))
             companion.price_previews.release(token)
             return response
+        except StaleSetupBase as exc:
+            return JSONResponse({"error": exc.detail, "code": "stale-base"}, status_code=exc.status_code)
         except HTTPException as exc:
             return JSONResponse({"error": exc.detail}, status_code=exc.status_code, headers=exc.headers)
         except FieldError as exc:

@@ -45,6 +45,7 @@
   "filterSetup": {
     "flow": "mapping",
     "step": 8,
+    "keepSearch": {"exact_floors": true},
     "info": {
       "profile": "Early mapping",
       "policy": {
@@ -324,6 +325,11 @@
       }
     },
     "search": {
+      "conditions": [
+        {"id": "item-rarity", "label": "Item Rarity", "minimum": 60},
+        {"id": "pack-size", "label": "Pack Size", "minimum": 30},
+        {"id": "ritual-rerolls", "label": "Favour rerolls", "minimum": null}
+      ],
       "cards": [
         {
           "regex": "\"em R.+[6-9]0|ck S.+[3-9]0|erolli|ll fa|no tr\"",

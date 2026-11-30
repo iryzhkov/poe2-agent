@@ -388,6 +388,7 @@
                   "after": {
                     "visibility": "Show",
                     "tier": "wanted",
+                    "reason": "Wanted item",
                     "style": {
                       "SetTextColor": "255 255 119 255",
                       "SetBorderColor": "0 200 150 255",

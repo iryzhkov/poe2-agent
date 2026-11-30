@@ -433,7 +433,9 @@ def compile_cards(data=None, *, shared: dict | None = None) -> dict[str, Any]:
     for card in cards:
         card["parts"] = len(cards)
         card["partLabel"] = f"Search {card['part']} of {len(cards)}" if len(cards) > 1 else ""
-    return {"goal": GOAL, "name": NAME, "cards": cards, "notes": notes, "roundedFloors": rounded,
+    conditions = [{"id": entry.id, "label": entry.label, "minimum": entry.minimum} for entry in found]
+    return {"goal": GOAL, "name": NAME, "cards": cards, "conditions": conditions,
+            "notes": notes, "roundedFloors": rounded,
             "eightMods": eight_mods, "waystoneTierMinimum": tier_minimum}
 
 

@@ -90,4 +90,4 @@ def setup_options(desk, flow, active):
 
 def keep_preview(shared):
     result = mapping_mods.compile_cards(GameData(), shared=shared)
-    return {key: result[key] for key in ("cards", "roundedFloors", "waystoneTierMinimum")}
+    return {key: result[key] for key in ("cards", "conditions", "roundedFloors", "waystoneTierMinimum")}

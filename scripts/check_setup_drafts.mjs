@@ -1,0 +1,107 @@
+// Run from the repository with node scripts/check_setup_drafts.mjs.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+
+const web = new URL("../src/poe2agent/companion/web/", import.meta.url);
+const read = path => readFileSync(new URL(path, web), "utf8");
+const fixture = JSON.parse(read("fixtures/desk-setup-campaign-build.json")).filterSetup;
+const sandbox = vm.createContext({
+  assert, structuredClone, example: fixture, fixture: true,
+  esc: String, fetch: async () => sandbox.response,
+});
+for (const file of ["filter-fields", "filter-manager", "filter-setup-steps", "filter-setup"]) {
+  vm.runInContext(read(file + ".js"), sandbox, { filename: file + ".js" });
+}
+
+await vm.runInContext(`
+async function failPreview(wizard, status, payload) {
+  response = { ok: false, status, json: async () => payload };
+  try {
+    await filterRequest("preview");
+    assert.fail("Expected preview to fail");
+  } catch (error) {
+    assert.equal(error.status, status);
+    setupError(wizard, error);
+  }
+  drawSetup(wizard);
+}
+
+(async () => {
+  let cleared = false;
+  const root = {
+    dataset: {}, querySelectorAll: () => [],
+    querySelector: selector => selector === "[data-setup-name-errors]" ?
+      { remove: () => { cleared = true; } } : null,
+  };
+  const campaign = { root, info: example.info, metadata: example.metadata, errors: [] };
+  createSetupDraft(campaign, "campaign");
+  campaign.draft.step = setupSteps.campaign.length;
+  await failPreview(campaign, 409, {
+    error: "That name is already in use.",
+    fields: [{ path: ["newName"], message: "That name is already in use." }],
+  });
+  assert.match(root.innerHTML, /data-setup="next"/);
+  assert.doesNotMatch(root.innerHTML, /data-setup="rebase"/);
+  changeSetupChoice(campaign, "newName", "Another Campaign");
+  assert.equal(campaign.errors.length, 0);
+  assert.equal(campaign.message, "");
+  assert.ok(cleared);
+
+  campaign.draft.step = setupSteps.campaign.length;
+  await failPreview(campaign, 409, { error: "The filter changed. Preview the change again." });
+  assert.match(root.innerHTML, /data-setup="preview"/);
+  assert.doesNotMatch(root.innerHTML, /data-setup="rebase"/);
+  await failPreview(campaign, 409, { error: "The saved settings changed.", code: "stale-base" });
+  assert.match(root.innerHTML, /data-setup="rebase"/);
+
+  const base = {
+    selection: "first",
+    obsolete: true,
+    campaign: { defence: [{ to: "act:2", allow: ["armour"] }, { from: "act:2", allow: ["evasion"] }] },
+    mapping: { waystones: { relative_to_current: -1 } },
+  };
+  const draft = structuredClone(base);
+  draft.selection = "second";
+  delete draft.obsolete;
+  draft.campaign.defence[0].allow = ["energy_shield"];
+  draft.mapping.waystones = { min_tier: 10 };
+  const saved = structuredClone(base);
+  saved.selection = "second";
+  saved.campaign.defence[1].allow = ["armour"];
+  saved.mapping.waystones = { relative_to_current: -2 };
+  const changes = setupRebaseChanges(base, draft, saved);
+  const changedPaths = changes.map(change => change.path.join("."));
+  assert.ok(!changedPaths.includes("selection"));
+  assert.ok(changedPaths.includes("obsolete"));
+  assert.ok(changedPaths.includes("campaign.defence.0.allow"));
+  assert.equal(changes.filter(change => change.conflict).length, 1);
+  assert.equal(changes.find(change => change.conflict).path.join("."), "mapping.waystones");
+  for (const keep of [true, false]) {
+    const document = structuredClone(saved);
+    const wizard = {
+      root: { querySelector: () => ({ checked: keep }) },
+      draft: { flow: "mapping", step: 0 },
+      rebase: { info: { shared: saved }, document, changes },
+    };
+    finishSetupRebase(wizard);
+    assert.ok(!Object.hasOwn(document, "obsolete"));
+    assert.equal(document.selection, "second");
+    assert.equal(document.campaign.defence[0].allow[0], "energy_shield");
+    assert.equal(document.campaign.defence[1].allow[0], "armour");
+    assert.ok(setupEqual(document.mapping.waystones, keep ? { min_tier: 10 } : { relative_to_current: -2 }));
+    assert.ok(setupEqual(wizard.draft.initialDocument, saved));
+  }
+
+  const legacy = {
+    flow: "mapping",
+    baseShared: { mapping: {} },
+    document: { mapping: { keep_search: { exact_floors: true } } },
+  };
+  const wizard = {};
+  restoreSetupDraft(wizard, legacy);
+  assert.equal(legacy.document.mapping.keep_search.exact_floors, true);
+  assert.match(setupSearchMarkup(wizard), /Pending change.*will switch on/);
+})()
+`, sandbox);
+console.log("Setup draft error handling, merge and legacy exact floors passed.");

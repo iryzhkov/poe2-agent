@@ -21,6 +21,7 @@ async function filterRequest(path, body, method = "GET", pin = null) {
   if (!response.ok) {
     const error = new Error(data.error || "Could not complete the request (" + response.status + ").");
     error.status = response.status;
+    error.code = data.code;
     error.fields = data.fields || [];
     throw error;
   }

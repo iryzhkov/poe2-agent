@@ -508,7 +508,9 @@ links to the profile editor because those overrides can make the filter and stas
 search disagree. The final settings step edits the mapping keep search and shows
 the length of each resulting search. Exact floors start at the saved setting,
 which defaults to off. They can split the stash search into several cards, each
-at most 250 characters. Review lists the changed keep conditions and card lengths.
+at most 250 characters. The stash search shows the conditions the compiled cards
+match. Changes to exact floors are marked as pending until applied. Review lists
+the changed keep conditions and card lengths.
 
 The currency steps refresh example exchange prices and show their observation dates.
 If the fetch fails, the wizard can show cached prices. Back and Next keep a draft

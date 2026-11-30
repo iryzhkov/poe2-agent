@@ -95,6 +95,8 @@ def _outcome(row):
     result = row["filter"]
     reason = ("Custom rule" if row["customOverride"] else "Base filter" if row["decidedByBase"] else
               (result.get("comment") or "").removeprefix("poe2-agent rule: ").replace("-", " ").capitalize())
+    reason = reason or ("Wanted item" if (row["filterTier"] or row["tier"]) == "wanted" else
+                        (row["verdict"] or "").capitalize())
     return {
         "visibility": result["visibility"], "tier": row["filterTier"], "style": result["style"], "reason": reason,
         "verdict": row["verdict"], "searchMatches": row["searchMatches"], "noOpinion": row["noOpinion"],

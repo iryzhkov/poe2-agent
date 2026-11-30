@@ -5,7 +5,7 @@ from copy import deepcopy
 import pytest
 
 from poe2agent import paths
-from poe2agent.companion import filter_setup
+from poe2agent.companion import filter_preview, filter_setup
 from poe2agent.filter_store import FilterStore, PlanStore
 from poe2agent.filters import FilterItem, evaluate
 
@@ -64,7 +64,11 @@ def test_campaign_setup_copies_loaded_gear_and_applies_through_guards(desk, monk
     changed = deepcopy(stored["policy"])
     changed["campaign"]["rares"]["action"] = "hide"
     update = {"mode": "campaign-setup", "profile": body["newName"], "document": changed}
-    assert post(client, "preview", update, {}).status_code == 409
+    missing = post(client, "preview", update, {})
+    assert missing.status_code == 409 and missing.json()["code"] == "stale-base"
+    clash = post(client, "preview", body, {})
+    assert clash.status_code == 422 and "code" not in clash.json()
+    assert clash.json()["fields"] == [{"path": ["newName"], "message": "That name is already in use."}]
     _, apply = preview(client, {**update, "baseDocument": stored["policy"]})
     assert post(client, "apply", apply).status_code == 200
     assert evaluate(FilterStore().load(body["newName"]), rare)["visibility"] == "Hide"
@@ -112,7 +116,8 @@ def test_mapping_setup_can_preview_again_with_current_shared_document(desk, monk
     latest["mapping"]["tablets"] = {"rarities": ["Rare"]}
     PlanStore().replace_shared_policy(latest)
 
-    assert post(client, "preview", body, {}).status_code == 409
+    stale = post(client, "preview", body, {})
+    assert stale.status_code == 409 and stale.json()["code"] == "stale-base"
     options = client.get(API + "setup/mapping").json()
     rebased = deepcopy(options["shared"])
     rebased["mapping"]["waystones"] = draft["mapping"]["waystones"]
@@ -121,6 +126,13 @@ def test_mapping_setup_can_preview_again_with_current_shared_document(desk, monk
     assert post(client, "apply", apply).status_code == 200
     assert PlanStore().shared_policy() == rebased
     assert PlanStore().get("Mapper")["policy"] == original
+
+
+def test_preview_reason_falls_back_to_wanted_tier():
+    row = {"filter": {"visibility": "Show", "style": {}, "block": 0}, "filterTier": "wanted", "tier": "wanted",
+           "verdict": "keep", "searchMatches": [], "noOpinion": None, "disagreements": [],
+           "customOverride": False, "decidedByBase": False}
+    assert filter_preview._outcome(row)["reason"] == "Wanted item"
 
 
 def test_setup_currency_examples_use_live_prices_and_report_observation(desk, monkeypatch):
@@ -156,11 +168,16 @@ def test_mapping_setup_keep_search_and_atomic_profile_override(desk, monkeypatch
     compiled = response.json()
     assert compiled["cards"] and all(card["length"] == len(card["regex"]) <= 250 for card in compiled["cards"])
     assert not compiled["roundedFloors"]
+    assert {condition["id"] for condition in compiled["conditions"]} == {
+        entry for card in compiled["cards"] for entry in card["entries"]
+    }
+    assert next(row["minimum"] for row in compiled["conditions"] if row["id"] == floor["id"]) == 57
     changed = {"overrides": {"mapping": {"waystones": {"min_tier": 12}}}}
     body = {"mode": "mapping-setup", "document": shared, "baseDocument": options["shared"],
             "profile": options["profile"], "profileDocument": changed, "baseProfile": original}
     assert post(client, "preview", {key: value for key, value in body.items() if key != "baseDocument"}, {}).status_code == 409
-    assert post(client, "preview", {**body, "baseProfile": {}}, {}).status_code == 409
+    stale = post(client, "preview", {**body, "baseProfile": {}}, {})
+    assert stale.status_code == 409 and stale.json()["code"] == "stale-base"
     invalid = deepcopy(body)
     invalid["profileDocument"]["overrides"]["mapping"]["waystones"]["min_tier"] = 0
     issue = post(client, "preview", invalid, {}).json()["fields"][0]
