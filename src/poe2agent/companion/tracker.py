@@ -291,6 +291,13 @@ class Tracker:
         latest = self.db.execute("select status from runs order by id desc limit 1").fetchone()
         return latest is not None and latest["status"] == "finished"
 
+    def mapping_area_level(self) -> int | None:
+        if is_map(self.area or "", self.area_level or 0):
+            return self.area_level
+        if self.mapping() and (level := self._meta("mapping_area_level")):
+            return int(level)
+        return None
+
     def last_character_level(self) -> int | None:
         run = self.db.execute("select level from runs where level is not null order by id desc limit 1").fetchone()
         return run["level"] if run is not None else None
@@ -499,6 +506,7 @@ class Tracker:
         map_zone = is_map(area, area_level)
         if map_zone:
             self.set_meta("mapping", "1")
+            self.set_meta("mapping_area_level", area_level)
         elif is_campaign(area):
             self.set_meta("mapping", "0")
         if (

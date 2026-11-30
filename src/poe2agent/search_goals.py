@@ -18,7 +18,7 @@ from uuid import uuid4
 import yaml
 
 from . import paths, vendor, search_shortener
-from .gamedata import GameData, clean_text
+from .gamedata import GameData, clean_text, game_data_revision
 
 GENERIC_GOAL = "generic-loot"
 # The goal copied on hideout entry while mapping until another is selected (mapping_mods.GOAL).
@@ -1019,7 +1019,7 @@ def _pool(data: GameData, classes: tuple[str, ...], base_name: str | None,
 
 
 @lru_cache(maxsize=2)
-def _game_data(directory: Path, version: tuple[int, ...]) -> GameData:
+def _game_data(directory: Path, version: tuple) -> GameData:
     return GameData(directory)
 
 
@@ -1027,7 +1027,4 @@ def game_data(directory: Path | None = None) -> GameData:
     directory = directory or paths.repoe_dir()
     # A long-running companion picks up an in-place RePoE refresh as well as a
     # version switch, while repeated previews reuse its parsed modifier pools.
-    return _game_data(directory, tuple(
-        (directory / name).stat().st_mtime_ns if (directory / name).is_file() else 0
-        for name in ("mods.json", "base_items.json", "item_classes.json")
-    ))
+    return _game_data(directory, game_data_revision(directory))

@@ -2,6 +2,7 @@
 
 let SETUP_PROFILE_WAYSTONE_OVERRIDES = false;
 const setupProfileOverrides = draft => SETUP_PROFILE_WAYSTONE_OVERRIDES && draft?.flow === "mapping" && Boolean(draft.profile);
+const setupProfileEdits = draft => setupProfileOverrides(draft) || Boolean(draft?.legacyProfileChanges);
 const setupDraftKey = flow => "companion.filterSetup.v1." + flow;
 const setupTitle = flow => flow === "campaign" ? "Campaign setup" : "Mapping setup";
 const setupActStart = act => act.start || "act:" + (act.number ?? act);
@@ -117,7 +118,12 @@ const legacyMappingFields = [
   [["relics"], "Relics"],
 ];
 
-function legacyMappingChanges(saved) {
+function legacyMappingBaseChanged(saved, info) {
+  return saved.baseFilter !== undefined &&
+    (saved.baseFilter || "") !== (saved.initialBaseFilter ?? info.baseFilter ?? "");
+}
+
+function legacyMappingChanges(saved, info = {}) {
   const labels = legacyMappingFields.filter(([path]) =>
     !setupEqual(filterGet(saved.baseShared, path), filterGet(saved.document, path))).map(([, label]) => label);
   const bandValues = (document, path) => (document.mapping?.bands ?? [])
@@ -130,6 +136,10 @@ function legacyMappingChanges(saved) {
       labels.push(label);
     }
   }
+  if (saved.profileDocument !== undefined && !setupEqual(saved.baseProfile, saved.profileDocument)) {
+    labels.push("Profile overrides");
+  }
+  if (legacyMappingBaseChanged(saved, info)) labels.push("Base filter");
   return labels;
 }
 
@@ -137,6 +147,9 @@ function resolveLegacyMapping(wizard, keep) {
   const saved = wizard.legacyMapping;
   wizard.legacyMapping = null;
   if (keep) {
+    saved.legacyProfileChanges = Boolean(saved.profile) && legacyMappingChanges(saved, wizard.info)
+      .some(label => label === "Profile overrides" || label === "Base filter");
+    saved.legacyBaseFilterChanged = saved.legacyProfileChanges && legacyMappingBaseChanged(saved, wizard.info);
     restoreSetupDraft(wizard, saved);
     wizard.mappingNotice = "Kept the old mapping draft, including its advanced edits.";
   } else {
@@ -152,7 +165,7 @@ function restoreSetupDraft(wizard, saved) {
     saved.step = 0;
     saved.quickMapping = true;
   }
-  if (setupProfileOverrides(saved)) saved.profileDocument ??= structuredClone(saved.baseProfile);
+  if (setupProfileEdits(saved)) saved.profileDocument ??= structuredClone(saved.baseProfile);
   if (saved.flow === "campaign" && !saved.quickSetup) {
     const campaign = saved.document.campaign;
     setQuickCampaignDefaults(campaign);
@@ -225,7 +238,7 @@ function setupRebaseChanges(base, draft, current, path = []) {
 }
 
 function setupOptionsPath(flow, draft) {
-  return "setup/" + flow + ((draft?.target === "active" || setupProfileOverrides(draft)) ?
+  return "setup/" + flow + ((draft?.target === "active" || setupProfileEdits(draft) || (flow === "mapping" && draft && !draft.quickMapping && draft.profile)) ?
     "?profile=" + encodeURIComponent(draft.profile) : "");
 }
 
@@ -239,7 +252,7 @@ async function startSetupRebase(wizard) {
       setupCampaignDocument({ info, draft: { ...draft, buildMode: "manual" } },
         draft.target === "active" ? info.policy : null);
     const changes = setupRebaseChanges(draft.initialDocument, draft.document, document);
-    const profileDocument = setupProfileOverrides(draft) ? structuredClone(info.policy) : null;
+    const profileDocument = setupProfileEdits(draft) ? structuredClone(info.policy) : null;
     if (profileDocument) {
       changes.push(...setupRebaseChanges(draft.baseProfile, draft.profileDocument, profileDocument)
         .map(change => ({ ...change, profile: true })));
@@ -318,7 +331,42 @@ function mountFilterSetup(root) {
   drawSetup(wizard, Boolean(example));
 }
 
+function applySetupBuild(wizard, draft, build) {
+  if (wizard.draft !== draft || wizard.busy || draft.step !== 0 || draft.target !== "new" ||
+      draft.armourEdited || draft.weaponsEdited || !build ||
+      !(build.weapons.length || build.offhand.length || build.defences.length)) return false;
+  draft.build = build;
+  draft.buildMode = "loaded";
+  const campaign = draft.document.campaign;
+  campaign.weapons = [...build.weapons];
+  campaign.offhand = [...build.offhand];
+  if (build.defences.length) campaign.defence.forEach(row => { row.allow = [...build.defences]; });
+  if (!draft.playStyles.length) draft.playStyles = setupStylesForWeapons(build.weapons, wizard.info);
+  return true;
+}
+
+async function fetchSetupBuild(wizard, draft) {
+  try {
+    const { build } = await filterRequest("setup/campaign/build");
+    if (!applySetupBuild(wizard, draft, build)) return;
+    saveSetupDraft(wizard);
+    const focused = wizard.root.contains(document.activeElement) ? document.activeElement : null;
+    const selection = focused?.matches('input[type="text"]') ?
+      [focused.selectionStart, focused.selectionEnd] : null;
+    const control = focused && ["INPUT", "BUTTON", "SELECT", "SUMMARY"].includes(focused.tagName);
+    drawSetup(wizard);
+    if (control) {
+      const replacement = [...wizard.root.querySelectorAll(focused.tagName)].find(candidate =>
+        setupEqual({ ...candidate.dataset }, { ...focused.dataset }) &&
+        candidate.getAttribute("name") === focused.getAttribute("name"));
+      replacement?.focus({ preventScroll: true });
+      if (selection && replacement) replacement.setSelectionRange(...selection);
+    }
+  } catch (_) { /* Manual setup is available without the saved build. */ }
+}
+
 async function openSetup(wizard, flow) {
+  let prefillDraft;
   wizard.busy = true;
   wizard.message = "";
   wizard.mappingNotice = "";
@@ -334,12 +382,15 @@ async function openSetup(wizard, flow) {
     SETUP_PROFILE_WAYSTONE_OVERRIDES = Boolean(wizard.metadata.profileWaystoneOverrides);
     if (saved?.flow === "mapping" && !saved.quickMapping) {
       wizard.legacyMapping = saved;
-      if (legacyMappingChanges(saved).length) return;
+      if (legacyMappingChanges(saved, wizard.info).length) return;
       resolveLegacyMapping(wizard, false);
     } else if (saved) {
       restoreSetupDraft(wizard, saved);
-      if (setupProfileOverrides(saved) && saved.profile !== wizard.info.profile) wizard.stale = true;
-    } else createSetupDraft(wizard, flow);
+      if (setupProfileEdits(saved) && saved.profile !== wizard.info.profile) wizard.stale = true;
+    } else {
+      createSetupDraft(wizard, flow);
+      if (flow === "campaign" && wizard.info.buildPending) prefillDraft = wizard.draft;
+    }
     wizard.info.acts = wizard.draft.flow === "campaign" ?
       (wizard.draft.acts ?? wizard.info.acts) : undefined;
     wizard.draft.acts = wizard.info.acts;
@@ -351,6 +402,7 @@ async function openSetup(wizard, flow) {
     wizard.busy = false;
     drawSetup(wizard, true);
     refreshSetupPrices(wizard);
+    if (prefillDraft) void fetchSetupBuild(wizard, prefillDraft);
   }
 }
 
@@ -376,7 +428,7 @@ function drawSetup(wizard, focus = false) {
   if (wizard.legacyMapping) {
     root.innerHTML = '<div class="fm-stack"><h3>Old mapping draft</h3>' +
       '<p>These edits are outside quick setup. Keep them and resume, or discard the draft and start from saved settings.</p><ul>' +
-      legacyMappingChanges(wizard.legacyMapping).map(label => "<li>" + esc(label) + "</li>").join("") +
+      legacyMappingChanges(wizard.legacyMapping, wizard.info).map(label => "<li>" + esc(label) + "</li>").join("") +
       '</ul><div class="fm-controls"><button type="button" data-setup="legacy-keep">Keep</button>' +
       '<button type="button" data-setup="legacy-discard">Discard</button></div></div>';
     return;
@@ -672,8 +724,12 @@ function setupBody(wizard) {
     ...(draft.target === "active" ? { profile: draft.profile, baseDocument: draft.baseProfile } : { newName: draft.newName }),
   } : {
     mode: "mapping-setup", document: draft.document, baseDocument: draft.baseShared,
-    ...(setupProfileOverrides(draft) && !setupEqual(draft.baseProfile, draft.profileDocument) ?
-      { profile: draft.profile, baseProfile: draft.baseProfile, profileDocument: draft.profileDocument } : {}),
+    ...(setupProfileEdits(draft) &&
+      (draft.legacyBaseFilterChanged || !setupEqual(draft.baseProfile, draft.profileDocument)) ? {
+        profile: draft.profile, baseProfile: draft.baseProfile,
+        ...(!setupEqual(draft.baseProfile, draft.profileDocument) ? { profileDocument: draft.profileDocument } : {}),
+        ...(draft.legacyBaseFilterChanged ? { baseFilter: draft.baseFilter } : {}),
+      } : {}),
   };
 }
 
@@ -815,6 +871,7 @@ async function setupClick(wizard, event) {
     return;
   }
   if (action === "gear-class") {
+    draft.weaponsEdited = true;
     const { gearGroup, gearClass } = button.dataset;
     const campaign = draft.document.campaign;
     const picked = campaign[gearGroup];
@@ -827,6 +884,7 @@ async function setupClick(wizard, event) {
     return;
   }
   if (action === "gear-combination") {
+    draft.weaponsEdited = true;
     const index = Number(button.dataset.combination);
     const [, weapon, offhand, types] = setupGearCombinations[index];
     const campaign = draft.document.campaign;

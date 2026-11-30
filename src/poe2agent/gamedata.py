@@ -18,6 +18,10 @@ from . import paths
 REPOE_URL = "https://repoe-fork.github.io/poe2/"
 REPOE_FILES = ("mods.json", "base_items.json", "item_classes.json", "tags.json")
 
+def game_data_revision(directory: Path) -> tuple:
+    return tuple(paths.file_revision(directory / name) for name in (*REPOE_FILES, "version.json"))
+
+
 _MARKUP = re.compile(r"\[(?:[^\]|]+\|)?([^\]]+)\]")
 
 

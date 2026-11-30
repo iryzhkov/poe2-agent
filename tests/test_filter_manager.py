@@ -9,7 +9,7 @@ import pytest
 from starlette.testclient import TestClient
 
 from poe2agent import filter_store, paths, settings
-from poe2agent.companion import filter_auth
+from poe2agent.companion import filter_auth, filter_manager
 from poe2agent.companion.filter_manager import FilterManager
 from poe2agent.companion.server import Companion, create_app
 from poe2agent.filter_store import FilterStore, PlanStore
@@ -152,6 +152,93 @@ def test_preview_apply_history_and_wanted(desk, monkeypatch):
     listed = client.get(API + "profiles").json()
     assert listed["active"] == "Caster"
     assert listed["profiles"][0]["needsReload"]
+
+
+def test_base_options_reads_stems_and_online_headers_without_parsing(desk, monkeypatch):
+    client, _ = desk
+    folder = paths.filter_dir()
+    online = folder / filter_store.ONLINE_DIR
+    online.mkdir(parents=True)
+    (folder / "Local.filter").write_text("#name: Different Name\nShow\n")
+    (online / "subscription").write_text("#Online Item Filter\n#name: Subscription\nHide\n")
+
+    def parse(_):
+        pytest.fail("Listing base filters should not parse filter rules")
+
+    monkeypatch.setattr(filter_store.Filter, "parse", parse)
+    schema = client.get(API + "schema")
+    assert schema.status_code == 200
+    assert schema.json()["baseFilters"] == {"Local": "Local", "online:subscription": "Subscription (subscription)"}
+
+
+@pytest.mark.parametrize("expired", [False, True])
+def test_apply_reuses_preview_or_rebuilds_identical_output(desk, monkeypatch, expired):
+    client, companion = desk
+    document = create(client)["policy"]
+    body = {"profile": "Caster", "document": document}
+    store = FilterStore()
+    store.dir.mkdir()
+    base = store.dir / "Base.filter"
+    base.write_text("Show\n")
+    plans = PlanStore()
+    plans.save(plans.get("Caster") | {"base": "Base"})
+    expected = FilterManager(companion.filter_stage).prepare(body, "edit", details=False)[6]
+    path = store._local("Caster")
+    if expired:
+        monkeypatch.setattr(filter_manager, "PREVIEW_CACHE_SECONDS", 0)
+    _, request = preview(client, body)
+    assert post(client, "apply", request, {}).status_code == 401
+    assert not path.exists()
+
+    original = filter_store.PlanCompiler.build
+    builds = []
+
+    def build(self, *args, **kwargs):
+        builds.append(True)
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(filter_store.PlanCompiler, "build", build)
+    saved = post(client, "apply", request)
+    assert saved.status_code == 200, saved.text
+    assert len(builds) == int(expired)
+    assert path.read_bytes() == expected[path][1].encode()
+
+
+@pytest.mark.parametrize("dependency", ["base", "output", "price", "game"])
+def test_apply_rechecks_preview_dependencies(desk, monkeypatch, dependency):
+    client, _ = desk
+    document = create(client)["policy"]
+    store, plans = FilterStore(), PlanStore()
+    store.dir.mkdir()
+    base = store.dir / "Base.filter"
+    base.write_text("Show\n")
+    plans.save(plans.get("Caster") | {"base": "Base"})
+    body = {"profile": "Caster", "document": document}
+    _, request = preview(client, body)
+
+    if dependency == "base":
+        base.write_text("Hide\n")
+    elif dependency == "output":
+        store._local("Caster").write_text("Hide\n")
+    elif dependency == "price":
+        prices = paths.home() / "prices"
+        prices.mkdir(exist_ok=True)
+        (prices / "fixture.json").write_text("{}")
+    else:
+        data = paths.repoe_dir() / "version.json"
+        data.write_text("{}")
+
+    original = filter_store.PlanCompiler.build
+    builds = []
+
+    def build(self, *args, **kwargs):
+        builds.append(True)
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(filter_store.PlanCompiler, "build", build)
+    response = post(client, "apply", request)
+    assert response.status_code == (409 if dependency in ("base", "output") else 200), response.text
+    assert len(builds) == 1
 
 
 def test_http_preview_holds_and_releases_refresh_token(desk):

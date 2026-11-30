@@ -347,13 +347,15 @@
 .fm-mapping-band > label:last-of-type { grid-area: waystones; }
 .fm-band-presets { grid-area: presets; }
 .fm-band-edges { grid-area: edges; flex-wrap: wrap; }
-.fm-band-edges select { width: auto; min-width: 0; flex: 1; }
+.fm-band-edges select { width: auto; min-width: 0; flex: 1 1 144px; }
+.fm-band-edges [data-mapping="split"] { flex-basis: 105px; }
+.fm-band-edges [data-setup="mapping-suggestion"] { flex-basis: 100%; }
 .fm-band-prices { grid-area: prices; display: grid; gap: 2px; color: var(--soft); }
 .fm-band-prices strong { color: var(--ink); }
 .fm-stack .fm-mapping-band [data-setup="mapping-suggestion"] { border-color: var(--way); color: var(--way); }
 .fm-stack .fm-mapping-band :is(button, input, select) { font-size: 13px; padding: 3px 6px; min-height: 32px; }
-@container app (orientation: portrait) {
-  .fm-stack .fm-band-presets button, .fm-stack .fm-band-edges :is(button, select) { min-width: 44px; min-height: 44px; }
+@media (pointer: coarse) {
+  .fm-stack .fm-mapping-band :is(button, input, select) { min-width: 44px; min-height: 44px; }
 }
 .fm-mapping-band button[aria-pressed="true"] { border-color: var(--way); color: var(--way); }
 .fm-mapping-loot { display: grid; gap: 8px; }

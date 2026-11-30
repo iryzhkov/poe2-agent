@@ -1,12 +1,13 @@
 """Read the build and game choices used by the Desk setup wizards."""
 
 import logging
+from threading import Lock
 
-from .. import economy, loot_policy, mapping_mods, vendor_targets
+from .. import economy, loot_policy, mapping_mods, paths, vendor_targets
 from ..library import WAYSTONE_TIER_OFFSET
 from ..search_goals import game_data
 from ..filter_store import Milestones, build_item_classes, defence_mix
-from ..gamedata import GameData
+from ..gamedata import GameData, game_data_revision
 from ..filters import FilterError
 from ..service import Session
 
@@ -43,6 +44,41 @@ def build_defaults(game):
             "defences": mixes, "unresolvedWeapons": unresolved}
 
 
+class BuildPrefill:
+    """Share the last saved build's gear across setup requests."""
+
+    def __init__(self):
+        self.entry = None
+        self.lock = Lock()
+
+    @staticmethod
+    def identity(game):
+        state = paths.state_dir() / "current.xml"
+        revision = paths.file_revision(state)
+        return (state, revision, paths.pob_dir(), game.dir, game_data_revision(game.dir)) if revision else None
+
+    def peek(self, game):
+        identity = self.identity(game)
+        entry = self.entry
+        if identity is None:
+            return None, False
+        if entry and entry[0] == identity:
+            return entry[1], False
+        return None, True
+
+    def load(self, game):
+        with self.lock:
+            build, pending = self.peek(game)
+            if not pending:
+                return build
+            identity = self.identity(game)
+            build = build_defaults(game)
+            if self.identity(game) == identity:
+                self.entry = identity, build
+                return build
+            return None
+
+
 def price_examples(flow, league, *, live=False):
     categories = ["Currency", "Fragments"] if flow == "mapping" else ["Currency"]
     try:
@@ -56,7 +92,7 @@ def price_examples(flow, league, *, live=False):
     return {"prices": prices, "league": source["league"]}
 
 
-def setup_options(desk, flow, active):
+def setup_options(desk, flow, active, prefill):
     plan = active or {}
     shared = desk.plans.shared_policy()
     result = {"profile": plan.get("name"), "policy": plan.get("policy"), "shared": shared,
@@ -70,7 +106,7 @@ def setup_options(desk, flow, active):
             raise FilterError("Campaign area data is missing. Run poe2 data update, then reopen setup.") from exc
         milestones = Milestones(ladder, plan.get("milestones"))
         campaign = (result["policy"] or {}).get("campaign", {})
-        build = build_defaults(desk.store.game)
+        build, build_pending = prefill.peek(desk.store.game)
         weapons.update(campaign.get("weapons", []))
         if build:
             weapons.update(build["weapons"])
@@ -91,6 +127,7 @@ def setup_options(desk, flow, active):
         result.update(
             newName=new_name,
             build=build,
+            buildPending=build_pending,
             tripleDefence=any(base["itemClass"] in loot_policy.ARMOUR and base["dropLevel"] < loot_policy.MAPS_AREA_LEVEL
                               and (defence_mix(base) or "").count("/") == 2 for base in desk.store.game.bases),
             weaponFamilies={family: sorted(classes) for family, classes in vendor_targets.WEAPON_FAMILIES.items()},

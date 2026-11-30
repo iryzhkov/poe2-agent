@@ -23,12 +23,13 @@ import hashlib
 import json
 import os
 import re
-from functools import cached_property
+from functools import cached_property, lru_cache
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import Any, Callable, Iterable
 
 from . import economy, economy_snapshots, loot_policy, loot_policy_styles, paths
+from .gamedata import game_data_revision
 from .filters import (
     ACTIONS,
     CONDITIONS,
@@ -202,6 +203,16 @@ def defence_mix(base: dict[str, Any]) -> str:
     return "/".join(parts)
 
 
+@lru_cache(maxsize=2)
+def _game_items(directory: Path, revision: tuple) -> GameItems:
+    return GameItems(directory)
+
+
+def game_items() -> GameItems:
+    directory = paths.repoe_dir()
+    return _game_items(directory, game_data_revision(directory))
+
+
 def base_fields(base: dict[str, Any]) -> dict[str, Any]:
     """FilterItem fields that come from the base."""
     return {
@@ -236,8 +247,9 @@ class FilterStore:
         out = []
         for path in sorted(folder.iterdir()):
             if path.is_file():
-                head = path.read_text(encoding="utf-8", errors="replace")[:4000]
-                out.append((path, Filter.parse(head).header_info()))
+                with path.open(encoding="utf-8", errors="replace") as file:
+                    head = file.read(4000)
+                out.append((path, Filter.read_header(head.splitlines())))
         return out
 
     def resolve(self, name: str) -> tuple[Path, str]:
@@ -259,6 +271,12 @@ class FilterStore:
     def load(self, name: str) -> Filter:
         path, _ = self.resolve(name)
         return Filter.parse(path.read_text(encoding="utf-8", errors="replace"))
+
+    def base_options(self) -> dict[str, str]:
+        local = sorted(self.dir.glob("*.filter"), key=lambda path: path.stem.lower())
+        return {**{path.stem: path.stem for path in local},
+                **{f"online:{path.name}": info.get("name", path.name) + " (subscription)"
+                   for path, info in self._online()}}
 
     def list(self) -> dict[str, Any]:
         plans = {plan.get("output"): plan["name"] for plan in PlanStore().all()}
@@ -332,7 +350,7 @@ class FilterStore:
         self._save_history(name, history)
 
     def write(self, name: str, text: str, reason: str, *,
-              expected_hash: str | None = None) -> dict[str, Any] | None:
+              expected_hash: str | None = None, block_count: int | None = None) -> dict[str, Any] | None:
         path = self._local(name)
         if expected_hash is not None:
             try:
@@ -346,7 +364,8 @@ class FilterStore:
         temporary = path.with_name(f".{path.name}.tmp")
         temporary.write_text(text, encoding="utf-8", newline="" if expected_hash is not None else None)
         os.replace(temporary, path)
-        return {"name": path.stem, "path": str(path), "blocks": len(Filter.parse(text).blocks), "reason": reason}
+        return {"name": path.stem, "path": str(path),
+                "blocks": len(Filter.parse(text).blocks) if block_count is None else block_count, "reason": reason}
 
     def history(self, name: str) -> list[dict[str, Any]]:
         return list(reversed(self._history(name)))
@@ -1341,15 +1360,16 @@ class PlanCompiler:
             )
         return out
 
-    def build(self, plan: dict[str, Any], *, write: bool = False) -> tuple[Filter, list[dict[str, Any]], dict[str, Any]]:
+    def build(self, plan: dict[str, Any], *, write: bool = False,
+              bases: dict[str, tuple[Filter, str]] | None = None) -> tuple[Filter, list[dict[str, Any]], dict[str, Any]]:
         self._allow_refresh = write
         self._known_uniques = None
         try:
-            return self._build(plan)
+            return self._build(plan, {} if bases is None else bases)
         finally:
             self._allow_refresh = False
 
-    def _build(self, plan: dict[str, Any]) -> tuple[Filter, list[dict[str, Any]], dict[str, Any]]:
+    def _build(self, plan: dict[str, Any], bases: dict[str, tuple[Filter, str]]) -> tuple[Filter, list[dict[str, Any]], dict[str, Any]]:
         check_plan(plan)
         self._compiled_shared = self.shared_policy() if "policy" in plan else None
         ranges = self.ranges(plan, shared=self._compiled_shared)
@@ -1360,12 +1380,15 @@ class PlanCompiler:
         ]
         if "policy" in plan and (version := paths.active_version()):
             header.append(DATA_VERSION_HEADER + version["id"])
-        if plan.get("base"):
-            base_path, kind = self.store.resolve(plan["base"])
-            base_text = base_path.read_text(encoding="utf-8", errors="replace")
-            if kind == "online":
-                base_text = re.sub(r"\A(#Online Item Filter\n)?(#\w+:[^\n]*\n)+", "", base_text)
-            base = Filter.parse(base_text)
+        base_name = plan.get("base")
+        if base_name:
+            if base_name not in bases:
+                base_path, kind = self.store.resolve(base_name)
+                base_text = base_path.read_text(encoding="utf-8", errors="replace")
+                if kind == "online":
+                    base_text = re.sub(r"\A(#Online Item Filter\n)?(#\w+:[^\n]*\n)+", "", base_text)
+                bases[base_name] = Filter.parse(base_text), kind
+            base, kind = bases[base_name]
             info = base.header_info()
             base_info = {"base": plan["base"], "kind": kind, "version": info.get("version") or info.get("filterVersion")}
             header.append(f"# Base filter: {plan['base']}" + (f" (version {base_info['version']})" if base_info["version"] else ""))
@@ -1413,29 +1436,34 @@ class PlanCompiler:
                 blocks.append(block)
         if blocks:
             blocks[0].leading = header + ["", "# ===== poe2-agent plan rules (checked before the base filter) ====="] + blocks[0].leading[1:]
-        if base.blocks:
-            base.blocks[0].leading = ["", "# ===== base filter ====="] + base.blocks[0].leading
+        self._validation_base = base
+        base_blocks, trailer = base.blocks, base.trailer
+        if base_blocks:
+            first = base_blocks[0]
+            base_blocks = [dataclasses.replace(first, leading=["", "# ===== base filter ====="] + first.leading),
+                           *base_blocks[1:]]
         elif not blocks:
-            base.trailer = header + base.trailer
+            trailer = header + trailer
         self.policy_block_count = len(blocks)
-        compiled = Filter(blocks=blocks + base.blocks, trailer=base.trailer)
+        compiled = Filter(blocks=blocks + base_blocks, trailer=trailer)
         return compiled, ranges, base_info
 
     def compile(self, plan: dict[str, Any], write: bool = True) -> dict[str, Any]:
         return self.compile_built(plan, self.build(plan, write=write), write=write)
 
     def compile_built(self, plan: dict[str, Any], built: tuple, *, write: bool = False,
-                      mapping_coverage: bool = True) -> dict[str, Any]:
+                      mapping_coverage: bool = True, text: str | None = None) -> dict[str, Any]:
         """Check and report on a build while its price and policy sources are available."""
         compiled, ranges, base_info = built
         output = plan.get("output") or plan["name"]
-        text = compiled.render()
+        text = compiled.render() if text is None else text
+        parsed = Filter.parse(text)
         # Unknown keywords count as errors unless the base filter already had them.
-        base = self.store.load(plan["base"]) if plan.get("base") else Filter()
-        problems = write_check(base, text, self.store.problems(Filter.parse(text)))
+        problems = write_check(self._validation_base, parsed, self.store.problems(parsed))
         report: dict[str, Any] = {
             "plan": plan["name"],
             "output": output,
+            "blocks": len(parsed.blocks),
             **base_info,
             "rules": [
                 {
@@ -1500,7 +1528,7 @@ class PlanCompiler:
         if problems:
             raise FilterError(f"The compiled filter has {len(problems)} error(s), first: {problems[0]}")
         if write:
-            report["written"] = self.store.write(output, text, f"compile plan {plan['name']}")
+            report["written"] = self.store.write(output, text, f"compile plan {plan['name']}", block_count=len(parsed.blocks))
             report["inGame"] = (
                 f"Select '{output}' under Options > Game > Item Filter once; after each compile, reload it there."
             )

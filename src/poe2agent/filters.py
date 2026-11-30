@@ -281,9 +281,14 @@ class Filter:
 
     def header_info(self) -> dict[str, str]:
         """Name, version and type lines from the comment header (online and NeverSink filters)."""
-        head = self.blocks[0].leading if self.blocks else self.trailer
+        return self.read_header(self.blocks[0].leading if self.blocks else self.trailer)
+
+    @staticmethod
+    def read_header(lines: list[str]) -> dict[str, str]:
         info: dict[str, str] = {}
-        for line in head[:60]:
+        for line in lines[:60]:
+            if _split_comment(line.strip())[0] in VISIBILITIES:
+                break
             match = re.match(r"^#\s*(name|version|filterVersion|filterType|lastUpdate):(.*)$", line.strip())
             if match:
                 info[match.group(1)] = match.group(2).strip()
@@ -549,11 +554,11 @@ def unknown_keywords(filter_: Filter) -> set[str]:
     return {line.keyword for block in filter_.blocks for line in block.lines if line.keyword not in CONDITIONS and line.keyword not in ACTIONS}
 
 
-def write_check(before: Filter, after_text: str, problems: list[dict[str, Any]]) -> list[str]:
+def write_check(before: Filter, after: Filter | str, problems: list[dict[str, Any]]) -> list[str]:
     """Reasons not to write a filter: errors in the text as it will be saved, or keywords that
     were not in the filter before (a typo in an edit would otherwise only be a warning)."""
     reasons = [problem["message"] for problem in problems if problem["severity"] == "error"]
-    new = sorted(unknown_keywords(Filter.parse(after_text)) - unknown_keywords(before))
+    new = sorted(unknown_keywords(Filter.parse(after) if isinstance(after, str) else after) - unknown_keywords(before))
     reasons += [f"Unknown keyword {keyword!r}; the game would reject the filter." for keyword in new]
     return reasons
 

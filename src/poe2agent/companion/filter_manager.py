@@ -5,8 +5,11 @@ import hashlib
 import json
 import os
 import re
+import time
+from collections import OrderedDict
 from contextlib import contextmanager, suppress
 from datetime import datetime, timezone
+from functools import cached_property
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from uuid import uuid4
@@ -15,16 +18,19 @@ from starlette.exceptions import HTTPException
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
-from .. import loot_policy, loot_policy_schema, loot_policy_styles
-from ..filter_store import FilterStore, Milestones, PlanCompiler, PlanStore, _check_name, _name_stem, new_plan
+from .. import economy, economy_snapshots, loot_policy, loot_policy_schema, loot_policy_styles, paths
+from ..filter_store import FilterStore, Milestones, PlanCompiler, PlanStore, _check_name, _name_stem, game_items, new_plan
 from ..filters import FilterError
+from ..gamedata import REPOE_FILES
 from ..library import MAX_WAYSTONE_TIER
 from ..mapping_mods import CompileError
 from .filter_auth import FilterWriteAuth
 from .filter_preview import checked_output, compile_change
-from .filter_setup import keep_preview, price_examples, setup_options
+from .filter_setup import BuildPrefill, keep_preview, price_examples, setup_options
 
 HISTORY_LIMIT = 10
+PREVIEW_CACHE_LIMIT = 8
+PREVIEW_CACHE_SECONDS = 300
 PRESETS = {"storm-caster": "Storm caster", "mapping": "Mapping"}
 PREFIX = "/api/filter"
 
@@ -125,11 +131,25 @@ def _file_hash(path):
         return None
 
 
+def _compile_dependencies():
+    repoe, pob = paths.repoe_dir(), paths.pob_dir()
+    history = economy_snapshots.db_path()
+    files = [paths.registry_file(), *(repoe / name for name in REPOE_FILES),
+             repoe / "version.json", pob / "src" / "Data" / "WorldAreas.lua",
+             paths.home() / "loot-unique-catalogue.json", history, history.with_name(history.name + "-wal"),
+             *sorted(economy._cache_dir().glob("*.json"))]
+    return datetime.now(timezone.utc).date(), tuple((path, paths.file_revision(path)) for path in files)
+
+
+def _preview_request(body, mode):
+    return mode, json.dumps({key: value for key, value in body.items() if key != "token"}, sort_keys=True)
+
+
 class FilterManager:
     def __init__(self, stage):
         self.stage = stage
         self.plans = PlanStore()
-        self.store = FilterStore(defer_pruning=True)
+        self.store = FilterStore(game=game_items(), defer_pruning=True)
 
     def profile(self, name):
         if not isinstance(name, str):
@@ -161,10 +181,12 @@ class FilterManager:
             message = exc.detail if isinstance(exc, HTTPException) else str(exc)
             raise FieldError([{"path": ["newName"], "message": message}]) from exc
 
+    @cached_property
+    def base_filters(self):
+        return self.store.base_options()
+
     def base_options(self):
-        listing = self.store.list()
-        return {**{row["name"]: row["name"] for row in listing["local"]},
-                **{"online:" + row["id"]: row["name"] + " (subscription)" for row in listing["online"]}}
+        return self.base_filters
 
     def choose_base(self, body):
         options = self.base_options()
@@ -260,6 +282,7 @@ class FilterManager:
         return {shared, self.history_path(name), *profiles}
 
     def prepare(self, body, mode, *, details=True):
+        self.store.game = game_items()
         supplied = body.get("profile")
         if supplied is not None and not isinstance(supplied, str):
             raise FilterError("A profile name is required.")
@@ -342,6 +365,7 @@ class FilterManager:
                     raise
         reports, writes = [], {}
         output_keys = set()
+        bases = {}
         for before in profiles:
             proposed = updates.get(before["name"])
             after = {**before, "policy": proposed[1]} if proposed else before
@@ -353,20 +377,23 @@ class FilterManager:
             output_keys.add(path.name.casefold())
             inputs.setdefault(path, _file_hash(path))
             if after.get("base"):
-                base, _ = self.store.resolve(after["base"])
+                base, kind = self.store.resolve(after["base"])
+                bases[after["base"]] = base, kind
                 inputs.setdefault(base, _file_hash(base))
             output = after.get("output") or after["name"]
             try:
                 if details:
-                    report, compiled = compile_change(self.store, ladder, before, after, old_shared, new_shared,
+                    report, compiled, block_count = compile_change(self.store, ladder, before, after, old_shared, new_shared,
                                                        per_act=mode == "campaign-setup",
                                                        quick_mapping=mode == "mapping-setup")
                     reports.append(report)
                 else:
                     compiler = PlanCompiler(self.store, ladder, shared_policy=new_shared)
                     built = compiler.build(after)
-                    compiler.compile_built(after, built, mapping_coverage=mode not in ("campaign-setup", "mapping-setup"))
                     compiled = built[0].render()
+                    report = compiler.compile_built(after, built, text=compiled,
+                                                    mapping_coverage=mode not in ("campaign-setup", "mapping-setup"))
+                    block_count = report["blocks"]
             except FilterError as exc:
                 if mode in ("campaign-setup", "mapping-setup"):
                     prefix = ("profile",) if mode == "mapping-setup" and proposed else ()
@@ -374,27 +401,33 @@ class FilterManager:
                     if len(issue["path"]) > len(prefix):
                         raise FieldError([issue]) from exc
                 raise
-            writes[path] = (output, compiled)
+            writes[path] = (output, compiled, block_count)
         fingerprint = [updates.get(None), updates.get(name) if name is not None else None,
                        {str(path): digest for path, digest in inputs.items()},
-                       {str(path): compiled for path, (_, compiled) in writes.items()}]
+                       {str(path): compiled for path, (_, compiled, _) in writes.items()}]
         token = hashlib.sha256(json.dumps(fingerprint, sort_keys=True).encode()).hexdigest()
         preview = {"token": token, "profiles": reports}
         if details and mode == "mapping-setup":
             preview["keepSearch"] = keep_preview(new_shared)
-        return preview, scope, name, plan, creating, updates, writes, policy_paths, inputs
+        return preview, scope, name, plan, creating, updates, writes, policy_paths, inputs, bases
 
-    def apply(self, prepared, token):
-        preview, scope, name, plan, creating, updates, writes, policy_paths, inputs = prepared
+    def apply(self, prepared, token, *, cached=False):
+        preview, scope, name, plan, creating, updates, writes, policy_paths, inputs, bases = prepared
         current_paths = self.policy_paths(scope)
         if name is not None:
             current_paths.update(self.policy_paths(name))
         if (token != preview["token"] or current_paths != policy_paths
-                or any(_file_hash(path) != digest for path, digest in inputs.items())):
+                or any(_file_hash(path) != digest for path, digest in inputs.items())
+                or any(self.store.resolve(base) != source for base, source in bases.items())):
+            if cached:
+                return None
             raise HTTPException(409, "The filter or settings changed. Preview the change again.")
+        for path, (output, _, _) in writes.items():
+            if checked_output(self.store, {"output": output}) != path:
+                raise HTTPException(409, "The filter output changed. Preview the change again.")
         if creating:
             self.setup_name(name)
-        backup_dirs = [self.store._backup_dir(output) for output, _ in writes.values()]
+        backup_dirs = [self.store._backup_dir(output) for output, _, _ in writes.values()]
         paths = [*writes]
         for target in updates:
             paths.append(self.plans._path(target) if target else self.plans.dir / self.plans.SHARED_FILE)
@@ -409,9 +442,9 @@ class FilterManager:
                     self.plans.replace_shared_policy(candidate)
                 else:
                     self.plans.save({**(plan or new_plan(target, "empty")), "name": target, "policy": candidate})
-            for output, compiled in writes.values():
-                self.store.write(output, compiled, "compile loot policy from Desk")
-        outputs = [output for output, _ in writes.values()]
+            for output, compiled, block_count in writes.values():
+                self.store.write(output, compiled, "compile loot policy from Desk", block_count=block_count)
+        outputs = [output for output, _, _ in writes.values()]
         for output in outputs:
             with suppress(OSError):
                 self.store.prune_backups(output)
@@ -425,6 +458,23 @@ class FilterManager:
 
 def manager_routes(companion, write, read_body):
     auth = FilterWriteAuth()
+    prefill = BuildPrefill()
+    compiled_previews = OrderedDict()
+
+    def build_preview(desk, body, mode):
+        dependencies = _compile_dependencies()
+        prepared = desk.prepare(body, mode)
+        preview, scope, *rest = prepared
+        with companion.price_previews.lock:
+            if dependencies == _compile_dependencies():
+                token = preview["token"]
+                compiled_previews[token] = (time.monotonic() + PREVIEW_CACHE_SECONDS,
+                                            _preview_request(body, mode), dependencies,
+                                            ({"token": token}, scope, *rest))
+                compiled_previews.move_to_end(token)
+                if len(compiled_previews) > PREVIEW_CACHE_LIMIT:
+                    compiled_previews.popitem(last=False)
+        return preview, scope
 
     def manager():
         return FilterManager(companion.filter_stage)
@@ -441,6 +491,8 @@ def manager_routes(companion, write, read_body):
             if "name" in params:
                 params = {**params, "name": _check_name(params["name"])}
             if method in {"GET", "HEAD"}:
+                if action == "setup-build":
+                    return JSONResponse({"build": await asyncio.to_thread(prefill.load, desk.store.game)})
                 if action in ("setup", "setup-prices"):
                     flow = params["flow"]
                     if flow not in ("campaign", "mapping"):
@@ -450,7 +502,7 @@ def manager_routes(companion, write, read_body):
                     if action == "setup-prices":
                         league = (active or {}).get("league")
                         return JSONResponse(await asyncio.to_thread(price_examples, flow, league, live=True))
-                    return JSONResponse(await asyncio.to_thread(setup_options, desk, flow, active))
+                    return JSONResponse(await asyncio.to_thread(setup_options, desk, flow, active, prefill))
                 if action == "schema":
                     return JSONResponse({
                         "schemas": loot_policy_schema.export_schemas(), "defaults": loot_policy.default_shared_policy(),
@@ -517,6 +569,8 @@ def manager_routes(companion, write, read_body):
             if action == "preview" and method == "DELETE":
                 token = body.get("token")
                 if isinstance(token, str):
+                    with companion.price_previews.lock:
+                        compiled_previews.pop(token, None)
                     companion.price_previews.release(token)
                 return JSONResponse({})
             if action == "preview":
@@ -524,7 +578,7 @@ def manager_routes(companion, write, read_body):
                 profile = body.get("profile") if mode != "mapping-setup" else None
                 companion.price_previews.hold(pending, _name_stem(profile) if isinstance(profile, str) else None)
                 try:
-                    preview, normalized, *_ = await asyncio.to_thread(desk.prepare, body, mode)
+                    preview, normalized = await asyncio.to_thread(build_preview, desk, body, mode)
                     companion.price_previews.hold(preview["token"], normalized)
                     return JSONResponse(preview)
                 finally:
@@ -533,8 +587,22 @@ def manager_routes(companion, write, read_body):
             if not isinstance(token, str):
                 raise HTTPException(409, "Preview the change before applying it.")
             def apply_change():
+                with companion.price_previews.lock:
+                    entry = compiled_previews.get(token)
+                    if entry:
+                        expires, request_key, dependencies, prepared = entry
+                        if expires <= time.monotonic():
+                            compiled_previews.pop(token)
+                        elif request_key == _preview_request(body, mode) and dependencies == _compile_dependencies():
+                            result = desk.apply(prepared, token, cached=True)
+                            if result is not None:
+                                compiled_previews.pop(token)
+                                return result
+                dependencies = _compile_dependencies()
                 prepared = desk.prepare(body, mode, details=False)
                 with companion.price_previews.lock:
+                    if dependencies != _compile_dependencies():
+                        raise HTTPException(409, "Game or price data changed. Preview the change again.")
                     return desk.apply(prepared, token)
 
             result = await asyncio.to_thread(apply_change)
@@ -561,6 +629,7 @@ def manager_routes(companion, write, read_body):
 
     return [
         route("/schema", "schema", ["GET"]),
+        route("/setup/campaign/build", "setup-build", ["GET"]),
         route("/setup/{flow:str}", "setup", ["GET"]),
         route("/setup/{flow:str}/prices", "setup-prices", ["GET"]),
         route("/keep-preview", "keep-preview", ["POST"]),

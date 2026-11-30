@@ -185,9 +185,11 @@ def compile_change(store, ladder, before, after, old_shared, new_shared, *, per_
     """Check both policies against the same drops and return the proposed filter text."""
     old = PlanCompiler(store, ladder, shared_policy=old_shared)
     new = PlanCompiler(store, ladder, shared_policy=new_shared)
-    first, second = old.build(before), new.build(after)
+    bases = {}
+    first, second = old.build(before, bases=bases), new.build(after, bases=bases)
+    new_text = second[0].render()
     full_coverage = not (per_act or quick_mapping)
-    report = new.compile_built(after, second, mapping_coverage=full_coverage)
+    report = new.compile_built(after, second, mapping_coverage=full_coverage, text=new_text)
     bands = list(_sample_bands(before, after, old_shared, new_shared, store.game,
                                ladder if per_act else None, quick_mapping=quick_mapping))
     if quick_mapping:
@@ -228,7 +230,7 @@ def compile_change(store, ladder, before, after, old_shared, new_shared, *, per_
                          "before": left, "after": right, "changed": left != right})
         preview_bands.append({"label": label, "rows": rows})
         offset += len(group)
-    old_text, new_text = first[0].render(), second[0].render()
+    old_text = first[0].render()
     raw = "".join(unified_diff(old_text.splitlines(True), new_text.splitlines(True),
                                fromfile="Before", tofile="After"))
     return {
@@ -240,7 +242,7 @@ def compile_change(store, ladder, before, after, old_shared, new_shared, *, per_
         "warnings": report["warnings"], "priceCache": report.get("priceCache", {}),
         "priceSources": report.get("priceSources", {}), "wantedMods": report.get("wantedMods", []),
         "wantedEntries": report.get("wantedEntries", []),
-    }, new_text
+    }, new_text, report["blocks"]
 
 
 def checked_output(store, plan):

@@ -164,7 +164,27 @@ async function failPreview(wizard, status, payload) {
       relics: { rarities: ["Rare"] } },
   };
   assert.deepEqual(legacyMappingChanges(legacy), ["Tablet rarities", "Relics"]);
-  const legacyInfo = { shared: { mapping: {} } };
+  const legacyInfo = { shared: { mapping: {} }, baseFilter: "Saved base" };
+  assert.deepEqual(legacyMappingChanges({ ...legacy, baseFilter: "Different base", baseProfile: {},
+    profileDocument: { overrides: { mapping: {} } } }, legacyInfo),
+    ["Tablet rarities", "Relics", "Profile overrides", "Base filter"]);
+  assert.deepEqual(legacyMappingChanges({ ...legacy, baseFilter: "Saved base", baseProfile: {},
+    profileDocument: {} }, legacyInfo), ["Tablet rarities", "Relics"]);
+
+  const build = { weapons: ["Wands"], offhand: ["Foci"], defences: ["energy_shield"] };
+  const pendingGear = { target: "new", step: 0, playStyles: [], document: { campaign: {
+    weapons: [], offhand: [], defence: [{ allow: [] }],
+  } } };
+  const prefillWizard = { draft: pendingGear, info: { weaponFamilies: { spell: ["Wands"] } } };
+  assert.equal(applySetupBuild(prefillWizard, pendingGear, build), true);
+  assert.equal(pendingGear.document.campaign.weapons[0], "Wands");
+  assert.equal(pendingGear.document.campaign.defence[0].allow[0], "energy_shield");
+  pendingGear.weaponsEdited = true;
+  assert.equal(applySetupBuild(prefillWizard, pendingGear, build), false);
+  pendingGear.weaponsEdited = false;
+  pendingGear.armourEdited = true;
+  assert.equal(applySetupBuild(prefillWizard, pendingGear, build), false);
+  assert.equal(applySetupBuild({ ...prefillWizard, draft: {} }, pendingGear, build), false);
   const discarded = { info: legacyInfo, legacyMapping: structuredClone(legacy) };
   resolveLegacyMapping(discarded, false);
   assert.match(discarded.mappingNotice, /Discarded the old mapping draft/);

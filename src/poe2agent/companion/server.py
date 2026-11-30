@@ -28,7 +28,8 @@ from starlette.responses import FileResponse, JSONResponse, Response, StreamingR
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from .. import economy_snapshots
+from .. import economy_snapshots, loot_policy
+from ..library import MAX_WAYSTONE_TIER
 from ..filter_store import PlanStore
 from .. import (bulk_items, filter_watchdog, item_check, mapping_mods, paths, search_goals, search_plan, settings,
                stash_bands, study_queue, trade_study, vendor, vendor_targets)
@@ -400,9 +401,11 @@ class Companion:
     def mapping_spell_minimum(self) -> int:
         if not self.tracker.mapping():
             return 0
-        from ..filter_store import PlanStore
-
-        return PlanStore().shared_policy().get("mapping", {}).get("spell_levels", 0)
+        mapping = PlanStore().shared_policy().get("mapping", {})
+        tier = maps_view.tier(self.tracker.mapping_area_level())
+        if tier is not None:
+            mapping = loot_policy.mapping_settings_at(mapping, min(tier, MAX_WAYSTONE_TIER))
+        return mapping.get("spell_levels", 0)
 
     def current_vendor_search(self) -> vendor_targets.TargetSearch | None:
         """The vendor search (vendor_targets: the class's picks, or the profile's search) during a run

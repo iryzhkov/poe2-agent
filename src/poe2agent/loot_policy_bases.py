@@ -8,7 +8,8 @@ from statistics import mean
 
 from . import loot_policy as policy
 from .filters import FilterError
-from .gamedata import GameData, clean_text
+from .gamedata import clean_text
+from .search_goals import game_data
 from .library import WAYSTONE_TIER_OFFSET
 
 ARMOUR_KEYS = ("armour", "evasion", "energyShield")
@@ -48,7 +49,7 @@ def computed_bases(game, wanted_implicits: list[str], additions=()) -> dict[str,
     """Pick one base per defence mix or implicit family, or the highest weapon damage."""
     if game is None:
         return {}
-    data = GameData(game.dir)
+    data = game_data(game.dir)
     try:
         raw = {item.get("name"): item for item in data.bases.values()}
         mods = data.mods
@@ -137,7 +138,7 @@ def crafting_rules(config: dict, campaign: dict, game, resolve) -> list[dict]:
 def reroll_rules(config: list[dict], resolve, game) -> tuple[list[dict], list[dict]]:
     rules, hides = [], []
     try:
-        modifiers = GameData(game.dir).mods if game is not None else {}
+        modifiers = game_data(game.dir).mods if game is not None else {}
     except FileNotFoundError:
         modifiers = {}
     for index, entry in enumerate(config):

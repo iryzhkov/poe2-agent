@@ -60,7 +60,10 @@ def test_campaign_setup_copies_loaded_gear_and_applies_through_guards(desk, monk
     current.parent.mkdir(parents=True)
     current.write_text('<PathOfBuilding buildName="Campaign fixture"/>')
 
+    reads = []
+
     def items(session, command):
+        reads.append(command)
         assert command == "items"
         assert session.state_file == current
         return {"items": equipped}
@@ -68,6 +71,22 @@ def test_campaign_setup_copies_loaded_gear_and_applies_through_guards(desk, monk
     monkeypatch.setattr(filter_setup.Session, "call", items)
     options = client.get(API + "setup/campaign").json()
     assert options["profile"] is None
+    assert options["build"] is None and options["buildPending"]
+    prefill = client.get(API + "setup/campaign/build")
+    assert prefill.status_code == 200
+    options = client.get(API + "setup/campaign").json()
+    assert not options["buildPending"] and prefill.json()["build"] == options["build"]
+    assert reads == ["items"]
+    assert client.get(API + "setup/campaign/build").json() == prefill.json()
+    assert reads == ["items"]
+    current.write_text('<PathOfBuilding buildName="Other campaign fixture"/>')
+    assert client.get(API + "setup/campaign").json()["buildPending"]
+    assert client.get(API + "setup/campaign/build").json() == prefill.json()
+    assert reads == ["items", "items"]
+    (paths.repoe_dir() / "version.json").write_text("{}")
+    assert client.get(API + "setup/campaign").json()["buildPending"]
+    assert client.get(API + "setup/campaign/build").json() == prefill.json()
+    assert reads == ["items", "items", "items"]
     assert options["build"] == {"weapons": ["Wands"], "offhand": ["Foci"], "defences": ["armour"],
                                 "unresolvedWeapons": []}
     campaign = {key: options["build"][key] for key in ("weapons", "offhand")}
@@ -406,6 +425,11 @@ def test_campaign_vendor_ignores_shared_mapping_spell_minimum(desk, monkeypatch)
     monkeypatch.setattr(companion.tracker, "mapping", lambda: True)
     assert companion.mapping_spell_minimum() == 3
 
+    shared["mapping"]["bands"] = [{"from": 14, "to": 16, "overrides": {"spell_levels": 5}}]
+    PlanStore().replace_shared_policy(shared)
+    monkeypatch.setattr(companion.tracker, "mapping_area_level", lambda: 78)
+    assert companion.mapping_spell_minimum() == 5
+
 
 def test_mapping_band_waystones_and_search_share_cutoffs():
     shared = loot_policy.default_shared_policy()
@@ -546,10 +570,10 @@ def test_mapping_setup_keep_search_and_atomic_profile_override(desk, monkeypatch
     assert post(client, "apply", apply, {}).status_code == 401
     write = FilterStore.write
 
-    def fail_second(self, name, text, reason):
+    def fail_second(self, name, text, reason, **kwargs):
         if name == "Second mapper":
             raise OSError("output failure")
-        return write(self, name, text, reason)
+        return write(self, name, text, reason, **kwargs)
 
     with monkeypatch.context() as patch:
         patch.setattr(FilterStore, "write", fail_second)
