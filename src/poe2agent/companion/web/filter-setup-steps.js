@@ -58,15 +58,15 @@ const deskIcons = {
   spell: "m4 20 12-12m0-6v4m2 2h4m-3-5 2-2M4 9v4m-2-2h4",
   bow: "M4 4c10-1 16 5 16 16L4 4Zm1 15L19 5m-5 0h5v5",
   crossbow: "m4 4 16 16M4 4q1 12 12 12M4 4q12 1 12 12m-2 1 5-5m-2 7 3-3M6 19 19 6m-5 0h5v5",
-  staff: "M5 22 16 8m0 0c-4 1-5-3-2-4-1-2 3-4 4-1 3-1 5 2 3 4-1 2-3 2-5 1Z",
+  staff: "M8 22V8a5 5 0 0 1 10 0v2m-3-2a2 2 0 0 0-4 0v14M7 22h5",
   wand: "m4 21 13-15m-1-3v3m3 3h3M9 5v4m-2-2h4",
-  sceptre: "m6 21 9-12m-5 1 6 5m-4-9 4-4 6 4-4 5-6-5Z",
-  mace: "m4 22 10-12m-2-2 4-6 5 3 1 4-5 5-5-6Zm2-2 5 4",
-  axe: "m5 22 12-16m-6-3 3 1 3-1 5 4-4 7-4-2-1-5-2-4Z",
-  dagger: "m5 21 5-5m-3-3 5 5m-3-3 4-7 8-5-2 8-8 6",
+  sceptre: "M12 22v-9m-3 3h6m-5 6h4M7 8a5 5 0 1 0 10 0A5 5 0 0 0 7 8Zm5-5v10M7 8h10",
+  mace: "m4 22 9-10m-3-1 1-6 3-2 1-2 2 2 4 1v3l2 2-2 2-1 3-5 1-5-4Zm3-3 5 4M4 18l3 3",
+  axe: "m5 22 10-13m-2-2 1-4 3 2 5 1-2 5-4 5-4-4 3-3m-4 7 2 2",
+  dagger: "m5 21 5-5m-4-3 7 6m-3-4 2-7 9-5-4 9-5 5m-1-2 7-9",
   claw: "M4 20 7 13l5 1 2 4-7 4m0-9 2-7 4-3-2 7-1 4m3 0 4-8 4-2-3 7-3 5",
-  flail: "m4 22 8-9m0 0 1-4 4-2m-1-2 2-3 3 1 2 4-3 3-4-2Z",
-  spear: "m3 22 13-14m-2-1 7-5-1 7-5 2Z",
+  flail: "m3 22 7-8m-2-2 4 4m-2-3q0-5 5-5m-1-1a4 4 0 1 0 8 0 4 4 0 0 0-8 0Zm4-4V1m4 6h2m-6 4v2",
+  spear: "M12 23V11M8 12h8m-4-11 4 8-4 3-4-3 4-8Zm0 3v7",
   quarterstaff: "M4 21 20 3m-18 16 4 4M18 1l4 4M7 16l2 2M15 7l2 2",
   talisman: "M8 6 6 2l6 2 6-2-2 4 3 4-2 8-5 4-5-4-2-8 3-4m0 5 2 1m4 0 2-1m-5 6h2",
   buckler: "M12 3 18 5l3 5-1 6-4 4-4 1-5-2-4-5 1-6 3-4 5-1Zm0 6 3 3-3 3-3-3Z",
@@ -105,12 +105,27 @@ const setupWeaponIcons = {
   Foci: "focus", Shields: "shield", Bucklers: "buckler", Quivers: "quiver",
 };
 const setupGearCombinations = [
-  ["Wand + Focus", "Wands", "Foci"], ["Staff", "Staves"], ["Sceptre + Shield", "Sceptres", "Shields"],
-  ["Bow + Quiver", "Bows", "Quivers"], ["Crossbow", "Crossbows"], ["Quarterstaff", "Quarterstaves"],
-  ["Spear + Shield", "Spears", "Shields"], ["Mace + Shield", "One Hand Maces", "Shields"],
-  ["Two-handed mace", "Two Hand Maces"],
+  ["Wand + Focus", "Wands", "Foci", ["energy_shield"]],
+  ["Staff", "Staves", null, ["energy_shield"]],
+  ["Sceptre + Shield", "Sceptres", "Shields", ["armour", "energy_shield"]],
+  ["Bow + Quiver", "Bows", "Quivers", ["evasion"]],
+  ["Crossbow", "Crossbows", null, ["armour", "evasion"]],
+  ["Quarterstaff", "Quarterstaves", null, ["evasion", "energy_shield"]],
+  ["Spear + Shield", "Spears", "Shields", ["armour", "evasion"]],
+  ["Mace + Shield", "One Hand Maces", "Shields", ["armour"]],
+  ["Two-handed mace", "Two Hand Maces", null, ["armour"]],
 ];
 const setupDefenceSelection = mixes => new Set(mixes.flatMap(mix => mix.split("/")));
+
+function setupCombinationSelected(campaign, [, weapon, offhand]) {
+  return campaign.weapons.length === 1 && campaign.weapons[0] === weapon &&
+    (offhand ? campaign.offhand.length === 1 && campaign.offhand[0] === offhand : campaign.offhand.length === 0);
+}
+
+function setupDefenceColumn(rows, type) {
+  const selected = rows.filter(row => setupDefenceSelection(row.allow).has(type)).length;
+  return selected === 0 ? "false" : selected === rows.length ? "true" : "mixed";
+}
 
 function setupDefenceMixes(picked) {
   const mixes = [""];
@@ -150,8 +165,11 @@ function setupCampaignMarkup(wizard, editor) {
       <h4>${deskIcon("armour")}Armour by act</h4>
       <p class="fm-help">Magic and rare bases. Selecting two defences also shows their hybrid.</p>
       <table class="fm-defence-grid">
-        <thead><tr><th scope="col">Act</th>${setupDefences.map(([, label, icon]) =>
-          `<th scope="col">${deskIcon(icon)}${label}</th>`).join("")}<th scope="col">Copy</th></tr></thead>
+        <thead><tr><th scope="col">Act</th>${setupDefences.map(([type, label, icon]) =>
+          `<th scope="col">${deskIcon(icon)}${label}
+            <button type="button" data-setup="all-act-defence" data-defence-column="${type}"
+              aria-label="${label} for all acts" aria-pressed="${setupDefenceColumn(campaign.defence, type)}">All acts</button>
+          </th>`).join("")}<th scope="col">Copy</th></tr></thead>
         <tbody>${campaign.defence.map(({ allow }, index) => {
           const act = setupActLabel(info.acts[index]);
           const picked = setupDefenceSelection(allow);
@@ -167,9 +185,13 @@ function setupCampaignMarkup(wizard, editor) {
     <section class="fm-quick-section">
       <h4>${deskIcon("weapon")}Weapons and off-hand</h4>
       <div class="fm-gear-combinations" role="group" aria-label="Weapon combinations">
-        ${setupGearCombinations.map(([label, weapon], index) => info.weapons.includes(weapon) ?
-          `<button type="button" data-setup="gear-combination" data-combination="${index}">
-            ${deskIcon(setupWeaponIcons[weapon])}${label}</button>` : "").join("")}
+        ${setupGearCombinations.map((combination, index) => {
+          const [label, weapon] = combination;
+          return info.weapons.includes(weapon) ?
+            `<button type="button" data-setup="gear-combination" data-combination="${index}"
+              aria-pressed="${setupCombinationSelected(campaign, combination)}">
+              ${deskIcon(setupWeaponIcons[weapon])}${label}</button>` : "";
+        }).join("")}
       </div>
       ${setupGearChips(editor, "weapons", "Spell weapons", info.weapons.filter(name => spell.includes(name)), {})}
       ${setupGearChips(editor, "weapons", "Attack weapons", info.weapons.filter(name => !spell.includes(name)), {})}
@@ -202,9 +224,18 @@ function setupCampaignReview(wizard) {
     campaign.weapons.some(name => !spell.includes(name)) ? "Physical damage and attack skill levels" : ""].filter(Boolean);
   const row = (icon, label, value) => `<li>${deskIcon(icon)}<div><strong>${label}</strong><p>${esc(value)}</p></div></li>`;
   const name = draft.target === "active" ? draft.profile : draft.newName;
+  const emptyActs = campaign.defence.flatMap(({ allow }, index) => allow.length ? [] : [setupActLabel(info.acts[index])]);
+  const warnings = [
+    ...(!campaign.weapons.length ? ["No weapons chosen: weapon drops will not be highlighted."] : []),
+    ...(emptyActs.length ? ["No armour type selected for " + emptyActs.join(", ") + ". Armour bases can be hidden in those acts."] : []),
+  ];
   return `<h4>${esc(preview?.profiles[0]?.plan || name)}</h4>
+    ${warnings.length ? `<div class="fm-review-warnings">
+      ${warnings.map(message => `<p>${deskIcon("warning")}${esc(message)}</p>`).join("")}
+      <button type="button" data-setup="back">Edit gear selections</button>
+    </div>` : ""}
     <ul class="fm-review-categories">
-      ${row("weapon", "Magic and rare weapons", gear.join(", ") || "No classes selected")}
+      ${gear.length ? row("weapon", "Magic and rare weapons and off-hand", gear.join(", ")) : ""}
       ${families.length ? row("spell", "Weapon affix highlights", families.join(" · ") +
         ". Magic weapons can highlight on the ground. Rare drops are unidentified. Check the shop search or identify the rare to see its affixes.") : ""}
       ${row("craft", "Salvage gear", campaign.crafting.action === "hide" ? "Hidden" : "White and magic gear with quality or sockets")}

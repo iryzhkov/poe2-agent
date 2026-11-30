@@ -18,6 +18,18 @@ from test_filter_manager import API, PIN, create, desk, post, preview  # noqa: F
 from test_filters import game, ladder, store  # noqa: F401
 
 
+def test_campaign_setup_explains_missing_area_data(desk, monkeypatch):
+    client, companion = desk
+
+    def missing_ladder():
+        raise FileNotFoundError("/missing/WorldAreas.lua")
+
+    monkeypatch.setattr(companion.filter_stage, "ladder", missing_ladder)
+    response = client.get(API + "setup/campaign")
+    assert response.status_code == 422
+    assert response.json()["error"] == "Campaign area data is missing. Run poe2 data update, then reopen setup."
+
+
 def test_campaign_setup_prefers_neversink_campaign_as_its_automatic_base(desk):
     client, _ = desk
     folder = paths.filter_dir()

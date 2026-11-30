@@ -19,15 +19,21 @@ def campaign(page, expect):
     page.get_by_role("button", name="New campaign profile", exact=True).click()
     setup.get_by_label("Profile name").fill("Act practice")
     expect(setup.get_by_label("Base filter")).to_have_count(0)
-    setup.get_by_label("Act 1 Armour", exact=True).check()
-    setup.get_by_label("Act 1 Energy Shield", exact=True).check()
-    setup.get_by_role("button", name="Copy previous act armour to Act 2").click()
     setup.get_by_role("switch", name="Show white and magic gear with quality or sockets").uncheck()
     expect(setup.get_by_role("heading", name="Weapons and off-hand")).to_be_visible()
     expect(setup.get_by_label("Focus", exact=True)).to_be_checked()
     setup.get_by_role("button", name="Bow + Quiver", exact=True).click()
     expect(setup.get_by_label("Focus", exact=True)).not_to_be_checked()
     expect(setup.get_by_label("Quiver", exact=True)).to_be_checked()
+    expect(setup.get_by_role("button", name="Bow + Quiver", exact=True)).to_have_attribute("aria-pressed", "true")
+    expect(setup.get_by_label("Act 1 Evasion", exact=True)).to_be_checked()
+    expect(setup.get_by_label("Act 2 Evasion", exact=True)).to_be_checked()
+    all_armour = setup.get_by_role("button", name="Armour for all acts", exact=True)
+    all_armour.click()
+    expect(setup.get_by_label("Act 2 Armour", exact=True)).to_be_checked()
+    all_armour.click()
+    expect(setup.get_by_label("Act 2 Armour", exact=True)).not_to_be_checked()
+    all_armour.click()
     setup.get_by_role("button", name="Finish later").click()
 
     page.reload()
@@ -108,7 +114,8 @@ def main():
                         assert document["campaign"]["weapons"] == ["Bows"]
                         assert document["campaign"]["offhand"] == ["Quivers"]
                         assert document["campaign"]["defence"][1]["allow"] == document["campaign"]["defence"][0]["allow"]
-                        assert "armour/energy_shield" in document["campaign"]["defence"][0]["allow"]
+                        assert all(row["allow"] == ["armour", "evasion", "armour/evasion"]
+                                   for row in document["campaign"]["defence"])
                         assert document["campaign"]["crafting"]["action"] == "hide"
                         assert "baseFilter" not in route.request.post_data_json
                         assert document["wanted"] == [{"class": "Wands", "to": "act:3"}]

@@ -60,6 +60,23 @@ async function failPreview(wizard, status, payload) {
   await failPreview(campaign, 409, { error: "The saved settings changed.", code: "stale-base" });
   assert.match(root.innerHTML, /data-setup="rebase"/);
 
+  const oldCampaign = { root, info: { ...example.info, build: null, defenceByAct: [] } };
+  createSetupDraft(oldCampaign, "campaign");
+  const old = oldCampaign.draft;
+  assert.ok(old.document.campaign.defence.every(row => row.allow.length === 0));
+  assert.equal(old.document.campaign.weapons.length, 0);
+  assert.equal(old.document.campaign.offhand.length, 0);
+  old.target = "active";
+  old.baseProfile = { campaign: {} };
+  delete old.gearDefaultsVersion;
+  Object.assign(old.document.campaign, { weapons: ["Wands"], offhand: ["Foci"] });
+  old.initialDocument = structuredClone(old.document);
+  restoreSetupDraft(oldCampaign, old);
+  const rebased = setupCampaignDocument(oldCampaign, { campaign: { rares: { action: "hide" } } });
+  const oldChanges = setupRebaseChanges(old.initialDocument, old.document, rebased);
+  assert.ok(oldChanges.some(change => change.path.join(".") === "campaign.weapons" && change.draft[0] === "Wands"));
+  assert.ok(oldChanges.some(change => change.path.join(".") === "campaign.offhand" && change.draft[0] === "Foci"));
+
   const base = {
     selection: "first",
     reselected: "original",

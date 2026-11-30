@@ -493,10 +493,11 @@ filter. Generated rules have `generated: true` in the compile report and are reb
 
 Choose **Desk → New campaign profile**. Name the profile, pick defences for each act,
 and choose weapon and off-hand classes. Two defences also include their hybrid.
-Use **Copy** to repeat the previous act's selection. A weapon combination such as
-**Bow + Quiver** replaces both slots, and you can adjust either slot with the class
-chips. A loaded Path of Building character can prefill its equipped classes.
-Otherwise both slots start empty. The salvage switch controls white and magic
+Use **Copy** to repeat the previous act's selection and **All acts** to set or clear
+a defence column. A weapon combination such as **Bow + Quiver** replaces both
+slots and sets the matching defences for every act. You can adjust the slots
+and armour afterwards. A loaded Path of Building character can prefill its
+equipped gear. Otherwise weapons, off-hand and armour start empty. The salvage switch controls white and magic
 gear with quality or sockets. **More options** includes other rares, currency
 tiers, wanted drops and updating the active profile.
 

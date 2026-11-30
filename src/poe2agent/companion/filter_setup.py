@@ -5,6 +5,7 @@ import logging
 from .. import economy, loot_policy, mapping_mods, vendor_targets
 from ..filter_store import Milestones, build_item_classes, defence_mix
 from ..gamedata import GameData
+from ..filters import FilterError
 from ..service import Session
 
 logger = logging.getLogger(__name__)
@@ -60,7 +61,10 @@ def setup_options(desk, flow, active):
               **price_examples(flow, plan.get("league"))}
     if flow == "campaign":
         weapons = set().union(*(classes for kind, classes in vendor_targets.KINDS if kind.endswith("weapons")))
-        ladder = desk.stage.ladder()
+        try:
+            ladder = desk.stage.ladder()
+        except FileNotFoundError as exc:
+            raise FilterError("Campaign area data is missing. Run poe2 data update, then reopen setup.") from exc
         milestones = Milestones(ladder, plan.get("milestones"))
         campaign = (result["policy"] or {}).get("campaign", {})
         build = build_defaults(desk.store.game)

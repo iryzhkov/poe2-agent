@@ -43,17 +43,15 @@ function setupCampaignDocument(wizard, active) {
     return {
       ...(index ? { from: start } : {}),
       to: acts[index + 1] ? setupActStart(acts[index + 1]) : "maps",
-      allow: setupDefenceMixes(setupDefenceSelection(defence || (active ? info.defenceByAct?.[index] : undefined) ||
-        info.defaults.defence[index ? 1 : 0].allow)),
+      allow: setupDefenceMixes(setupDefenceSelection(defence || (active ? info.defenceByAct?.[index] : undefined) || [])),
     };
   });
   document.campaign = { ...info.defaults, rares: recommended, ...previous, defence: windows };
   setQuickCampaignDefaults(document.campaign);
   document.wanted ??= [];
-  if (!active || draft.buildMode === "loaded") {
-    document.campaign.weapons = structuredClone(draft.buildMode === "loaded" ? draft.build.weapons : []);
-    document.campaign.offhand = structuredClone(draft.buildMode === "loaded" ? draft.build.offhand : []);
-  }
+  const gear = draft.buildMode === "loaded" ? draft.build : previous;
+  document.campaign.weapons = structuredClone(gear.weapons || []);
+  document.campaign.offhand = structuredClone(gear.offhand || []);
   return document;
 }
 
@@ -82,9 +80,11 @@ function createSetupDraft(wizard, flow) {
     draft.target = "new";
     draft.newName = info.newName || "Campaign";
     draft.quickSetup = true;
+    draft.gearDefaultsVersion = 2;
     draft.baseFilter = info.baseFilter || "";
     draft.build = info.build;
-    draft.buildMode = info.build?.weapons.length || info.build?.offhand.length ? "loaded" : "manual";
+    draft.buildMode = info.build?.weapons.length || info.build?.offhand.length || info.build?.defences.length ?
+      "loaded" : "manual";
     draft.document = setupCampaignDocument(wizard, null);
   } else {
     draft.baseShared = info.shared;
@@ -100,16 +100,14 @@ function restoreSetupDraft(wizard, saved) {
   wizard.draft = saved;
   if (setupProfileOverrides(saved)) saved.profileDocument ??= structuredClone(saved.baseProfile);
   if (saved.flow === "campaign" && !saved.quickSetup) {
-    for (const document of [saved.document, saved.initialDocument]) {
-      if (!document?.campaign) continue;
-      setQuickCampaignDefaults(document.campaign);
-      for (const row of document.campaign.defence) {
-        row.allow = setupDefenceMixes(setupDefenceSelection(row.allow));
-      }
+    const campaign = saved.document.campaign;
+    setQuickCampaignDefaults(campaign);
+    for (const row of campaign.defence) {
+      row.allow = setupDefenceMixes(setupDefenceSelection(row.allow));
     }
     saved.quickSetup = true;
   }
-  if (saved.initialDocument) return;
+  if (saved.initialDocument && (saved.flow !== "campaign" || saved.gearDefaultsVersion === 2)) return;
   if (saved.flow === "mapping") {
     saved.initialDocument = setupMappingDocument(saved.baseShared);
   } else {
@@ -125,7 +123,10 @@ function restoreSetupDraft(wizard, saved) {
         (active.campaign?.defence?.length ? [] : null));
     }
     saved.initialDocument = setupCampaignDocument({ info, draft: { ...saved, buildMode: "manual" } }, active);
-    if (!saved.build?.weapons.length) saved.buildMode = "manual";
+    saved.gearDefaultsVersion = 2;
+    if (!saved.build?.weapons.length && !saved.build?.offhand.length && !saved.build?.defences.length) {
+      saved.buildMode = "manual";
+    }
   }
 }
 
@@ -388,6 +389,13 @@ function drawSetup(wizard, focus = false) {
   if (wizard.pin) root.querySelector('input[name="pin"]').focus();
 }
 
+function updateSetupDefenceColumns(wizard) {
+  const defence = wizard.draft.document.campaign.defence;
+  for (const button of wizard.root.querySelectorAll("[data-defence-column]")) {
+    button.setAttribute("aria-pressed", setupDefenceColumn(defence, button.dataset.defenceColumn));
+  }
+}
+
 function setupInput(wizard, event) {
   const input = event.target;
   if (!wizard.draft || wizard.busy || wizard.rebase) return;
@@ -411,6 +419,7 @@ function setupInput(wizard, event) {
     if (input.checked) picked.add(input.value);
     else picked.delete(input.value);
     window.allow = setupDefenceMixes(picked);
+    updateSetupDefenceColumns(wizard);
     saveSetupDraft(wizard);
     return;
   }
@@ -429,6 +438,11 @@ function setupInput(wizard, event) {
       const key = path.at(-1);
       const values = parent[key] ?? filterGet(editor.defaults, path) ?? [];
       parent[key] = input.checked ? [...new Set([...values, option])] : values.filter(value => value !== option);
+      if (path[0] === "campaign" && ["weapons", "offhand"].includes(key)) {
+        for (const button of wizard.root.querySelectorAll("[data-combination]")) {
+          button.setAttribute("aria-pressed", setupCombinationSelected(parent, setupGearCombinations[button.dataset.combination]));
+        }
+      }
     }
   } else {
     filterDeskInput(editor, event);
@@ -618,12 +632,31 @@ async function setupClick(wizard, event) {
   if (action === "apply") return applySetup(wizard);
   if (action === "gear-combination") {
     const index = Number(button.dataset.combination);
-    const [, weapon, offhand] = setupGearCombinations[index];
-    draft.document.campaign.weapons = [weapon];
-    draft.document.campaign.offhand = offhand ? [offhand] : [];
+    const [, weapon, offhand, types] = setupGearCombinations[index];
+    const campaign = draft.document.campaign;
+    campaign.weapons = [weapon];
+    campaign.offhand = offhand ? [offhand] : [];
+    for (const row of campaign.defence) row.allow = setupDefenceMixes(new Set(types));
     saveSetupDraft(wizard);
     drawSetup(wizard);
     root.querySelector('[data-combination="' + index + '"]').focus({ preventScroll: true });
+    return;
+  }
+  if (action === "all-act-defence") {
+    const type = button.dataset.defenceColumn;
+    const defence = draft.document.campaign.defence;
+    const clear = setupDefenceColumn(defence, type) === "true";
+    for (const row of defence) {
+      const picked = setupDefenceSelection(row.allow);
+      if (clear) picked.delete(type);
+      else picked.add(type);
+      row.allow = setupDefenceMixes(picked);
+    }
+    for (const checkbox of root.querySelectorAll("[data-setup-defence]")) {
+      if (checkbox.value === type) checkbox.checked = !clear;
+    }
+    updateSetupDefenceColumns(wizard);
+    saveSetupDraft(wizard);
     return;
   }
   if (action === "copy-defence") {
@@ -634,6 +667,7 @@ async function setupClick(wizard, event) {
     for (const checkbox of root.querySelectorAll('[data-setup-defence="' + index + '"]')) {
       checkbox.checked = picked.has(checkbox.value);
     }
+    updateSetupDefenceColumns(wizard);
     saveSetupDraft(wizard);
     return;
   }

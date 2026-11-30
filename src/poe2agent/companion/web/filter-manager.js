@@ -33,11 +33,12 @@ function filterProfilePath(profile) {
 }
 
 async function refreshFilterDesk(desk, created = null) {
+  if (!desk.list) return;
   const refresh = desk.refresh = (desk.refresh || 0) + 1;
   if (created) {
     desk.readyProfile = created.name;
     desk.list = { ...desk.list, profiles: [created, ...desk.list.profiles.filter(row => row.name !== created.name)] };
-    if (desk.view === "list") drawFilterDesk(desk);
+    if (desk.view === "list" && !desk.dialog && !desk.busy) drawFilterDesk(desk);
   }
   try {
     const next = await filterRequest("profiles");
