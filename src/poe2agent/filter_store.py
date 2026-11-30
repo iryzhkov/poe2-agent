@@ -1009,13 +1009,25 @@ def rule_block(rule: dict[str, Any], start: int | None, end: int | None) -> Bloc
 
 
 def plan_rules(plan: dict, milestones: Milestones, shared: dict | None = None, *, game=None, catalogue=None) -> list[dict]:
-    """Custom rules first, followed by the generated rules for any campaign policy."""
+    """Keep protected quest drops first, then custom rules and other generated rules."""
     rules = list(plan.get("rules", []))
     if "policy" in plan:
         effective = loot_policy.effective_policy(
             plan["policy"], PlanStore().shared_policy() if shared is None else shared
         )
-        rules.extend(loot_policy.rules_for(effective, milestones.level, catalogue, game))
+        riverbank = [area for area in milestones.ladder.campaign if area.level == 1]
+        opening = (1 if len(riverbank) == 1 and riverbank[0].key == "G1_1"
+                   and "Riverbank" in riverbank[0].name else None)
+        generated = loot_policy.rules_for(effective, milestones.level, catalogue, game, riverbank_level=opening)
+        if opening and "campaign" in effective:
+            rules = [
+                rule if rule.get("action", "show") == "show" else
+                {**rule, "from": max(2, milestones.level(rule.get("from")) or 1)}
+                for rule in rules if rule.get("action", "show") == "show"
+                or (milestones.level(rule.get("to")) or 100) > 2
+            ]
+        protected = [rule for rule in generated if rule["name"] in {"policy-quest", "policy-campaign-uncut-gems"}]
+        rules = protected + rules + generated[len(protected):]
     return rules
 
 
@@ -1403,7 +1415,8 @@ class PlanCompiler:
     def compile(self, plan: dict[str, Any], write: bool = True) -> dict[str, Any]:
         return self.compile_built(plan, self.build(plan, write=write), write=write)
 
-    def compile_built(self, plan: dict[str, Any], built: tuple, *, write: bool = False) -> dict[str, Any]:
+    def compile_built(self, plan: dict[str, Any], built: tuple, *, write: bool = False,
+                      mapping_coverage: bool = True) -> dict[str, Any]:
         """Check and report on a build while its price and policy sources are available."""
         compiled, ranges, base_info = built
         output = plan.get("output") or plan["name"]
@@ -1428,7 +1441,8 @@ class PlanCompiler:
                 for entry in ranges
             ],
             "errors": problems[:50],
-            "warnings": [*plan.get("loadWarnings", []), *self.safety_warnings(compiled, ranges)],
+            "warnings": [*plan.get("loadWarnings", []),
+                         *self.safety_warnings(compiled, ranges, mapping_coverage=mapping_coverage)],
         }
         if cache := self.price_cache_report():
             report["priceCache"] = cache["priceCache"]
@@ -1602,9 +1616,9 @@ class PlanCompiler:
             )
         return {"plan": plan["name"], "note": TIMELINE_NOTE, "stages": stages, **self.price_cache_report()}
 
-    def safety_warnings(self, compiled: Filter, ranges: list[dict[str, Any]]) -> list[str]:
+    def safety_warnings(self, compiled: Filter, ranges: list[dict[str, Any]], *, mapping_coverage=True) -> list[str]:
         warnings = []
-        if any(entry["rule"].get("generated") for entry in ranges):
+        if mapping_coverage and any(entry["rule"].get("generated") for entry in ranges):
             unmatched = sum(evaluate(compiled, FilterItem(info["itemClass"], info["name"], rarity=rarity,
                             area_level=area, item_level=area, **base_fields(info)))["block"] is None
                             for area in (65, 70, 75, 80) for info in self.store.game.bases

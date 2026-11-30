@@ -7,7 +7,7 @@ import re
 from collections.abc import Callable
 from typing import Any, Literal
 
-from . import economy, loot_policy_styles as styles, mapping_mods, stash_rules, vendor_targets
+from . import economy, loot_policy_styles as styles, mapping_mods, stash_rules, vendor, vendor_targets
 from .gamedata import GameData
 from .filters import Block, FilterError, FilterItem, RARITIES, block_matches
 from .library import MAX_WAYSTONE_TIER, WAYSTONE_TIER_OFFSET
@@ -22,7 +22,20 @@ DEFENCES = {
     "energy_shield": "BaseEnergyShield",
 }
 CURRENCY = "Stackable Currency"
+CRAFTING_MATERIAL_CLASSES = (CURRENCY, "Augment", "Delve Socketable Currency",
+                             "Delve Stackable Socketable Currency", "Omen")
+UNCUT_GEM_CLASSES = ("Uncut Skill Gems", "Uncut Support Gems", "Uncut Spirit Gems")
 QUEST = "Quest Items"
+# RePoE's QuestItem class includes skill books and permanent stat rewards.
+QUEST_CLASSES = (QUEST, "Instance Local Items")
+SPELL_AFFIXES = (
+    "spell-levels", "lightning-levels", "fire-levels", "cold-levels", "chaos-levels",
+    "physical-levels", "spirit", "local_spirit_+%",
+)
+ATTACK_SKILL_AFFIXES = ("melee-levels", "projectile-levels")
+ATTACK_PHYSICAL_AFFIXES = (
+    "local_physical_damage_+%", "weapon-flat-physical",
+)
 SALVAGE_CLASSES = frozenset(ARMOUR + OFFHANDS).union(
     *(classes for kind, classes in vendor_targets.KINDS if kind.endswith("weapons"))
 )
@@ -148,7 +161,10 @@ def _currency(value: Any, path: str) -> None:
 
 def _campaign(value: Any) -> None:
     path = "policy.campaign"
-    campaign = _object(value, path, {"currency", "weapons", "offhand", "defence", "rares", "crafting", "levels", "jewellery"})
+    campaign = _object(value, path, {
+        "currency", "weapons", "offhand", "defence", "rares", "crafting", "levels", "jewellery",
+        "gear_rarities", "hide_other_armour",
+    })
     for rarity, level in _object(campaign.get("jewellery", {}), f"{path}.jewellery", {"Rare", "Magic"}).items():
         _choice(level, f"{path}.jewellery.{rarity}", SHOW_LEVELS)
     if "currency" in campaign:
@@ -156,6 +172,10 @@ def _campaign(value: Any) -> None:
     for key, level in _object(campaign.get("levels", {}), f"{path}.levels", set(DEFAULT_GROUP_LEVELS)).items():
         _choice(level, f"{path}.levels.{key}", SHOW_LEVELS)
     _names(campaign.get("weapons", []), f"{path}.weapons")
+    for rarity in _names(campaign.get("gear_rarities", []), f"{path}.gear_rarities"):
+        _choice(rarity, f"{path}.gear_rarities", RARITIES[:-1])
+    if "hide_other_armour" in campaign and type(campaign["hide_other_armour"]) is not bool:
+        raise FilterError(f"{path}.hide_other_armour must be a boolean.")
     for name in _names(campaign.get("offhand", []), f"{path}.offhand"):
         _choice(name, f"{path}.offhand", OFFHANDS)
     for index, data in enumerate(_list(campaign.get("defence", []), f"{path}.defence")):
@@ -172,13 +192,15 @@ def _campaign(value: Any) -> None:
     for field, endpoints in (("rares", {"from", "to"}), ("crafting", {"from", "to"})):
         if field not in campaign:
             continue
-        optional = {"before_action"} if field == "rares" else set()
+        optional = {"before_action"} if field == "rares" else {"rarities"}
         rule = _object(campaign[field], f"{path}.{field}", {"action", *endpoints, *optional})
         if "before_action" in rule:
             if "from" not in rule:
                 raise FilterError(f"{path}.{field}.before_action needs a start milestone.")
             _choice(rule["before_action"], f"{path}.{field}.before_action", ACTIONS)
         _choice(rule.get("action"), f"{path}.{field}.action", ACTIONS)
+        for rarity in _names(rule.get("rarities", []), f"{path}.{field}.rarities"):
+            _choice(rarity, f"{path}.{field}.rarities", RARITIES[:-1])
         for endpoint in endpoints & rule.keys():
             _milestone(rule[endpoint], f"{path}.{field}.{endpoint}")
 
@@ -267,7 +289,7 @@ def default_shared_policy() -> dict:
         "confidence": dict(PRICE_CONFIDENCE),
         "price_refresh": {"margin_percent": 10, "repeat_prompt_items": 10},
         "campaign": {"currency": currency(0.05, 0),
-                     "jewellery": {"Rare": "on_the_way", "Magic": "quiet"}},
+                     "jewellery": {"Rare": "detour", "Magic": "on_the_way"}},
         "mapping": {"waystones": {"relative_to_current": -1},
                     "tablets": {"rarities": ["Magic", "Rare"]}, "rares_by_class": {},
                     "uniques": {"detour_at": dict(UNIQUE_DETOUR)}, "bands": [
@@ -591,7 +613,9 @@ def validate_policy(policy: Any) -> None:
     if "campaign" not in policy and "mapping" not in overrides:
         raise FilterError("policy needs a campaign or overrides.mapping section.")
     if "campaign" in policy:
-        _campaign(_object(policy["campaign"], "policy.campaign", {"weapons", "offhand", "defence", "rares", "crafting"}))
+        _campaign(_object(policy["campaign"], "policy.campaign", {
+            "weapons", "offhand", "defence", "rares", "crafting", "gear_rarities", "hide_other_armour",
+        }))
     if "wanted" in policy:
         _wanted(policy["wanted"])
     from .loot_policy_schema import validate_document
@@ -685,9 +709,14 @@ def currency_rules(currency: dict, start: int, end: int | None, stackable_bases:
                     else:
                         add((group, -step - 1), f"protected-classes-{step}", match, level=row["tier"], price=worth)
             add((group, 0), f"protected-{field}", match, level=always.get("level", "quiet"))
+    protected = {"Class": {"op": "!=", "values": list(CRAFTING_MATERIAL_CLASSES)}} if start == 1 else {}
     for field, keyword in (("bases", "BaseType"), ("classes", "Class")):
-        if names := currency.get("hide", {}).get(field):
-            add((2, 0), f"hide-{field}", {keyword: exact(names), "Rarity": "<= Rare"}, action="hide")
+        names = currency.get("hide", {}).get(field, [])
+        if start == 1 and field == "classes":
+            names = [name for name in names if name not in CRAFTING_MATERIAL_CLASSES]
+        if names:
+            match = {**(protected if field == "bases" else {}), keyword: exact(names), "Rarity": "<= Rare"}
+            add((2, 0), f"hide-{field}", match, action="hide")
     stackable = {"Class": exact([CURRENCY])}
     if floor is not None and floor["value"] > 0:
         below = {**_price(floor, "max"), "live_only": True}
@@ -697,7 +726,7 @@ def currency_rules(currency: dict, start: int, end: int | None, stackable_bases:
         add((3, 1), "stack-quiet-below", {"StackSize": "> 1"}, level="quiet", price=below)
         if stackable_bases:
             add((3, 2), "base-quiet-below", {}, level="quiet", price={**below, "only_bases": stackable_bases})
-        add((3, 3), "hide-below", {"Rarity": "<= Rare"}, action="hide", price=below)
+        add((3, 3), "hide-below", {**protected, "Rarity": "<= Rare"}, action="hide", price=below)
     for step, row in reversed(list(enumerate(ladder))):
         add((4, -step), f"worth-{step}", {"Rarity": "<= Rare"}, level=row["tier"], price=_price(row["at"], "min"))
     for level in ("top", "detour", "on_the_way", "quiet"):
@@ -868,6 +897,45 @@ def wanted_rules(entries: list[dict], resolve: Callable, catalogue: Callable = _
     return rules
 
 
+def campaign_weapon_rules(campaign, game) -> list[dict]:
+    """Highlight identified affixes in the chosen weapon families across the campaign."""
+    if game is None:
+        return []
+    active = vendor_targets.weapon_families(campaign.get("weapons", []))
+    data = GameData(game.dir)
+    by_family = {"spell": SPELL_AFFIXES, "attack": ATTACK_SKILL_AFFIXES + ATTACK_PHYSICAL_AFFIXES}
+    rules = []
+    for family, classes in vendor_targets.WEAPON_FAMILIES.items():
+        if family not in active:
+            continue
+        groups: dict[tuple[str, ...], list[str]] = {}
+        for item_class in sorted(classes & game.class_names):
+            try:
+                pool = stash_rules.class_pool(data, item_class)
+                tiers = stash_rules.top_tiers(data, item_class, by_family[family], depth=100)
+            except (FileNotFoundError, KeyError, ValueError):
+                continue
+            accepted = {tier.name for tier in tiers if tier.name and
+                        (tier.family not in ATTACK_PHYSICAL_AFFIXES or
+                         tier.required_level >= vendor.PHYSICAL_AFFIX_MIN_LEVEL)}
+            candidates = {data.mods[row[0]].get("name") or "" for rows in pool.values() for row in rows}
+            if family == "spell":
+                # Sceptres also roll a hybrid increased Spirit and mana prefix.
+                accepted.update(data.mods[row[0]]["name"] for key, rows in pool.items()
+                                if "local_spirit_+%" in key[2] for row in rows)
+            names = tuple(sorted(unambiguous_affixes(accepted, candidates)))
+            if names:
+                groups.setdefault(names, []).append(item_class)
+        for index, (names, matching_classes) in enumerate(groups.items(), 1):
+            for rarity in ("Magic", "Rare"):
+                match = {"Class": exact(matching_classes), "Rarity": rarity, "Identified": True,
+                         "HasExplicitMod": {"op": ">=", "values": [1, *names]}}
+                rules.append(make_rule(f"campaign-{family}-affix-{index}-{rarity.lower()}", match, 1,
+                                       MAPS_AREA_LEVEL, category="wanted_gear", level="wanted",
+                                       rarity=rarity, kind="affix"))
+    return rules
+
+
 def campaign_rules(campaign: dict, resolve: Callable[[Any], int | None]) -> list[dict]:
     """Build the ordered decisions consumed by both compilers."""
     rules: list[dict] = []
@@ -884,9 +952,10 @@ def campaign_rules(campaign: dict, resolve: Callable[[Any], int | None]) -> list
         return start, end
 
     levels = {**DEFAULT_GROUP_LEVELS, **campaign.get("levels", {})}
+    gear_rarities = campaign.get("gear_rarities", RARITIES[:-1])
 
     def gear(name: str, match: dict, group: str, **bounds: Any) -> None:
-        for rarity in RARITIES[:-1]:
+        for rarity in gear_rarities:
             add(f"{name}-{rarity.lower()}", {**match, "Rarity": rarity},
                 category="wanted_gear", level=levels[group], rarity=rarity, **bounds)
 
@@ -906,7 +975,7 @@ def campaign_rules(campaign: dict, resolve: Callable[[Any], int | None]) -> list
             parts = mix.split("/")
             match = {"Class": exact(ARMOUR),
                      **{keyword: "> 0" if name in parts else "= 0" for name, keyword in DEFENCES.items()}}
-            for rarity in RARITIES[:-1]:
+            for rarity in gear_rarities:
                 name = f"defence-{index}-{mix.replace('/', '-')}-{rarity.lower()}"
                 append_window_rule(defence_slots, (mix, rarity),
                                    make_rule(name, {**match, "Rarity": rarity}, start, end,
@@ -918,9 +987,12 @@ def campaign_rules(campaign: dict, resolve: Callable[[Any], int | None]) -> list
         classes = sorted(SALVAGE_CLASSES.union(campaign.get("weapons", []), campaign.get("offhand", [])))
         action = crafting["action"]
         for name, keyword in (("quality", "Quality"), ("sockets", "Sockets")):
-            for rarity in RARITIES[:-1]:
+            for rarity in crafting.get("rarities", RARITIES[:-1]):
                 add(f"salvage-{name}-{rarity.lower()}", {"Class": exact(classes), "Rarity": rarity, keyword: "> 0"},
                     action, "salvage", start, end, category="salvage", level=levels["crafting"], rarity=rarity)
+
+    if campaign.get("hide_other_armour"):
+        add("other-armour", {"Class": exact(ARMOUR), "Rarity": "<= Rare"}, action="hide")
 
     if rares := campaign.get("rares"):
         bounds = {key: rares[key] for key in ("from", "to") if key in rares}
@@ -1117,6 +1189,9 @@ def _extra_rules(effective: dict, resolve: Callable, game) -> list[dict]:
             add(f"gold-small-{start}", match, "currency", small, start, end, kind="gold")
     else:
         add("gold", {"BaseType": exact(["Gold"])}, "currency", "quiet", kind="gold")
+    if "campaign" in effective:
+        add("campaign-normal-jewellery", {"Class": exact(("Rings", "Amulets")), "Rarity": "Normal"},
+            "wanted_gear", "quiet", 1, MAPS_AREA_LEVEL)
     for rarity, level in effective.get("campaign", {}).get("jewellery", {}).items():
         add(f"campaign-jewellery-{rarity.lower()}", {"Class": exact(list(JEWELLERY_CLASSES)), "Rarity": rarity},
             "wanted_gear", level, 1, MAPS_AREA_LEVEL, rarity=rarity)
@@ -1159,7 +1234,7 @@ def _extra_rules(effective: dict, resolve: Callable, game) -> list[dict]:
     return rules
 
 
-def rules_for(effective: dict, resolve: Callable, catalogue=None, game=None) -> list[dict]:
+def rules_for(effective: dict, resolve: Callable, catalogue=None, game=None, *, riverbank_level=None) -> list[dict]:
     from .loot_policy_bases import crafting_rules, reroll_rules
 
     slots = {}
@@ -1178,9 +1253,17 @@ def rules_for(effective: dict, resolve: Callable, catalogue=None, game=None) -> 
     campaign_settings = effective.get("campaign")
     campaign = campaign_rules(campaign_settings, resolve) if campaign_settings is not None else []
     quests = [] if campaign_settings is None else [
-        make_rule("quest", {"Class": exact([QUEST])}, 1, MAPS_AREA_LEVEL, category="quest",
-                  level=campaign_settings.get("levels", {}).get("quest", "on_the_way"))
+        make_rule("quest", {"Class": exact(QUEST_CLASSES)}, 1, MAPS_AREA_LEVEL, category="quest", level="detour")
     ]
+    essentials = [] if campaign_settings is None else [
+        make_rule("campaign-uncut-gems", {"Class": exact(UNCUT_GEM_CLASSES)}, 1, MAPS_AREA_LEVEL,
+                  category="gems", level="detour"),
+    ]
+    materials = [] if campaign_settings is None else [
+        make_rule("campaign-materials", {"Class": exact(CRAFTING_MATERIAL_CLASSES), "Rarity": "<= Rare"},
+                  1, MAPS_AREA_LEVEL, level="on_the_way"),
+    ]
+    weapon_highlights = campaign_weapon_rules(campaign_settings, game) if campaign_settings is not None else []
     unique_top, unique_detour = unique_rules(effective)
     extras = _extra_rules(effective, resolve, game)
     chances = []
@@ -1191,10 +1274,10 @@ def rules_for(effective: dict, resolve: Callable, catalogue=None, game=None) -> 
     crafts = crafting_rules(effective["crafting_bases"], effective.get("campaign", {}), game, resolve)
     currency_overrides = [rule for rule in ordinary if rule["kind"] in {"currency_protected", "currency_hide"}]
     currency_worth = [rule for rule in ordinary if rule["kind"] == "currency"]
-    return [*unique_top, *top, *wanted, *unique_detour, *relic_rules(effective["relics"]),
+    rules = [*quests, *essentials, *unique_top, *top, *wanted, *unique_detour, *relic_rules(effective["relics"]),
             *jewellery_rules(effective["jewellery"], game), *crafts, *rerolls, *chances,
-            *quests, *currency_overrides, *mapping_rules(effective.get("mapping", {}), stackable_bases),
-            *extras, *currency_worth,
+            *weapon_highlights, *currency_overrides, *mapping_rules(effective.get("mapping", {}), stackable_bases),
+            *extras, *currency_worth, *materials,
             *campaign, *reroll_hides,
             *([make_rule("mapping-stackables", {"Class": exact(sorted({base["itemClass"] for base in game.bases
                           if base["name"] in game.stackable_base_names and base["itemClass"] != CURRENCY})),
@@ -1203,6 +1286,13 @@ def rules_for(effective: dict, resolve: Callable, catalogue=None, game=None) -> 
                                           for base in game.bases) else []),
             make_rule("mapping-other-gear", {"Class": exact(sorted(GEAR_CLASSES)), "Rarity": "<= Rare"},
                       MAPS_AREA_LEVEL, None, level="quiet", kind="mapping_fallback")]
+    if campaign_settings is not None and riverbank_level == 1:
+        # Preserve the regular Show blocks and their styles. Rules that make
+        # drops harder to see only start applying after the opening area.
+        rules = [rule if rule["action"] == "show" else {**rule, "from": max(2, rule["from"])}
+                 for rule in rules if rule["action"] == "show" or rule["to"] != 2]
+        rules.append(make_rule("riverbank", {}, 1, 2, style={}))
+    return rules
 
 
 def decision_blocks(rules: list[dict]) -> list[tuple[dict, Block]]:

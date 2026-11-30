@@ -39,7 +39,8 @@ async function mountFilterDesk(root) {
       const previous = filterDesk.list;
       const next = await filterRequest("profiles");
       if (filterDesk.root === root && filterDesk.view === "list" && !filterDesk.dialog && !filterDesk.busy &&
-          JSON.stringify(previous) !== JSON.stringify(next)) {
+          (JSON.stringify(previous) !== JSON.stringify(next) || filterDesk.stage !== state?.filterStage ||
+           filterDesk.warning !== state?.filterWarning)) {
         filterDesk.list = next;
         drawFilterDesk(filterDesk);
       }
@@ -215,11 +216,20 @@ function drawFilterDesk(desk) {
   }
   const headings = { editor: desk.profile ?? "Shared settings", history: "Policy history",
     wanted: "Wanted items", preview: "Preview filter changes" };
-  const stateStage = state?.filterStage;
+  const stateStage = desk.stage = state?.filterStage;
+  const warning = desk.warning = state?.filterWarning;
+  const reload = warning?.kind === "reload" || Boolean(warning?.reload) ||
+    desk.list.profiles.some(plan => plan.selected && plan.needsReload);
   const reminder = state?.filterReminder ? "<p>Select filter " + esc(state.filterReminder) + " in the game's options.</p>" : "";
-  const stage = stateStage ? "<p>In game · " + esc(stateStage.plan || stateStage.filter) +
-    (stateStage.active?.length ? " · " + esc(stateStage.active.join(", ")) : "") +
-    (stateStage.next ? " · Next change at " + esc(stateStage.next.where) : "") + "</p>" : "";
+  const status = stateStage?.filter || state?.filter?.filter || "No filter reported";
+  const stage = `<dl class="fm-filter-status">
+      <div><dt>Active profile</dt><dd>${esc(desk.list.active || stateStage?.plan || "None")}</dd></div>
+      <div><dt>In game</dt><dd>${esc(status)}</dd></div>
+      <div><dt>Next change</dt><dd>${esc(stateStage?.next?.where || "None scheduled")}</dd></div>
+    </dl>${reload ? `<p class="fm-reload">${deskIcon("warning")}Reload the filter in the game's options.</p>` : ""}
+    ${stateStage?.active?.length ? `<details class="fm-group" data-fm-open="active-rules"${open.includes("active-rules") ? " open" : ""}>
+      <summary>Active rules (${stateStage.active.length})</summary>
+      <ul>${stateStage.active.map(rule => "<li>" + esc(rule) + "</li>").join("")}</ul></details>` : ""}`;
   const content = {
     list: filterListMarkup, editor: filterEditorMarkup, history: filterHistoryMarkup, wanted: filterWantedMarkup,
     preview: desk => '<div class="fm-controls fm-preview-actions">' + filterPreviewSummary(desk.preview) +

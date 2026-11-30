@@ -391,13 +391,19 @@ class Companion:
         run = self.tracker.active_run()
         return (run["level"] if run is not None else self.tracker.last_character_level()) or 1
 
+    def campaign_vendor_families(self) -> frozenset[str] | None:
+        loaded = self.filter_stage.loaded(self.tracker.last_filter, self.tracker.game_start)
+        plan = self.filter_stage.active_profile(loaded)
+        campaign = (plan or {}).get("policy", {}).get("campaign")
+        return vendor_targets.weapon_families(campaign.get("weapons", [])) if campaign is not None else None
+
     def current_vendor_search(self) -> vendor_targets.TargetSearch | None:
         """The vendor search (vendor_targets: the class's picks, or the profile's search) during a run
         or in town; None while mapping."""
         if self.tracker.mapping():
             return None
         if self.tracker.active_run() is not None or is_town(self.tracker.area or ""):
-            return vendor_targets.search(self.vendor_level(), self.vendor_class())
+            return vendor_targets.search(self.vendor_level(), self.vendor_class(), families=self.campaign_vendor_families())
         return None
 
     def schedule_vendor_copy(self, town_entry: bool = False) -> None:
@@ -413,7 +419,7 @@ class Companion:
             self._vendor_band = None
             if not town_entry:
                 return
-        search = vendor_targets.search(self.vendor_level(), self.vendor_class())
+        search = vendor_targets.search(self.vendor_level(), self.vendor_class(), families=self.campaign_vendor_families())
         if run is not None:
             # The first search changes with the band, with the picks and when a pick's mod starts to
             # roll at the character's level: each is a new search to copy.
@@ -655,7 +661,10 @@ def create_app(companion: Companion | None = None) -> Starlette:
             companion.schedule_vendor_copy(town_entry=True)
             companion.broadcast()
         try:
-            return JSONResponse(await asyncio.to_thread(vendor_targets.view, companion.vendor_level(), companion.vendor_class()))
+            return JSONResponse(await asyncio.to_thread(
+                vendor_targets.view, companion.vendor_level(), companion.vendor_class(),
+                families=companion.campaign_vendor_families(),
+            ))
         except ValueError as exc:
             return JSONResponse({"error": str(exc)}, status_code=400)
 

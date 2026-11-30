@@ -240,6 +240,17 @@ class FilterStage:
                 rules.append((rule, milestones.level(rule.get("from")), milestones.level(rule.get("to"))))
             if "policy" in plan:
                 rules.append(({"name": "loot-policy", "note": "Loot policy"}, None, None))
+                campaign = plan["policy"].get("campaign", {})
+                if area_level < milestones.level("maps") and campaign.get("hide_other_armour"):
+                    previous = None
+                    for row in campaign.get("defence", []):
+                        start, end = milestones.level(row.get("from")), milestones.level(row.get("to"))
+                        if previous and previous[2] == start and previous[0]["allow"] == row["allow"]:
+                            previous = (previous[0], previous[1], end)
+                            rules[-1] = previous
+                        else:
+                            previous = ({"name": "armour-selection", "allow": row["allow"]}, start, end)
+                            rules.append(previous)
                 for entry in (*plan["policy"].get("wanted", []), *PlanStore().shared_policy().get("wanted", [])):
                     if "from" in entry or "to" in entry:
                         name = next(entry[key] for key in ("base", "class", "unique", "currency") if key in entry)

@@ -1,15 +1,7 @@
 "use strict";
 
 const setupSteps = {
-  campaign: [
-    ["Build", "Start with your equipped weapon classes, or choose the classes you want to see."],
-    ["Weapons and off-hand", "Matching weapons and off-hands stand out while you level."],
-    ["Defence by act", "Show armour bases that match the defences you plan to use."],
-    ["Other Rare items", "Early Rares can fill empty slots. Lower their visibility once you have suitable gear."],
-    ["Crafting and salvage", "Quality and sockets turn into useful crafting materials at the Salvage Bench."],
-    ["Currency", "A worth ladder makes valuable drops easier to spot while you level."],
-    ["Wanted items", "Give a specific drop extra emphasis. Leave this empty if you are happy with the gear rules."],
-  ],
+  campaign: [["Choose your gear", ""]],
   mapping: [
     ["Waystones", "Keep Waystones near the tier you are running, or pick a fixed minimum tier."],
     ["Tablet rarities", "Keep the tablet rarities you use for your Atlas."],
@@ -60,69 +52,135 @@ function setupPriceMarkup(info) {
       "</dd></div>").join("") + "</dl></div>";
 }
 
+const deskIcons = {
+  currency: "M16 7c0 3-3 5-7 5S2 10 2 7s3-5 7-5 7 2 7 5Zm0 0v4c0 3-3 5-7 5s-7-2-7-5V7m17 2c2 1 3 2 3 4v4c0 3-3 5-7 5-3 0-6-1-7-3",
+  weapon: "m4 21 5-5m-4-3 6 6m-3-5L19 3h3v3L11 17",
+  spell: "m4 20 12-12m0-6v4m2 2h4m-3-5 2-2M4 9v4m-2-2h4",
+  bow: "M4 4c10-1 16 5 16 16L4 4Zm1 15L19 5m-5 0h5v5",
+  armour: "m8 3-5 3 1 6 4-1v10h8V11l4 1 1-6-5-3c0 3-2 4-4 4S8 6 8 3Z",
+  shield: "M12 22c-5-3-8-7-8-12V5l8-3 8 3v5c0 5-3 9-8 12Zm0-15v9m-4-5h8",
+  evasion: "M3 19 21 4m-17 9C6 6 12 3 21 4c0 9-5 14-12 15m5-9 1 5m1-6h4",
+  jewellery: "m9 8-2-4 2-2h6l2 2-2 4M8 7a7 7 0 1 0 8 0",
+  gems: "m3 9 4-6h10l4 6-9 12L3 9Zm0 0h18M7 3l5 18 5-18",
+  maps: "m2 5 7-3 6 3 7-3v17l-7 3-6-3-7 3V5Zm7-3v17m6-14v17",
+  waystones: "m2 9 5-6h10l5 6-10 12L2 9Zm5-6 5 18 5-18m-15 6h20",
+  quest: "M4 4h13l3 3v13H4m0-16c-2 0-2 4 0 4v12m4-10h8m-8 4h8",
+  unique: "m12 2 3 7 7 1-5 5 1 7-6-4-6 4 1-7-5-5 7-1 3-7Z",
+  craft: "m15 3 6 6-3 3-3-3-9 12-3-3 12-9-3-3 3-3Z",
+  game: "M4 4h16v12H4zM8 21h8m-4-5v5",
+  runs: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm0 4v5l4 2",
+  ready: "m5 12 4 4L19 6",
+  warning: "M12 3 2 21h20L12 3Zm0 6v5m0 3v1",
+};
+
+function deskIcon(name) {
+  return `<svg class="desk-icon icon-${name}" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+    stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${deskIcons[name]}"/></svg>`;
+}
+
+const setupDefences = [["armour", "Armour", "armour"], ["evasion", "Evasion", "evasion"],
+  ["energy_shield", "Energy Shield", "shield"]];
+const setupSpellWeapons = info => info.weaponFamilies?.spell || ["Wands", "Staves", "Sceptres"];
+const setupDefenceSelection = mixes => new Set(mixes.flatMap(mix => mix.split("/")));
+
+function setupDefenceMixes(picked) {
+  const mixes = [""];
+  for (const [type] of setupDefences) {
+    if (picked.has(type)) mixes.push(...mixes.map(mix => mix ? mix + "/" + type : type));
+  }
+  return mixes.slice(1);
+}
+
+function setupGearChips(editor, group, label, classes, labels, icon) {
+  const path = ["campaign", group];
+  const picked = editor.document.campaign[group];
+  return `<div class="fm-choice-group" role="group" aria-label="${label}"><h4>${label}</h4>
+    <div class="fm-gear-chips">${classes.map(name => `<label>
+      <input type="checkbox" data-fm-choice="${esc(JSON.stringify(path))}" value="${esc(JSON.stringify(name))}"${picked.includes(name) ? " checked" : ""}>
+      ${deskIcon(icon(name))}${esc(labels[name] || name)}</label>`).join("")}</div>
+    ${filterFieldErrors(path, editor.context)}</div>`;
+}
+
 function setupCampaignMarkup(wizard, editor) {
   const { draft, info } = wizard;
   const campaign = editor.document.campaign;
-  const field = (path, label, spec) => setupField(editor, ["campaign", ...path], label, spec);
-  switch (draft.step) {
-    case 0: {
-      const choices = { new: "Create a new loot profile" };
-      if (draft.profile) choices.active = "Update " + draft.profile;
-      const build = { manual: "Pick weapon classes manually" };
-      if (draft.build?.weapons.length) build.loaded = "Use the loaded build";
-      const unresolved = draft.build?.unresolvedWeapons || [];
-      return setupChoice(wizard, "target", "Loot profile", choices, draft.target) +
-        (draft.target === "new" ? setupChoice(wizard, "newName", "Profile name", null, draft.newName, "text") +
-          (editor.context.errors.some(issue => issue.path[0] === "newName") ?
-            '<div role="alert" data-setup-name-errors>' + filterFieldErrors(["newName"], editor.context) + "</div>" : "") : "") +
-        setupChoice(wizard, "baseFilter", "Base filter",
-          { "": "None", ...wizard.info.baseFilters }, draft.baseFilter || "") +
-        (unresolved.length ? '<p class="fm-help">Could not identify these weapon bases: ' +
-          esc(unresolved.join(", ")) + ". Check the weapon classes below.</p>" : "") +
-        setupChoice(wizard, "buildMode", "Gear defaults", build, draft.buildMode) +
-        (draft.buildMode === "loaded" ? "<p>" + esc([...draft.build.weapons, ...draft.build.offhand.map(name => setupOffhands[name] || name)].join(", ") ||
-          "Defences from equipped armour") + "</p>" :
-          setupCheckField(editor, ["campaign", "weapons"], "Weapon classes", info.weapons));
-    }
-    case 1:
-      return setupCheckField(editor, ["campaign", "weapons"], "Weapon classes", info.weapons) +
-        setupCheckField(editor, ["campaign", "offhand"], "Off-hand classes", Object.keys(setupOffhands), setupOffhands);
-    case 2: {
-      const mixes = filterSchemaAt(filterEditorSchema(editor), ["campaign", "defence", 0, "allow", 0]).enum;
-      const labels = Object.fromEntries(mixes.map(value =>
-        [value, value.split("/").map(part => filterDefenceLabels[part].replace(/^Base /, "")).join(" / ") +
-          (draft.build?.defences.includes(value) ? " (from build)" : "")]));
-      return campaign.defence.map((_, index) => {
-        const id = String(index);
-        const issue = editor.context.errors.some(error => error.path[1] === "defence" && error.path[2] === index);
-        const open = issue || (wizard.openSetupGroups ? wizard.openSetupGroups.has(id) : index === 0);
-        return '<details class="fm-group" data-setup-group="' + id + '"' + (open ? " open" : "") +
-          '><summary>' + esc(setupActLabel(info.acts[index])) + '</summary><div class="fm-section-body">' +
-          setupCheckField(editor, ["campaign", "defence", index, "allow"], "Show armour bases with", mixes, labels) +
-          "</div></details>";
-      }).join("") + filterFieldErrors(["campaign", "defence"], editor.context);
-    }
-    case 3: {
-      const choices = { start: "From the start", maps: "After the campaign" };
-      info.acts.slice(1).forEach((act, index) => { choices[setupActStart(act)] = "After " + setupActLabel(info.acts[index]); });
-      const after = campaign.rares?.before_action ? String(campaign.rares.from) :
-        campaign.rares?.action === "show" ? "maps" : "start";
-      return setupChoice(wizard, "rareAt", "Lower visibility", choices, Object.hasOwn(choices, after) ? after : "start") +
-        (after === "maps" ? "" : field(["rares", "action"], "Visibility afterward", { enum: ["minimal", "hide"] })) +
-        filterFieldErrors(["campaign", "rares"], editor.context);
-    }
-    case 4:
-      return field(["crafting", "action"], "Quality and sockets for salvage") +
-        '<p class="fm-help">Whetstones, Scraps, Exalted Orbs and Vaal Orbs remain visible by default.</p>' +
-        setupField(editor, ["overrides", "campaign", "currency", "always_show", "bases"], "Other crafting currency to always show");
-    case 5:
-      return '<div data-setup-prices>' + setupPriceMarkup(info) + "</div>" +
-        setupField(editor, ["overrides", "campaign", "currency", "hide_below"], "Hide drops worth less than") +
-        setupField(editor, ["overrides", "campaign", "currency", "ladder"], "Currency worth ladder");
-    case 6:
-      return setupField(editor, ["wanted"]);
-  }
-  return "";
+  const spell = setupSpellWeapons(info);
+  const weaponIcon = name => spell.includes(name) ? "spell" : /[Bb]ow/.test(name) ? "bow" : "weapon";
+  const target = draft.profile ? setupChoice(wizard, "target", "Loot profile",
+    { new: "Create a new loot profile", active: "Update " + draft.profile }, draft.target) : "";
+  const more = wizard.moreOptions || editor.context.errors.some(({ path }) =>
+    ["wanted", "overrides"].includes(path[0]) || path[1] === "rares");
+  return `<div class="fm-quick-setup">
+    <div class="fm-profile-name">${draft.target === "new" ?
+      setupChoice(wizard, "newName", "Profile name", null, draft.newName, "text") :
+      `<p>Updating <strong>${esc(draft.profile)}</strong></p>`}
+      ${editor.context.errors.some(issue => issue.path[0] === "newName") ?
+        '<div role="alert" data-setup-name-errors>' + filterFieldErrors(["newName"], editor.context) + "</div>" : ""}</div>
+    <section class="fm-quick-section">
+      <h4>${deskIcon("armour")}Armour by act</h4>
+      <p class="fm-help">Magic and rare bases. Selecting two defences also shows their hybrid.</p>
+      <table class="fm-defence-grid">
+        <thead><tr><th scope="col">Act</th>${setupDefences.map(([, label, icon]) =>
+          `<th scope="col">${deskIcon(icon)}${label}</th>`).join("")}<th scope="col">Copy</th></tr></thead>
+        <tbody>${campaign.defence.map(({ allow }, index) => {
+          const act = setupActLabel(info.acts[index]);
+          const picked = setupDefenceSelection(allow);
+          return `<tr><th scope="row">${esc(act)}</th>${setupDefences.map(([type, label]) =>
+            `<td><input type="checkbox" aria-label="${esc(act + " " + label)}" data-setup-defence="${index}"
+              value="${type}"${picked.has(type) ? " checked" : ""}></td>`).join("")}
+            <td>${index ? `<button type="button" data-setup="copy-defence" data-act="${index}"
+              aria-label="${esc("Copy previous act armour to " + act)}">↑ Same</button>` : ""}</td></tr>`;
+        }).join("")}</tbody>
+      </table>
+      ${filterFieldErrors(["campaign", "defence"], editor.context)}
+    </section>
+    <section class="fm-quick-section">
+      <h4>${deskIcon("weapon")}Weapons and off-hand</h4>
+      ${setupGearChips(editor, "weapons", "Spell weapons", info.weapons.filter(name => spell.includes(name)), {}, weaponIcon)}
+      ${setupGearChips(editor, "weapons", "Attack weapons", info.weapons.filter(name => !spell.includes(name)), {}, weaponIcon)}
+      ${setupGearChips(editor, "offhand", "Off-hand", Object.keys(setupOffhands), setupOffhands,
+        name => name === "Quivers" ? "bow" : name === "Foci" ? "spell" : "shield")}
+    </section>
+    <section class="fm-quick-section">
+      <h4>${deskIcon("craft")}Salvage gear</h4>
+      ${setupField(editor, ["campaign", "crafting", "action"], "White and magic gear with quality or sockets",
+        { enum: ["show", "hide"] })}
+    </section>
+    <details class="fm-group" data-quick-more${more ? " open" : ""}>
+      <summary>More options</summary><div class="fm-section-body">
+        ${target}
+        ${setupField(editor, ["campaign", "rares", "action"], "Other rare gear")}
+        <div data-setup-prices>${setupPriceMarkup(info)}</div>
+        ${setupField(editor, ["overrides", "campaign", "currency", "ladder"], "Currency worth ladder")}
+        ${setupField(editor, ["wanted"])}
+      </div>
+    </details></div>`;
+}
+
+function setupCampaignReview(wizard) {
+  const { draft, info, preview } = wizard;
+  const campaign = draft.document.campaign;
+  const gear = [...campaign.weapons, ...campaign.offhand.map(name => setupOffhands[name] || name)];
+  const spell = setupSpellWeapons(info);
+  const families = [campaign.weapons.some(name => spell.includes(name)) ? "Spell levels and Spirit" : "",
+    campaign.weapons.some(name => !spell.includes(name)) ? "Physical damage and attack skill levels" : ""].filter(Boolean);
+  const row = (icon, label, value) => `<li>${deskIcon(icon)}<div><strong>${label}</strong><p>${esc(value)}</p></div></li>`;
+  const name = draft.target === "active" ? draft.profile : draft.newName;
+  return `<h4>${esc(preview?.profiles[0]?.plan || name)}</h4>
+    <ul class="fm-review-categories">
+      ${row("weapon", "Magic and rare weapons", gear.join(", ") || "No classes selected")}
+      ${families.length ? row("spell", "Identified weapon highlights", families.join(" · ")) : ""}
+      ${row("craft", "Salvage gear", campaign.crafting.action === "hide" ? "Hidden" : "White and magic gear with quality or sockets")}
+      ${row("jewellery", "Jewellery", "Rings and amulets at every rarity")}
+      ${row("currency", "Crafting materials", "Always shown · economy tiers highlight valuable drops")}
+      ${row("gems", "Uncut gems", "Prominent skill, support and spirit gems")}
+      ${row("unique", "Uniques and quest drops", "Always shown")}
+    </ul>
+    <div class="fm-act-review">${campaign.defence.map(({ allow }, index) =>
+      `<div>${deskIcon("armour")}<strong>${esc(setupActLabel(info.acts[index]))}</strong>
+        <span>${esc(setupDefences.filter(([type]) => setupDefenceSelection(allow).has(type))
+          .map(([, label]) => label).join(" · ") || "No armour selected")}</span></div>`).join("")}</div>
+    <p class="fm-help">All drops show on the Riverbank.</p>`;
 }
 
 function setupWaystoneExample(wizard, floor) {

@@ -17,9 +17,12 @@ def fixture(name):
 def campaign(page, expect):
     setup = page.locator("#desk-setup")
     page.get_by_role("button", name="Campaign setup", exact=True).click()
-    expect(setup.get_by_label("Gear defaults")).to_have_value('"loaded"')
     setup.get_by_label("Profile name").fill("Act practice")
-    setup.get_by_role("button", name="Next").click()
+    expect(setup.get_by_label("Base filter")).to_have_count(0)
+    setup.get_by_label("Act 1 Armour", exact=True).check()
+    setup.get_by_label("Act 1 Energy Shield", exact=True).check()
+    setup.get_by_role("button", name="Copy previous act armour to Act 2").click()
+    setup.get_by_label("White and magic gear with quality or sockets").select_option('"hide"')
     expect(setup.get_by_role("heading", name="Weapons and off-hand")).to_be_visible()
     expect(setup.get_by_label("Focus", exact=True)).to_be_checked()
     setup.get_by_label("Bows", exact=True).check()
@@ -29,11 +32,9 @@ def campaign(page, expect):
     page.get_by_role("button", name="Resume campaign setup", exact=True).click()
     expect(setup.get_by_role("heading", name="Weapons and off-hand")).to_be_visible()
     expect(setup.get_by_label("Bows", exact=True)).to_be_checked()
-    setup.get_by_role("button", name="Back").click()
     expect(setup.get_by_label("Profile name")).to_have_value("Act practice")
-
-    for _ in range(6):
-        setup.get_by_role("button", name="Next", exact=True).click()
+    expect(setup.get_by_label("Act 2 Armour", exact=True)).to_be_checked()
+    setup.get_by_text("More options", exact=True).click()
     setup.get_by_role("button", name="Add wanted item").click()
     setup.get_by_label("Add an optional field").select_option("class")
     setup.get_by_label("Item Class", exact=True).fill("Wands")
@@ -43,7 +44,8 @@ def campaign(page, expect):
     expiry.select_option('"act:3"')
     setup.get_by_role("button", name="Review changes").click()
     expect(setup.get_by_role("heading", name="Review and apply")).to_be_visible()
-    expect(setup.get_by_text("Act 1", exact=False)).to_be_visible()
+    expect(setup.get_by_text("Act 1", exact=True)).to_be_visible()
+    expect(setup.get_by_role("button", name="Create and compile")).to_be_visible()
     setup.get_by_role("button", name="Cancel", exact=True).click()
     page.reload()
     expect(setup.get_by_role("button", name="Campaign setup", exact=True)).to_be_visible()
@@ -102,6 +104,10 @@ def main():
                         document = route.request.post_data_json["document"]
                         assert "Bows" in document["campaign"]["weapons"]
                         assert document["campaign"]["offhand"] == ["Foci"]
+                        assert document["campaign"]["defence"][1]["allow"] == document["campaign"]["defence"][0]["allow"]
+                        assert "armour/energy_shield" in document["campaign"]["defence"][0]["allow"]
+                        assert document["campaign"]["crafting"]["action"] == "hide"
+                        assert "baseFilter" not in route.request.post_data_json
                         assert document["wanted"] == [{"class": "Wands", "to": "act:3"}]
                         route.fulfill(json={**fixture("campaign-review")["preview"], "token": "example"})
                     else:

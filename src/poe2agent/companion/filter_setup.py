@@ -72,11 +72,23 @@ def setup_options(desk, flow, active):
         defence = [(milestones.level(row.get("from")) or 1,
                     milestones.level(row.get("to")) or loot_policy.MAPS_AREA_LEVEL, row["allow"])
                    for row in campaign.get("defence", [])]
+        interludes = {area.act for area in ladder.campaign if area.key.startswith("P")}
+        used_names = {name.casefold() for candidate in desk.plans.all()
+                      for name in (candidate["name"], candidate.get("output") or candidate["name"])}
+        used_names.update(name.casefold() for name in result["baseFilters"])
+        new_name = "Campaign"
+        suffix = 2
+        while new_name.casefold() in used_names:
+            new_name = f"Campaign {suffix}"
+            suffix += 1
         result.update(
+            newName=new_name,
             build=build,
+            weaponFamilies={family: sorted(classes) for family, classes in vendor_targets.WEAPON_FAMILIES.items()},
             defaults=loot_policy.storm_caster_policy()["campaign"],
             weapons=sorted(weapons),
-            acts=[{"number": act["act"], "label": f"Act {act['act']}" if act["act"] else "Interludes",
+            acts=[{"number": act["act"],
+                   "label": "Interludes" if not act["act"] or act["act"] in interludes else f"Act {act['act']}",
                    "start": f"act:{act['act']}" if act["act"] else str(act["areaLevels"][0])} for act in acts],
             defenceByAct=[next((allow for start, end, allow in defence if start <= act["areaLevels"][0] < end),
                                [] if defence else None) for act in acts],

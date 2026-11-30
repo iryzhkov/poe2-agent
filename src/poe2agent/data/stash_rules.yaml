@@ -68,6 +68,7 @@ families:
   chaos-levels: chaos_spell_skill_gem_level_+
   physical-levels: physical_spell_skill_gem_level_+
   minion-levels: minion_skill_gem_level_+
+  weapon-flat-physical: [local_minimum_added_physical_damage, local_maximum_added_physical_damage]
   melee-levels: melee_skill_gem_level_+
   projectile-levels: projectile_skill_gem_level_+
   crit-chance: critical_strike_chance_+%

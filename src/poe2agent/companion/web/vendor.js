@@ -25,10 +25,11 @@ function vendorHtml(st) {
   const cards = vendorCards(search);
   const picks = search.picks ?? 0;
   const waiting = (search.waiting || []).length;
-  const words = [`Levels ${search.band}`, search.default ? "default targets" : `${picks} target${picks === 1 ? "" : "s"}`, waiting ? `${waiting} later` : ""].filter(Boolean).join(" · ");
+  const words = [`Levels ${search.band}`, search.campaignFamilies ? "campaign profile" : search.default ? "default targets" : `${picks} target${picks === 1 ? "" : "s"}`, waiting ? `${waiting} later` : ""].filter(Boolean).join(" · ");
   const rows = cards.map((card, i) => {
     const part = cards.length > 1 ? `<span class="vs-part${i ? " warn" : ""}">${i ? `Search ${i + 1} of ${cards.length} · copy at the vendor` : `Search 1 of ${cards.length} · copied in town`}</span>` : "";
-    return `<div class="vs-card${i ? " todo" : ""}">${part}<code>${esc(card.regex)}</code><button class="btn" data-vendor="copy" data-card="${i}" aria-label="Copy vendor search ${i + 1} to the desktop and game clipboards">Copy</button></div>`;
+    const targets = search.campaignFamilies && i === 0 ? `<span class="vs-part">${esc(card.labels.join(" · "))}</span>` : "";
+    return `<div class="vs-card${i ? " todo" : ""}">${part}${targets}<code>${esc(card.regex)}</code><button class="btn" data-vendor="copy" data-card="${i}" aria-label="Copy vendor search ${i + 1} to the desktop and game clipboards">Copy</button></div>`;
   }).join("");
   const none = cards.length ? "" : `<div class="vs-card"><span class="vs-none">No target can roll at this level yet</span></div>`;
   return `<section class="vendor-search${cards.length > 1 ? " multi" : ""}" aria-label="Vendor search">
@@ -69,6 +70,7 @@ function vendorSheetHtml() {
     <header class="vt-head"><div class="vt-title"><h2>Vendor targets</h2><p>${esc(who)}</p></div><button class="btn" data-vendor="close">Done</button></header>
     <div class="vt-presets"><span class="lab">Start from</span><div class="vt-chips">${presetButtons}</div></div>
     ${sum}
+    ${view.campaignFamilies ? '<p class="vt-note">The first search follows your campaign profile. Extra targets get their own search.</p>' : ""}
     <div class="vt-groups">${groups}</div>
     <p class="vt-note">Saved for this class. Minimums for movement speed, life and resistances follow the level band.</p>
   </div>`;

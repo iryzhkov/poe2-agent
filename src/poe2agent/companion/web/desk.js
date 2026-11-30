@@ -1,24 +1,21 @@
 "use strict";
 
 const deskSections = [
-  { id: "game", title: "Game", render: deskGame, live: true },
-  { id: "filters", title: "Filter manager", mount: mountFilterDesk, refreshEveryMs: 15000 },
-  { id: "setup", title: "Setup", mount: mountFilterSetup },
-  { id: "runs", title: "Runs", render: deskRuns },
+  { id: "setup", title: "Setup", icon: "craft", mount: mountFilterSetup },
+  { id: "filters", title: "Filter manager", icon: "waystones", mount: mountFilterDesk, refreshEveryMs: 15000 },
+  { id: "game", title: "Game", icon: "game", render: deskGame, live: true },
+  { id: "runs", title: "Runs", icon: "runs", render: deskRuns },
 ];
 
 let deskOpen = false;
 
 function renderDesk(open) {
-  if (!open) {
-    deskOpen = false;
-    return;
-  }
+  if (!open) return;
   if (!deskOpen) {
     deskOpen = true;
-    $("desk").innerHTML = `<div class="desk-page"><h1 id="desk-title">Desk</h1><div class="desk-grid">${deskSections.map(({ id, title }) =>
+    $("desk").innerHTML = `<div class="desk-page"><h1 id="desk-title">Desk</h1><div class="desk-grid">${deskSections.map(({ id, title, icon }) =>
       `<section class="desk-card" aria-labelledby="desk-${id}-title">
-        <h2 id="desk-${id}-title">${esc(title)}</h2><div id="desk-${id}"></div>
+        <h2 id="desk-${id}-title">${deskIcon(icon)}${esc(title)}</h2><div id="desk-${id}"></div>
       </section>`).join("")}</div></div>`;
     for (const section of deskSections) if (!section.live) renderDeskSection(section);
   }

@@ -130,7 +130,81 @@
 .desk-grid:has(#desk-setup[data-setup-open="yes"]) > .desk-card:not(:has(#desk-setup)) { display: none; }
 .desk-card:has(#desk-setup[data-setup-open="yes"]) { grid-column: 1 / -1; }
 .fm-setup details:not([open]) > :not(summary) { display: none; }
-.fm-setup > progress { width: 100%; height: 8px; accent-color: var(--way); }
+.fm-setup-progress { height: 5px; overflow: hidden; border-radius: 4px; background: var(--rule); }
+.fm-setup-progress > span { display: block; background: var(--way); height: 100%; width: var(--progress-to); }
+.fm-setup-transition .fm-setup-progress > span { animation: fm-progress 220ms ease-out; }
+.fm-setup-transition > .fm-surface { animation: fm-step-in 180ms ease-out; }
+@keyframes fm-progress { from { width: var(--progress-from); } }
+@keyframes fm-step-in { from { opacity: .45; transform: translateY(4px); } }
+@media (prefers-reduced-motion: reduce) {
+  .fm-setup-transition .fm-setup-progress > span, .fm-setup-transition > .fm-surface { animation: none; }
+}
+.fm-setup [data-setup-heading], .fm-quick-section > h4 { display: flex; align-items: center; gap: 8px; }
+.fm-setup-busy { border-inline-start: 2px solid var(--way); padding: 10px; }
+.fm-quick-setup { display: grid; align-items: start; gap: 12px; }
+.fm-quick-setup .fm-profile-name > label { width: min(100%, 24rem); }
+.fm-quick-section {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+}
+.fm-defence-grid { width: 100%; border-collapse: collapse; text-align: center; font-size: 14px; }
+.fm-defence-grid th { font-weight: 600; }
+.fm-defence-grid :is(th, td) { padding: 2px 3px; }
+.fm-defence-grid thead .desk-icon { display: block; margin: 0 auto 2px; }
+.fm-defence-grid tbody tr { border-top: 1px solid var(--rule); }
+.fm-defence-grid tbody th { text-align: left; }
+.fm-defence-grid input[type="checkbox"] { appearance: none; width: 44px; min-height: 44px; margin: 1px; cursor: pointer; }
+.fm-defence-grid input:checked { background: var(--way); border-color: var(--way); }
+.fm-defence-grid input:checked::after { content: "✓"; color: var(--bg); font-weight: 700; }
+.fm-defence-grid button { white-space: nowrap; }
+.fm-gear-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.fm-gear-chips label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 8px;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  min-height: 44px;
+  font-size: 14px;
+  cursor: pointer;
+}
+.fm-gear-chips label:has(input:checked) { background: var(--bg); border-color: var(--way); }
+.fm-gear-chips input[type="checkbox"] { margin: 0; width: 15px; min-height: 15px; accent-color: var(--way); }
+.fm-review-categories {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 7px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.fm-review-categories li {
+  display: flex;
+  align-items: start;
+  gap: 7px;
+  min-width: 0;
+  padding: 9px;
+  border: 1px solid var(--rule);
+  border-radius: 7px;
+}
+.fm-review-categories p { font-size: 14px; }
+.fm-act-review { display: grid; gap: 4px; font-size: 14px; }
+.fm-act-review > div { display: grid; grid-template-columns: 20px 7ch 1fr; gap: 8px; align-items: center; }
+.fm-filter-status { display: grid; gap: 5px; margin: 0; }
+.fm-filter-status div { display: flex; flex-wrap: wrap; gap: 2px 10px; justify-content: space-between; }
+.fm-filter-status dt { color: var(--dim); }
+.fm-filter-status dd { margin: 0; font-weight: 600; }
+.fm-stack p.fm-reload { color: var(--here); }
+.fm-reload .desk-icon { margin-inline-end: 5px; }
+@media (min-width: 740px) {
+  .fm-quick-setup { grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); }
+  .fm-quick-setup > :is(.fm-profile-name, details) { grid-column: 1 / -1; }
+  .fm-quick-setup > section:nth-of-type(2) { grid-row: span 2; }
+}
 .fm-setup-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; }
 .fm-setup-nav { border-top: 1px solid var(--rule); padding-top: 12px; }
 .fm-setup-nav .fm-primary { margin-inline-start: auto; text-align: center; }

@@ -36,6 +36,11 @@ async function failPreview(wizard, status, payload) {
   };
   const campaign = { root, info: example.info, metadata: example.metadata, errors: [] };
   createSetupDraft(campaign, "campaign");
+  assert.equal(setupSteps.campaign.length, 1);
+  assert.deepEqual(setupDefenceMixes(new Set(["armour", "energy_shield"])), ["armour", "energy_shield", "armour/energy_shield"]);
+  assert.equal(campaign.draft.document.campaign.gear_rarities.join(","), "Magic,Rare");
+  assert.equal(campaign.draft.document.campaign.crafting.rarities.join(","), "Normal,Magic");
+  assert.ok(!Object.hasOwn(setupBody(campaign), "baseFilter"));
   campaign.draft.step = setupSteps.campaign.length;
   await failPreview(campaign, 409, {
     error: "That name is already in use.",

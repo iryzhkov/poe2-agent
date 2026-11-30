@@ -34,7 +34,7 @@ CATEGORIES = {
     "jewels": {"border": "70 70 235 255", "shape": "Moon"},
     "flasks_and_charms": {"border": "225 75 135 255", "shape": "Raindrop"},
     "salvage": {"border": "105 135 100 255"},
-    "quest": {"text": "74 230 58 255", "border": "60 175 55 255", "shape": "Cross"},
+    "quest": {"text": "74 230 58 255", "shape": "Pentagon"},
     "relics": {"text": "210 188 237 255", "border": "100 45 160 255", "shape": "Square"},
 }
 
@@ -43,6 +43,10 @@ def filter_style(category: str, level: str, rarity: str = "Normal") -> dict[str,
     palette, tier = CATEGORIES[category], LEVELS[level]
     if level == "hidden":
         return {}
+    if category == "quest":
+        # NeverSink Campaign leaves the border and background at their game defaults.
+        return {"SetFontSize": "42", "SetTextColor": palette["text"], "PlayAlertSound": "3 300",
+                "PlayEffect": "Green", "MinimapIcon": "0 Green Pentagon"}
     style = {
         "SetFontSize": str(tier["font"]),
         "SetTextColor": RARITY_COLOURS[rarity] if rarity != "Normal" else palette.get("text", RARITY_COLOURS[rarity]),

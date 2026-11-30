@@ -42,7 +42,12 @@ KINDS = (
                                    "Two Hand Maces", "Two Hand Swords"})),
     ("caster weapons", frozenset({"Wands", "Staves", "Sceptres"})),
 )
+WEAPON_FAMILIES = {"spell": KINDS[3][1], "attack": KINDS[2][1]}
 LOCK = threading.Lock()
+
+
+def weapon_families(weapons) -> frozenset[str]:
+    return frozenset(family for family, classes in WEAPON_FAMILIES.items() if classes.intersection(weapons))
 
 
 @dataclass(frozen=True)
@@ -95,6 +100,7 @@ class TargetSearch(vendor.VendorSearch):
     waiting: tuple[str, ...] = ()  # picks whose mods cannot roll yet at this level
     default: bool = True  # no saved picks: the profile's own search
     character_class: str | None = None
+    campaign_families: frozenset[str] | None = None
 
     def json(self) -> dict[str, Any]:
         labels = {target.id: target.label for target in targets().values()}
@@ -102,6 +108,7 @@ class TargetSearch(vendor.VendorSearch):
             "regex": self.regex, "band": self.band, "default": self.default,
             "cards": [card.json(labels) for card in self.cards],
             "picks": len(self.picks), "waiting": [labels.get(pick, pick) for pick in self.waiting],
+            **({"campaignFamilies": sorted(self.campaign_families)} if self.campaign_families is not None else {}),
         }
 
 
@@ -229,9 +236,19 @@ def compile_picks(level: int, picks: list[str], profile: str | None = None,
                         default=False, character_class=character_class)
 
 
-def search(level: int, character_class: str | None = None, profile: str | None = None) -> TargetSearch:
+def search(level: int, character_class: str | None = None, profile: str | None = None,
+           *, families: frozenset[str] | None = None) -> TargetSearch:
     """The vendor search for a character: the class's saved picks, or the profile's own search."""
     saved = load_picks(character_class)
+    if families is not None:
+        plain = vendor.campaign_search(level, families, profile)
+        extras = compile_picks(level, saved or [], profile, character_class)
+        card = Card(plain.regex, ("Rings", "Amulets", "Movement speed", *(
+            f"{family.capitalize()} weapons" for family in sorted(families)
+        )))
+        return TargetSearch(plain.regex, plain.min_level, plain.max_level, cards=(card, *extras.cards),
+                            picks=extras.picks, waiting=extras.waiting, default=saved is None,
+                            character_class=character_class, campaign_families=families)
     if saved is not None:
         return compile_picks(level, saved, profile, character_class)
     plain = vendor.vendor_search(level, profile)
@@ -243,10 +260,11 @@ def search(level: int, character_class: str | None = None, profile: str | None =
                         default=True, character_class=character_class)
 
 
-def view(level: int, character_class: str | None = None, profile: str | None = None) -> dict[str, Any]:
+def view(level: int, character_class: str | None = None, profile: str | None = None,
+         *, families: frozenset[str] | None = None) -> dict[str, Any]:
     """What the picker shows: the catalogue by group with each target's state, the presets and the
     compiled cards."""
-    found = search(level, character_class, profile)
+    found = search(level, character_class, profile, families=families)
     picked = set(found.picks)
     groups = []
     for group in catalogue()["groups"]:
@@ -256,7 +274,7 @@ def view(level: int, character_class: str | None = None, profile: str | None = N
         groups.append({"id": group["id"], "label": group["label"], "targets": rows})
     preset_list = [{"id": name, "label": name.capitalize(), "picks": picks} for name, picks in presets().items()]
     return {"characterClass": character_class, "level": level, "groups": groups, "presets": preset_list,
-            "defaultPicks": default_picks(profile), **found.json(), "picks": list(found.picks)}
+            "defaultPicks": default_picks(profile) if families is None else [], **found.json(), "picks": list(found.picks)}
 
 
 # ---------------------------------------------------------------------------------------------

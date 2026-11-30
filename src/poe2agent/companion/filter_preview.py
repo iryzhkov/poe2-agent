@@ -42,12 +42,15 @@ def _sample_bands(before, after, old_shared, new_shared, game, ladder=None):
     limits = sorted(n for n in boundaries if n <= MAX_WAYSTONE_TIER + 1)
     bands = [("Campaign", (5, 15, 50))]
     if ladder is not None:
-        bands = [(f"Act {act['act']}" if act["act"] else "Interludes", (max(1, act["areaLevels"][1]),))
+        interludes = {area.act for area in ladder.campaign if area.key.startswith("P")}
+        bands = [("Interludes" if not act["act"] or act["act"] in interludes else f"Act {act['act']}",
+                  (max(1, act["areaLevels"][1]),))
                  for act in sorted(ladder.acts(), key=lambda row: row["areaLevels"][0])
                  if 0 < act["areaLevels"][1] <= WAYSTONE_TIER_OFFSET] or bands
-    for start, end in zip(limits, limits[1:]):
-        label = str(start) if start == end - 1 else f"{start}–{end - 1}"
-        bands.append((f"Waystone Tier {label}", (WAYSTONE_TIER_OFFSET + start,)))
+    if ladder is None:
+        for start, end in zip(limits, limits[1:]):
+            label = str(start) if start == end - 1 else f"{start}–{end - 1}"
+            bands.append((f"Waystone Tier {label}", (WAYSTONE_TIER_OFFSET + start,)))
     wanted = [entry for rules in effective for entry in rules["wanted"]]
     classes = list(dict.fromkeys([
         *(cls for rules in effective for key in ("weapons", "offhand")
@@ -79,9 +82,12 @@ def _sample_bands(before, after, old_shared, new_shared, game, ladder=None):
                         probes.append(FilterItem(base["itemClass"], base["name"], rarity="Rare"))
             for cls in classes:
                 if base := game.best_base(cls, area):
-                    probes.extend(FilterItem(cls, base["name"], rarity="Rare", **base_fields(base), **attrs)
-                                  for attrs in ({}, {"quality": 15, "label": f"Quality {base['name']}"},
-                                                {"unidentified_tier": 5, "label": f"Tier 5 {base['name']}"}))
+                    probes.extend(FilterItem(cls, base["name"], **base_fields(base), **attrs)
+                                  for attrs in (
+                                      {"rarity": "Rare"}, {"rarity": "Magic", "label": f"Magic {base['name']}"},
+                                      {"quality": 15, "label": f"Quality {base['name']}"},
+                                      {"rarity": "Rare", "unidentified_tier": 5, "label": f"Tier 5 {base['name']}"},
+                                  ))
             for entry in wanted:
                 base = (game.base(entry["base"]) if "base" in entry else
                         game.best_base(entry["class"], area) if "class" in entry else
@@ -120,26 +126,27 @@ def compile_change(store, ladder, before, after, old_shared, new_shared, *, per_
     old = PlanCompiler(store, ladder, shared_policy=old_shared)
     new = PlanCompiler(store, ladder, shared_policy=new_shared)
     first, second = old.build(before), new.build(after)
-    report = new.compile_built(after, second)
+    report = new.compile_built(after, second, mapping_coverage=not per_act)
     bands = list(_sample_bands(before, after, old_shared, new_shared, store.game, ladder if per_act else None))
-    from ..loot_policy_samples import generated_samples
+    if not per_act:
+        from ..loot_policy_samples import generated_samples
 
-    # The regression probe checks every block. Keep the interactive preview to distinct shapes.
-    representative = {}
-    for item in generated_samples(second[0], store.game):
-        key = (item.item_class, item.rarity, item.area_level, item.quality, item.sockets,
-               item.identified, item.unidentified_tier, len(item.explicit_mods))
-        representative.setdefault(key, _sample(item))
-    bands.append(("Generated rule coverage", list(representative.values())))
+        # The regression probe checks every block. Keep the interactive preview to distinct shapes.
+        representative = {}
+        for item in generated_samples(second[0], store.game):
+            key = (item.item_class, item.rarity, item.area_level, item.quality, item.sockets,
+                   item.identified, item.unidentified_tier, len(item.explicit_mods))
+            representative.setdefault(key, _sample(item))
+        bands.append(("Generated rule coverage", list(representative.values())))
     samples = [sample for _, group in bands for sample in group]
     baseline = {"policy": {}, **before}
-    old_rows = list(map(_outcome, compare_policy(baseline, old, samples, built=first)))
-    new_rows = list(map(_outcome, compare_policy(after, new, samples, built=second)))
+    old_rows = list(map(_outcome, compare_policy(baseline, old, samples, built=first, check_searches=not per_act)))
+    new_rows = list(map(_outcome, compare_policy(after, new, samples, built=second, check_searches=not per_act)))
     missing = sum(row["unmatched"] for row in new_rows)
     no_opinion = sum(bool(row["noOpinion"]) for row in new_rows)
     if missing:
         report["warnings"].append(f"{missing} preview drops are unmatched. Target: 0.")
-    if no_opinion > len(samples) * 0.25:
+    if not per_act and no_opinion > len(samples) * 0.25:
         report["warnings"].append(f"Searches have no opinion on {no_opinion} of {len(samples)} drops. Target: at most 25%.")
     offset = 0
     preview_bands = []

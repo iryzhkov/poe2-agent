@@ -72,7 +72,7 @@ def test_campaign_invariant(store, ladder, game):
         _sample(make("Twig Circlet", rarity="Rare", area_level=65)),
     ]
     expected = [
-        "keep", "keep", "keep", "keep", "keep", "keep", "keep", "keep", "keep", "keep", "keep", "ignore",
+        "keep", "keep", "keep", "keep", "keep", "keep", "keep", "keep", "keep", "keep", "keep", "keep",
         "keep", "keep", "keep", "sell", "salvage", "salvage", "keep", "sell", "keep",
     ]
     rows = compare_policy(plan, compiler, samples)
@@ -118,7 +118,7 @@ def test_salvage_crafting_windows_and_actions(store, ladder):
     assert row["searchMatches"] == ["salvage"]
 
 
-def test_protected_currency_and_explicit_hide(store, ladder, game):
+def test_campaign_crafting_currency_ignores_explicit_hides(store, ladder, game):
     plan = new_plan("Caster", "storm-caster")
     plan["policy"]["overrides"] = {"campaign": {"currency": {
         "always_show": {"bases": ["Orb of Transmutation"], "level": "on_the_way"},
@@ -129,10 +129,10 @@ def test_protected_currency_and_explicit_hide(store, ladder, game):
         _sample(make_item("Orb of Transmutation", game=game), 0.049, "Currency"),
         _sample(make_item("Orb of Augmentation", game=game), 1, "Currency"),
     ])
-    pinned, hidden = rows
+    pinned, shown = rows
     assert pinned["verdict"] == "keep" and pinned["filter"]["style"]["SetFontSize"] == "34"
-    assert hidden["verdict"] == "ignore" and hidden["filter"]["visibility"] == "Hide"
-    assert pinned["searchMatches"] == ["keep"] and hidden["searchMatches"] == ["ignore"]
+    assert shown["verdict"] == "keep" and shown["filter"]["visibility"] == "Show"
+    assert pinned["searchMatches"] == shown["searchMatches"] == ["keep"]
     assert all(row["noOpinion"] is None and not row["disagreements"] for row in rows)
 
 
@@ -156,10 +156,12 @@ def test_custom_precedence_and_legacy_compile(store, ladder, game, monkeypatch):
     plan = new_plan("Caster", "storm-caster")
     plan["rules"] = [rule]
     report = compiler.compile(plan, write=False)
-    assert report["rules"][0]["name"] == "hide-wands"
-    assert all(row["generated"] and row["name"].startswith("policy-") for row in report["rules"][1:])
+    assert [entry["name"] for entry in report["rules"][:3]] == [
+        "policy-quest", "policy-campaign-uncut-gems", "hide-wands",
+    ]
+    assert all(row["generated"] and row["name"].startswith("policy-") for row in report["rules"][3:])
     assert plan["rules"] == [rule]
-    rows = compare_policy(plan, compiler, [_sample(make_item("Bone Wand", game=game))])
+    rows = compare_policy(plan, compiler, [_sample(make_item({"base_type": "Bone Wand", "area_level": 4}, game=game))])
     assert rows[0]["verdict"] == "keep" and rows[0]["filter"]["visibility"] == "Hide"
     assert rows[0]["customOverride"] and rows[0]["noOpinion"] == "custom-rule"
     assert rows[0]["disagreements"] == []
@@ -347,10 +349,11 @@ def test_check_plan_validates_policy(value, error):
 
 def test_tier_signals_and_category_accents():
     categories = loot_policy_styles.CATEGORIES
-    borders = [values["border"] for values in categories.values()]
+    borders = [values["border"] for name, values in categories.items() if name != "quest"]
     assert len(borders) == len(set(borders))
-    shapes = [values["shape"] for category, values in categories.items() if "shape" in values and category != "relics"]
-    assert len(shapes) == len(set(shapes)) == 12
+    shapes = [values["shape"] for category, values in categories.items()
+              if "shape" in values and category not in {"relics", "quest"}]
+    assert len(shapes) == len(set(shapes)) == 11
     assert categories["relics"]["shape"] == categories["waystones"]["shape"]
     assert "shape" not in categories["salvage"]
     tiers = loot_policy_styles.LEVELS
@@ -359,6 +362,8 @@ def test_tier_signals_and_category_accents():
     assert sorted(tier["volume"] for tier in tiers.values()) == [tier["volume"] for tier in tiers.values()]
     assert [tier["size"] for tier in tiers.values() if "size" in tier] == [2, 2, 1, 0]
     for category, colors in categories.items():
+        if category == "quest":
+            continue
         for level in list(tiers)[1:]:
             style = loot_policy_styles.filter_style(category, level, "Rare")
             assert style["SetBorderColor"] == colors["border"]
@@ -465,7 +470,7 @@ def test_relics_and_identified_jewellery(stash_repoe, tmp_path, ladder):
     ]
     rows = compare_policy(plan, compiler, samples)
     assert [row["tier"] for row in rows[:3]] == ["hidden", "detour", "on_the_way"]
-    assert [row["tier"] for row in rows[3:]] == ["on_the_way", "wanted", "wanted", "on_the_way", "on_the_way"], rows
+    assert [row["tier"] for row in rows[3:]] == ["detour", "wanted", "wanted", "detour", "on_the_way"], rows
     assert all(not row["disagreements"] for row in rows), rows
 
 
@@ -490,7 +495,7 @@ def test_shared_base_uniques_and_chance_search(store, ladder, game):
         _sample(make_item({"base_type": "Iron Ring", "rarity": "Normal", "item_level": 40, "corrupted": True}, game=game)),
     ]
     rows = compare_policy(plan, compiler, samples)
-    assert [row["tier"] for row in rows] == ["on_the_way", "hidden", "detour", "hidden"]
+    assert [row["tier"] for row in rows] == ["on_the_way", "quiet", "detour", "quiet"]
     assert [row["searchChance"] for row in rows] == [False, False, True, False]
     assert all(not row["disagreements"] for row in rows), rows
     report = compiler.compile(plan, write=False)

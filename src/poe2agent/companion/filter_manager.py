@@ -168,8 +168,10 @@ class FilterManager:
 
     def choose_base(self, body):
         options = self.base_options()
-        selected = body.get("baseFilter", next((name for name, label in options.items()
-                                               if "neversink" in label.lower()), ""))
+        never_sink = [name for name, label in options.items() if "neversink" in label.casefold()]
+        automatic = next((name for name in never_sink if "campaign" in options[name].casefold()),
+                         never_sink[0] if never_sink else "")
+        selected = body.get("baseFilter", automatic)
         if selected and selected not in options:
             raise FilterError("Choose an available base filter.")
         return selected or None
@@ -362,7 +364,7 @@ class FilterManager:
                 else:
                     compiler = PlanCompiler(self.store, ladder, shared_policy=new_shared)
                     built = compiler.build(after)
-                    compiler.compile_built(after, built)
+                    compiler.compile_built(after, built, mapping_coverage=mode != "campaign-setup")
                     compiled = built[0].render()
             except FilterError as exc:
                 if mode in ("campaign-setup", "mapping-setup"):
@@ -526,11 +528,14 @@ def manager_routes(companion, write, read_body):
             token = body.get("token")
             if not isinstance(token, str):
                 raise HTTPException(409, "Preview the change before applying it.")
-            prepared = await asyncio.to_thread(desk.prepare, body, mode, details=False)
-            with companion.price_previews.lock:
-                response = write(lambda: desk.apply(prepared, token))
+            def apply_change():
+                prepared = desk.prepare(body, mode, details=False)
+                with companion.price_previews.lock:
+                    return desk.apply(prepared, token)
+
+            result = await asyncio.to_thread(apply_change)
             companion.price_previews.release(token)
-            return response
+            return write(lambda: result)
         except StaleSetupBase as exc:
             return JSONResponse({"error": exc.detail, "code": "stale-base"}, status_code=exc.status_code)
         except HTTPException as exc:

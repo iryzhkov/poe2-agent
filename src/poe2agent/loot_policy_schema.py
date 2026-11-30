@@ -126,11 +126,13 @@ SCHEMAS = {
         **obj({
             "campaign": obj({
                 "weapons": NAMES, "offhand": array(choice(policy.OFFHANDS)),
+                "gear_rarities": array(choice(RARITIES[:-1])), "hide_other_armour": BOOL,
                 "defence": array(obj({**WINDOW, "allow": array(DEFENCE_MIX)}, "allow")),
                 "rares": {**obj({**WINDOW, "action": choice(policy.ACTIONS),
                                  "before_action": choice(policy.ACTIONS)}, "action"),
                           "dependentRequired": {"before_action": ["from"]}},
-                "crafting": obj({**WINDOW, "action": choice(policy.ACTIONS)}, "action"),
+                "crafting": obj({**WINDOW, "action": choice(policy.ACTIONS),
+                                 "rarities": array(choice(RARITIES[:-1]))}, "action"),
             }),
             "wanted": WANTED,
             "overrides": obj({**SHARED_FIELDS, "mapping": obj({**PROFILE_MAPPING_VALUES, "bands": PROFILE_MAPPING_BANDS})}),

@@ -383,7 +383,8 @@ def _mapping_keep_result(sample: PolicySample, search: dict, hidden_by_waystone_
     return {"mappingKeep": matched, "mappingKeepNoOpinion": None}
 
 
-def compare_policy(plan: dict, compiler: PlanCompiler, samples: Iterable[PolicySample], *, built=None) -> list[dict]:
+def compare_policy(plan: dict, compiler: PlanCompiler, samples: Iterable[PolicySample], *,
+                   built=None, check_searches: bool = True) -> list[dict]:
     """Return JSON-ready verdict, simulation and search results for each sample."""
     if "policy" not in plan:
         raise FilterError("The plan has no loot policy.")
@@ -398,10 +399,10 @@ def compare_policy(plan: dict, compiler: PlanCompiler, samples: Iterable[PolicyS
     for sample in samples:
         item = sample.item
         area = item.area_level
-        if area not in searches_by_level:
-            searches_by_level[area] = _compile_searches(compiled, ranges, compiler.store.game, area)
-        searches = searches_by_level[area]
-        matches, reason = _search_outcome(searches, sample.lines)
+        searches = searches_by_level.get(area)
+        if check_searches and searches is None:
+            searches = searches_by_level[area] = _compile_searches(compiled, ranges, compiler.store.game, area)
+        matches, reason = _search_outcome(searches, sample.lines) if searches is not None else ([], None)
         simulation = evaluate(compiled, item) if compiled is not None else None
         mapping = {}
         if area >= policy.MAPS_AREA_LEVEL and (item.item_class.lower() == "waystones"
@@ -438,7 +439,7 @@ def compare_policy(plan: dict, compiler: PlanCompiler, samples: Iterable[PolicyS
             disagreements.append("filter")
         # For mapping items, the keep cards compare rolled rewards with filter visibility.
         # The generic search's tier and rarity targeting answers a different question.
-        if not mapping and reason is None and matches != [expected["verdict"]]:
+        if check_searches and not mapping and reason is None and matches != [expected["verdict"]]:
             disagreements.append("search")
         rows.append({
             "item": item.name, "areaLevel": area, "verdict": expected["verdict"], "visibility": visibility,
@@ -446,9 +447,9 @@ def compare_policy(plan: dict, compiler: PlanCompiler, samples: Iterable[PolicyS
             "filterTier": actual["tier"] if actual is not None else None,
             "searchMatches": matches, "noOpinion": reason, "customOverride": custom_override,
             "disagreements": disagreements, "decidedByBase": False, "tier": expected["tier"], **mapping,
-            "searchWanted": bool(sample.lines and any(search_matches(card, sample.lines) for card in searches["wanted"])),
-            "searchChance": bool(sample.lines and any(search_matches(card, sample.lines) for card in searches["chance"])),
-            "searchFlows": [kind for kind, cards in searches["flows"].items()
+            "searchWanted": bool(searches and sample.lines and any(search_matches(card, sample.lines) for card in searches["wanted"])),
+            "searchChance": bool(searches and sample.lines and any(search_matches(card, sample.lines) for card in searches["chance"])),
+            "searchFlows": [kind for kind, cards in (searches or {}).get("flows", {}).items()
                             if sample.lines and any(search_matches(card, sample.lines) for card in cards)],
         })
     return rows

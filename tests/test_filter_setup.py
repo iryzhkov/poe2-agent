@@ -1,16 +1,34 @@
 """Exercise setup against the same scratch stores and guards as the filter manager."""
 
+from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
+from threading import Event
+from types import SimpleNamespace
 
 import pytest
 
-from poe2agent import paths
+from poe2agent import loot_policy, paths, vendor_targets
 from poe2agent.companion import filter_preview, filter_setup
-from poe2agent.filter_store import FilterStore, PlanStore
-from poe2agent.filters import FilterItem, evaluate
+from poe2agent.companion.filter_manager import FilterManager
+from poe2agent.filter_store import FilterStore, PlanCompiler, PlanStore, new_plan, rule_block
+from poe2agent.filters import Filter, FilterItem, evaluate
+from poe2agent.item_check import search_matches
 
 from test_filter_manager import API, PIN, create, desk, post, preview  # noqa: F401
-from test_filters import game, ladder  # noqa: F401
+from test_filters import game, ladder, store  # noqa: F401
+
+
+def test_campaign_setup_prefers_neversink_campaign_as_its_automatic_base(desk):
+    client, _ = desk
+    folder = paths.filter_dir()
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "NeverSink A Mapping.filter").write_text("Show\n", encoding="utf-8")
+    (folder / "NeverSink Campaign.filter").write_text("Show\n", encoding="utf-8")
+    body = {"mode": "campaign-setup", "newName": "Automatic base", "document": {"campaign": {}}}
+    report, apply = preview(client, body)
+    assert report["profiles"][0]["coverage"]["base"] == "NeverSink Campaign"
+    assert post(client, "apply", apply).status_code == 200
+    assert PlanStore().get("Automatic base")["base"] == "NeverSink Campaign"
 
 
 def test_campaign_setup_copies_loaded_gear_and_applies_through_guards(desk, monkeypatch):
@@ -43,6 +61,7 @@ def test_campaign_setup_copies_loaded_gear_and_applies_through_guards(desk, monk
     report, apply = preview(client, body)
     assert report["profiles"][0]["bands"][0]["label"] == "Act 1"
     assert any(band["label"] == "Act 2" for band in report["profiles"][0]["bands"])
+    assert all("Waystone" not in band["label"] for band in report["profiles"][0]["bands"])
     assert PlanStore().all() == []
     assert post(client, "apply", apply, {}).status_code == 401
     assert post(client, "apply", apply, {**PIN, "Origin": "https://foreign.example"}).status_code == 403
@@ -126,6 +145,147 @@ def test_mapping_setup_can_preview_again_with_current_shared_document(desk, monk
     assert post(client, "apply", apply).status_code == 200
     assert PlanStore().shared_policy() == rebased
     assert PlanStore().get("Mapper")["policy"] == original
+
+
+@pytest.mark.parametrize("weapons, spell, attack", [
+    ([], False, False), (["Wands"], True, False), (["Bows"], False, True),
+    (["Sceptres", "Bows"], True, True),
+])
+def test_campaign_filter_and_vendor_weapon_families(weapons, spell, attack, game, monkeypatch):
+    class Game:
+        dir = game.dir
+        class_names = {"Wands", "Sceptres", "Bows"}
+
+    spell_names = ("of the Mage", "of Snow", "of Sparks", "of Coals", "of Anarchy", "of Agony")
+    affixes = {
+        "Wands": [(family, name, 2) for family, name in zip(loot_policy.SPELL_AFFIXES, spell_names)],
+        "Sceptres": [("local_spirit_+%", "Lord's", 1)],
+        "Bows": [(loot_policy.ATTACK_PHYSICAL_AFFIXES[0], "Bloodthirsty", 46),
+                 (loot_policy.ATTACK_PHYSICAL_AFFIXES[0], "Vicious", 33),
+                 (loot_policy.ATTACK_PHYSICAL_AFFIXES[1], "Gleaming", 46),
+                 ("projectile-levels", "of the Fletcher", 18)],
+    }
+    monkeypatch.setattr(loot_policy.stash_rules, "class_pool", lambda *_: {})
+    monkeypatch.setattr(loot_policy.stash_rules, "top_tiers", lambda _, cls, *args, **kw: [
+        SimpleNamespace(family=family, name=name, required_level=level)
+        for family, name, level in affixes[cls]
+    ])
+    rules = loot_policy.campaign_weapon_rules({"weapons": weapons}, Game())
+    compiled = Filter(blocks=[rule_block(rule, rule["from"], rule["to"]) for rule in rules])
+    for cls, data in affixes.items():
+        expected = spell if cls in ("Wands", "Sceptres") else attack
+        for _, name, _ in data:
+            item = FilterItem(cls, "Sample", rarity="Magic", area_level=50,
+                              identified=True, explicit_mods=[name])
+            assert (evaluate(compiled, item)["block"] is not None) == (expected and name != "Vicious")
+            item.identified = False
+            assert evaluate(compiled, item)["block"] is None
+            item.identified = True
+            item.area_level = loot_policy.MAPS_AREA_LEVEL
+            assert evaluate(compiled, item)["block"] is None
+
+    families = vendor_targets.weapon_families(weapons)
+    view = vendor_targets.view(50, families=families)
+    regex = view["cards"][0]["regex"]
+    assert len(regex) <= 250
+    for text in ("Iron Ring", "Amber Amulet", "Abyssal Signet", "Veridical Chain",
+                 "15% increased Movement Speed"):
+        assert search_matches(regex, [text])
+    for text in ("+1 to Level of all Spell Skills", "+2 to Level of all Chaos Spell Skills",
+                 "+15 to Spirit", "21% increased Spirit"):
+        assert search_matches(regex, [text]) == spell
+    for text in ("+1 to Level of all Melee Skills", "+2 to Level of all Projectile Skills",
+                 "110% increased Physical Damage", "Adds 10 to 18 Physical Damage"):
+        assert search_matches(regex, [text]) == attack
+    assert not search_matches(regex, ["109% increased Physical Damage"])
+
+
+def test_quick_campaign_armour_windows_and_salvage(store, ladder):
+    plan = new_plan("Quick", "empty")
+    campaign = {
+        "gear_rarities": ["Magic", "Rare"], "hide_other_armour": True, "weapons": ["Wands"],
+        "defence": [{"to": "act:2", "allow": ["armour", "energy_shield", "armour/energy_shield"]},
+                    {"from": "act:2", "allow": ["evasion"]}],
+        "rares": {"action": "minimal"}, "crafting": {"action": "show", "rarities": ["Normal", "Magic"]},
+    }
+    plan["policy"] = {"campaign": campaign}
+    compiler = PlanCompiler(store, ladder)
+    for action in ("show", "hide"):
+        campaign["crafting"]["action"] = action
+        compiled, *_ = compiler.build(plan)
+        for rarity in ("Magic", "Rare"):
+            hybrid = FilterItem("Body Armours", "Hybrid", rarity=rarity, area_level=15,
+                                base_armour=10, base_energy_shield=10)
+            assert evaluate(compiled, hybrid)["visibility"] == "Show"
+            hybrid.area_level = 16
+            assert evaluate(compiled, hybrid)["visibility"] == "Hide"
+            evasion = FilterItem("Boots", "Evasion", rarity=rarity, area_level=16, base_evasion=10)
+            assert evaluate(compiled, evasion)["visibility"] == "Show"
+        for item in (FilterItem("Wands", "Normal Wand", area_level=15, quality=5),
+                     FilterItem("Boots", "Socketed Boot", rarity="Magic", area_level=15, sockets=1)):
+            assert evaluate(compiled, item)["shown"] == (action == "show")
+        assert not evaluate(compiled, FilterItem("Boots", "Rare Boot", rarity="Rare",
+                                                area_level=15, quality=5))["shown"]
+
+
+def test_campaign_essentials_and_riverbank_with_optional_choices_off(store, ladder):
+    plan = new_plan("All off", "empty")
+    plan["policy"] = {"campaign": {"weapons": [], "offhand": [], "defence": [{"allow": []}],
+                                  "hide_other_armour": True, "rares": {"action": "hide"},
+                                  "crafting": {"action": "hide"}}}
+    compiler = PlanCompiler(store, ladder)
+    compiled, *_ = compiler.build(plan)
+    for cls, name in (("Quest Items", "Book of Specialisation"), ("Quest Items", "Permanent reward"),
+                      ("Instance Local Items", "Quest token")):
+        quest = evaluate(compiled, FilterItem(cls, name, area_level=50))
+        assert quest["style"] == {"SetFontSize": "42", "SetTextColor": "74 230 58 255",
+                                  "PlayAlertSound": "3 300", "PlayEffect": "Green",
+                                  "MinimapIcon": "0 Green Pentagon"}
+        assert quest["shown"]
+    for cls in ("Rings", "Amulets"):
+        results = [evaluate(compiled, FilterItem(cls, "Jewellery", rarity=rarity, area_level=50))
+                   for rarity in ("Normal", "Magic", "Rare")]
+        assert all(row["shown"] for row in results)
+        sizes = [int(row["style"]["SetFontSize"]) for row in results]
+        assert sizes[0] < sizes[1] < sizes[2]
+    for cls in loot_policy.CRAFTING_MATERIAL_CLASSES:
+        assert evaluate(compiled, FilterItem(cls, "Crafting material", area_level=50))["shown"]
+    for cls in loot_policy.UNCUT_GEM_CLASSES:
+        for area in (1, 50):
+            gem = evaluate(compiled, FilterItem(cls, "Uncut Gem", area_level=area))
+            assert gem["visibility"] == "Show"
+            assert gem["style"].keys() >= {"SetFontSize", "PlayEffect", "PlayAlertSound", "MinimapIcon"}
+            assert gem["style"]["SetFontSize"] == "42"
+    assert evaluate(compiled, FilterItem("Bows", "Unique Bow", rarity="Unique", area_level=50))["shown"]
+    for rarity in ("Normal", "Magic", "Rare"):
+        item = FilterItem("Bows", "Socketed Bow", rarity=rarity, sockets=1, area_level=1)
+        assert evaluate(compiled, item)["visibility"] == "Show"
+        item.area_level = 2
+        assert not evaluate(compiled, item)["shown"]
+
+
+def test_state_responds_while_campaign_preview_runs(desk, monkeypatch):
+    client, _ = desk
+    computing = Event()
+    release = Event()
+    prepare = FilterManager.prepare
+
+    def wait_for_state(*args, **kwargs):
+        computing.set()
+        assert release.wait(5), "/api/state did not complete while preview was running"
+        return prepare(*args, **kwargs)
+
+    monkeypatch.setattr(FilterManager, "prepare", wait_for_state)
+    body = {"mode": "campaign-setup", "newName": "Responsive setup", "document": {"campaign": {}}}
+    with ThreadPoolExecutor() as workers:
+        pending = workers.submit(post, client, "preview", body, {})
+        try:
+            assert computing.wait(3)
+            assert workers.submit(client.get, "/api/state").result(timeout=3).status_code == 200
+            assert not pending.done()
+        finally:
+            release.set()
+        assert pending.result(timeout=15).status_code == 200
 
 
 def test_preview_reason_falls_back_to_wanted_tier():

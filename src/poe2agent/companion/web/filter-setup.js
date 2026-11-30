@@ -10,8 +10,11 @@ const setupActLabel = act => act.label || "Act " + (act.number ?? act);
 function readSetupDraft(flow) {
   try {
     const draft = JSON.parse(localStorage.getItem(setupDraftKey(flow)));
-    return draft?.flow === flow && Number.isInteger(draft.step) &&
-      draft.step >= 0 && draft.step <= setupSteps[flow].length ? draft : null;
+    if (draft?.flow !== flow || !Number.isInteger(draft.step) || draft.step < 0) return null;
+    if (flow === "campaign" && !draft.quickSetup) {
+      draft.step = draft.step === 7 ? 1 : 0;
+    }
+    return draft.step <= setupSteps[flow].length ? draft : null;
   } catch (_) { return null; }
 }
 
@@ -40,17 +43,25 @@ function setupCampaignDocument(wizard, active) {
     return {
       ...(index ? { from: start } : {}),
       to: acts[index + 1] ? setupActStart(acts[index + 1]) : "maps",
-      allow: structuredClone(defence || (active ? info.defenceByAct?.[index] : undefined) ||
-        info.defaults.defence[index ? 1 : 0].allow),
+      allow: setupDefenceMixes(setupDefenceSelection(defence || (active ? info.defenceByAct?.[index] : undefined) ||
+        info.defaults.defence[index ? 1 : 0].allow)),
     };
   });
   document.campaign = { ...info.defaults, rares: recommended, ...previous, defence: windows };
+  setQuickCampaignDefaults(document.campaign);
   document.wanted ??= [];
   if (draft.buildMode === "loaded") {
     document.campaign.weapons = structuredClone(draft.build.weapons);
     document.campaign.offhand = structuredClone(draft.build.offhand);
   }
   return document;
+}
+
+function setQuickCampaignDefaults(campaign) {
+  campaign.gear_rarities = ["Magic", "Rare"];
+  campaign.hide_other_armour = true;
+  campaign.crafting = { action: campaign.crafting?.action === "hide" ? "hide" : "show",
+    to: "maps", rarities: ["Normal", "Magic"] };
 }
 
 function setupMappingDocument(shared) {
@@ -68,25 +79,36 @@ function createSetupDraft(wizard, flow) {
   const draft = { flow, step: 0, profile: info.profile, baseProfile: active, baseFilter: info.baseFilter || "" };
   wizard.draft = draft;
   if (flow === "campaign") {
-    draft.target = info.profile ? "active" : "new";
-    draft.newName = "Campaign";
+    draft.target = "new";
+    draft.newName = info.newName || "Campaign";
+    draft.quickSetup = true;
     draft.baseFilter = info.baseFilter || "";
     draft.build = info.build;
-    draft.buildMode = active || !info.build?.weapons.length ? "manual" : "loaded";
-    draft.document = setupCampaignDocument(wizard, active);
+    draft.buildMode = info.build?.weapons.length || info.build?.offhand.length ? "loaded" : "manual";
+    draft.document = setupCampaignDocument(wizard, null);
   } else {
     draft.baseShared = info.shared;
     draft.document = setupMappingDocument(info.shared);
     if (setupProfileOverrides(draft)) draft.profileDocument = structuredClone(active);
   }
   draft.initialDocument = flow === "campaign" && draft.buildMode === "loaded" ?
-    setupCampaignDocument({ info, draft: { ...draft, buildMode: "manual" } }, active) :
+    setupCampaignDocument({ info, draft: { ...draft, buildMode: "manual" } }, null) :
     structuredClone(draft.document);
 }
 
 function restoreSetupDraft(wizard, saved) {
   wizard.draft = saved;
   if (setupProfileOverrides(saved)) saved.profileDocument ??= structuredClone(saved.baseProfile);
+  if (saved.flow === "campaign" && !saved.quickSetup) {
+    for (const document of [saved.document, saved.initialDocument]) {
+      if (!document?.campaign) continue;
+      setQuickCampaignDefaults(document.campaign);
+      for (const row of document.campaign.defence) {
+        row.allow = setupDefenceMixes(setupDefenceSelection(row.allow));
+      }
+    }
+    saved.quickSetup = true;
+  }
   if (saved.initialDocument) return;
   if (saved.flow === "mapping") {
     saved.initialDocument = setupMappingDocument(saved.baseShared);
@@ -221,7 +243,7 @@ function mountFilterSetup(root) {
     wizard.metadata = example.metadata;
     wizard.info = example.info;
     createSetupDraft(wizard, example.flow);
-    wizard.draft.step = example.step;
+    wizard.draft.step = example.flow === "campaign" ? Number(Boolean(example.preview)) : example.step;
     if (example.keepSearch) wizard.draft.document.mapping.keep_search = structuredClone(example.keepSearch);
     wizard.preview = example.preview;
     wizard.search = example.search;
@@ -295,28 +317,53 @@ function drawSetup(wizard, focus = false) {
   wizard.openSetupGroups = root.dataset.setupStep === String(draft.step) && root.dataset.setupFlow === draft.flow &&
     root.querySelector("[data-setup-group]") ? new Set([...root.querySelectorAll("details[open][data-setup-group]")]
       .map(node => node.dataset.setupGroup)) : undefined;
+  const previousStep = Number(root.dataset.setupStep ?? draft.step);
+  const transitioned = root.dataset.setupFlow === draft.flow && previousStep !== draft.step;
+  const previousMore = root.querySelector("[data-quick-more]");
+  if (previousMore) wizard.moreOptions = previousMore.open;
   root.dataset.setupStep = draft.step;
   root.dataset.setupFlow = draft.flow;
   const total = setupSteps[draft.flow].length + 1;
   const review = draft.step === total - 1;
-  const [title, reason] = review ? ["Review and apply", "Compare the ground labels before saving your changes."] :
+  const quick = draft.flow === "campaign";
+  const [title, reason] = review ? ["Review and apply", quick ? "" : "Compare the ground labels before saving your changes."] :
     setupSteps[draft.flow][draft.step];
+  const icon = quick ? (review ? "ready" : "armour") :
+    ["waystones", "maps", "currency", "unique", "craft", "jewellery", "gems", "quest", "ready"][draft.step] || "ready";
   wizard.editor = setupEditor(wizard);
   if (setupProfileOverrides(draft)) wizard.profileEditor = setupEditor(wizard, true);
   const preview = wizard.preview;
-  const content = wizard.rebase ? setupRebaseMarkup(wizard) :
-    review ? (preview ? filterPreviewSummary(preview) + (draft.flow === "mapping" ? setupKeepReview(wizard) : "") +
-    filterPreviewMarkup(preview, wizard.metadata, open.length ? new Set(open) : undefined) :
-    "<p>Build a preview to see the changes.</p>") :
-    draft.flow === "campaign" ? setupCampaignMarkup(wizard, wizard.editor) : setupMappingMarkup(wizard, wizard.editor);
-  root.innerHTML = '<div class="fm-stack fm-setup"><div class="fm-setup-head"><h3>' +
-    esc(setupTitle(draft.flow)) + '</h3><p>Step ' + (draft.step + 1) + " of " + total +
-    '</p></div><progress max="' + total + '" value="' + (draft.step + 1) + '" aria-label="Setup progress"></progress>' +
-    '<h4 tabindex="-1" data-setup-heading>' + esc(title) + '</h4><p class="fm-help">' + esc(reason) + "</p>" +
+  let content;
+  if (wizard.rebase) {
+    content = setupRebaseMarkup(wizard);
+  } else if (!review) {
+    content = quick ? setupCampaignMarkup(wizard, wizard.editor) : setupMappingMarkup(wizard, wizard.editor);
+  } else if (quick) {
+    content = setupCampaignReview(wizard);
+    if (preview) {
+      content += '<details class="fm-group" data-fm-open="campaign-ground"' +
+        (open.includes("campaign-ground") ? " open" : "") + '><summary>Compare ground labels</summary>' +
+        filterPreviewMarkup(preview, wizard.metadata, new Set(open)) + "</details>";
+    }
+  } else {
+    content = preview ? filterPreviewSummary(preview) + setupKeepReview(wizard) +
+      filterPreviewMarkup(preview, wizard.metadata, open.length ? new Set(open) : undefined) :
+      (wizard.busy ? "" : "<p>Build a preview to see the changes.</p>");
+  }
+  const startProgress = ((transitioned ? previousStep : draft.step) + 1) / total * 100;
+  const endProgress = (draft.step + 1) / total * 100;
+  root.innerHTML = '<div class="fm-stack fm-setup' + (transitioned ? ' fm-setup-transition' : '') +
+    '"><div class="fm-setup-head"><h3>' + esc(setupTitle(draft.flow)) + "</h3><p>" +
+    (draft.step + 1) + " / " + total + '</p></div><div class="fm-setup-progress" role="progressbar" aria-label="Setup progress"' +
+    ' aria-valuemin="0" aria-valuemax="' + total + '" aria-valuenow="' + (draft.step + 1) +
+    '" style="--progress-from:' + startProgress + '%;--progress-to:' + endProgress + '%"><span></span></div>' +
+    '<h4 tabindex="-1" data-setup-heading>' + deskIcon(icon) + esc(title) + '</h4>' +
+    (reason ? '<p class="fm-help">' + esc(reason) + "</p>" : "") +
     (wizard.message && !wizard.errors.some(issue => issue.path[0] === "newName") ?
       '<p class="fm-error" role="alert">' + esc(wizard.message) + "</p>" : "") +
     (wizard.storageError ? '<p class="fm-error">This browser could not save the draft for later.</p>' : "") +
-    (wizard.busy ? '<p role="status">Working…</p>' : "") +
+    (wizard.busy ? '<p class="fm-setup-busy" role="status">' +
+      (review ? (preview ? "Compiling and saving your filter…" : "Building your preview…") : "Working…") + "</p>" : "") +
     (wizard.stale && !wizard.rebase ? '<button type="button" data-setup="rebase"' +
       (wizard.busy ? ' disabled' : '') + '>Update draft to current settings</button>' : "") +
     (wizard.pin ? filterDialogMarkup({ dialog: "pin" }) : "") +
@@ -327,7 +374,8 @@ function drawSetup(wizard, focus = false) {
     '<button type="button" data-setup="later">Finish later</button>' +
     (wizard.rebase || wizard.stale ? "" :
       '<button type="button" class="fm-primary" data-setup="' + (review ? (preview ? "apply" : "preview") : "next") + '">' +
-      (review ? (preview ? "Apply and compile" : "Preview changes") : (draft.step === total - 2 ? "Review changes" : "Next")) +
+      (review ? (preview ? (quick && draft.target === "new" ? "Create and compile" : "Apply and compile") : "Preview changes") :
+        (draft.step === total - 2 ? "Review changes" : "Next")) +
       "</button>") + "</div></fieldset></div>";
   if (focus) {
     const heading = root.querySelector("[data-setup-heading]");
@@ -348,6 +396,15 @@ function setupInput(wizard, event) {
     changeSetupChoice(wizard, control.dataset.setupChoice, value);
     saveSetupDraft(wizard);
     if (input.tagName === "SELECT") drawSetup(wizard);
+    return;
+  }
+  if (input.dataset.setupDefence !== undefined) {
+    const window = wizard.draft.document.campaign.defence[Number(input.dataset.setupDefence)];
+    const picked = setupDefenceSelection(window.allow);
+    if (input.checked) picked.add(input.value);
+    else picked.delete(input.value);
+    window.allow = setupDefenceMixes(picked);
+    saveSetupDraft(wizard);
     return;
   }
   if (input.dataset.fmChoice) {
@@ -450,8 +507,8 @@ function setupBody(wizard) {
   const campaign = draft.flow === "campaign";
   sortFilterLadders(metadata.schemas[campaign ? "policy" : "shared"], draft.document);
   return campaign ? {
-    mode: "campaign-setup", document: draft.document, baseFilter: draft.baseFilter,
-    ...(draft.target === "active" ? { profile: draft.profile, baseDocument: draft.baseProfile } : { newName: draft.newName, baseFilter: draft.baseFilter }),
+    mode: "campaign-setup", document: draft.document,
+    ...(draft.target === "active" ? { profile: draft.profile, baseDocument: draft.baseProfile } : { newName: draft.newName }),
   } : {
     mode: "mapping-setup", document: draft.document, baseDocument: draft.baseShared,
     ...(draft.profile ? { baseFilter: draft.baseFilter } : {}),
@@ -470,10 +527,7 @@ function setupError(wizard, error) {
   if (!path?.length || !wizard.draft) return;
   const [root, key] = path;
   if (wizard.draft.flow === "campaign") {
-    wizard.draft.step = root === "newName" ? 0 : root === "wanted" ? 6 : root === "overrides" ?
-      (path.includes("always_show") ? 4 : 5) : ({
-        weapons: 1, offhand: 1, defence: 2, rares: 3, crafting: 4,
-      })[key] ?? wizard.draft.step;
+    wizard.draft.step = 0;
   } else {
     wizard.draft.step = root === "profile" ? (path.includes("tablets") ? 1 : 0) : root === "mapping" ?
       ({ waystones: 0, tablets: 1, uniques: 3, keep_search: 8 })[key] ?? 2 :
@@ -556,6 +610,17 @@ async function setupClick(wizard, event) {
   }
   const { draft, root } = wizard;
   if (action === "apply") return applySetup(wizard);
+  if (action === "copy-defence") {
+    const index = Number(button.dataset.act);
+    const defence = draft.document.campaign.defence;
+    defence[index].allow = [...defence[index - 1].allow];
+    const picked = setupDefenceSelection(defence[index].allow);
+    for (const checkbox of root.querySelectorAll('[data-setup-defence="' + index + '"]')) {
+      checkbox.checked = picked.has(checkbox.value);
+    }
+    saveSetupDraft(wizard);
+    return;
+  }
   if (action === "rebase") return startSetupRebase(wizard);
   if (action === "finish-rebase") {
     finishSetupRebase(wizard);

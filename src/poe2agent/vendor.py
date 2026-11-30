@@ -25,6 +25,9 @@ from . import settings
 # The profile used when neither a command nor the settings choose one (settings key vendor.profile).
 DEFAULT_PROFILE = "sorceress-campaign"
 SEARCH_LIMIT = 250
+# Bloodthirsty increased physical damage and Gleaming added physical damage
+# are the first high physical tiers in the RePoE weapon pools.
+PHYSICAL_AFFIX_MIN_LEVEL = 46
 # The largest value a placeholder's line can show, so a minimum needs no alternative for longer
 # numbers. Movement speed rolls at most 35% on boots (tests/test_vendor_targets.py checks the data).
 MAXIMUMS = {"movement": 99}
@@ -113,6 +116,24 @@ def vendor_search(level: int, profile: str | None = None) -> VendorSearch:
     """The search for a character level; profile defaults to the settings' vendor.profile."""
     profile, config, band, upper = band_for(level, profile)
     return compile_band(profile, config, band["level"], upper)
+
+
+def campaign_search(level: int, families: frozenset[str], profile: str | None = None) -> VendorSearch:
+    """The vendor text search corresponding to a campaign loot profile."""
+    _, _, band, upper = band_for(level, profile)
+    terms = [r"\b(ring|amulet)\b", "veridical chain", "abyssal signet", "% increased movement"]
+    if "spell" in families:
+        terms += [r"all (\w+ )?spell skills", r"\d to spirit", "% increased spirit"]
+    if "attack" in families:
+        # Vendor text exposes the roll, not the affix name. Added damage floors
+        # overlap across tiers and classes, so use the lowest accepted upper roll.
+        terms += [r"all (melee|projectile) skills",
+                  rf"\b{_at_least(110)}% increased phys",
+                  rf"to {_at_least(18, 199)} physical damage"]
+    regex = '"' + "|".join(terms) + '"'
+    if len(regex) > SEARCH_LIMIT:
+        raise ValueError(f"Campaign vendor search exceeds {SEARCH_LIMIT} characters")
+    return VendorSearch(regex, band["level"], upper)
 
 
 def compile_band(profile: str, config: dict, start: int, upper: int | None) -> VendorSearch:
