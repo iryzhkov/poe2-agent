@@ -234,10 +234,44 @@ def test_mapping_keep_consistency_with_tier_bands_and_tablets(store, ladder):
     ]
     rows = compare_policy(plan, compiler, samples)
     assert [row["visibility"] for row in rows] == ["Hide", "Show", "Show", "Show", "Hide", "Show", "Show"]
-    assert [row["mappingKeep"] for row in rows] == [False, True, False, None, None, True, False]
-    assert rows[3]["mappingKeepNoOpinion"] == "current-map-tier"
+    assert [row["mappingKeep"] for row in rows] == [None, True, False, True, None, True, False]
+    assert rows[0]["mappingKeepNoOpinion"] == "current-map-tier"
     assert rows[4]["mappingKeepNoOpinion"] == "missing-waystone-tier"
     assert not any(row["disagreements"] for row in rows)
+
+
+def test_mapping_keep_comparison_abstains_when_the_absolute_guard_is_omitted(store, ladder):
+    plan = {"name": "Maps", "policy": {"overrides": {"mapping": {}}}}
+    shared = {"mapping": {"waystones": {"min_tier": 5}}}
+    compiler = PlanCompiler(store, ladder, _prices, shared)
+    item = FilterItem("Waystones", "Waystone", area_level=70, waystone_tier=4)
+    sample = PolicySample(item, ["Item Class: Waystones", "Waystone Tier: 4", "Item Rarity: +100%"])
+    row, = compare_policy(plan, compiler, [sample])
+    assert row["visibility"] == "Hide"
+    assert row["mappingKeep"] is None
+    assert row["mappingKeepNoOpinion"] == "waystone-tier-guard-omitted"
+    assert row["disagreements"] == []
+
+
+def test_keep_search_validation_and_schema_allow_only_shared_mapping():
+    from jsonschema import Draft202012Validator
+    from poe2agent.loot_policy_schema import export_schemas
+
+    schemas = export_schemas()
+    keep = {"entries": {"hiveblood": False}}
+    shared = {"mapping": {"keep_search": keep}}
+    band = {"mapping": {"bands": [{"from": 1, "overrides": {"keep_search": keep}}]}}
+    profile = {"overrides": shared}
+    loot_policy.validate_shared_policy(shared)
+    assert Draft202012Validator(schemas["shared"]).is_valid(shared)
+    for name, value, validate in (
+        ("shared", band, loot_policy.validate_shared_policy),
+        ("policy", profile, loot_policy.validate_policy),
+        ("policy", {"overrides": band}, loot_policy.validate_policy),
+    ):
+        with pytest.raises(FilterError, match=r"keep_search belongs in shared mapping settings"):
+            validate(value)
+        assert not Draft202012Validator(schemas[name]).is_valid(value)
 
 
 def test_mapping_currency_stacks_and_single_currency_are_quiet(store, ladder, game):
@@ -303,7 +337,7 @@ def test_mapping_fragments_use_their_own_floor(store, ladder, unique_floor, reli
     ({"overrides": {"mapping": {"bands": [{"from": 15, "overrides": {}}, {"from": 16, "overrides": {}}]}}}, "without overlap"),
     ({"overrides": {"mapping": {"waystones": {"min_tier": 14, "relative_to_current": -1}}}}, "exactly one"),
     ({"overrides": {"mapping": {"magic_tiers": [6]}}}, "magic_tiers"),
-    ({"overrides": {"mapping": {"keep_search": {"floors": {"waystone-quantity": 9}}}}}, "not a policy field"),
+    ({"overrides": {"mapping": {"keep_search": {"floors": {"waystone-quantity": 9}}}}}, "belongs in shared mapping settings"),
 ])
 def test_check_plan_validates_policy(value, error):
     with pytest.raises(FilterError, match=error):

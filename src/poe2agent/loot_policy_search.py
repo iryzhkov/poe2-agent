@@ -11,7 +11,7 @@ from itertools import product
 from . import loot_policy as policy, mapping_mods
 from .filter_store import GameItems, PlanCompiler, rule_block
 from .filters import Filter, FilterError, FilterItem, RARITIES, condition_holds, evaluate
-from .item_check import search_matches, search_terms
+from .item_check import search_matches
 from .vendor import SEARCH_LIMIT, _at_least
 
 VERDICTS = ("keep", "salvage", "sell")
@@ -356,7 +356,7 @@ class PolicySample:
     price: float | dict | None = None
 
 
-def _mapping_keep_result(sample: PolicySample, cards: list[dict], shown: bool) -> dict:
+def _mapping_keep_result(sample: PolicySample, search: dict, hidden_by_waystone_floor: bool) -> dict:
     if not sample.lines:
         return {"mappingKeep": None, "mappingKeepNoOpinion": "missing-item-text"}
     if sample.item.item_class.lower() == "waystones" and not any(
@@ -364,11 +364,11 @@ def _mapping_keep_result(sample: PolicySample, cards: list[dict], shown: bool) -
         for line in sample.lines
     ):
         return {"mappingKeep": None, "mappingKeepNoOpinion": "missing-waystone-tier"}
-    matched = any(search_matches(card["regex"], sample.lines) for card in cards)
-    if not matched and shown and sample.item.item_class.lower() == "waystones":
-        # A waystone can clear the filter's floor here but fall below the account-wide guard.
-        if any(search_matches(_quote(search_terms(card["regex"])[:1]), sample.lines) for card in cards):
-            return {"mappingKeep": None, "mappingKeepNoOpinion": "current-map-tier"}
+    matched = any(search_matches(card["regex"], sample.lines) for card in search["cards"])
+    if matched and hidden_by_waystone_floor:
+        reason = ("waystone-tier-guard-omitted" if sample.item.waystone_tier < search["waystoneTierMinimum"]
+                  else "current-map-tier")
+        return {"mappingKeep": None, "mappingKeepNoOpinion": reason}
     return {"mappingKeep": matched, "mappingKeepNoOpinion": None}
 
 
@@ -382,7 +382,7 @@ def compare_policy(plan: dict, compiler: PlanCompiler, samples: Iterable[PolicyS
     custom = {entry["rule"]["name"] for entry in ranges if not entry["rule"].get("generated")}
     decisions = policy.decision_blocks(list(generated.values()))
     searches_by_level: dict[int, dict] = {}
-    keep_cards = None
+    keep_search = None
     rows = []
     for sample in samples:
         item = sample.item
@@ -395,9 +395,12 @@ def compare_policy(plan: dict, compiler: PlanCompiler, samples: Iterable[PolicyS
         mapping = {}
         if area >= policy.MAPS_AREA_LEVEL and (item.item_class.lower() == "waystones"
                                                or "tablet" in item.item_class.lower()):
-            if keep_cards is None:
-                keep_cards = mapping_mods.compile_cards(shared=compiler.shared_policy(), profiles=[plan])["cards"]
-            mapping = _mapping_keep_result(sample, keep_cards, bool(simulation and simulation["shown"]))
+            if keep_search is None:
+                keep_search = mapping_mods.compile_cards(shared=compiler.shared_policy())
+            rule_name = ((simulation or {}).get("comment") or "").removeprefix("poe2-agent rule: ")
+            rule = generated.get(rule_name, {})
+            hidden_by_waystone_floor = rule.get("kind") == "waystone" and rule.get("action") == "hide"
+            mapping = _mapping_keep_result(sample, keep_search, hidden_by_waystone_floor)
         keep_conflict = (mapping.get("mappingKeep") is True and simulation is not None
                          and simulation["visibility"] == "Hide")
         expected = policy.policy_decision(decisions, item, sample.price, reading_for=compiler.reading_for)
@@ -422,6 +425,8 @@ def compare_policy(plan: dict, compiler: PlanCompiler, samples: Iterable[PolicyS
             or any(simulation["style"].get(key) != value for key, value in expected["style"].items())
         ):
             disagreements.append("filter")
+        # For mapping items, the keep cards compare rolled rewards with filter visibility.
+        # The generic search's tier and rarity targeting answers a different question.
         if not mapping and reason is None and matches != [expected["verdict"]]:
             disagreements.append("search")
         rows.append({

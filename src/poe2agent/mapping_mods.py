@@ -24,7 +24,6 @@ copies on hideout entry while mapping.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from functools import cache, lru_cache
 from importlib.resources import files
@@ -290,15 +289,15 @@ def _regex(patterns: list[str], tier_guard: str | None = None) -> str:
     return goals._quote(["|".join(patterns)], [tier_guard] if tier_guard else None)
 
 
-def pack(rows: list[Entry], tier_guard: str | None = None) -> list[list[tuple[str, list[Entry]]]]:
+def pack(rows: list[Entry]) -> list[list[tuple[str, list[Entry]]]]:
     """The alternatives split into searches of at most 250 characters: each goes into the first
     search with room for it, in priority order, so the first search holds the top entries."""
     cards: list[list[tuple[str, list[Entry]]]] = []
     for unit in units(rows):
-        if len(_regex([unit[0]], tier_guard)) > vendor.SEARCH_LIMIT:
+        if len(_regex([unit[0]])) > vendor.SEARCH_LIMIT:
             raise CompileError(f"{unit[1][0].id} is too long for a search on its own")
         for card in cards:
-            if len(_regex([pattern for pattern, _ in card] + [unit[0]], tier_guard)) <= vendor.SEARCH_LIMIT:
+            if len(_regex([pattern for pattern, _ in card] + [unit[0]])) <= vendor.SEARCH_LIMIT:
                 card.append(unit)
                 break
         else:
@@ -311,37 +310,29 @@ def _waystone_floor(entry: Entry, minimum: int) -> Entry:
                    match=f"{entry.label}: +{minimum}%", miss=f"{entry.label}: +{minimum - 1}%")
 
 
-def _tier_guard(shared: dict, profiles: Iterable[dict]) -> str | None:
-    """Exclude tiers that a shared or profile filter can hide in any map band."""
+def _shared_tier_minimum(shared: dict) -> int:
+    """The waystone floor the shared filter applies in every map band."""
     from . import loot_policy
 
-    mappings = [loot_policy.effective_policy({"overrides": {"mapping": {}}}, shared)["mapping"]]
-    for plan in profiles:
-        profile = plan.get("policy", {})
-        mapping = profile.get("overrides", {}).get("mapping", {})
-        if "waystones" in mapping or any("waystones" in band["overrides"] for band in mapping.get("bands", [])):
-            mappings.append(loot_policy.effective_policy(profile, shared)["mapping"])
+    mapping = loot_policy.effective_policy({"overrides": {"mapping": {}}}, shared)["mapping"]
+    return min(
+        loot_policy.mapping_settings_at(mapping, tier).get("waystones", {}).get("min_tier", 1)
+        for tier in range(1, MAX_WAYSTONE_TIER + 1)
+    )
 
-    minimum = 1
-    for mapping in mappings:
-        for tier in range(1, MAX_WAYSTONE_TIER + 1):
-            stones = loot_policy.mapping_settings_at(mapping, tier).get("waystones")
-            if stones:
-                threshold = stones.get("min_tier", min(MAX_WAYSTONE_TIER, tier + stones.get("relative_to_current", 0)))
-                minimum = max(minimum, threshold)
-    if minimum == 1:
-        return None
+
+def _tier_guard(minimum: int) -> str:
     digits = [vendor._digit_range(1, min(9, minimum - 1))]
     if minimum > 10:
         digits.append("1" + vendor._digit_range(0, minimum - 11))
     return rf"^Waystone \(?Tier:? {goals._or(digits)}\)?$"
 
 
-def _fit_floors(found: list[Entry], floors: dict, tier_guard: str | None) -> list[Entry]:
+def _fit_floors(found: list[Entry], floors: dict) -> list[Entry]:
     """Try exact floors first in catalogue order, then higher, shorter cutoffs."""
-    if len(pack(found, tier_guard)) <= 1 or not floors:
+    if len(pack(found)) <= 1 or not floors:
         return found
-    if len(pack([entry for entry in found if not entry.waystone], tier_guard)) > 1:
+    if len(pack([entry for entry in found if not entry.waystone])) > 1:
         return found
 
     choices = []
@@ -356,32 +347,45 @@ def _fit_floors(found: list[Entry], floors: dict, tier_guard: str | None) -> lis
         choices.append(options)
     for combination in product(*choices):
         rows = list(combination)
-        if len(_regex([pattern for pattern, _ in units(rows)], tier_guard)) <= vendor.SEARCH_LIMIT:
+        if len(_regex([pattern for pattern, _ in units(rows)])) <= vendor.SEARCH_LIMIT:
             return rows
     return found
 
 
-def compile_cards(data=None, *, shared: dict | None = None, profiles: Iterable[dict] = ()) -> dict[str, Any]:
+def compile_cards(data=None, *, shared: dict | None = None) -> dict[str, Any]:
     """Compile the account's keep searches and prove the emitted patterns against RePoE."""
     from .filter_store import PlanStore
     from .filters import FilterError
 
     try:
         if shared is None:
-            store = PlanStore()
-            shared = store.shared_policy()
-            profiles = store.all()
-        tier_guard = _tier_guard(shared, profiles)
+            shared = PlanStore().shared_policy()
+        tier_minimum = _shared_tier_minimum(shared)
     except FilterError as exc:
         raise CompileError(str(exc)) from exc
     keep = shared.get("mapping", {}).get("keep_search", {})
     toggles, floors = keep.get("entries", {}), keep.get("floors", {})
     found = [entry for entry in entries(enabled_only=False) if toggles.get(entry.id, entry.enabled)]
     exact = [_waystone_floor(entry, floors[entry.id]) if entry.id in floors else entry for entry in found]
-    found = _fit_floors(exact, floors, tier_guard)
+    found = _fit_floors(exact, floors)
     rounded = [{"id": requested.id, "requested": requested.minimum, "used": used.minimum}
                for requested, used in zip(exact, found) if requested.minimum != used.minimum]
     notes = [f"{row['id']}: rounded {row['requested']}% up to {row['used']}%." for row in rounded]
+    packed = pack(found)
+    tier_guard = None
+    if tier_minimum > 1 and any(entry.waystone for entry in found):
+        candidate = _tier_guard(tier_minimum)
+        if len(packed) == 1 and len(_regex([pattern for pattern, _ in packed[0]], candidate)) <= vendor.SEARCH_LIMIT:
+            tier_guard = candidate
+        else:
+            notes.append("Waystone tier guard left out to keep one search; the filter hides those waystones on the ground.")
+    if len(packed) > 1:
+        configured = [f"{entry.id} {entry.minimum}%" if entry.id in floors else entry.id
+                      for entry in found if entry.id in floors or toggles.get(entry.id)]
+        overflow = [entry.id for card in packed[1:] for _, group in card for entry in group]
+        notes.append("The enabled entries exceed the 250-character limit. "
+                     f"Off the first card: {', '.join(overflow)}."
+                     + (f" Enabled or changed by settings: {', '.join(configured)}." if configured else ""))
     try:
         lines = corpus(data) if data is not None else ()
     except OSError:
@@ -406,7 +410,7 @@ def compile_cards(data=None, *, shared: dict | None = None, profiles: Iterable[d
                 "6- and 7-modifier waystones can light up too."
             )})
     cards = []
-    for index, units_ in enumerate(pack(found, tier_guard)):
+    for index, units_ in enumerate(packed):
         card_id, title, explanation = KEEP_CARD if index == 0 else MORE_CARD
         short = KEEP_SHORT if index == 0 else MORE_SHORT
         if index > 1:
@@ -427,7 +431,7 @@ def compile_cards(data=None, *, shared: dict | None = None, profiles: Iterable[d
         card["parts"] = len(cards)
         card["partLabel"] = f"Search {card['part']} of {len(cards)}" if len(cards) > 1 else ""
     return {"goal": GOAL, "name": NAME, "cards": cards, "notes": notes, "roundedFloors": rounded,
-            "eightMods": eight_mods}
+            "eightMods": eight_mods, "waystoneTierMinimum": tier_minimum}
 
 
 def lengths() -> list[dict[str, Any]]:

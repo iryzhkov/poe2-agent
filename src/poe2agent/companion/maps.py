@@ -21,6 +21,7 @@ The log has no map modifiers and no loot, so nothing here pretends to know them.
 
 from __future__ import annotations
 
+import logging
 import re
 import statistics
 from functools import lru_cache
@@ -557,15 +558,13 @@ def mapping_state(tracker: Any, content: Content, now: float) -> dict[str, Any]:
 
 
 @lru_cache(maxsize=1)
-def _keep_cards(path: Path, mtime_ns: int, digest: bytes,
-                profile_stamps: tuple[tuple[str, int], ...]) -> tuple[tuple[str, str, int], ...]:
+def _keep_cards(path: Path, mtime_ns: int, digest: bytes) -> tuple[tuple[str, str, int], ...]:
     """Cache the card summaries for the current shared settings file."""
     from .. import mapping_mods, search_goals
     from ..filter_store import PlanStore
 
     store = PlanStore(path.parent)
-    compiled = mapping_mods.compile_cards(search_goals.game_data(), shared=store.shared_policy(),
-                                          profiles=store.all())
+    compiled = mapping_mods.compile_cards(search_goals.game_data(), shared=store.shared_policy())
     return tuple((card["id"], card["short"], card["length"]) for card in compiled["cards"])
 
 
@@ -578,6 +577,7 @@ def keep_switch(selected_goal: str | None) -> dict[str, Any] | None:
     the Stash tab copies it again)."""
     from .. import mapping_mods
     from ..filter_store import PlanStore
+    from ..filters import FilterError
 
     store = PlanStore()
     path = store.dir / store.SHARED_FILE
@@ -588,11 +588,15 @@ def keep_switch(selected_goal: str | None) -> dict[str, Any] | None:
                 digest = sha256(settings.read()).digest()
         except FileNotFoundError:
             stamp, digest = 0, b""
-        profile_stamps = tuple(sorted(
-            (profile.name, profile.stat().st_mtime_ns) for profile in path.parent.glob("*.json") if profile != path
-        ))
-        cards = _keep_cards(path, stamp, digest, profile_stamps)
-    except (OSError, ValueError):
+        cards = _keep_cards(path, stamp, digest)
+    except mapping_mods.CompileError as exc:
+        logging.getLogger(__name__).warning("Mapping keep search could not compile: %s", exc)
+        return None
+    except FilterError as exc:
+        logging.getLogger(__name__).warning("Mapping keep search could not load shared settings: %s", exc)
+        return None
+    except OSError as exc:
+        logging.getLogger(__name__).warning("Mapping keep search could not read shared settings: %s", exc)
         return None
     if len(cards) < 2:
         return None

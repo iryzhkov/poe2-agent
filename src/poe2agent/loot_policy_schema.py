@@ -67,14 +67,18 @@ MAPPING_VALUES = {
     "magic_tiers": array(integer(1, 5)),
     "magic_classes": NAMES,
     "exceptional": BOOL,
-    "keep_search": obj({"entries": record(BOOL), "floors": record(integer(1, policy.mapping_mods.PROPERTY_LIMIT - 1))}),
 }
+MAPPING_BANDS = array(obj({
+    "from": integer(1, MAX_WAYSTONE_TIER), "to": integer(2, MAX_WAYSTONE_TIER + 1),
+    "overrides": obj(MAPPING_VALUES),
+}, "from", "overrides"))
 SHARED_FIELDS = {
     "campaign": obj({"currency": CURRENCY, "levels": obj(dict.fromkeys(policy.DEFAULT_GROUP_LEVELS, LEVEL))}),
-    "mapping": obj({**MAPPING_VALUES, "bands": array(obj({
-        "from": integer(1, MAX_WAYSTONE_TIER), "to": integer(2, MAX_WAYSTONE_TIER + 1),
-        "overrides": obj(MAPPING_VALUES),
-    }, "from", "overrides"))}),
+    "mapping": obj({
+        **MAPPING_VALUES, "bands": MAPPING_BANDS,
+        "keep_search": obj({"entries": record(BOOL),
+                            "floors": record(integer(1, policy.mapping_mods.PROPERTY_LIMIT - 1))}),
+    }),
     "confidence": obj({"min_volume": integer(0, 10**9), "min_listings": integer(0, 10**9),
                        "history_hours": integer(1, 720)}),
     "relics": obj({"rarities": array(RARITY), "unique_detour_at": WORTH, "levels": obj(dict.fromkeys(RARITIES, LEVEL))}),
@@ -110,7 +114,7 @@ SCHEMAS = {
                 **{key: obj({**WINDOW, "action": choice(policy.ACTIONS)}, "action") for key in ("rares", "crafting")},
             }),
             "wanted": WANTED,
-            "overrides": obj(SHARED_FIELDS),
+            "overrides": obj({**SHARED_FIELDS, "mapping": obj({**MAPPING_VALUES, "bands": MAPPING_BANDS})}),
         }),
         "anyOf": [{"required": ["campaign"]}, {"required": ["overrides"],
                    "properties": {"overrides": {"required": ["mapping"]}}}],

@@ -346,14 +346,68 @@ def test_keep_switch_refreshes_when_policy_content_changes_with_same_mtime(mappi
     assert maps.keep_switch(mapping_mods.GOAL) is None
 
 
-def test_saved_profile_tier_floor_applies_to_the_account_search(mapping_home):
+def test_saved_profile_tier_floor_does_not_change_the_account_search(mapping_home):
     PlanStore().save({"name": "Maps", "policy": {"overrides": {"mapping": {
         "waystones": {"min_tier": 16},
     }}}})
     cards = mapping_mods.compile_cards(search_goals.game_data())["cards"]
-    for tier, kept in ((15, False), (16, True)):
-        assert any(search_matches(card["regex"], _waystone(tier, "Item Rarity: +100%"))
-                   for card in cards) == kept
+    card, = cards
+    assert card["length"] == 250
+    assert search_matches(card["regex"], _waystone(15, "Item Rarity: +100%"))
+
+
+@pytest.mark.parametrize("mapping, omitted", [
+    ({"waystones": {"relative_to_current": -2}}, False),
+    ({"waystones": {"min_tier": 5}}, True),
+    ({"waystones": {"min_tier": 5}, "bands": [
+        {"from": 10, "overrides": {"waystones": {"min_tier": 8}}},
+    ]}, True),
+])
+def test_default_search_one_card_with_tier_settings(mapping_data, mapping, omitted):
+    result = mapping_mods.compile_cards(mapping_data, shared={"mapping": mapping})
+    card, = result["cards"]
+    assert card["length"] == 250
+    assert any("tier guard left out" in note for note in result["notes"]) == omitted
+
+
+def test_tier_guard_uses_lowest_shared_absolute_floor(mapping_data):
+    shared = _settings(entries={"extra-modifiers": False, "ritual-rerolls": False})
+    shared["mapping"].update(waystones={"min_tier": 8}, bands=[
+        {"from": 10, "overrides": {"waystones": {"min_tier": 5}}},
+    ])
+    result = mapping_mods.compile_cards(mapping_data, shared=shared)
+    card, = result["cards"]
+    assert card["length"] <= 250 and result["notes"] == []
+    assert not search_matches(card["regex"], _waystone(4, "Item Rarity: +100%"))
+    assert search_matches(card["regex"], _waystone(5, "Item Rarity: +100%"))
+    assert search_matches(card["regex"], _tablet("Breach", "45% increased Quantity of Hiveblood found in Map"))
+
+
+def test_overflow_notes_name_the_entry_or_floor(mapping_data):
+    enabled = mapping_mods.compile_cards(mapping_data, shared=_settings(entries={"waystone-rare-monsters": True}))
+    assert len(enabled["cards"]) > 1
+    assert any("250-character limit" in note and "waystone-rare-monsters" in note for note in enabled["notes"])
+    changed = mapping_mods.compile_cards(mapping_data, shared=_settings(floors={"drop-chance": 991}))
+    assert len(changed["cards"]) > 1
+    assert any("250-character limit" in note and "drop-chance 991%" in note for note in changed["notes"])
+
+
+def test_keep_switch_logs_bad_shared_settings(mapping_home, caplog):
+    store = PlanStore()
+    store.dir.mkdir(parents=True, exist_ok=True)
+    (store.dir / store.SHARED_FILE).write_text(json.dumps(_settings(entries={"unknown": True})))
+    assert maps.keep_switch(mapping_mods.GOAL) is None
+    assert "could not load shared settings" in caplog.text
+    assert "keep_search.entries.unknown" in caplog.text
+
+
+def test_keep_switch_logs_proof_failures(mapping_home, monkeypatch, caplog):
+    def fail(*args, **kwargs):
+        raise mapping_mods.CompileError("item-rarity failed its proof")
+
+    monkeypatch.setattr(mapping_mods, "compile_cards", fail)
+    assert maps.keep_switch(mapping_mods.GOAL) is None
+    assert "could not compile: item-rarity failed its proof" in caplog.text
 
 
 def test_stash_tab_serves_and_copies_the_mapping_cards(mapping_home, content, monkeypatch):

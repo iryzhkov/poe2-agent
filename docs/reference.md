@@ -783,11 +783,14 @@ notes list any changed thresholds. Each resulting card has at most 250
 characters. The hideout shows a card switch when entries require a second
 search.
 
-The stash has no current map tier. A shared absolute or relative waystone
-tier floor excludes waystones below the strictest threshold across shared
-and saved profile tier bands. The consistency report checks for hidden items that
-the keep search would highlight and records no opinion when a sample lacks
-its waystone tier or would meet the filter's floor only in the current map.
+The stash has no current map tier. Keep-search settings belong directly
+under shared `mapping`. When every shared band has an absolute waystone
+tier floor, the compiler can exclude tiers below the lowest floor across
+those bands. It adds that guard only if the search still fits in one card.
+The notes report an omitted guard and list any entries that overflow.
+The consistency report records no opinion for waystones with missing tier
+text or when the ground filter applies a tier restriction the stash search
+cannot represent within its budget.
 
 A stash search reads one line at a time: it cannot count modifiers, and it
 cannot require Corrupted in the same OR as a tablet line. Corrupted waystones

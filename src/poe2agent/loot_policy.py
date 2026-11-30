@@ -234,7 +234,10 @@ def _mapping(value: Any) -> None:
         if start < previous_end or start >= end:
             raise FilterError(f"{band_path} must follow earlier bands without overlap and end after it starts.")
         previous_end = end
-        _mapping_settings(_object(band.get("overrides"), f"{band_path}.overrides", MAPPING_FIELDS),
+        overrides = band.get("overrides")
+        if isinstance(overrides, dict) and "keep_search" in overrides:
+            raise FilterError(f"{band_path}.overrides.keep_search belongs in shared mapping settings.")
+        _mapping_settings(_object(overrides, f"{band_path}.overrides", MAPPING_FIELDS - {"keep_search"}),
                           f"{band_path}.overrides")
 
 
@@ -545,6 +548,9 @@ def effective_policy(profile: dict, shared: dict) -> dict:
 def validate_policy(policy: Any) -> None:
     policy = _object(policy, "policy", {"campaign", "overrides", "wanted"})
     overrides = policy.get("overrides", {})
+    mapping = overrides.get("mapping") if isinstance(overrides, dict) else None
+    if isinstance(mapping, dict) and "keep_search" in mapping:
+        raise FilterError("policy.overrides.mapping.keep_search belongs in shared mapping settings.")
     validate_shared_policy(overrides)
     if "wanted" in overrides:
         raise FilterError("Put wanted entries directly in the profile.")
