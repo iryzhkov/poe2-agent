@@ -29,11 +29,18 @@ def generated_samples(compiled, game):
         item = FilterItem(base["itemClass"] if base else classes[0] if classes else "Stackable Currency",
                           base["name"] if base else names[0] if names else "Example",
                           **(base_fields(base) if base else {}))
+        item.area_level = 1
+        if item.item_class == "Waystones" or "Tablet" in item.item_class:
+            item.area_level = max(65, item.area_level)
+            item.waystone_tier = 1 if item.item_class == "Waystones" else 0
         for line in block.conditions:
             key, values, op = line.keyword, line.values, line.op
             if key in NUMBERS and values:
                 value = int(values[0])
-                setattr(item, NUMBERS[key], value + (1 if op == ">" else -1 if op == "<" else 0))
+                amount = value + (1 if op == ">" else -1 if op == "<" else 0)
+                if key == "AreaLevel" and op in (">", ">="):
+                    amount = max(item.area_level, amount)
+                setattr(item, NUMBERS[key], amount)
             elif key in FLAGS:
                 setattr(item, FLAGS[key], str(values[0]).lower() == "true")
             elif key == "Rarity":

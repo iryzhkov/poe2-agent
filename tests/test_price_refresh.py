@@ -19,6 +19,7 @@ from test_filters import game, ladder, store  # noqa: F401
 
 
 def test_profile_refresh(store, ladder, tmp_path, monkeypatch):
+    monkeypatch.setattr("poe2agent.filter_store._now", lambda: "2026-01-01T00:00:00Z")
     monkeypatch.setenv("POE2AGENT_HOME", str(tmp_path))
     assert paths.home() == tmp_path
     desk = FilterManager(SimpleNamespace(ladder=lambda: ladder))
@@ -41,6 +42,7 @@ def test_profile_refresh(store, ladder, tmp_path, monkeypatch):
     def run():
         return refresh_profile(desk, plan, shared, previews, compiler_options=options)
 
+    monkeypatch.setattr("poe2agent.filter_store._now", lambda: "2026-01-02T00:00:00Z")
     assert run()["count"] == 0
     assert output.read_bytes() == original
     value = 0.056
@@ -337,6 +339,19 @@ def test_stale_warning_keeps_town_reload_prompt(store, ladder, tmp_path, monkeyp
         companion.tracker.close()
 
 
+@pytest.mark.parametrize("source", ["missing", "fixed"])
+def test_missing_readings_keep_shown_memberships(source):
+    matcher = Hysteresis({"shown": {"Orb": ["top", None]}}, 0.1)
+    reading = {"name": "Orb", "source": source, "level": "quiet"}
+    shown = {"name": "shown", "tier": "top", "price": {"min": 1, "unit": "divine"}}
+    assert matcher.matches(shown, "Orb", reading, True)
+    quiet_floor = {**shown, "tier": "quiet", "price": {"max": 1, "live_only": True}}
+    assert matcher.matches(quiet_floor, "Orb", reading, True)
+    hidden = {**shown, "tier": "hidden", "price": {"max": 1}}
+    assert not matcher.matches(hidden, "Orb", reading, True)
+    assert not matcher.matches(hidden, "Orb", reading, False)
+
+
 def test_fallback_cannot_hide():
     previous = {"floor": {"orb": ["hidden", None]}}
     matcher = Hysteresis(previous, 0.1)
@@ -372,16 +387,14 @@ def test_reload_prompt_only_in_safe_zones_and_once_per_session():
     rewrite = {"compiledAt": 100, "count": 5, "repeatItems": 10}
     assert prompt.message(rewrite, warning, "MapCrypt", 30) is None
     assert prompt.message(rewrite, warning, "G2_1", 30) is None
-    assert prompt.message(rewrite, warning, "G2_Town", 30) is None
-    rewrite["count"] = 11
     first = prompt.message(rewrite, warning, "G2_Town", 30)
-    assert first["count"] == 11
+    assert first["count"] == 5
     assert prompt.message(rewrite, warning, "Hideout", 30) == first
     warning["compiled"] = rewrite["compiledAt"] = 200
-    rewrite["count"] = 9
+    rewrite["count"] = 10
     assert prompt.message(rewrite, warning, "Hideout", 30) is None
     rewrite["count"] = 11
     assert prompt.message(rewrite, warning, "Hideout", 30)["count"] == 11
     warning["compiled"] = rewrite["compiledAt"] = 300
     rewrite["count"] = 1
-    assert prompt.message(rewrite, warning, "Hideout", 40) is None
+    assert prompt.message(rewrite, warning, "Hideout", 40)["count"] == 1

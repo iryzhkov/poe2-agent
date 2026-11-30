@@ -140,14 +140,15 @@ class Hysteresis:
     def matches(self, rule, item, reading, previous):
         worth = rule["price"]
         source = reading.get("source")
-        if source == "fixed":
-            return loot_policy.price_matches(worth, reading, item) and rule["tier"] != "hidden"
-        protected = worth.get("live_only") or rule["tier"] == "hidden"
         if source != "live":
-            if protected:
+            if rule["tier"] == "hidden":
                 return False
-            if previous and source not in {"fixed", "missing"}:
+            if previous:
                 return True
+            if worth.get("live_only"):
+                return False
+            if source == "fixed":
+                return item not in self.previously_shown and loot_policy.price_matches(worth, reading, item)
         if "unique_tier" in worth:
             if worth["unique_tier"] == "top":
                 return self.above(reading, "divine", 1, previous)
@@ -232,7 +233,8 @@ def refresh_profile(desk, plan, shared, previews, *, snapshot=None, compiler_opt
                "pricesFetched": fetched, "marginRestarted": False}
     if "\r\n" in original_text:
         text = text.replace("\n", "\r\n")
-    if not changes and text == original_text:
+    unchanged = lambda value: "\n".join(line for line in value.splitlines() if not line.startswith(header))
+    if not changes and unchanged(text) == unchanged(original_text):
         return payload
     base = desk.store.load(plan["base"]) if plan.get("base") else Filter()
     problems = write_check(base, text, desk.store.problems(Filter.parse(text)))
@@ -279,7 +281,7 @@ class ReloadPrompt:
             return None
         key = (warning["plan"], rewrite["compiledAt"])
         if key != self.current:
-            if key in self.seen or rewrite["count"] < rewrite["repeatItems"]:
+            if key in self.seen or rewrite["count"] <= 0 or (self.seen and rewrite["count"] <= rewrite["repeatItems"]):
                 return None
             self.seen.add(key)
             self.current = key

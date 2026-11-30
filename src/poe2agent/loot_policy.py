@@ -604,10 +604,13 @@ def display_label(name: str) -> str:
     name = name.removeprefix("poe2-agent rule: ").removeprefix("policy-")
     for prefix, label in (("currency", "Currency"), ("reroll", "Reroll base"), ("top", "Top"),
                           ("mapping", "Mapping"), ("crafting", "Crafting base"), ("chance", "Chance base"),
-                          ("unique", "Unique"), ("jewellery", "Jewellery"), ("unidentified", "Unidentified gear")):
+                          ("unique", "Unique"), ("jewellery", "Jewellery"), ("unidentified", "Unidentified gear"),
+                          ("flasks", "Flasks and Charms"), ("campaign-flask", "Flasks and Charms"),
+                          ("all-gems", "Gems"), ("uncut-gems", "Uncut gems"), ("lineage", "Lineage gems"),
+                          ("jewels", "Jewels"), ("relics", "Relics"), ("gold", "Gold"), ("quest", "Quest items")):
         if name.startswith(prefix):
             return label
-    return re.sub(r"[-_]", " ", re.sub(r"[-_]\\d+.*$", "", name)).capitalize()
+    return re.sub(r"[-_]", " ", re.sub(r"[-_]\d+.*$", "", name)).capitalize()
 
 
 def exact(names) -> dict:
@@ -1193,6 +1196,11 @@ def rules_for(effective: dict, resolve: Callable, catalogue=None, game=None) -> 
             *quests, *currency_overrides, *mapping_rules(effective.get("mapping", {}), stackable_bases),
             *extras, *currency_worth,
             *campaign, *reroll_hides,
+            *([make_rule("mapping-stackables", {"Class": exact(sorted({base["itemClass"] for base in game.bases
+                          if base["name"] in game.stackable_base_names and base["itemClass"] != CURRENCY})),
+                          "Rarity": "<= Rare"}, MAPS_AREA_LEVEL, None, level="quiet", kind="mapping_fallback")]
+              if game is not None and any(base["name"] in game.stackable_base_names and base["itemClass"] != CURRENCY
+                                          for base in game.bases) else []),
             make_rule("mapping-other-gear", {"Class": exact(sorted(GEAR_CLASSES)), "Rarity": "<= Rare"},
                       MAPS_AREA_LEVEL, None, level="quiet", kind="mapping_fallback")]
 

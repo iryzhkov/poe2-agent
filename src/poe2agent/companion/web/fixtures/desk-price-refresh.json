@@ -75,7 +75,10 @@
                 "source": "live"
               }
             ]
-          }
+          },
+          "loadWarnings": [
+            "Dropped disabled overrides.mapping.waystones = {\"min_tier\": 12}. Use shared mapping settings."
+          ]
         },
         {
           "name": "Early mapping",

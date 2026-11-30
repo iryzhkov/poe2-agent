@@ -22,6 +22,31 @@ def test_profile_overrides_rejected(field, value):
     loot_policy.validate_shared_policy({"mapping": {field: value}})
 
 
+def test_saved_disabled_overrides_load_with_desk_warning(desk):
+    import json
+    from poe2agent.filter_store import PlanStore
+    client, _ = desk
+    store = PlanStore()
+    plan = {"name": "Legacy", "policy": {"overrides": {"mapping": {
+        "waystones": {"min_tier": 12}, "bands": [{"from": 16, "overrides": {"tablets": {"rarities": ["Rare"]}}}],
+    }}}}
+    store.dir.mkdir(parents=True, exist_ok=True)
+    path = store._path("Legacy")
+    path.write_text(json.dumps(plan))
+    original = path.read_bytes()
+    shared = store.shared_policy()
+    loaded = store.get("Legacy")
+    loot_policy.validate_policy(loaded["policy"])
+    assert "waystones" not in loaded["policy"]["overrides"]["mapping"]
+    assert len(loaded["loadWarnings"]) == 2
+    assert any('12' in warning for warning in loaded["loadWarnings"])
+    assert any('Rare' in warning for warning in loaded["loadWarnings"])
+    assert store.all()[0] == loaded
+    assert store.shared_policy() == shared and path.read_bytes() == original
+    profiles = client.get("/api/filter/profiles").json()
+    assert profiles["profiles"][0]["loadWarnings"] == loaded["loadWarnings"]
+
+
 def test_unique_cannot_be_quiet():
     with pytest.raises(FilterError):
         loot_policy.validate_shared_policy({"campaign": {"levels": {"unique": "quiet"}}})

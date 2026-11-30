@@ -50,7 +50,7 @@ def test_real_exchange_confidence(store, ladder):
     print(f"Live fraction: {fraction:.1%}")
 
 
-def test_default_profile_probe(stash_repoe, tmp_path, ladder):
+def real_game(stash_repoe, tmp_path):
     game_dir = tmp_path / "game"
     game_dir.mkdir()
     for path in stash_repoe.glob("*.json"):
@@ -60,6 +60,11 @@ def test_default_profile_probe(stash_repoe, tmp_path, ladder):
         path = game_dir / name
         path.write_text(json.dumps({**json.loads(path.read_text()), **entries}))
     game = GameItems(game_dir)
+    return game
+
+
+def test_default_profile_probe(stash_repoe, tmp_path, ladder):
+    game = real_game(stash_repoe, tmp_path)
     store = FilterStore(tmp_path, game)
     compiler = PlanCompiler(store, ladder, price_source=lambda _: snapshot(),
                             shared_policy=loot_policy.default_shared_policy(),
@@ -81,6 +86,16 @@ def test_default_profile_probe(stash_repoe, tmp_path, ladder):
     unmatched = sum(row["filter"]["block"] is None and row["areaLevel"] >= 65 for row in rows)
     no_opinion = sum(bool(row["noOpinion"]) for row in rows)
     assert unmatched == 0
+    disagreements = [(sample.item.label, sample.item.base_type, row["areaLevel"], row["disagreements"], row["searchMatches"])
+                     for sample, row in zip(samples, rows) if row["disagreements"]]
+    assert not disagreements, disagreements
+    markets = []
+    for name in ("Breachstone", "Expedition Logbook"):
+        base = game.base(name)
+        assert base is not None, name
+        markets.append(_sample(FilterItem(base["itemClass"], name, area_level=30)))
+    market_rows = compare_policy(plan, compiler, markets, built=built)
+    assert not any(row["disagreements"] for row in market_rows), market_rows
     assert no_opinion / len(rows) <= 0.25
     report = compiler.compile_built(plan, built)
     if base := os.environ.get("LOOT_PROBE_BASE"):
@@ -89,7 +104,9 @@ def test_default_profile_probe(stash_repoe, tmp_path, ladder):
         with_base = compiler.build(plan)[0]
         print(json.dumps({"withNeverSinkBlocks": len(with_base.blocks), "withNeverSinkBytes": len(with_base.render().encode())}))
     print(json.dumps({"samples": len(rows), "mappingUnmatched": unmatched,
-                      "noOpinion": no_opinion, "warnings": len(report["warnings"]),
+                      "noOpinion": no_opinion, "generatedDisagreements": len(disagreements),
+                      "marketDisagreements": sum(bool(row["disagreements"]) for row in market_rows),
+                      "warnings": len(report["warnings"]),
                       "blocks": len(built[0].blocks), "bytes": len(built[0].render().encode())}))
 
 
@@ -108,6 +125,68 @@ def test_currency_floor_sides(store, ladder):
                                                for name in names], built=built)
         assert [row["tier"] for row in rows] == ["quiet", "on_the_way"]
         assert not any(row["disagreements"] for row in rows)
+
+
+def test_missing_prices_retain_shown_tiers(stash_repoe, tmp_path, ladder, monkeypatch):
+    from types import SimpleNamespace
+    from poe2agent.companion.filter_manager import FilterManager
+    from poe2agent.companion.price_refresh import PreviewTokens, refresh_profile
+
+    monkeypatch.setenv("POE2AGENT_HOME", str(tmp_path))
+    game = real_game(stash_repoe, tmp_path)
+    desk = FilterManager(SimpleNamespace(ladder=lambda: ladder))
+    desk.store = FilterStore(tmp_path, game)
+    plan = desk.plans.save(new_plan("Missing prices", "storm-caster"))
+    shared = desk.plans.shared_policy()
+    data = snapshot()
+    options = {"price_source": lambda _: data, "history_source": lambda *args, **kwargs: {},
+               "unique_source": lambda: [], "stash_price_source": lambda *args: {}}
+    PlanCompiler(desk.store, ladder, shared_policy=shared, **options).compile(plan)
+    def font(name):
+        base = game.base(name)
+        result = evaluate(desk.store.load(plan["name"]), FilterItem(base["itemClass"], name, area_level=80))
+        assert result["block"] is not None and result["shown"], (name, result)
+        return result["style"]["SetFontSize"]
+    assert font("Omen of Chance") == "45"
+    assert font("Chaos Orb") == "42"
+    del data["items"]["Omen of Chance"]
+    del data["items"]["Chaos Orb"]
+    refresh_profile(desk, plan, shared, PreviewTokens(), compiler_options=options)
+    assert font("Omen of Chance") == "45"
+    assert font("Chaos Orb") == "42"
+    # Without a previous membership, omitted and zero-volume non-currency stackables stay quiet.
+    for name in ("Guatelitzi's Thesis", "Omen of Chance"):
+        data["items"].pop(name, None)
+    built = PlanCompiler(desk.store, ladder, shared_policy=shared, **options).build(plan)[0]
+    for name in ("Guatelitzi's Thesis", "Omen of Chance"):
+        base = game.base(name)
+        result = evaluate(built, FilterItem(base["itemClass"], name, area_level=80))
+        assert result["block"] is not None and result["style"]["SetFontSize"] == "26"
+
+
+    for name in ("Guatelitzi\'s Thesis", "Omen of Chance"):
+        data["items"][name] = {"name": name, "category": "Ritual" if name.startswith("Omen") else "SoulCores",
+                               "divine": 0.00001, "exalted": 0.001, "volume": 0}
+    thin = PlanCompiler(desk.store, ladder, shared_policy=shared, **options).build(plan)[0]
+    for name in ("Guatelitzi\'s Thesis", "Omen of Chance"):
+        base = game.base(name)
+        result = evaluate(thin, FilterItem(base["itemClass"], name, area_level=80))
+        assert result["block"] is not None and result["style"]["SetFontSize"] == "26"
+
+
+def test_labels_hide_generated_suffixes(stash_repoe, tmp_path, ladder):
+    import re
+    game = real_game(stash_repoe, tmp_path)
+    store = FilterStore(tmp_path, game)
+    (tmp_path / "Base.filter").write_text("Show\n")
+    for base in (None, "Base"):
+        plan = new_plan("Labels", "storm-caster", base=base)
+        compiler = PlanCompiler(store, ladder, lambda _: snapshot(), loot_policy.default_shared_policy(),
+                                history_source=lambda *args: {})
+        for entry in compiler.ranges(plan):
+            if entry["rule"].get("generated"):
+                label = loot_policy.display_label(entry["rule"]["name"])
+                assert not re.search(r"[0-9_-]", label), label
 
 
 def test_exchange_count():

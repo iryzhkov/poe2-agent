@@ -532,6 +532,8 @@ Unchanged shipped wanted modifiers that do not resolve in the installed game dat
 the resolved-modifier notes once rather than as first-use warnings. Custom entries still warn.
 Profile Waystone and Tablet overrides are disabled by the server switch
 `SETUP_PROFILE_WAYSTONE_OVERRIDES`; validation and the exported editor schema enforce it.
+Loading an older saved profile strips these disabled overrides in memory, with Desk warnings
+naming each dropped value. It neither rewrites that file nor moves values into shared settings.
 Unique display tiers start at on-the-way.
 
 #### Settings and game terms
@@ -665,11 +667,13 @@ reach Top. Orb of Augmentation has sufficient turnover and is quiet below the ma
 as stackable currency uses the quiet floor rather than Hide.
 
 The storm caster probe combines the shipped modifier fixture with a trimmed, released exchange
-base catalogue from game data 0.5.5.10. It exercises all 722 generated blocks and checks the
-rendered Thesis and Omen labels. Mapping samples have zero unmatched drops; 27 samples have no
+base catalogue from game data 0.5.5.10. It exercises all 705 generated blocks and checks the
+rendered Thesis and Omen labels. Mapping samples have zero unmatched drops; 19 samples have no
 search opinion, below the 25% warning target. First compilation produces zero warnings. The
-filter has 722 blocks and 447,963 bytes. With upstream NeverSink Regular at
-`1fc5b3ab99644388263fc991f832d9fac24a1f5d`, it has 1,174 blocks and 700,664 bytes.
+filter has 705 blocks and 382,923 bytes. Generated samples and the two campaign market
+probes have zero disagreements. Prices are assigned only to base names that match a rule's
+item class, and search compilation retains every class for duplicate base names. With upstream NeverSink Regular at
+`1fc5b3ab99644388263fc991f832d9fac24a1f5d`, it has 1,157 blocks and 635,624 bytes.
 Set `LOOT_PROBE_BASE` to an isolated copy of that filter when running the probe to repeat
 the base-size measurement. Run pytest through Chaldea with a scratch HOME and TMPDIR.
 
@@ -1218,29 +1222,30 @@ poe2 economy snapshots export --name "Divine Orb" --resolution hourly --out divi
   hour; a 429 waits at least 15 minutes, or longer when `Retry-After` asks for it.
 - **Backfill** copies the daily archive (see above) into the same table as `daily` rows dated at
   midnight UTC, so the pulse has a value from 24 hours ago before a day of hourly data exists.
-- **Policy price refresh.** After a successful snapshot, the companion updates generated price
-  rules in compiled policy filters when a tier or hide decision changes. It backs up each
-  changed filter and adds a price refresh entry to the profile history. Open Desk previews
-  pause refresh for the profiles they cover until applied, closed or expired after 15 minutes.
-  Custom rules stay in place. Each profile's last applied tiers are stored in
-  `.price-refresh/` beside the plans. The shared `price_refresh.margin_percent` setting defaults
-  to 10. Promotions need a price above the upper margin and demotions need a price below the
-  lower margin. Fallback prices cannot demote or hide items. The Desk lists the last check,
-  any error or skip reason, the latest snapshot failure, and changes from the last rewrite.
-  At game start the watchdog recompiles legacy plans and uses the same refresh as the hourly
-  updater for policy profiles. It uses cached prices when hourly snapshots are on and
-  any prices have been fetched. It fetches live prices if no snapshot or cached
-  fetch exists, or if snapshots are off and the last fetch is over a day old.
-  Custom priced rules use current prices directly. Other custom rules stay
-  in place during a merge. If the compiled rules cannot be merged, a full compile restarts the
-  margin and records the restart on Desk. An open preview defers either kind of write.
-  The active filter is marked stale when its profile, shared settings or game data changed, when
-  its last refresh failed, or when hourly snapshots are off and its prices are over a day old.
-  Price refresh keeps up to 10 separate compiled-filter backups. Undo after an automatic backup
-  reverts that price refresh.
-  In town or a hideout, the companion prompts to reload a stale active filter once
-  per game session. A later refresh can prompt again if it changes more items than
-  `price_refresh.repeat_prompt_items` (default 10). Dismissal is saved by the browser for the game session.
+- **Policy price refresh.** After a successful snapshot, the companion rebuilds each compiled
+  policy filter using hysteresis seeded from the stored memberships in `.price-refresh/`
+  beside the plans. The shared `price_refresh.margin_percent` defaults to 10. Promotions
+  need a price above the upper margin and demotions need one below the lower margin.
+  Missing or fixed readings retain previous shown memberships; fallback prices never hide.
+  An unchanged body and unchanged memberships write nothing, even when the generated
+  header date changes. Saved custom rules are included in the rebuild. Hand edits to the
+  generated output are replaced, as with an ordinary compile.
+  Open Desk previews pause writes for covered profiles until applied, closed or expired
+  after 15 minutes. Before writing, refresh rechecks the output hash, profile and shared
+  settings under the preview lock. It keeps up to 10 separate compiled-filter backups for
+  automatic refresh. Undo can restore a filter backup. Refresh does not add policy-history
+  entries, and it does not restart the margin through a separate merge path.
+  The Desk lists the last check, error or skip reason, the latest snapshot failure and
+  changes from the last rewrite. The active filter is marked stale when its profile,
+  shared settings or game data changed, when its refresh failed, or when hourly snapshots
+  are off and prices are over a day old. Each stale reason includes an action.
+  At game start the watchdog recompiles legacy plans and uses the same refresh for policy
+  profiles. It uses cached prices with hourly snapshots, fetching live prices when none
+  exist or when snapshots are off and the last fetch is over a day old.
+  In town or a hideout, the first reload prompt of a game session appears for any changed
+  item in the active profile. Later prompts require strictly more than
+  `price_refresh.repeat_prompt_items` changed items, default 10; exactly 10 does not prompt.
+  Dismissal is saved by the browser for the game session.
 - **Setting.** `economy.hourly_snapshots` (default `true`) turns the companion's snapshots on or
   off, and takes effect without a restart. The companion itself is opt-in, the load is about one
   page view an hour, and a missed hour cannot be fetched later, so it is on by default.

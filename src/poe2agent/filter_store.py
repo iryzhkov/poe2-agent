@@ -40,6 +40,7 @@ from .filters import (
     FilterItem,
     Line,
     evaluate,
+    condition_holds,
     parse_blocks,
     validate,
     write_check,
@@ -710,6 +711,27 @@ class PlanStore:
     def _path(self, name: str) -> Path:
         return self.dir / f"{_check_name(name)}.json"
 
+    @staticmethod
+    def _loaded(plan):
+        """Migrate disabled profile mapping overrides in memory, preserving a visible receipt."""
+        if loot_policy.SETUP_PROFILE_WAYSTONE_OVERRIDES or not isinstance(plan, dict):
+            return plan
+        mapping = plan.get("policy", {}).get("overrides", {}).get("mapping", {})
+        if not isinstance(mapping, dict):
+            return plan
+        warnings = list(plan.get("loadWarnings", []))
+        sections = [("overrides.mapping", mapping),
+                    *((f"overrides.mapping.bands[{index}].overrides", band.get("overrides", {}))
+                      for index, band in enumerate(mapping.get("bands", [])))]
+        for path, section in sections:
+            for key in ("waystones", "tablets"):
+                if key in section:
+                    value = section.pop(key)
+                    warnings.append(f"Dropped disabled {path}.{key} = {json.dumps(value, sort_keys=True)}. Use shared mapping settings.")
+        if warnings:
+            plan["loadWarnings"] = warnings
+        return plan
+
     def all(self) -> list[dict[str, Any]]:
         if not self.dir.is_dir():
             return []
@@ -718,14 +740,14 @@ class PlanStore:
             if path.name == self.SHARED_FILE:
                 continue
             try:
-                out.append(json.loads(path.read_text(encoding="utf-8")))
+                out.append(self._loaded(json.loads(path.read_text(encoding="utf-8"))))
             except json.JSONDecodeError:
                 continue
         return out
 
     def get(self, name: str) -> dict[str, Any]:
         try:
-            return json.loads(self._path(name).read_text(encoding="utf-8"))
+            return self._loaded(json.loads(self._path(name).read_text(encoding="utf-8")))
         except FileNotFoundError as exc:
             raise FileNotFoundError(f"No filter plan named {name!r}.") from exc
 
@@ -1067,6 +1089,10 @@ class PlanCompiler:
             allowed = {name.lower() for name in only_bases}
             chosen = [item for item in chosen if item["name"].lower() in allowed]
         known = self.store.game.base_names
+        if rule.get("generated") and (gate := rule_block(rule, None, None).get("Class")):
+            allowed = {info["name"] for info in self.store.game.bases
+                       if condition_holds(gate, FilterItem(info["itemClass"], info["name"]))}
+            chosen = [item for item in chosen if item["name"] in allowed or item["name"] not in known]
         names = [item["name"] for item in chosen if not known or item["name"] in known]
         dropped = [item["name"] for item in chosen if known and item["name"] not in known]
         self.price_notes.append(
@@ -1399,7 +1425,7 @@ class PlanCompiler:
                 for entry in ranges
             ],
             "errors": problems[:50],
-            "warnings": self.safety_warnings(compiled, ranges),
+            "warnings": [*plan.get("loadWarnings", []), *self.safety_warnings(compiled, ranges)],
         }
         if cache := self.price_cache_report():
             report["priceCache"] = cache["priceCache"]

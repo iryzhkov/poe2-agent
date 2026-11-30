@@ -108,14 +108,14 @@ def _base_cases(item_class: str, decisions, bases: list[str]) -> list[tuple[tupl
     return [((), bases)]
 
 
-def _special_possible(special, item: FilterItem, base_classes: dict[str, str]) -> bool:
+def _special_possible(special, item: FilterItem, base_classes: dict[str, set[str]]) -> bool:
     for rule, block in special:
         if rule["action"] == "hide" or rule.get("kind") in {"unidentified", "waystone"}:
             continue
         if not all(condition_holds(line, item) for line in block.conditions if line.keyword in {"Class", "Rarity"}):
             continue
         names = next((line.values for line in block.conditions if line.keyword == "BaseType"), [])
-        if not names or any(base_classes.get(name.lower(), item.item_class.lower()) == item.item_class.lower() for name in names):
+        if not names or any(item.item_class.lower() in base_classes.get(name.lower(), {item.item_class.lower()}) for name in names):
             return True
     return False
 
@@ -254,7 +254,9 @@ def _compile_searches(compiled: Filter | None, ranges: list[dict], game: GameIte
     # class must not be mistaken for a known class whose decision was ignore.
     known = {name.lower(): name for name in sorted(policy.SALVAGE_CLASSES | {policy.CURRENCY, policy.QUEST})}
     known.update((name.lower(), name) for name in sorted(game.class_names))
-    base_classes = {base["name"].lower(): base["itemClass"].lower() for base in game.bases}
+    base_classes = defaultdict(set)
+    for base in game.bases:
+        base_classes[base["name"].lower()].add(base["itemClass"].lower())
     base_types = defaultdict(set)
     defences = False
     for _, block in decisions:
@@ -264,15 +266,24 @@ def _compile_searches(compiled: Filter | None, ranges: list[dict], game: GameIte
             if line.keyword == "BaseType":
                 for name in line.values:
                     key = name.lower()
-                    item_class = base_classes.get(key)
-                    if item_class is None and (name in policy.CRAFTING_CURRENCY or name == "Gold"):
-                        item_class = policy.CURRENCY.lower()
-                    if item_class is not None:
+                    item_classes = base_classes.get(key, set())
+                    if not item_classes and (name in policy.CRAFTING_CURRENCY or name == "Gold"):
+                        item_classes = {policy.CURRENCY.lower()}
+                    for item_class in item_classes:
                         base_types[item_class].add(name)
             if line.keyword == "Class" and line.op == "==":
                 for name in line.values:
                     known.setdefault(name.lower(), name)
     classes = sorted(known.values())
+    # Low reroll bases need an item-level decision absent from the generic class cards.
+    for rule, block in special:
+        if rule.get("kind") == "reroll" and rule["action"] == "hide":
+            names = [name for name in classes if all(condition_holds(line, FilterItem(name, "", rarity="Magic"))
+                     for line in block.conditions if line.keyword == "Class")]
+            level = block.get("ItemLevel")
+            terms = ("^Rarity: (Normal|Magic)$", "!^Corrupted$",
+                     f"!^Item Level: {_at_least(int(level.values[0]))}$")
+            no_opinion["reroll-item-level"].extend(_class_cards(names, terms))
     groups = defaultdict(list)
     for item_class in classes:
         outcomes = defaultdict(list)

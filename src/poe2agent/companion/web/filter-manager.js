@@ -104,6 +104,7 @@ function filterListMarkup(desk) {
     (plan.compiledAt == null ? "Uncompiled" : "Compiled") +
     (plan.needsReload ? " · Reload needed" : plan.selected ? " · Last loaded" : "") +
     '</span>' + (plan.staleReason ? '<span class="warn">Filter stale · ' + esc(plan.staleReason) + '</span>' : "") +
+    (plan.loadWarnings || []).map(message => '<p class="warn">' + esc(message) + "</p>").join("") +
     priceRefreshMarkup(plan.priceRefresh) +
     '<div class="fm-profile-actions"><div class="fm-controls">' + filterButton("edit", "Edit", plan.name) +
     filterButton("wanted", "Wanted list", plan.name) + filterButton("copy", "Copy", plan.name) +
