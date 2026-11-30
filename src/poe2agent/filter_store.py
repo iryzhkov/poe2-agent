@@ -19,6 +19,7 @@ from __future__ import annotations
 import dataclasses
 import datetime as dt
 import difflib
+import hashlib
 import json
 import os
 import re
@@ -47,6 +48,7 @@ from .library import MAX_WAYSTONE_TIER, WAYSTONE_TIER_OFFSET, AreaLadder
 
 ONLINE_DIR = "OnlineFilters"
 MAX_BACKUPS = 40
+MAX_PRICE_REFRESH_BACKUPS = 10
 MAPS_AREA_LEVEL = WAYSTONE_TIER_OFFSET + 1
 _NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 _\-.()']{0,79}$")
 
@@ -292,15 +294,24 @@ class FilterStore:
     def _save_history(self, name: str, history: list[dict[str, Any]]) -> None:
         folder = self._backup_dir(name)
         folder.mkdir(parents=True, exist_ok=True)
-        older = history[:-MAX_BACKUPS] if not self.defer_pruning else []
-        kept = history[len(older):]
+        older, kept = [], []
+        remaining = {True: MAX_PRICE_REFRESH_BACKUPS, False: MAX_BACKUPS}
+        for entry in reversed(history):
+            automatic = entry.get("reason") == "before: price refresh"
+            if self.defer_pruning or remaining[automatic] > 0:
+                kept.append(entry)
+                remaining[automatic] -= 1
+            else:
+                older.append(entry)
+        kept.reverse()
         (folder / "index.json").write_text(json.dumps(kept, indent=1), encoding="utf-8")
         for entry in older:
             (folder / entry["file"]).unlink(missing_ok=True)
 
     def prune_backups(self, name: str) -> None:
         history = self._history(name)
-        if len(history) > MAX_BACKUPS:
+        if (len(history) > MAX_BACKUPS or
+                sum(entry.get("reason") == "before: price refresh" for entry in history) > MAX_PRICE_REFRESH_BACKUPS):
             store = FilterStore(self.dir, self.game)
             store._save_history(name, history)
 
@@ -316,8 +327,16 @@ class FilterStore:
         history.append({"file": f"{stamp}.filter", "time": _now(), "reason": reason})
         self._save_history(name, history)
 
-    def write(self, name: str, text: str, reason: str) -> dict[str, Any]:
+    def write(self, name: str, text: str, reason: str, *,
+              expected_hash: str | None = None) -> dict[str, Any] | None:
         path = self._local(name)
+        if expected_hash is not None:
+            try:
+                current_hash = hashlib.sha256(path.read_bytes()).hexdigest()
+            except FileNotFoundError:
+                return None
+            if current_hash != expected_hash:
+                return None
         self.dir.mkdir(parents=True, exist_ok=True)
         self._backup(name, f"before: {reason}")
         temporary = path.with_name(f".{path.name}.tmp")

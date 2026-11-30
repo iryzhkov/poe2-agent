@@ -459,6 +459,15 @@ def validate_shared_policy(policy: Any) -> None:
         _wanted(shared["wanted"])
     if "jewellery" in shared:
         _jewellery(shared["jewellery"])
+    if "price_refresh" in shared:
+        refresh = _object(shared["price_refresh"], "shared policy.price_refresh",
+                          {"margin_percent", "repeat_prompt_items"})
+        if "margin_percent" in refresh:
+            margin = refresh["margin_percent"]
+            if type(margin) not in (int, float) or not 0 <= margin <= 100:
+                raise FilterError("shared policy.price_refresh.margin_percent must be a number from 0 to 100.")
+        if "repeat_prompt_items" in refresh:
+            _integer(refresh["repeat_prompt_items"], "shared policy.price_refresh.repeat_prompt_items", 1, 10000)
     _validate_extras(shared)
     from .loot_policy_schema import validate_document
 

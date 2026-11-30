@@ -99,7 +99,7 @@ class Companion:
         self.filter_stage = FilterStage()
         self.filter_reminder = FilterReminder(self.filter_stage)
         self.price_previews = price_refresh.PreviewTokens()
-        self.price_prompt = price_refresh.ReloadPrompt()
+        self.price_prompt = price_refresh.ReloadPrompt(self.tracker)
         self.game_process = GameProcess()
         self._saved: tuple[int, float | None] = (self.tailer.offset or 0, self.tracker.last_line)
         self._observed = tuple(getattr(self.tracker, key) for key in PERSISTED_OBSERVATION)

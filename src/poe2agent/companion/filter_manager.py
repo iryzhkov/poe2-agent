@@ -188,7 +188,11 @@ class FilterManager:
             raise FilterError("Confirm profile deletion.")
         history = self.history_path(name)
         archive = history.with_name(f"{history.stem}.deleted-{uuid4().hex}.json")
-        with _recover_files((self.plans._path(name), history, archive)):
+        from .price_refresh import state_path
+
+        refresh = state_path(self.plans, name)
+        with _recover_files((self.plans._path(name), history, archive, refresh)):
+            refresh.unlink(missing_ok=True)
             if history.exists():
                 history.rename(archive)
             return self.plans.delete(name)
@@ -340,8 +344,12 @@ def manager_routes(companion, write, read_body):
                     profiles = [p for p in desk.stage.plan_summaries(selection) if p["name"] in names]
                     for profile in profiles:
                         refresh = read_state(desk.plans, profile["name"])
-                        if {"time", "count", "changes"} <= refresh.keys():
-                            profile["priceRefresh"] = {key: refresh[key] for key in ("time", "count", "changes")}
+                        if ("filterHash" in refresh
+                                and refresh["filterHash"] == _file_hash(desk.store._local(profile["output"]))):
+                            profile["priceRefresh"] = {
+                                key: refresh[key] for key in ("time", "count", "changes", "lastRun", "lastError")
+                                if key in refresh
+                            }
                     return JSONResponse({"active": active["name"] if active else None, "profiles": profiles})
                 if action == "options":
                     item_class = request.query_params.get("class")
@@ -365,7 +373,8 @@ def manager_routes(companion, write, read_body):
             if action == "profiles":
                 return write(lambda: desk.new(body))
             if action == "profile":
-                return write(lambda: desk.delete(params["name"], body.get("confirm")))
+                with companion.price_previews.lock:
+                    return write(lambda: desk.delete(params["name"], body.get("confirm")))
             mode = body.get("mode", "edit") if action == "preview" else action if action in ("undo", "wanted") else "edit"
             if mode not in ("edit", "undo", "wanted"):
                 raise FilterError("Unknown change type.")

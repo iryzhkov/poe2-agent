@@ -19,6 +19,7 @@ from .filter_preview import checked_output
 logger = logging.getLogger(__name__)
 RULE_PREFIX = "poe2-agent rule: "
 PREVIEW_LIFETIME = 900
+PROMPT_META_KEY = "price_reload_prompt"
 
 
 class PreviewTokens:
@@ -301,7 +302,8 @@ def refresh_profile(desk, plan, shared, previews, *, snapshot=None, compiler_opt
         history = desk.history(profile)
         paths = [path, state_path(desk.plans, profile), desk.history_path(profile)]
         with _recover_files(paths, [desk.store._backup_dir(output)]):
-            desk.store.write(output, text, "price refresh")
+            if desk.store.write(output, text, "price refresh", expected_hash=version) is None:
+                return None
             version = _file_hash(path)
             rewrite = {**payload, "compiledAt": path.stat().st_mtime, "repeatItems": settings["repeat_prompt_items"]}
             desk.record(profile, plan["policy"], history, reason="price refresh")
@@ -313,8 +315,9 @@ def refresh_profile(desk, plan, shared, previews, *, snapshot=None, compiler_opt
 
 
 class ReloadPrompt:
-    def __init__(self):
-        self.session = None
+    def __init__(self, tracker=None):
+        self.tracker = tracker
+        self.session = object()
         self.current = None
         self.seen = set()
 
@@ -322,6 +325,12 @@ class ReloadPrompt:
         if self.session != session:
             self.session, self.current = session, None
             self.seen.clear()
+            if self.tracker and (stored := self.tracker._meta(PROMPT_META_KEY)):
+                with suppress(ValueError, TypeError, KeyError):
+                    saved = json.loads(stored)
+                    if saved["session"] == session:
+                        self.current = tuple(saved["current"])
+                        self.seen = {tuple(key) for key in saved["seen"]}
         if not is_town(area or "") or not rewrite or not warning:
             return None
         if warning.get("kind") != "reload" or warning.get("compiled") != rewrite.get("compiledAt"):
@@ -332,12 +341,16 @@ class ReloadPrompt:
                 return None
             self.seen.add(key)
             self.current = key
+            if self.tracker:
+                self.tracker.set_meta(PROMPT_META_KEY, json.dumps({
+                    "session": session, "current": self.current, "seen": list(self.seen),
+                }))
+                self.tracker.commit()
         return {"id": f"{session}:{key[0]}:{key[1]}", "count": rewrite["count"]}
 
 
 def refresh(stage, previews, snapshot):
     desk = FilterManager(stage)
-    shared = desk.plans.shared_policy()
     stash_by_league = {}
 
     def stash_prices(league, rates):
@@ -352,9 +365,31 @@ def refresh(stage, previews, snapshot):
         return stash_by_league[league]
 
     for plan in desk.plans.all():
-        if "policy" in plan:
+        if not isinstance(plan, dict) or "policy" not in plan:
+            continue
+        name = plan.get("name")
+        try:
+            status = {"lastRun": economy.utc_stamp(time.time())}
+            path = desk.store._local(plan.get("output") or name)
+            before = _file_hash(path)
             try:
-                refresh_profile(desk, plan, shared, previews, snapshot=snapshot,
-                                compiler_options={"stash_price_source": stash_prices})
-            except (OSError, ValueError, FilterError, economy.FetchError):
-                logger.exception("Could not refresh prices for profile %s", plan["name"])
+                result = refresh_profile(desk, plan, desk.plans.shared_policy(), previews, snapshot=snapshot,
+                                         compiler_options={"stash_price_source": stash_prices})
+            except Exception as exc:
+                logger.exception("Could not refresh prices for profile %s", name)
+                status["lastError"] = str(exc) or type(exc).__name__
+                result = None
+            with previews.lock:
+                if desk.plans.get(name) != plan:
+                    continue
+                state = read_state(desk.plans, name)
+                current = _file_hash(path)
+                if current != before and (not result or current != state.get("filterHash")):
+                    continue
+                if state.get("filterHash") != current:
+                    state = {}
+                if result is not None:
+                    status["lastError"] = None
+                write_state(desk.plans, name, {**state, **status, "filterHash": current})
+        except Exception:
+            logger.exception("Could not save price refresh status for profile %s", name)

@@ -1152,10 +1152,13 @@ poe2 economy snapshots export --name "Divine Orb" --resolution hourly --out divi
   Custom rules stay in place. Each profile's last applied tiers are stored in
   `.price-refresh/` beside the plans. The shared `price_refresh.margin_percent` setting defaults
   to 10. Promotions need a price above the upper margin and demotions need a price below the
-  lower margin. Fallback prices cannot demote or hide items. The Desk lists the changes and
-  time of the last refresh that rewrote each filter. In town or a hideout, the companion prompts to reload a stale active filter once
+  lower margin. Fallback prices cannot demote or hide items. The Desk lists the last check,
+  any error, and the changes from the last refresh that rewrote each filter. The game-start
+  watchdog recompiles legacy plans. Policy profiles use the hourly refresh to preserve the margin
+  and honor open Desk previews. Price refresh keeps up to 10 separate compiled-filter backups.
+  In town or a hideout, the companion prompts to reload a stale active filter once
   per game session. A later refresh can prompt again if it changes more items than
-  `price_refresh.repeat_prompt_items` (default 10).
+  `price_refresh.repeat_prompt_items` (default 10). Dismissal is saved by the browser for the game session.
 - **Setting.** `economy.hourly_snapshots` (default `true`) turns the companion's snapshots on or
   off, and takes effect without a restart. The companion itself is opt-in, the load is about one
   page view an hour, and a missed hour cannot be fetched later, so it is on by default.

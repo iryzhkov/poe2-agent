@@ -19,7 +19,7 @@ from poe2agent.companion import agent
 from poe2agent.companion.logwatch import is_chat, parse_line
 from poe2agent.companion.server import Companion
 from poe2agent.companion.tracker import Tracker
-from poe2agent.filter_store import PlanCompiler, PlanStore
+from poe2agent.filter_store import PlanCompiler, PlanStore, new_plan
 from test_companion import content, zone  # noqa: F401 - content is a fixture
 from test_filters import fake_prices, game, ladder, store  # noqa: F401 - fixtures
 
@@ -85,6 +85,15 @@ def test_only_plans_with_price_rules_are_compiled(plans, store, ladder):
     assert filter_watchdog.uses_prices(MAPPING) and not filter_watchdog.uses_prices(CAMPAIGN)
     disabled = {"name": "x", "rules": [{"name": "p", "price": {"min": 1}, "disabled": True}]}
     assert not filter_watchdog.uses_prices(disabled)
+
+
+def test_game_start_keeps_policy_filter_unchanged(plans, store, ladder):
+    plans.save({**new_plan("Desk mapping", "storm-caster"), "rules": MAPPING["rules"]})
+    result = run_refresh(plans, store, ladder, trigger="game start")
+    assert result["ok"]
+    assert "Desk mapping" in result["skipped"]
+    assert not store._local("Desk mapping").exists()
+    assert store._local("Mapping").exists()
 
 
 def test_stale_prices_are_flagged(plans, store, ladder):

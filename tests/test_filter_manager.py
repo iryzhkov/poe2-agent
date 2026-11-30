@@ -154,6 +154,43 @@ def test_preview_apply_history_and_wanted(desk, monkeypatch):
     assert listed["profiles"][0]["needsReload"]
 
 
+def test_http_preview_holds_and_releases_refresh_token(desk):
+    client, companion = desk
+    create(client)
+    document = client.get(API + "profiles/Caster").json()["document"]
+    body = {"profile": "Caster", "document": document}
+    previews = companion.price_previews
+    for action in ("apply", "close"):
+        result, apply = preview(client, body)
+        with previews.lock:
+            assert previews.editing("Caster")
+        if action == "apply":
+            assert post(client, "apply", apply).status_code == 200
+        else:
+            assert client.request("DELETE", API + "preview", json={"token": result["token"]}).status_code == 200
+        with previews.lock:
+            assert not previews.editing("Caster")
+
+
+def test_profile_refresh_status_uses_current_hash_and_is_deleted(desk):
+    from poe2agent.companion.filter_manager import _file_hash
+    from poe2agent.companion.price_refresh import read_state, write_state
+
+    client, _ = desk
+    create(client)
+    plans = PlanStore()
+    output = FilterStore()._local("Caster")
+    output.parent.mkdir(exist_ok=True)
+    output.write_text("Show\n")
+    status = {"lastRun": "2026-11-30T12:00:00Z", "lastError": "Price data unavailable"}
+    write_state(plans, "Caster", {**status, "filterHash": _file_hash(output)})
+    assert client.get(API + "profiles").json()["profiles"][0]["priceRefresh"] == status
+    output.write_text("Hide\n")
+    assert "priceRefresh" not in client.get(API + "profiles").json()["profiles"][0]
+    assert client.request("DELETE", API + "profiles/Caster", json={"confirm": True}, headers=PIN).status_code == 200
+    assert read_state(plans, "Caster") == {}
+
+
 def test_shared_history_and_failed_output_rollback(desk, monkeypatch):
     client, _ = desk
     original = client.get(API + "shared").json()["document"]

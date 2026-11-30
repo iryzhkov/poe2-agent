@@ -78,6 +78,9 @@ async function mountFilterDesk(root) {
 
 function priceRefreshMarkup(refresh) {
   if (!refresh) return "";
+  const status = (refresh.lastRun ? "<p>Last checked " + esc(new Date(refresh.lastRun).toLocaleString()) + "</p>" : "") +
+    (refresh.lastError ? "<p>Price refresh failed: " + esc(refresh.lastError) + "</p>" : "");
+  if (!refresh.time) return '<div class="fm-refresh">' + status + "</div>";
   const when = new Date(refresh.time).toLocaleString();
   const changes = refresh.changes.slice(0, 5).map(move => {
     const oldTier = move.old.join(", ").replaceAll("_", " ") || "default";
@@ -88,7 +91,7 @@ function priceRefreshMarkup(refresh) {
   });
   const count = refresh.count + (refresh.count === 1 ? " item changed tier" : " items changed tier");
   return '<div class="fm-refresh"><p>Price refresh · ' + esc(when) + ' · ' + esc(count) + '</p>' +
-    changes.map(move => "<p>" + move + "</p>").join("") + "</div>";
+    status + changes.map(move => "<p>" + move + "</p>").join("") + "</div>";
 }
 
 function filterListMarkup(desk) {

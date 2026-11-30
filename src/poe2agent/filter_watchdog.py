@@ -2,8 +2,9 @@
 plan that has a price rule.
 
 The companion server calls this when the game starts (the log's "LOG FILE OPENING" line), so the
-filter the game loads at the login screen carries prices at most FRESH_SECONDS old. `poe2 filter
-refresh-prices` does the same on demand. Plans without price rules are left alone, and a plan
+legacy filter the game loads at the login screen has recent prices. The hourly updater handles
+policy profiles so their hysteresis and open Desk previews carry through game starts. `poe2 filter
+refresh-prices` recompiles on demand. Plans without price rules are left alone, and a plan
 whose compile fails keeps its previous filter: the compiler refuses to write a filter with errors,
 and a failed price fetch stops the compile before anything is written.
 
@@ -111,7 +112,7 @@ def refresh(
             name = plan.get("name", "?") if isinstance(plan, dict) else "?"
             # Everything about one plan, inspecting it included, stays inside its own error boundary.
             try:
-                if not uses_prices(plan):
+                if (trigger == "game start" and "policy" in plan) or not uses_prices(plan):
                     outcome["skipped"].append(name)
                     continue
                 report = compiler.compile(plan)

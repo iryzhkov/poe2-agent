@@ -109,7 +109,8 @@ SHARED_FIELDS = {
 }
 SCHEMAS = {
     "shared": obj({**SHARED_FIELDS, "wanted": WANTED, "price_refresh": obj({
-        "margin_percent": integer(0, 99), "repeat_prompt_items": integer(0, 10000),
+        "margin_percent": {"type": "number", "minimum": 0, "maximum": 100},
+        "repeat_prompt_items": integer(1, 10000),
     })}),
     "policy": {
         **obj({
