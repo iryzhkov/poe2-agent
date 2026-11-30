@@ -324,7 +324,8 @@ def test_the_live_chaos_view_shows_the_round_and_the_modifiers_as_warnings(tmp_p
     assert [m["warning"] for m in trial["modifiers"]] == ["Monsters add chaos damage", "Monster hits always crit", "Monsters add chaos damage"]
     assert trial["rounds"][0]["best"] == 189, "the lost attempt's won round is the best for its encounter"
     assert trial["rounds"][0]["pb"]
-    assert trial["paceWords"] == "Rounds 1–2 vs median", "the header's median figure names the rounds it covers"
+    assert trial["paceWords"] == "Attempt vs median", "the header's median figure is the attempt's pace"
+    assert trial["paceScope"] == "rounds 1–2", "and names the rounds it covers"
 
 
 def test_a_chaos_death_shows_as_failed_until_the_player_is_ejected(tmp_path):
@@ -443,14 +444,14 @@ def test_the_live_run_is_compared_with_the_best_run_at_its_last_room_exit(tmp_pa
     trial = live_state(companion.tracker, SHIPPED, now=stamp("01:21:50", hours=6))["trial"]
     # The fastest earlier run to the floor's end (the slow=0 one) left its second room 152 s in; this
     # run left it at 212 s.
-    # The header labels the boundary and its reference ("Room 2 vs best"), so it never reads as the
-    # room being played.
-    assert trial["checkpoint"] == {"label": "room 2 exit", "split": "Room 2 vs best", "seconds": 212, "best": 152, "delta": 60, "band": 2,
-                                   "tone": "bad", "which": "class", "whichWords": "best Sorceress"}
+    # The header labels it as the run's split at that boundary ("Run at room 2 exit", "behind best
+    # Sorceress"), so it never reads as the room's own time against its type's best.
+    assert trial["checkpoint"] == {"label": "room 2 exit", "split": "Run at room 2 exit", "seconds": 212, "best": 152, "delta": 60, "band": 2,
+                                   "tone": "bad", "which": "class", "whichWords": "best Sorceress", "versusWords": "behind best Sorceress"}
     assert trial["best"]["overall"] == 743
     assert trial["target"] == {"label": "best run", "floor": None, "seconds": 743, "which": "class", "whichWords": "best Sorceress"}, \
         "the floor-end caption"
-    assert trial["paceWords"] == "Rooms so far vs median"
+    assert (trial["paceWords"], trial["paceScope"]) == ("Run vs median", "rooms so far")
 
 
 def test_a_finished_floor_is_compared_with_the_best_run_at_the_floor_end_and_its_median(tmp_path):
@@ -464,10 +465,11 @@ def test_a_finished_floor_is_compared_with_the_best_run_at_the_floor_end_and_its
     trial = live_state(companion.tracker, SHIPPED, now=stamp("01:30:40", hours=6))["trial"]
     assert trial["floor"]["done"]
     # 10 s behind the best run at the floor's end is red: a best gets no share-wide band.
-    assert trial["checkpoint"] == {"label": "floor 1 end", "split": "Floor 1 vs best", "seconds": 753, "best": 743, "delta": 10, "band": 2,
-                                   "tone": "bad", "which": "class", "whichWords": "best Sorceress"}
+    assert trial["checkpoint"] == {"label": "floor 1 end", "split": "Run at floor 1 end", "seconds": 753, "best": 743, "delta": 10, "band": 2,
+                                   "tone": "bad", "which": "class", "whichWords": "best Sorceress", "versusWords": "behind best Sorceress"}
     assert trial["target"] is None, "the one floor's end is behind the run: no caption to chase"
     assert trial["paceWords"] == "Floor 1 vs median", "a floor done: the median figure is the floor's"
+    assert trial["paceScope"] == "whole floor"
     # The floor's coloured result is against the median floor (803, 783, 763, 743 and this 753), in
     # the band the header's rooms-so-far figure had.
     assert trial["floor"]["par"] == {"median": 763, "band": trial["pace"]["band"], "delta": -10, "tone": "even"}
@@ -748,14 +750,42 @@ def test_runs_of_another_league_version_are_never_compared(tmp_path, monkeypatch
 
 
 def test_the_header_figures_name_what_they_cover_and_against_what():
-    assert trials.split_words("room 3 exit") == "Room 3 vs best"
-    assert trials.split_words("round 6 end") == "Round 6 vs best"
-    assert trials.split_words("floor 1 end") == "Floor 1 vs best"
-    assert trials.pace_words("sekhema", 3) == "Rooms so far vs median"
-    assert trials.pace_words("sekhema", 8, floor=2) == "Floor 2 vs median"
-    assert trials.pace_words("chaos", 0) == "Rounds so far vs median"
-    assert trials.pace_words("chaos", 1) == "Round 1 vs median"
-    assert trials.pace_words("chaos", 6) == "Rounds 1–6 vs median"
+    # The split is the run's (the attempt's) time at a boundary, never a room's own time.
+    assert trials.split_words("room 3 exit") == "Run at room 3 exit"
+    assert trials.split_words("round 6 end", "chaos") == "Attempt at round 6"
+    assert trials.split_words("floor 1 end") == "Run at floor 1 end"
+    assert trials.versus_words(18, "best Stormweaver") == "behind best Stormweaver"
+    assert trials.versus_words(-4, "best overall") == "ahead of best overall"
+    assert trials.versus_words(0, "best Stormweaver") == "level with best Stormweaver"
+    # The median figure is run pace too, its caption what it covers.
+    assert (trials.pace_words("sekhema", 3), trials.pace_scope("sekhema", 3)) == ("Run vs median", "rooms so far")
+    assert (trials.pace_words("sekhema", 8, floor=2), trials.pace_scope("sekhema", 8, floor=2)) == ("Floor 2 vs median", "whole floor")
+    assert (trials.pace_words("chaos", 0), trials.pace_scope("chaos", 0)) == ("Attempt vs median", "rounds so far")
+    assert trials.pace_scope("chaos", 1) == "round 1"
+    assert trials.pace_scope("chaos", 6) == "rounds 1–6"
+
+
+def test_the_unknown_rooms_clock_is_tinted_by_its_ladder():
+    rows = [
+        {"type": "escape", "best": 30, "median": 40, "until": 12},
+        {"type": "room", "best": 50, "median": 57, "until": None},
+        {"type": "ritual", "best": 91, "median": 114, "until": None},
+    ]
+    # Green while under the fastest best of the types it may still be: the Escape room's until it
+    # drops out at 12 s, then the other room's.
+    assert trials.ladder_tone(rows, 10) == "good"
+    assert trials.ladder_tone(rows, 40) == "good", "past the Escape room's grace, its best no longer counts"
+    # White between the fastest best and the slowest median, red past every median.
+    assert trials.ladder_tone(rows, 60) == "even"
+    assert trials.ladder_tone(rows, 114) == "even"
+    assert trials.ladder_tone(rows, 115) == "bad"
+    assert trials.ladder_tone([], 30) == "even"
+
+
+def test_a_segment_without_a_completion_line_is_an_untimed_gap():
+    assert trials.key_label("unknown@1") == "Untimed gap"
+    assert trials.key_icon("unknown@1") == "unknown", "its own glyph, not the other room's doorway"
+    assert trials.key_label("room@1") == "Other room" and trials.key_icon("room@1") == "room"
 
 
 def test_a_rows_verdict_is_its_trend_else_its_consistency():
@@ -819,7 +849,7 @@ def test_a_four_floor_summary_opens_the_last_floor_and_heads_each_with_its_own_m
     short = floors_log(tmp_path / "two")
     third = short.trials.get(3)
     view = trials.summary(third, trials.Comparison(third, short.trials._comparable(third)))
-    assert not view["collapsed"] and view["openFloor"] == 2, "two floors fit: both open"
+    assert view["collapsed"] and view["openFloor"] == 2, "two floors: one open at a time too, so the summary fits a landscape screen"
 
 
 def test_a_four_floor_lobby_leads_with_the_first_floor_and_keeps_the_rest_compact(tmp_path):
@@ -845,7 +875,7 @@ def test_a_finished_floor_moves_the_run_clock_caption_to_the_next_floor_end(tmp_
     part.lines = part.lines[: next(i for i, line in enumerate(part.lines) if "I knew you would succeed" in line) + 1]
     companion = companion_for(tmp_path, _joined(log, part))
     trial = live_state(companion.tracker, SHIPPED, now=stamp("01:05:00", hours=5))["trial"]
-    assert trial["floor"]["done"] and trial["checkpoint"]["split"] == "Floor 1 vs best"
+    assert trial["floor"]["done"] and trial["checkpoint"]["split"] == "Run at floor 1 end"
     # Floor 1's end is behind the run; the caption is the best run's time to the end of floor 2.
     assert (trial["target"]["label"], trial["target"]["floor"]) == ("best to floor 2 end", 2)
     assert trial["target"]["seconds"] == 40 + 75 + 80 + 30 + 50 + 90 + 100

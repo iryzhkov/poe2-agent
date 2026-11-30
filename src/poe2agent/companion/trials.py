@@ -123,7 +123,9 @@ ROOM_COMPLETE = {
 GAUNTLET_GROUPS: tuple[str, ...] = ()
 ROOM_LABELS = {
     ESCAPE: "Escape", HOURGLASS: "Hourglass", RITUAL: "Ritual", CHALICE: "Chalice", GAUNTLET: "Gauntlet",
-    ROOM: "Other room", BOSS: "Boss", MERCHANT: "Merchant", UNKNOWN: "Unknown",
+    # An unknown segment is no room the log named: the time between two rooms with no completion line
+    # (a room passed without one, or a walk), so it is an untimed gap rather than a room type.
+    ROOM: "Other room", BOSS: "Boss", MERCHANT: "Merchant", UNKNOWN: "Untimed gap",
 }
 # The generic room in the lobby's route plan, where it is a footnote under the ranked types: what it
 # most likely is, said with its doubt.
@@ -1124,29 +1126,49 @@ def _split(run: dict[str, Any], label: str, mine: float, theirs: float, which: s
     """The run against the best run at one boundary: the delta coloured by the best's rule (best_tone:
     green when ahead, grey level, red behind), and which best it is."""
     delta = round(mine) - round(theirs)
-    return {"label": label, "split": split_words(label), "seconds": round(mine), "best": round(theirs), "delta": delta,
-            "band": BEST_BAND_SECONDS, "tone": best_tone(delta), "which": which, "whichWords": _which_words(run, which)}
+    which_words = _which_words(run, which)
+    return {"label": label, "split": split_words(label, run["kind"]), "seconds": round(mine), "best": round(theirs), "delta": delta,
+            "band": BEST_BAND_SECONDS, "tone": best_tone(delta), "which": which, "whichWords": which_words,
+            "versusWords": versus_words(delta, which_words)}
 
 
-def split_words(label: str) -> str:
-    """The header's label for a boundary against the best run, by what it ends ("room 3 exit" is
-    "Room 3 vs best", "round 6 end" "Round 6 vs best", "floor 1 end" "Floor 1 vs best"), so it says
-    both what is measured and against what; the caption under it names which best."""
+def split_words(label: str, kind: str = "sekhema") -> str:
+    """The header's label for the run's split at a boundary, by what it ends: the whole run's (the
+    attempt's) time there, never the room's own, so it cannot be read as a room against its type's
+    best ("room 3 exit" is "Run at room 3 exit", "floor 1 end" "Run at floor 1 end", a Chaos "round 6
+    end" "Attempt at round 6"). versus_words says against which best."""
     words = label.split()
-    return f"{words[0].capitalize()} {words[1]} vs best" if len(words) >= 2 else label
+    if kind == "chaos" and len(words) >= 2:
+        return f"Attempt at {words[0]} {words[1]}"
+    return f"Run at {label}"
+
+
+def versus_words(delta: int | None, which_words: str) -> str:
+    """The caption under the run's split: which way and against which best run (attempt, as its
+    label says): "behind best Stormweaver", "ahead of best overall", "level with best Stormweaver"."""
+    way = "level with" if not delta else "ahead of" if delta < 0 else "behind"
+    return f"{way} {which_words}"
 
 
 def pace_words(kind: str, done: int, floor: int | None = None) -> str:
-    """The header's label for the run against its medians, naming what it covers: "Rooms so far vs
-    median" (a Sekhema floor in play), "Floor 2 vs median" (a floor done), "Round 1 vs median" or
-    "Rounds 1–6 vs median" (the Chaos rounds done)."""
+    """The header's label for the run against its medians, as run pace (never a room's own): "Run vs
+    median" (a Sekhema floor in play; pace_scope says over which rooms), "Floor 2 vs median" (a
+    floor done), "Attempt vs median" (Chaos)."""
     if floor is not None:
         return f"Floor {floor} vs median"
+    return "Attempt vs median" if kind == "chaos" else "Run vs median"
+
+
+def pace_scope(kind: str, done: int, floor: int | None = None) -> str:
+    """What the header's median figure covers, its caption: "rooms so far", "whole floor" (a floor
+    done), "round 1" or "rounds 1–6" (the Chaos rounds done)."""
+    if floor is not None:
+        return "whole floor"
     if kind == "chaos" and done == 1:
-        return "Round 1 vs median"
+        return "round 1"
     if kind == "chaos" and done > 1:
-        return f"Rounds 1–{done} vs median"
-    return f"{'Rounds' if kind == 'chaos' else 'Rooms'} so far vs median"
+        return f"rounds 1–{done}"
+    return f"{'rounds' if kind == 'chaos' else 'rooms'} so far"
 
 
 def _target(run: dict[str, Any], leader: tuple[dict[str, Any], float, str] | None, label: str, floor: int | None = None) -> dict[str, Any] | None:
@@ -1239,6 +1261,21 @@ def ladder(compare: Comparison, floor_number: int, elapsed: float) -> list[dict[
     return out
 
 
+def ladder_tone(rows: list[dict[str, Any]], seconds: float) -> str:
+    """The tint of a room clock whose type is not known yet, from its ladder (the browser repeats it
+    each second): green (good) while under the fastest best of every type it may still be, white
+    (even) in between, red (bad) once past the slowest of their medians. A rung whose until has
+    passed (the Escape room) is no longer a candidate. No ladder: even."""
+    rungs = [row for row in rows if row.get("until") is None or seconds <= row["until"]]
+    if not rungs:
+        return "even"
+    if seconds > max(row["median"] for row in rungs):
+        return "bad"
+    if seconds < min(row["best"] for row in rungs):
+        return "good"
+    return "even"
+
+
 def _room_view(room: dict[str, Any], compare: Comparison, floor_number: int) -> dict[str, Any]:
     key = room_key(room["type"], floor_number)
     timed = _timed(room)
@@ -1268,7 +1305,7 @@ def live_sekhema(run: dict[str, Any], compare: Comparison, clock: float) -> dict
         best = compare.key_best(key)["overall"] if key and kind != MERCHANT else None
         par = compare.versus(key if kind != MERCHANT else None, None, own=False)
         current = {
-            "seq": len(floor["rooms"]) + 1, "type": kind, "label": key_label(key) if key else "Next room", "icon": key_icon(key) if key else "unknown",
+            "seq": len(floor["rooms"]) + 1, "type": kind, "label": key_label(key) if key else "Next room", "icon": key_icon(key) if key else "room",
             "known": kind is not None, "seconds": round(clock - room["started"]), "running": True, "best": best,
             # The running room's reference: its type's median, as for the chip it becomes.
             "median": par["median"], "band": par["band"], "fallback": par["fallback"],
@@ -1279,9 +1316,12 @@ def live_sekhema(run: dict[str, Any], compare: Comparison, clock: float) -> dict
     elif finished:
         current = None
     else:
-        current = {"seq": len(floor["rooms"]) + 1, "type": None, "label": "Next room", "icon": "unknown", "known": False,
+        current = {"seq": len(floor["rooms"]) + 1, "type": None, "label": "Next room", "icon": "room", "known": False,
                    "seconds": round(clock - floor["cursor"]), "running": True, "best": None, "median": None, "band": None,
                    "objective": None, "provisional": False, "ladder": ladder(compare, floor["number"], clock - floor["cursor"])}
+    if current is not None and current["ladder"]:
+        # The unknown room's clock is tinted by its ladder (the browser keeps it up to date).
+        current["ladderTone"] = ladder_tone(current["ladder"], current["seconds"])
     whole = compare.reach(floor["index"])
     floor_best = compare.floor(floor["number"])
     run_end = floor["finish"] if finished else clock
@@ -1305,6 +1345,7 @@ def live_sekhema(run: dict[str, Any], compare: Comparison, clock: float) -> dict
         # running room's time past its median).
         "pace": pace,
         "paceWords": pace_words("sekhema", len(every), floor["index"] if finished else None),
+        "paceScope": pace_scope("sekhema", len(every), floor["index"] if finished else None),
         # The run against the best comparable run (of its class and ascendancy when there is one) at
         # the latest boundary both have: the header's vs-best figure.
         "checkpoint": _sekhema_checkpoint(run, compare),
@@ -1360,6 +1401,7 @@ def live_chaos(run: dict[str, Any], compare: Comparison, clock: float) -> dict[s
         # where it failed and the attempt's final time.
         "pace": None if failed else _pace(rounds),
         "paceWords": pace_words("chaos", len(rounds)),
+        "paceScope": pace_scope("chaos", len(rounds)),
         "checkpoint": _chaos_checkpoint(run, compare, done),
         "target": _target(run, compare.leader_attempt(done), "best attempt"),
         "failedRound": (last["n"] if last is not None else 1) if failed else None,
@@ -1417,9 +1459,9 @@ def summary(run: dict[str, Any], compare: Comparison) -> dict[str, Any]:
     par_delta = _delta(seconds, whole_row["median"]) if timed and whole_row["trials"] > 1 else None
     par = {"median": whole_row["median"] if par_delta is not None else None, "band": whole_row["band"] if par_delta is not None else None,
            "delta": par_delta, "tone": tone(par_delta, whole_row["band"])}
-    # A run of more than two floors is too long to show every floor's rooms and room types at once:
-    # each floor collapses to its headline (its time; its median and verdict over the last trials)
-    # and one floor is open, the last one played, until another is tapped.
+    # A run of more than one floor is too long to show every floor's rooms and room types at once on
+    # a landscape screen: each floor collapses to its headline (its time; its median and verdict over
+    # the last trials) and one floor is open, the last one played, until another is tapped.
     played = [floor["number"] for floor in run["data"].get("floors") or []]
     return {
         "kind": run["kind"], "phase": "summary", "id": run["id"],
@@ -1439,7 +1481,7 @@ def summary(run: dict[str, Any], compare: Comparison) -> dict[str, Any]:
         "types": types,
         "floorRows": [compare.floor_series(number) for number in dict.fromkeys(played)],
         "openFloor": played[-1] if played else None,
-        "collapsed": len(set(played)) > 2,
+        "collapsed": len(set(played)) > 1,
         "whole": whole_row,
         "trials": len(history),
         "deaths": run["deaths"],

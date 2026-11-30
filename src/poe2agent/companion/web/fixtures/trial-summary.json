@@ -378,7 +378,7 @@
      "floor": 1,
      "key": "unknown@1",
      "type": "unknown",
-     "label": "Unknown",
+     "label": "Untimed gap",
      "icon": "unknown",
      "seconds": 107,
      "median": null,
@@ -1686,7 +1686,7 @@
     }
    ],
    "openFloor": 2,
-   "collapsed": false,
+   "collapsed": true,
    "whole": {
     "key": "run",
     "label": "Whole run",

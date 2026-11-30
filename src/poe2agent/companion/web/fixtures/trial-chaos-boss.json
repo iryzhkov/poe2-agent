@@ -245,17 +245,19 @@
     "band": 20,
     "tone": "even"
    },
-   "paceWords": "Rounds 1–3 vs median",
+   "paceWords": "Attempt vs median",
+   "paceScope": "rounds 1–3",
    "checkpoint": {
     "label": "round 3 end",
-    "split": "Round 3 vs best",
+    "split": "Attempt at round 3",
     "seconds": 383,
     "best": 391,
     "delta": -8,
     "band": 2,
     "tone": "good",
     "which": "class",
-    "whichWords": "best Stormweaver"
+    "whichWords": "best Stormweaver",
+    "versusWords": "ahead of best Stormweaver"
    },
    "target": {
     "label": "best attempt",

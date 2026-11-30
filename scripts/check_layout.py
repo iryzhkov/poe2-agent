@@ -97,6 +97,7 @@ ACCEPTED: dict[tuple[str, str], str] = {
     ("repeat", "div.tm-sx > small > em.tm-cons"): "each room type says how its own last trials scatter; two types can vary by the same seconds",
     ("repeat", "div.tm-stat-row.tap > div.tm-sx > span"): "the summary's room chips name their room, and the room type's row names it again with its statistics",
     ("repeat", "div.tm-stat-row > div.tm-sx > span"): "the summary's room chips name their room, and the room type's row names it again with its statistics",
+    ("repeat", "section.tm-pfloor.tm-pcompact > div.tm-pfoot > span"): "each later floor of the route plan has its own unranked other rooms, with their own median",
     ("repeat", "div.tm-sx > small > em.tm-cons.good"): "each room type says how its own last trials scatter; several can be consistent",
     ("repeat", "button.vt-row > span.vt-t > small"): "vendor targets that roll on the same item classes say so on each row",
     ("repeat", "button.vt-row.on > span.vt-t > small"): "vendor targets that roll on the same item classes say so on each row",

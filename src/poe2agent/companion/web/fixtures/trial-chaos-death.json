@@ -240,7 +240,8 @@
     "class": 522
    },
    "pace": null,
-   "paceWords": "Rounds 1–2 vs median",
+   "paceWords": "Attempt vs median",
+   "paceScope": "rounds 1–2",
    "checkpoint": null,
    "target": {
     "label": "best attempt",

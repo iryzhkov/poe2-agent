@@ -114,17 +114,19 @@
     "band": 12,
     "tone": "bad"
    },
-   "paceWords": "Rooms so far vs median",
+   "paceWords": "Run vs median",
+   "paceScope": "rooms so far",
    "checkpoint": {
     "label": "room 3 exit",
-    "split": "Room 3 vs best",
+    "split": "Run at room 3 exit",
     "seconds": 304,
     "best": 246,
     "delta": 58,
     "band": 2,
     "tone": "bad",
     "which": "class",
-    "whichWords": "best Stormweaver"
+    "whichWords": "best Stormweaver",
+    "versusWords": "behind best Stormweaver"
    },
    "target": {
     "label": "best to floor 1 end",
@@ -223,7 +225,7 @@
      "seq": 3,
      "type": "unknown",
      "key": "unknown@1",
-     "label": "Unknown",
+     "label": "Untimed gap",
      "icon": "unknown",
      "seconds": 121,
      "median": null,
