@@ -2229,6 +2229,7 @@ function paddedWords(proj, figure, full) {
 // ---------- drawing ----------
 
 function autoView() {
+  if (state?.game?.offline) return "desk";
   // Mapping: the Field view is the map card in a map and the Session and Trade panels in the hideout
   // (maps.js); the Stash searches stay one tab away. A trial, and its summary until closed, is the
   // Field view too (trials.js), in town as well.
@@ -2254,7 +2255,7 @@ function render() {
   const auto = $("auto");
   auto.classList.toggle("manual", !!override);
   // The words sit in a span so a narrow top bar can keep only the coloured dot (fitTop).
-  const autoWords = override ? "Manual · tap to follow the game" : !state ? "Auto" : state.mode === "items" ? "Auto · in town" : "Auto · in a zone";
+  const autoWords = override ? "Manual · tap to return to Auto" : !state ? "Auto" : view === "desk" ? "Auto · Desk" : state.mode === "items" ? "Auto · in town" : "Auto · in a zone";
   auto.innerHTML = `<span>${esc(autoWords)}</span>`;
   auto.title = autoWords;
   const run = state && state.run;
@@ -2278,16 +2279,16 @@ function render() {
   $("points").title = pointWords;
   const quiet = gameQuiet();
   const chip = $("afk");
-  chip.hidden = !(quiet || (state && state.afk));
+  chip.hidden = view === "desk" || !(quiet || (state && state.afk));
   chip.classList.toggle("quiet", quiet);
   if (quiet) {
     const last = Number(state.game.lastLine);
     const minutes = last > 1e9 && state.now ? Math.floor((state.now - last) / 60) : 0;
-    chip.textContent = "Log quiet · game closed or idle" + (minutes >= 1 ? (minutes >= 120 ? ` ${Math.floor(minutes / 60)} h` : ` ${minutes} min`) : "");
+    chip.textContent = (state.game.process === true ? "Log quiet · game running" : state.game.process === false ? "Log quiet · game closed" : "Log quiet · game closed or idle") + (minutes >= 1 ? (minutes >= 120 ? ` ${Math.floor(minutes / 60)} h` : ` ${minutes} min`) : "");
   } else chip.textContent = "AFK";
   chip.classList.toggle("away", !quiet);
   $("scr").classList.toggle("away", !quiet && !!(state && state.afk));
-  $("scr").classList.toggle("stale", quiet);
+  $("scr").classList.toggle("stale", view !== "desk" && quiet);
   // The whole background takes a dark tint for peripheral vision, by the verdict: red while under
   // the zone's level (from three levels), else amber while an upgrade here is still to do.
   const verdict = state && state.verdict;
@@ -2307,6 +2308,7 @@ function render() {
   if (view === "field") setHtml("field", trialView ? trialFieldHtml() : mapsActive(state) ? mapsFieldHtml() : fieldHtml());
   else if (view === "items" && !searchView) setHtml("items", itemsHtml());
   else if (view === "run") setHtml("run", mapsRunHtml() + runHtml());
+  renderDesk(view === "desk");
   renderVendorSheet(view === "items" && !searchView && !!state?.vendorSearch);
   $("scr").classList.toggle("trialmode", trialView);
   // The summary and the lobby's route plan are cards to read, not clocks.
@@ -2584,6 +2586,7 @@ function gameQuiet() {
 
 function tick() {
   if (!state) return;
+  if (currentView() === "desk") tickDesk();
   const drift = gameQuiet() ? 0 : (Date.now() - receivedAt) / 1000;
   paceTick(drift);
   // The page dims again a minute after a tap woke it, and the edge flash ends on its own.
@@ -2925,6 +2928,13 @@ document.addEventListener("click", (event) => {
     if (tab.dataset.view === "run") loadRuns();
     return render();
   }
+  const deskRun = target.closest("[data-desk-run]");
+  if (deskRun) {
+    override = "run";
+    reportAct = null;
+    loadRuns(Number(deskRun.dataset.deskRun));
+    return render();
+  }
   const row = target.closest("[data-run]");
   if (row) {
     reportAct = null;
@@ -3085,7 +3095,7 @@ function prefsHtml() {
   button.title = ready ? (prefs.on ? "Sound on" : "Muted") : "Sound starts with a tap";
   const start = $("startover");
   if (start) {
-    start.hidden = startShown || ready || !!fixture;
+    start.hidden = currentView() === "desk" || startShown || ready || !!fixture;
     if (!start.hidden) setHtml("startover", `<div class="stin" data-action="start-ok"><b>Tap to start</b><span>sound and keeping the screen on need one tap</span></div>`);
   }
   const panel = $("prefpanel");
@@ -3109,7 +3119,7 @@ function notesHint() {
 
 // Town, hideouts, AFK and a quiet log dim the page to its timers; a tap wakes it for a minute.
 function dimmed() {
-  if (!state || Date.now() < wakeUntil || prefsOpen) return false;
+  if (!state || currentView() === "desk" || Date.now() < wakeUntil || prefsOpen) return false;
   // A trial dims only while away; its summary is read once, in town too.
   if (trialActive(state)) return !!state.afk || gameQuiet();
   // The mapping hideout's Session and Trade panels are read between maps, so they are not dimmed.
@@ -3469,7 +3479,7 @@ function accept(next) {
   if (fixing && (!state.layout || state.mode !== "field")) fixing = false;
   if (state.mode !== lastMode) {
     // The game moved between a zone and town: follow it again.
-    if (lastMode !== null) override = null;
+    if (lastMode !== null && override !== "desk") override = null;
     lastMode = state.mode;
   }
   const activeRun = state.run ? state.run.id : null;

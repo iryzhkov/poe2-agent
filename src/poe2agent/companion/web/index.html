@@ -25,6 +25,7 @@
 <link rel="stylesheet" href="/static/maps.css">
 <link rel="stylesheet" href="/static/trials.css">
 <link rel="stylesheet" href="/static/vendor.css">
+<link rel="stylesheet" href="/static/desk.css">
 </head>
 <body>
 <!-- The page is drawn inside .app; every size in it is an em that scales with the screen (see style.css). -->
@@ -38,6 +39,7 @@
         <button class="tab" data-view="items"><span>Items</span></button>
         <button class="tab" data-view="searches"><span>Stash</span></button>
         <button class="tab" data-view="run"><span>Run</span></button>
+        <button class="tab" data-view="desk"><span>Desk</span></button>
       </div>
       <div class="topr">
         <button class="auto" id="auto" data-action="auto"></button>
@@ -57,6 +59,7 @@
     <section class="view" id="field"></section>
     <section class="view" id="items"></section>
     <section class="view" id="run"></section>
+    <section class="view" id="desk" aria-labelledby="desk-title"></section>
     <section class="view" id="searches" aria-label="Stash searches"></section>
     <div class="vtsheet" id="vtsheet" role="dialog" aria-label="Vendor targets" hidden></div>
   </div>
@@ -68,6 +71,7 @@
 <script src="/static/maps.js"></script>
 <script src="/static/trials.js"></script>
 <script src="/static/vendor.js"></script>
+<script src="/static/desk.js"></script>
 <script src="/static/app.js"></script>
 </body>
 </html>

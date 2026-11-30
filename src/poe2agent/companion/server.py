@@ -34,6 +34,7 @@ from . import maps as maps_view
 from . import plan as build_plan_view
 from . import trade as trade_panel
 from .content import Content
+from .game_process import GameProcess
 from .inputwatch import ControllerWatch
 from .journal import Journal
 from .logwatch import LogTailer, is_chat, is_town, line_time, parse_line
@@ -90,6 +91,7 @@ class Companion:
         # The Trial of the Sekhemas and the Trial of Chaos: runs, floors, rooms and rounds (companion.trials).
         self.trials = trials_for(self.tracker)
         self.filter_stage = FilterStage()
+        self.game_process = GameProcess()
         self._saved: tuple[int, float | None] = (self.tailer.offset or 0, self.tracker.last_line)
         self._observed = tuple(getattr(self.tracker, key) for key in PERSISTED_OBSERVATION)
         self._running = self.tracker.is_running()
@@ -423,6 +425,12 @@ class Companion:
 
     def state(self) -> dict[str, Any]:
         state = snapshot(self.tracker, self.content, filter_stage=self.filter_stage)
+        process = self.game_process.running()
+        state["game"].update(
+            process=process,
+            offline=process is False or (process is None and state["game"]["quietSeconds"] > 0),
+            logPath=str(self.tailer.path),
+        )
         state["mapping"] = self.tracker.mapping()
         state["lastSearchSent"] = self.last_search_sent
         maps = state.get("maps")
@@ -448,12 +456,17 @@ class Companion:
             queue.put_nowait(payload)
 
     async def watch(self) -> None:
+        process = self.game_process.running()
         while True:
             try:
                 # New lines arrive a few at a time, so polling on the event loop is cheap and keeps
                 # every database access on one thread.
-                if self.poll():
+                changed = self.poll()
+                if changed:
                     self.schedule_vendor_copy(town_entry=self._entered_vendor_zone)
+                current_process = self.game_process.running()
+                if changed or current_process != process:
+                    process = current_process
                     self.broadcast()
                 self.start_refresh_if_due()
             except Exception as exc:  # noqa: BLE001 - keep following the log after a bad line
@@ -811,6 +824,13 @@ def create_app(companion: Companion | None = None) -> Starlette:
 
         return StreamingResponse(events(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"})
 
+    async def filter_plans(request: Request) -> Response:
+        try:
+            loaded = companion.filter_stage.loaded(companion.tracker.last_filter, companion.tracker.game_start)
+            return JSONResponse(companion.filter_stage.plan_summaries(loaded))
+        except (OSError, ValueError, KeyError, TypeError):
+            return JSONResponse({"error": "Filter plans could not be read."}, status_code=503)
+
     async def runs(request: Request) -> Response:
         return JSONResponse(companion.tracker.runs())
 
@@ -1070,6 +1090,7 @@ def create_app(companion: Companion | None = None) -> Starlette:
         Route("/api/sell/{action:str}", sell, methods=["POST"]),
         Route("/api/searches/{action:str}", search_action, methods=["POST"]),
         Route("/api/stream", stream),
+        Route("/api/filter/plans", filter_plans),
         Route("/api/runs", runs),
         Route("/api/runs/start", start, methods=["POST"]),
         Route("/api/runs/stop", stop, methods=["POST"]),

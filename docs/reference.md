@@ -1054,6 +1054,17 @@ key written twice or a zone id claimed twice. Steps that lead into another zone 
 themselves when you enter that zone after entering this one; any step can be tapped done or not
 done, and that mark wins over the log.
 
+**Desk mode.** Auto opens Desk when the game closes and follows Field or Items again when the
+client starts. Tap Desk to pin it while the game is running. Tap Auto to resume automatic view
+selection. Desk lists loot filter plans and their compile and selection status, recent runs with
+links to their reports, and the detected process, last log line age and log path. Setup is reserved
+for the campaign and mapping wizards.
+
+On Linux the server reads process names and command-line arguments from `/proc` every three seconds,
+matching `pathofexile` without regard to case. This also finds the Windows client under Wine or
+Proton. When process detection is unavailable, Auto opens Desk after the log has been quiet for
+`companion.silence_seconds` (600 seconds by default). Run timers still follow the log.
+
 The page is meant for a tablet a metre or two away, read mostly out of the corner of the eye. Each
 zone has one verdict, decided on the server in one place (`views.zone_verdict`, `verdict` in the
 state) so no part of the page contradicts another: collect (a permanent upgrade here is still to

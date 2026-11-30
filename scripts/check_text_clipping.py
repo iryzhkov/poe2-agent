@@ -31,6 +31,7 @@ SIZES = {"phone": (390, 844), "phone-land": (844, 390), "ipad-land": (1180, 820)
 SELECTORS = ", ".join([
     ".zone", ".pchip", ".ptchip", ".lvl", ".xp", ".tbx > b", ".tbx > strong", ".tbx > span", ".uband b", ".uband span",
     ".zfin b", ".zfin .lab", ".seg .sl", ".ec", ".snote span", ".lead b", ".lead em", ".mchip",
+    ".desk-card h2", ".desk-card li", ".desk-card p", ".desk-game dt", ".desk-game dd",
 ])
 
 # Puts the name everywhere a zone name can appear, then draws the page with the takeover showing.
@@ -68,6 +69,8 @@ FIND_CLIPPED = """(selectors) => {
       for (const line of range.getClientRects()) {
         if (line.height < 1) continue;
         for (let up = node.parentElement; up && up !== document.body; up = up.parentElement) {
+          // A line passing through a scroll viewport can be brought fully into view.
+          if (["auto", "scroll"].includes(getComputedStyle(up).overflowY) && up.scrollHeight > up.clientHeight) break;
           if (!clips(up)) continue;
           const box = up.getBoundingClientRect();
           const top = box.top + up.clientTop, bottom = top + up.clientHeight;
@@ -104,7 +107,9 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--chromium", default=None, help="Chromium to use (default: Playwright's own)")
     parser.add_argument("--shots", type=Path, default=None, help="save a screenshot of each size with the first name here")
+    parser.add_argument("--fixture", action="append", help="only these fixtures (repeatable)")
     args = parser.parse_args()
+    fixtures = args.fixture or FIXTURES
     from playwright.sync_api import sync_playwright
 
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Handler))
@@ -116,7 +121,7 @@ def main() -> int:
         browser = play.chromium.launch(executable_path=args.chromium) if args.chromium else play.chromium.launch()
         for size, (width, height) in SIZES.items():
             page = browser.new_page(viewport={"width": width, "height": height})
-            for fixture in FIXTURES:
+            for fixture in fixtures:
                 page.goto(f"{base}/?fixture={fixture}")
                 page.wait_for_timeout(600)
                 page.evaluate("document.fonts.ready.then(() => true)")
@@ -126,7 +131,7 @@ def main() -> int:
                     for hit in page.evaluate(FIND_CLIPPED, SELECTORS):
                         problems.append({"size": size, "fixture": fixture, "name": name, **hit})
                     checked += 1
-                    if args.shots and fixture == FIXTURES[0] and name == NAMES[0]:
+                    if args.shots and fixture == fixtures[0] and name == NAMES[0]:
                         args.shots.mkdir(parents=True, exist_ok=True)
                         page.evaluate("zoneFlashUntil = 0; render()")
                         page.wait_for_timeout(120)

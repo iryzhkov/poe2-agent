@@ -61,6 +61,88 @@ def make(tmp_path: Path, content: Content, lines: list[str]) -> Companion:
     return companion
 
 
+def test_game_process_detection_and_cache(tmp_path, monkeypatch):
+    from poe2agent.companion import game_process
+
+    proc = tmp_path / "proc"
+    proc.mkdir()
+    client = proc / "222"
+    client.mkdir()
+    (client / "comm").write_bytes(b"wine64\n")
+    (client / "cmdline").write_bytes(b"wine64\0C:\\Games\\pAtHoFeXiLeSteam.exe\0")
+    monkeypatch.setattr(game_process.sys, "platform", "linux")
+    now = 10
+    monkeypatch.setattr(game_process, "monotonic", lambda: now)
+    detector = game_process.GameProcess(proc)
+    assert detector.running() is True
+
+    (client / "cmdline").unlink()
+    now += 2
+    assert detector.running() is True
+    now += 1
+    assert detector.running() is False
+
+    (client / "comm").write_bytes(b"PathOfExileStea\n")
+    assert game_process.scan_game_process(proc) is True
+    assert game_process.scan_game_process(proc / "missing") is None
+
+    monkeypatch.setattr(game_process.sys, "platform", "darwin")
+    assert detector.running() is None
+
+
+@pytest.mark.parametrize(
+    ("process", "last_line_age", "offline", "running"),
+    [(False, 1, True, True), (True, 3600, False, False),
+     (None, 3600, True, False), (None, 1, False, True),
+     (None, None, False, False), (False, None, True, False)],
+)
+def test_game_offline(tmp_path, monkeypatch, content, process, last_line_age, offline, running):
+    import time
+
+    companion = make(tmp_path, content, [])
+    companion.tracker.last_line = None if last_line_age is None else time.time() - last_line_age
+    monkeypatch.setattr(companion.game_process, "running", lambda: process)
+    game = companion.state()["game"]
+    assert game["process"] is process
+    assert game["offline"] is offline
+    assert game["running"] is running
+    assert game["logPath"] == str(tmp_path / "Client.txt")
+
+
+def test_filter_plans_endpoint(tmp_path, monkeypatch, content):
+    import os
+
+    from poe2agent import paths
+    from poe2agent.filter_store import PlanStore
+
+    monkeypatch.setenv("POE2AGENT_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("POE2AGENT_FILTER_DIR", str(tmp_path / "game"))
+    game = paths.filter_dir()
+    assert game.is_relative_to(tmp_path) and paths.filter_plans_dir().is_relative_to(tmp_path)
+    game.mkdir(parents=True)
+    store = PlanStore()
+    store.save({"name": "Campaign", "base": "Base", "output": "Quick", "rules": []})
+    store.save({"name": "Maps", "rules": []})
+    compiled = game / "Quick.filter"
+    compiled.touch()
+    os.utime(compiled, (2000, 2000))
+    config = game / "poe2_production_Config.ini"
+    config.write_text("item_filter_loaded_successfully=Quick.filter\n")
+    os.utime(config, (1000, 1000))
+
+    companion = make(tmp_path, content, [])
+    with TestClient(create_app(companion)) as client:
+        response = client.get("/api/filter/plans")
+        assert response.status_code == 200
+        assert response.json() == [
+            {"name": "Campaign", "base": "Base", "output": "Quick", "ruleCount": 0,
+             "compiledAt": 2000.0, "loadedAt": 1000.0, "selected": True, "needsReload": True},
+            {"name": "Maps", "base": None, "output": "Maps", "ruleCount": 0,
+             "compiledAt": None, "loadedAt": None, "selected": False, "needsReload": False},
+        ]
+        assert client.post("/api/filter/plans", json={}).status_code == 405
+
+
 def test_parse_lines_and_ignore_chat():
     speakers = {"The Rust King"}
     assert parse_line(zone(1, "G1_4", 4)).data == {"areaLevel": 4, "area": "G1_4", "seed": "42"}

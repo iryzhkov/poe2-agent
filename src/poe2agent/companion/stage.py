@@ -95,6 +95,32 @@ class FilterStage:
             return {"filter": selected, "time": max(times) if times else None, "source": "settings"}
         return None
 
+    def plan_summaries(self, loaded: dict[str, Any] | None) -> list[dict[str, Any]]:
+        _, plans = self._all_plans()
+        rows = []
+        for plan in plans:
+            output = plan.get("output") or plan["name"]
+            compiled, loaded_at, selected, reload = self._output_status(output, loaded)
+            rows.append({
+                "name": plan["name"],
+                "base": plan.get("base"),
+                "output": output,
+                "ruleCount": len(plan.get("rules", [])),
+                "compiledAt": compiled,
+                "loadedAt": loaded_at,
+                "selected": selected,
+                "needsReload": reload,
+            })
+        return rows
+
+    @staticmethod
+    def _output_status(output: str, loaded: dict[str, Any] | None) -> tuple[float | None, float | None, bool, bool]:
+        compiled = _mtime(paths.filter_dir() / f"{output}.filter")
+        selected = bool(loaded and loaded["filter"].removesuffix(".filter").lower() == output.lower())
+        loaded_at = loaded["time"] if selected and loaded else None
+        reload = compiled is not None and loaded_at is not None and compiled > loaded_at + RELOAD_SLACK_SECONDS
+        return compiled, loaded_at, selected, reload
+
     def warning(self, loaded: dict[str, Any] | None) -> dict[str, Any] | None:
         """A warning when the loaded filter is not the output of any filter plan (unplanned), or
         when its plan was compiled again after the game loaded it (reload). None without plans."""
@@ -111,9 +137,9 @@ class FilterStage:
         output = next((output for output in outputs if output.lower() == name.lower()), None)
         if output is None:
             return {"kind": "unplanned", "filter": name, "source": loaded["source"], "planned": sorted(outputs)}
-        compiled = _mtime(paths.filter_dir() / f"{output}.filter")
-        if compiled and loaded["time"] and compiled > loaded["time"] + RELOAD_SLACK_SECONDS:
-            return {"kind": "reload", "filter": output, "plan": outputs[output], "compiled": compiled, "loaded": loaded["time"]}
+        compiled, loaded_at, _, reload = self._output_status(output, loaded)
+        if reload:
+            return {"kind": "reload", "filter": output, "plan": outputs[output], "compiled": compiled, "loaded": loaded_at}
         return None
 
     def __call__(self, filter_name: str | None, area_level: int, *, selected: bool = False) -> dict[str, Any] | None:

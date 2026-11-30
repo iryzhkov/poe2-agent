@@ -1,0 +1,46 @@
+{
+  "state": {
+    "mode": "items",
+    "now": 1800000000,
+    "game": {
+      "running": true,
+      "process": true,
+      "offline": false,
+      "lastLine": 1799999996,
+      "logPath": "/games/Path of Exile 2/logs/Client.txt"
+    }
+  },
+  "view": "desk",
+  "filterPlans": [
+    {
+      "name": "Campaign essentials",
+      "base": "Campaign base",
+      "output": "Campaign",
+      "ruleCount": 12,
+      "compiledAt": 1799999000,
+      "selected": true,
+      "needsReload": false
+    },
+    {
+      "name": "Early mapping",
+      "base": "Mapping base",
+      "output": "Maps",
+      "ruleCount": 6,
+      "compiledAt": null,
+      "selected": false,
+      "needsReload": false
+    }
+  ],
+  "runs": [
+    {
+      "id": 2,
+      "label": "Act split practice",
+      "seconds": 7925
+    },
+    {
+      "id": 1,
+      "label": "Campaign baseline",
+      "seconds": 14752
+    }
+  ]
+}
