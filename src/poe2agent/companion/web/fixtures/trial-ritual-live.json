@@ -114,9 +114,10 @@
     "band": 3,
     "tone": "even"
    },
+   "paceWords": "Rooms so far vs median",
    "checkpoint": {
     "label": "room 1 exit",
-    "split": "Room 1 split",
+    "split": "Room 1 vs best",
     "seconds": 38,
     "best": 40,
     "delta": -2,

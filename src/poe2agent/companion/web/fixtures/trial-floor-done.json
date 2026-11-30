@@ -114,9 +114,10 @@
     "band": 20,
     "tone": "good"
    },
+   "paceWords": "Floor 1 vs median",
    "checkpoint": {
     "label": "floor 1 end",
-    "split": "Floor 1 split",
+    "split": "Floor 1 vs best",
     "seconds": 562,
     "best": 568,
     "delta": -6,

@@ -1129,11 +1129,24 @@ def _split(run: dict[str, Any], label: str, mine: float, theirs: float, which: s
 
 
 def split_words(label: str) -> str:
-    """The header's name for a boundary: the split it is, by what it ends ("room 3 exit" is "Room 3
-    split", "round 6 end" "Round 6 split", "floor 1 end" "Floor 1 split"), so it never reads as the
-    room or round being played."""
+    """The header's label for a boundary against the best run, by what it ends ("room 3 exit" is
+    "Room 3 vs best", "round 6 end" "Round 6 vs best", "floor 1 end" "Floor 1 vs best"), so it says
+    both what is measured and against what; the caption under it names which best."""
     words = label.split()
-    return f"{words[0].capitalize()} {words[1]} split" if len(words) >= 2 else label
+    return f"{words[0].capitalize()} {words[1]} vs best" if len(words) >= 2 else label
+
+
+def pace_words(kind: str, done: int, floor: int | None = None) -> str:
+    """The header's label for the run against its medians, naming what it covers: "Rooms so far vs
+    median" (a Sekhema floor in play), "Floor 2 vs median" (a floor done), "Round 1 vs median" or
+    "Rounds 1–6 vs median" (the Chaos rounds done)."""
+    if floor is not None:
+        return f"Floor {floor} vs median"
+    if kind == "chaos" and done == 1:
+        return "Round 1 vs median"
+    if kind == "chaos" and done > 1:
+        return f"Rounds 1–{done} vs median"
+    return f"{'Rounds' if kind == 'chaos' else 'Rooms'} so far vs median"
 
 
 def _target(run: dict[str, Any], leader: tuple[dict[str, Any], float, str] | None, label: str, floor: int | None = None) -> dict[str, Any] | None:
@@ -1291,6 +1304,7 @@ def live_sekhema(run: dict[str, Any], compare: Comparison, clock: float) -> dict
         # The run's pace: its finished rooms against their types' medians (the browser adds the
         # running room's time past its median).
         "pace": pace,
+        "paceWords": pace_words("sekhema", len(every), floor["index"] if finished else None),
         # The run against the best comparable run (of its class and ascendancy when there is one) at
         # the latest boundary both have: the header's vs-best figure.
         "checkpoint": _sekhema_checkpoint(run, compare),
@@ -1345,6 +1359,7 @@ def live_chaos(run: dict[str, Any], compare: Comparison, clock: float) -> dict[s
         # A failed attempt has no pace: the rounds won before it keep their chips, the header says
         # where it failed and the attempt's final time.
         "pace": None if failed else _pace(rounds),
+        "paceWords": pace_words("chaos", len(rounds)),
         "checkpoint": _chaos_checkpoint(run, compare, done),
         "target": _target(run, compare.leader_attempt(done), "best attempt"),
         "failedRound": (last["n"] if last is not None else 1) if failed else None,

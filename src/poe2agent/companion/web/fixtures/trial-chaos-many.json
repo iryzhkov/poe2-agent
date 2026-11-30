@@ -245,9 +245,10 @@
     "band": 20,
     "tone": "even"
    },
+   "paceWords": "Rounds 1–6 vs median",
    "checkpoint": {
     "label": "round 6 end",
-    "split": "Round 6 split",
+    "split": "Round 6 vs best",
     "seconds": 733,
     "best": 739,
     "delta": -6,

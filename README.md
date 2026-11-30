@@ -98,11 +98,12 @@ best and median times, each dimmed as the clock passes it, the clock turning red
 them all. In the lobby before a run a route plan
 ranks each floor's room types from your fastest to your slowest. Every coloured delta is grey while
 it is about even, green when faster and red when slower; a new best gets a green tag. A room just
-done shows its delta to the median large. Chaos shows the round, its encounter and every modifier chosen as a warning,
-the newest one largest. After the trial a summary compares the run with its median and with your
+done shows its delta to the median large. Chaos shows the round, its encounter and every modifier chosen as an amber
+warning, the newest one largest. After the trial a summary compares the run with its median and with your
 best overall and for the same class and ascendancy, and charts each room type's time over your last
 20 trials in the same league and patch, so you can see the times fall while you tune and then settle;
-each row says in one pill whether it is getting faster (and by how much) or has settled. A run of
+each row says in one pill whether it is getting faster (and by how much) or has settled, and a tap
+opens its chart large. A run of
 three or four floors shows one floor's rooms at a time, the others folded to their headline.
 
 **Item searches.** Stash and shop searches by item slot, copied to the PC's clipboard for the game's
