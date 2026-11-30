@@ -44,7 +44,7 @@
   ],
   "filterSetup": {
     "flow": "mapping",
-    "step": 8,
+    "step": 1,
     "keepSearch": {"exact_floors": true},
     "info": {
       "profile": "Early mapping",

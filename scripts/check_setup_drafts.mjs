@@ -6,6 +6,10 @@ import vm from "node:vm";
 const web = new URL("../src/poe2agent/companion/web/", import.meta.url);
 const read = path => readFileSync(new URL(path, web), "utf8");
 const fixture = JSON.parse(read("fixtures/desk-setup-campaign-build.json")).filterSetup;
+for (const name of ["waystones", "tablets", "currency", "keep", "review"]) {
+  const mapping = JSON.parse(read("fixtures/desk-setup-mapping-" + name + ".json")).filterSetup;
+  assert.ok(mapping.step >= 0 && mapping.step <= 2, name + " must use a quick mapping step");
+}
 const sandbox = vm.createContext({
   assert, structuredClone, example: fixture, fixture: true,
   esc: String, fetch: async () => sandbox.response,

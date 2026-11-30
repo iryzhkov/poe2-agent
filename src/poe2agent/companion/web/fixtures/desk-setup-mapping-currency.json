@@ -44,7 +44,7 @@
   ],
   "filterSetup": {
     "flow": "mapping",
-    "step": 2,
+    "step": 0,
     "info": {
       "profile": "Early mapping",
       "policy": {

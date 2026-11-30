@@ -44,7 +44,7 @@
   ],
   "filterSetup": {
     "flow": "mapping",
-    "step": 9,
+    "step": 2,
     "keepSearch": {
       "entries": {"pack-size": false},
       "floors": {"item-rarity": 70},
