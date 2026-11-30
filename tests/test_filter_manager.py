@@ -3,6 +3,7 @@
 import json
 import socket
 from copy import deepcopy
+from os import linesep
 from threading import get_ident
 
 import pytest
@@ -201,7 +202,7 @@ def test_apply_reuses_preview_or_rebuilds_identical_output(desk, monkeypatch, ex
     saved = post(client, "apply", request)
     assert saved.status_code == 200, saved.text
     assert len(builds) == int(expired)
-    assert path.read_bytes() == expected[path][1].encode()
+    assert path.read_bytes() == expected[path][1].replace("\n", linesep).encode()
 
 
 @pytest.mark.parametrize("dependency", ["base", "output", "price", "game"])
@@ -303,10 +304,10 @@ def test_shared_history_and_failed_output_rollback(desk, monkeypatch):
     _, apply = preview(client, {"document": changed})
     write = FilterStore.write
 
-    def fail_second(self, name, text, reason):
+    def fail_second(self, name, text, reason, **kwargs):
         if name == "Other":
             raise OSError("output failure")
-        return write(self, name, text, reason)
+        return write(self, name, text, reason, **kwargs)
 
     monkeypatch.setattr(FilterStore, "write", fail_second)
     history = client.get(API + "history").json()
