@@ -244,11 +244,10 @@ def test_apply_rechecks_preview_dependencies(desk, monkeypatch, dependency):
     assert len(builds) == 1
 
 
-def test_apply_rebuilds_when_history_observation_expires(desk, monkeypatch):
+def test_apply_rebuilds_when_history_observation_expires(desk, monkeypatch, tmp_path):
     client, _ = desk
-    create(client)
-    config = settings.config_path()
-    config.parent.mkdir(parents=True, exist_ok=True)
+    config = tmp_path / "league.toml"
+    monkeypatch.setenv("POE2AGENT_CONFIG", str(config))
     config.write_text('[game]\nleague = "Fixture"\n')
     now = 1_800_000_000
     clock = SimpleNamespace(time=lambda: now)
@@ -279,10 +278,10 @@ def test_apply_rebuilds_when_history_observation_expires(desk, monkeypatch):
     assert build.call_count == 1
 
 
-def test_apply_rebuilds_when_default_league_changes(desk):
+def test_apply_rebuilds_when_default_league_changes(desk, monkeypatch, tmp_path):
     client, _ = desk
-    config = settings.config_path()
-    config.parent.mkdir(parents=True, exist_ok=True)
+    config = tmp_path / "league.toml"
+    monkeypatch.setenv("POE2AGENT_CONFIG", str(config))
     config.write_text('[game]\nleague = "First fixture"\n')
     cache = economy._cache_dir()
     cache.mkdir(parents=True)
@@ -292,7 +291,6 @@ def test_apply_rebuilds_when_default_league_changes(desk):
             "items": [{"id": "fixture", "name": "Exalted Orb"}],
             "lines": [{"id": "fixture", "primaryValue": 0.01, "volumePrimaryValue": 10_000}],
         }))
-    create(client)
     report, request = preview(client, {"mode": "campaign-setup", "newName": "League caster",
                                        "document": {"campaign": {}}})
     assert report["profiles"][0]["priceSources"]["Exalted Orb"]["source"] == "live"
