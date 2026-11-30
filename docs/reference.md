@@ -657,6 +657,21 @@ Price refresh rebuilds the full filter with hysteresis seeded from stored item m
 It writes only when memberships or output change. The output hash and preview lock protect
 concurrent edits. Filter backups support undo; automatic refresh does not add policy history.
 
+The committed real-data probe is `tests/test_loot_real_data.py`. Its exchange fixture trims
+public Runes of Aldur responses copied read-only on 2026-11-30, retaining prices, primary
+currency, rates and turnover. It contains 323 exchange items. The default one-item confidence
+threshold accepts 164, or 50.8%. Guatelitzi's Thesis and Omen of Chance are thin markets but
+reach Top. Orb of Augmentation has sufficient turnover and is quiet below the mapping floors,
+as stackable currency uses the quiet floor rather than Hide.
+
+The storm caster probe on the shipped game-data fixture exercises all 668 generated blocks.
+Mapping samples have zero unmatched drops; 15 samples have no search opinion, below the 25%
+warning target. First compilation produces zero warnings. The filter has 668 blocks and
+288,224 bytes. With upstream NeverSink Regular at
+`1fc5b3ab99644388263fc991f832d9fac24a1f5d`, it has 1,120 blocks and 540,884 bytes.
+Set `LOOT_PROBE_BASE` to an isolated copy of that filter when running the probe to repeat
+the base-size measurement. Run pytest through Chaldea with a scratch HOME and TMPDIR.
+
 #### Filter and search agreement
 
 The compilers and `loot_policy_search.compare_policy` use the ordered

@@ -6,7 +6,8 @@ import pytest
 
 from poe2agent import loot_policy, loot_policy_schema
 from poe2agent.filters import FilterError
-from test_filter_manager import desk, post, preview, create, API  # noqa: F401
+from test_filter_manager import desk, post, preview, create  # noqa: F401
+from test_filters import game, ladder  # noqa: F401
 
 
 @pytest.mark.parametrize("field, value", [

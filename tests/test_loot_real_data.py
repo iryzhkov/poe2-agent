@@ -86,7 +86,8 @@ def test_currency_floor_sides(store, ladder):
         data = snapshot()
         names = ("Orb of Transmutation", "Orb of Augmentation")
         for name, value in zip(names, (floor * 0.99, floor * 1.01)):
-            data["items"][name].update(exalted=value, divine=value / 100, volume=value)
+            data["items"][name] = {"name": name, "category": "Currency", "exalted": value,
+                                   "divine": value / 100, "volume": value}
         plan = new_plan("Floor probe", "storm-caster")
         compiler = PlanCompiler(store, ladder, lambda _: data, loot_policy.default_shared_policy(),
                                 history_source=lambda *args: {})

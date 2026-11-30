@@ -144,7 +144,7 @@ class Hysteresis:
         if source != "live":
             if protected:
                 return False
-            if previous:
+            if previous and source not in {"fixed", "missing"}:
                 return True
         if "unique_tier" in worth:
             if worth["unique_tier"] == "top":
@@ -228,10 +228,10 @@ def refresh_profile(desk, plan, shared, previews, *, snapshot=None, compiler_opt
     fetched = min((note["pricesFetched"] for note in compiler.price_notes if note.get("pricesFetched")), default=None)
     payload = {"time": economy.utc_stamp(time.time()), "count": len(changes), "changes": changes[:12],
                "pricesFetched": fetched, "marginRestarted": False}
-    if not changes and text == original_text:
-        return payload
     if "\r\n" in original_text:
         text = text.replace("\n", "\r\n")
+    if not changes and text == original_text:
+        return payload
     base = desk.store.load(plan["base"]) if plan.get("base") else Filter()
     problems = write_check(base, text, desk.store.problems(Filter.parse(text)))
     if problems:

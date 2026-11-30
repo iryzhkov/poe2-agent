@@ -86,8 +86,9 @@ function priceRefreshMarkup(refresh) {
   if (!refresh.time) return '<div class="fm-refresh">' + status + "</div>";
   const when = new Date(refresh.time).toLocaleString();
   const changes = refresh.changes.slice(0, 5).map(move => {
-    const oldTier = move.old.join(", ").replaceAll("_", " ") || "default";
-    const newTier = move.new.join(", ").replaceAll("_", " ") || "default";
+    const label = tier => filterDesk?.metadata?.signal?.levels?.[tier]?.label || filterLabel(tier);
+    const oldTier = move.old.map(label).join(", ") || "Default";
+    const newTier = move.new.map(label).join(", ") || "Default";
     const price = move.price == null ? "" : " · " + move.price.toLocaleString() + " " + move.unit;
     const source = " · Price: " + ({ live: "current market", "last-good": "recent average", thin: "thin market", fixed: "no reliable price" }[move.source] || "no reliable price");
     return esc(move.item + " · " + oldTier + " → " + newTier + price + source);
