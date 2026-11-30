@@ -359,12 +359,13 @@ class FilterManager:
             try:
                 if details:
                     report, compiled = compile_change(self.store, ladder, before, after, old_shared, new_shared,
-                                                       per_act=mode == "campaign-setup")
+                                                       per_act=mode == "campaign-setup",
+                                                       quick_mapping=mode == "mapping-setup")
                     reports.append(report)
                 else:
                     compiler = PlanCompiler(self.store, ladder, shared_policy=new_shared)
                     built = compiler.build(after)
-                    compiler.compile_built(after, built, mapping_coverage=mode != "campaign-setup")
+                    compiler.compile_built(after, built, mapping_coverage=mode not in ("campaign-setup", "mapping-setup"))
                     compiled = built[0].render()
             except FilterError as exc:
                 if mode in ("campaign-setup", "mapping-setup"):

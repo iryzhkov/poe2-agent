@@ -121,14 +121,15 @@ def _coverage(rows):
     return {key: sum(row[key] for row in rows) for key in ("decidedByBase", "customOverride", "unmatched")}
 
 
-def compile_change(store, ladder, before, after, old_shared, new_shared, *, per_act=False):
+def compile_change(store, ladder, before, after, old_shared, new_shared, *, per_act=False, quick_mapping=False):
     """Check both policies against the same drops and return the proposed filter text."""
     old = PlanCompiler(store, ladder, shared_policy=old_shared)
     new = PlanCompiler(store, ladder, shared_policy=new_shared)
     first, second = old.build(before), new.build(after)
-    report = new.compile_built(after, second, mapping_coverage=not per_act)
+    full_coverage = not (per_act or quick_mapping)
+    report = new.compile_built(after, second, mapping_coverage=full_coverage)
     bands = list(_sample_bands(before, after, old_shared, new_shared, store.game, ladder if per_act else None))
-    if not per_act:
+    if full_coverage:
         from ..loot_policy_samples import generated_samples
 
         # The regression probe checks every block. Keep the interactive preview to distinct shapes.
@@ -140,13 +141,13 @@ def compile_change(store, ladder, before, after, old_shared, new_shared, *, per_
         bands.append(("Generated rule coverage", list(representative.values())))
     samples = [sample for _, group in bands for sample in group]
     baseline = {"policy": {}, **before}
-    old_rows = list(map(_outcome, compare_policy(baseline, old, samples, built=first, check_searches=not per_act)))
-    new_rows = list(map(_outcome, compare_policy(after, new, samples, built=second, check_searches=not per_act)))
+    old_rows = list(map(_outcome, compare_policy(baseline, old, samples, built=first, check_searches=full_coverage)))
+    new_rows = list(map(_outcome, compare_policy(after, new, samples, built=second, check_searches=full_coverage)))
     missing = sum(row["unmatched"] for row in new_rows)
     no_opinion = sum(bool(row["noOpinion"]) for row in new_rows)
     if missing:
         report["warnings"].append(f"{missing} preview drops are unmatched. Target: 0.")
-    if not per_act and no_opinion > len(samples) * 0.25:
+    if full_coverage and no_opinion > len(samples) * 0.25:
         report["warnings"].append(f"Searches have no opinion on {no_opinion} of {len(samples)} drops. Target: at most 25%.")
     offset = 0
     preview_bands = []

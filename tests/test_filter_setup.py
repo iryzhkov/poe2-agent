@@ -454,7 +454,7 @@ def test_setup_currency_examples_use_live_prices_and_report_observation(desk, mo
     response = client.get(API + "setup/mapping/prices")
     assert response.status_code == 200
     assert response.json() == {"league": "Fixtures", "prices": [
-        {"name": "Breach Splinter", "value": 2.5, "observed": "2026-11-30T00:00:00Z"},
+        {"name": "Breach Splinter", "value": 2.5, "worth": {"exalted": 2.5}, "observed": "2026-11-30T00:00:00Z"},
     ]}
 
 

@@ -362,9 +362,6 @@ def test_disabled_profile_tier_floor_does_not_change_the_account_search(mapping_
 @pytest.mark.parametrize("mapping, omitted", [
     ({"waystones": {"relative_to_current": -2}}, False),
     ({"waystones": {"min_tier": 5}}, True),
-    ({"waystones": {"min_tier": 5}, "bands": [
-        {"from": 10, "overrides": {"waystones": {"min_tier": 8}}},
-    ]}, True),
 ])
 def test_default_search_one_card_with_tier_settings(mapping_data, mapping, omitted):
     result = mapping_mods.compile_cards(mapping_data, shared={"mapping": mapping})
@@ -373,17 +370,21 @@ def test_default_search_one_card_with_tier_settings(mapping_data, mapping, omitt
     assert any("tier guard left out" in note for note in result["notes"]) == omitted
 
 
-def test_tier_guard_uses_lowest_shared_absolute_floor(mapping_data):
+def test_each_mapping_band_search_keeps_its_own_absolute_floor(mapping_data):
     shared = _settings(entries={"extra-modifiers": False, "ritual-rerolls": False})
     shared["mapping"].update(waystones={"min_tier": 8}, bands=[
         {"from": 10, "overrides": {"waystones": {"min_tier": 5}}},
     ])
     result = mapping_mods.compile_cards(mapping_data, shared=shared)
-    card, = result["cards"]
-    assert card["length"] <= 250 and result["notes"] == []
-    assert not search_matches(card["regex"], _waystone(4, "Item Rarity: +100%"))
-    assert search_matches(card["regex"], _waystone(5, "Item Rarity: +100%"))
-    assert search_matches(card["regex"], _tablet("Breach", "45% increased Quantity of Hiveblood found in Map"))
+    early, late, tablets = result["cards"]
+    assert all(card["length"] <= 250 for card in result["cards"])
+    assert "T1–9 maps · T8+" in early["title"]
+    assert "T10–16 maps · T5+" in late["title"]
+    assert not search_matches(early["regex"], _waystone(5, "Item Rarity: +100%"))
+    assert search_matches(early["regex"], _waystone(8, "Item Rarity: +100%"))
+    assert not search_matches(late["regex"], _waystone(4, "Item Rarity: +100%"))
+    assert search_matches(late["regex"], _waystone(5, "Item Rarity: +100%"))
+    assert search_matches(tablets["regex"], _tablet("Breach", "45% increased Quantity of Hiveblood found in Map"))
 
 
 def test_overflow_notes_name_the_entry_or_floor(mapping_data):
