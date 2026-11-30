@@ -117,10 +117,19 @@ def compile_change(store, ladder, before, after, old_shared, new_shared, *, per_
     first, second = old.build(before), new.build(after)
     report = new.compile_built(after, second)
     bands = list(_sample_bands(before, after, old_shared, new_shared, store.game, ladder if per_act else None))
+    from ..loot_policy_samples import generated_samples
+
+    bands.append(("Generated rule coverage", [_sample(item) for item in generated_samples(second[0], store.game)]))
     samples = [sample for _, group in bands for sample in group]
     baseline = {"policy": {}, **before}
     old_rows = list(map(_outcome, compare_policy(baseline, old, samples, built=first)))
     new_rows = list(map(_outcome, compare_policy(after, new, samples, built=second)))
+    missing = sum(row["unmatched"] for row in new_rows)
+    no_opinion = sum(bool(row["noOpinion"]) for row in new_rows)
+    if missing:
+        report["warnings"].append(f"{missing} preview drops are unmatched. Target: 0.")
+    if no_opinion > len(samples) * 0.25:
+        report["warnings"].append(f"Searches have no opinion on {no_opinion} of {len(samples)} drops. Target: at most 25%.")
     offset = 0
     preview_bands = []
     for label, group in bands:
