@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from .. import paths
-from ..filter_store import Milestones, PlanStore, describe_level
+from ..filter_store import Milestones, PlanStore, describe_level, plan_rules
 from ..library import AreaLadder
 
 
@@ -158,15 +158,27 @@ class FilterStage:
             self._answer = (key, self._compute(filter_name, area_level, plans))
         return self._answer[1]
 
-    def _compute(self, filter_name: str, area_level: int, plans: list[dict[str, Any]]) -> dict[str, Any] | None:
+    @staticmethod
+    def _plan_for(filter_name: str, plans: list[dict[str, Any]]) -> dict[str, Any] | None:
         name = filter_name.removesuffix(".filter").lower()
+        return next((p for p in plans if (p.get("output") or p["name"]).lower() == name), None)
+
+    def active_profile(self, loaded: dict[str, Any] | None) -> dict[str, Any] | None:
+        """The profile whose output matches the result of loaded()."""
+        if loaded is None:
+            return None
+        _, plans = self._all_plans()
+        plan = self._plan_for(loaded["filter"], plans)
+        return plan if plan and "policy" in plan else None
+
+    def _compute(self, filter_name: str, area_level: int, plans: list[dict[str, Any]]) -> dict[str, Any] | None:
         try:
-            plan = next((p for p in plans if (p.get("output") or p["name"]).lower() == name), None)
+            plan = self._plan_for(filter_name, plans)
             if plan is None:
                 return {"filter": filter_name, "plan": None}
             milestones = Milestones(self.ladder(), plan.get("milestones"))
             rules = []
-            for rule in plan.get("rules", []):
+            for rule in plan_rules(plan, milestones):
                 if rule.get("disabled"):
                     continue
                 rules.append((rule, milestones.level(rule.get("from")), milestones.level(rule.get("to"))))

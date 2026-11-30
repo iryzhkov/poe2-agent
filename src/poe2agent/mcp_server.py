@@ -989,13 +989,14 @@ def filter_plan_new(
     preset 'campaign-rush': until rush_until only gold, currency, uniques, uncut gems and quest
     items show; during each gear window magic and rare items of the given classes show too; then
     the base filter decides. classes default to the loaded build's weapon and off-hand classes.
-    gear_windows are [from, to] milestone pairs. preset 'empty' has no rules. base is the filter
+    gear_windows are [from, to] milestone pairs. preset 'empty' has no rules.
+    Preset 'storm-caster' creates a reusable loot policy. base is the filter
     the rules sit above (a local name or 'online:NAME'), or none to show everything else.
     """
     plans = filter_store.PlanStore()
     if not overwrite and any(plan["name"].lower() == name.lower() for plan in plans.all()):
         raise ValueError(f"A plan named {name!r} exists; pass overwrite or use filter_plan_edit.")
-    if classes is None and preset == "campaign-rush" and session().state_file.is_file():
+    if classes is None and preset in ("campaign-rush", "storm-caster") and session().state_file.is_file():
         try:
             classes = filter_store.build_item_classes(session().call("items")["items"], filter_store.GameItems()) or None
         except Exception:  # noqa: BLE001 - the build is optional here
@@ -1024,8 +1025,8 @@ def filter_plan_edit(name: str, operations: list[dict[str, Any]]) -> dict[str, A
     or id, or a name in the plan's milestones; 'to' is exclusive. match values are a list (e.g.
     {"Class": ["Wands"], "Rarity": ["Magic", "Rare"]}), a string with an operator (">= 3"), or
     {"op": "==", "values": [...]}. style is a preset (currency, highlight, unique, gem, minor,
-    quiet, none) or {Action: values}. Operations: add_rule {rule, at|before|after}, update_rule
-    {name, fields}, remove_rule {name}, move_rule {name, at|before|after}, set {field: base|output|description|league, value},
+    quiet, salvage, none) or {Action: values}. Operations: add_rule {rule, at|before|after}, update_rule
+    {name, fields}, remove_rule {name}, move_rule {name, at|before|after}, set {field: base|output|description|league|policy, value},
     A rule with "price": {"min": 5, "max"?: 50, "unit": exalted|divine|chaos, "categories"?: [...]}
     shows the items poe.ninja prices in that range (a snapshot taken when the plan is compiled).
     set_milestone {name, value}.

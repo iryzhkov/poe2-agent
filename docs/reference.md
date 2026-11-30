@@ -449,6 +449,170 @@ poe2 filter refresh-prices                         # the same refresh on demand
 poe2 filter refresh-prices --max-age 0             # fetch prices again even if cached
 ```
 
+### Loot profiles
+
+A filter plan with a `policy` is a reusable loot profile. The game selects it by its compiled
+output name. The companion uses that selection to find the plan. Gear defaults from a loaded
+build are copied into the profile at creation.
+
+```sh
+poe2 filter plan new "Caster" --preset storm-caster
+poe2 filter plan check "Caster"
+poe2 filter plan compile "Caster"
+poe2 filter plan copy "Caster" "Second caster"
+poe2 filter plan searches "Caster" --area-level 22
+poe2 filter plan shared
+```
+
+Use the plan edit `set` operation to set `policy`. The example shows the build-specific part.
+The shared settings are written to `.loot-policy.json` beside the plans with
+`poe2 filter plan shared --set @FILE`. A profile can override shared settings and add temporary
+`wanted` entries. Custom plan rules run first, then generated `policy-` rules, then the base
+filter. Generated rules have `generated: true` in the compile report and are rebuilt on compile.
+
+```json
+{
+  "campaign": {
+    "weapons": ["Wands"],
+    "offhand": ["Foci", "Shields"],
+    "defence": [
+      {"to": "act:2", "allow": ["energy_shield"]},
+      {"from": "act:2", "allow": ["energy_shield", "evasion/energy_shield"]}
+    ],
+    "rares": {"action": "minimal", "until": "maps"},
+    "crafting": {"action": "show", "to": "maps"}
+  },
+  "wanted": [{"class": "Wands", "rarity": "Rare", "min_item_level": 20, "until": "act:3"}]
+}
+```
+
+#### Settings and game terms
+
+| Key | Display label or game term | Default or meaning |
+| --- | --- | --- |
+| `campaign.weapons`, `offhand` | Weapon and off-hand item classes | Wands, Foci and Shields in the storm caster preset |
+| `campaign.defence` | Base Armour, Base Evasion, Base Energy Shield | Exclusive `from`/`to` windows. A mix is written in Armour, Evasion, Energy Shield order |
+| `campaign.rares`, `crafting` | Other Rare items, Quality and Sockets for salvage | `show`, `minimal` or `hide` in the configured windows |
+| `campaign.levels` | Display tier by group | Weapon, off-hand and defence matches default to `detour` |
+| `currency.highlight_at`, `hide_below` | Worth to highlight, worth below which to hide | Per-item value and currency unit. A live observation can hide a drop |
+| `currency.always_show`, `hide` | Always show, explicitly hide | Each accepts `bases` and `classes`. `always_show` also accepts a `level` and defaults to Whetstones, Scraps, Exalted Orb tiers and Vaal Orbs |
+| `currency.below_highlight` | Tier below the highlight floor | `quiet` by default |
+| `confidence.min_volume`, `min_listings`, `history_hours` | Price confidence | Exchange volume 20, stash listings 10, history 48 hours |
+| `mapping.bands` | Waystone Tier bands | Ordered `from` and optional exclusive `to`, with `overrides`. Area Level is the Waystone Tier plus 64 |
+| `mapping.waystones`, `tablets` | Waystone Tier, tablet rarities | Schema accepts `min_tier` or `relative_to_current` and tablet `rarities` |
+| `mapping.fragments`, `uniques` | Fragment worth, Unique worth | `hide_below` on fragments, `detour_at` on Uniques. Unique detour defaults to 1 Exalted Orb |
+| `mapping.magic_tiers`, `exceptional`, `keep_search` | Unidentified Item Tier, Exceptional, mapping keep search | Validated mapping settings. `keep_search.entries` switches catalogue IDs on or off. `floors` sets property floors |
+| `wanted` | Wanted items | One `base`, `class`, `currency` or `unique` per entry, optional `rarity`, `min_item_level`, `until` and `note` |
+| `relics` | Trial of the Sekhemas Relics | `rarities` and `levels` by rarity, with an optional `unique_detour_at` |
+| `jewels.levels` | Magic and Rare Jewels | Magic `on_the_way`, Rare `detour` |
+| `unidentified_jewellery.levels` | Unidentified Item Tier on Rings, Amulets and Belts | Tier 4 `on_the_way` and tier 5 `detour` |
+| `gems` | Uncut and Lineage Support Gems | Uncut gems at Item Level 19+ go to `detour`. Lineage Support Gems go to `wanted` at 0.25 Divine Orb, otherwise `detour` when priced |
+| `gold` | Gold stack size | 500 is a large stack. Small Gold goes quiet at Waystone Tier 11 |
+| `flasks_and_charms` | Flask and Charm bases and Quality | Highest drop-level base by class or explicit `bases`, at least 15% Quality, hide other drops from Waystone Tier 6 |
+| `jewellery.bases`, `wanted_mods`, `counts` | Identified jewellery bases and modifiers | Breach Ring, Refined Breach Ring and Mnemonic Ring are `on_the_way` without a wanted modifier. Modifier counts 1, 2 and 3 raise the drop to `on_the_way`, `detour` and `wanted` |
+| `chance_bases` | Orb of Chance bases | Normal, uncorrupted bases. `detour_at` is 1 Divine Orb and `on_the_way_at` is 0.25 Divine Orb for the most valuable eligible Unique. Heavy Belt and Utility Belt are always included |
+| `reroll_bases` | Reroll bases, Item Level | Boots with Item Level 65+ start at `on_the_way`, or `detour` for Rare. From Waystone Tier 16 only Item Level 82+ qualifies, at `detour` or `wanted` for Rare |
+| `crafting_bases` | Crafting bases, Item Level | From the first Area Level where Item Level 82 can drop, show uncorrupted Normal and Magic selected bases at `detour`. `add` and `remove` adjust the computed list |
+
+Appropriate Normal drops use the game's light text, Magic uses blue, Rare uses yellow and
+Unique uses orange-brown. The category border separates items that share a text colour. The
+palette and tier actions are exported as data in `loot_policy_styles`.
+
+| Tier | Display label | Font | Icon | Beam | Built-in sound and volume |
+| --- | --- | ---: | --- | --- | --- |
+| `hidden` | Hidden | | | | |
+| `quiet` | Barely shown | 26 | | | none |
+| `on_the_way` | Pick up if on the way | 34 | white, size 2 | | 3 at 60 |
+| `detour` | Go out of the way | 42 | yellow, size 2 | yellow | 2 at 180 |
+| `wanted` | Go out of the way for a wanted item | 44 | purple, size 1 | purple | 5 at 240 |
+| `top` | Top | 45 | red, size 0 | red | 6 at 300 |
+
+| Category | Shape |
+| --- | --- |
+| Stackable Currency and Gold | Circle |
+| Uniques | Star |
+| Gems | Triangle |
+| Waystones and Trial of the Sekhemas Relics | Square, with separate accents. Waystones do not drop in the Trial |
+| Tablets | Diamond |
+| Fragments and Splinters | Hexagon |
+| Wanted gear | Kite |
+| Crafting bases | Pentagon |
+| High-tier and Exceptional equipment | UpsideDownHouse |
+| Jewels | Moon |
+| Flasks and Charms | Raindrop |
+| Quest items | Cross |
+| Salvage | Border accent and no minimap icon |
+
+The exchange snapshot's `volume` is poe.ninja's `volumePrimaryValue`, measured in the primary
+reference currency. Stash snapshots use `listingCount`. A thin or missing price uses the median
+of adequate hourly observations in the same league within the history window, or the base
+filter's fixed tier. Without a base tier the fallback is `on_the_way`. Worth floors never hide
+on a fallback. The compile report records `live`, `last-good` or `fixed`. The shipped exchange
+defaults are in Exalted Orbs.
+
+| Area | Highlight at | Hide below |
+| --- | ---: | ---: |
+| Campaign and Waystone Tiers 1–5 | 0.05 | 0 |
+| Waystone Tiers 6–10 | 0.15 | 0.05 |
+| Waystone Tiers 11–15 | 2 | 1 |
+| Waystone Tier 16+ | 5 | 3 |
+
+A priced drop of at least one Divine Orb gets `top`. Uniques are always shown and their prices
+are grouped by base. A Unique base gets `top` only when every possible Unique is worth at
+least a Divine Orb, and `detour` when even the cheapest reaches the detour floor. Mixed bases
+stay `on_the_way` with the possible valuable Unique names in `uniqueBases`. A wanted Unique
+can lift its shared ground base to `wanted`. Its stash card matches the identified Unique's
+exact name. The report lists other Uniques on that base.
+
+#### Jewellery and crafting details
+
+| Jewellery group | Confirmed examples from the game data |
+| --- | --- |
+| Caster | Amulet spell levels `GlobalSpellGemsLevel3` at Item Level 75, Amulet Cast Speed `CastSpeedJewellery6` at 66, Ring Cast Speed `CastSpeedJewellery5` at 60 |
+| Critical hit | Amulet `CriticalStrikeChance6` at 72 and `CriticalMultiplier6` at 74 |
+| Attack | Amulet `GlobalMeleeSkillGemLevel3` and `GlobalProjectileSkillGemLevel3` at Item Level 75. Ring `AddedPhysicalDamage9`, `AddedFireDamage9`, `AddedColdDamage9` and `AddedLightningDamage9` at 75 |
+| Minion | Amulet minion levels `GlobalMinionSpellSkillGemLevel3` at 75 |
+| Defence | Amulet Spirit `IncreasedSpirit5` at 54, Ring maximum Mana and Belt maximum Life |
+| Breach | Ring spell levels `GlobalIncreaseSpellSkillGemLevel1` at 45 in the Genesis tree caster pool. The available data does not confirm which Rings can roll `AlloySpellLevelManaHybrid1` or a minion-level Ring modifier, so they do not get rules on that basis |
+
+`HasExplicitMod >=2` counts matching modifier names. It does not compare tiers. The compiler
+resolves the top affix names per base from the data, admits two tiers when a configured top
+offensive tier requires Item Level above 80, and drops ordinary names that are ambiguous with
+other affixes on the same base. It uses `Identified True` and the modifiers' Item Level.
+Chase skill levels and the combination of top skill levels and top Spirit on an Amulet get
+`wanted`. The Genesis pool evidence describes spawn eligibility under the Genesis tags. It
+does not establish that those modifiers drop naturally. RePoE has no ordinary Amulet, Ring
+or Belt spawn weight for the requested spell-only Critical Hit Chance or Attack Speed.
+The shared selectors compile those only when the data supplies an eligible modifier.
+
+Crafting candidates with their exact implicits appear in `craftingBases` on compile. Armour
+keeps the strongest base for each defence mix and wanted implicit family, such as Movement
+Speed, Spirit, life regeneration or resistances. Profiles can add implicit keywords, such as
+Energy Shield recharge. Weapons use damage and distinct implicit families. Rings, Amulets
+and Belts use their strongest implicits by family. Exceptional quality above 20% or sockets
+above the ordinary class limit adds a tier. A matching profile preference adds a tier.
+Item Level 82 can drop from Rare and Unique monsters in Area Level 80. The reroll rule excludes
+Corrupted items and prefers Rare bases. Normal and Magic items need an upgrade to Rare before
+Desecration. Whether desecrated modifiers follow the ordinary Item Level requirements is
+unverified. The ordinary movement tiers are `MovementVelocity5` (30% at Item Level 65)
+and `MovementVelocity6` (35% at 82). Orb of Chance candidates come from unrestricted Unique drops and approved
+chase bases. The compiled report identifies the target and any known minimum drop level.
+
+#### Filter and search agreement
+
+`loot_policy.policy_verdict` uses the same ordered decisions as the compilers.
+`loot_policy_search.compare_policy` checks the rendered filter's verdict and display tier
+and the keep, salvage, sell, wanted, chance, crafting and reroll searches. It reports
+`decidedByBase` when the base filter's block took over. Every card is at most 250 characters.
+Omit the plan name from `poe2 filter plan searches` to use the selected filter's profile.
+
+The searches record no opinion when the English tooltip cannot reliably identify the base
+defence, an affix, the base under a Magic name, a base-dependent worth rule or a custom
+override. Missing tooltip data and unknown item classes are also explicit. Mapping currency
+and the shared collection rules compile in M0. Waystone, tablet and the remaining mapping
+policy settings are validated and the shipped mapping keep search continues to use its
+existing catalogue.
+
 ## Vendor and stash search
 
 ```sh

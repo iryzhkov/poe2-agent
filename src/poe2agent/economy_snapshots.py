@@ -141,6 +141,51 @@ def _connect(create: bool = True) -> Iterator[sqlite3.Connection | None]:
         connection.close()
 
 
+def recent_good_prices(league: str, hours: int, min_volume: float, *, now: float | None = None,
+                       stash: bool = False) -> dict[str, dict]:
+    """Median liquid observations within the window, using each row's own Divine exchange rate."""
+    end = time.time() if now is None else now
+    with _connect(create=False) as connection:
+        if connection is None:
+            return {}
+        rows = connection.execute(
+            """SELECT name, category, item_id, value_exalted, divine_rate FROM prices
+               WHERE league = ? AND resolution = 'hourly' AND fetched_at BETWEEN ? AND ?
+                 AND volume >= ? AND value_exalted IS NOT NULL AND divine_rate > 0
+                 AND (category LIKE 'Stash:%') = ?
+               ORDER BY fetched_at DESC""",
+            (league, end - hours * HOUR, end, min_volume, stash),
+        ).fetchall()
+    readings: dict[str, dict] = {}
+    for row in rows:
+        item = readings.setdefault(row["name"], {"category": row["category"], "exalted": [], "divine": [],
+                                                **({"base": row["item_id"]} if stash else {})})
+        item["exalted"].append(row["value_exalted"])
+        item["divine"].append(row["value_exalted"] / row["divine_rate"])
+    return {
+        name: {**item, "name": name, "exalted": median(item["exalted"]), "divine": median(item["divine"])}
+        for name, item in readings.items()
+    }
+
+
+def record_stash_prices(league: str, items: dict, divine_rate: float | None) -> None:
+    """Record stash listings separately from exchange volume in the hourly store."""
+    if not items or not divine_rate:
+        return
+    rows = [
+        (int(item["fetched_at"]), league, "Stash:" + item["category"], item["base"],
+         item["name"], item["exalted"], divine_rate, item.get("listingCount"))
+        for item in items.values() if item.get("fetched_at") is not None and "exalted" in item
+    ]
+    if not rows:
+        return
+    with _connect() as connection:
+        connection.executemany(
+            """INSERT OR IGNORE INTO prices (fetched_at, league, category, item_id, name,
+               value_exalted, divine_rate, volume, resolution) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'hourly')""", rows)
+        connection.commit()
+
+
 def _utc(seconds: float | None) -> str | None:
     return economy.utc_stamp(seconds) if seconds is not None else None
 

@@ -255,6 +255,42 @@ def prices(league: str | None = None, types: list[str] | None = None, max_age: i
     return snapshot
 
 
+UNIQUE_TYPES = (
+    "UniqueWeapons", "UniqueArmours", "UniqueAccessories", "UniqueFlasks", "UniqueCharms",
+    "UniqueJewels", "UniqueSanctumRelics", "UniqueTablets",
+)
+
+
+def stash_unique_prices(league: str, rates: dict) -> dict[str, dict]:
+    """Unique values grouped later by BaseType, which is all the ground filter can see."""
+    items = {}
+    divine_rate = rates.get("exalted per divine")
+    chaos_rate = rates.get("chaos per divine")
+    for category in UNIQUE_TYPES:
+        query = urllib.parse.urlencode({"league": league, "type": category})
+        cache_name = overview_cache_name(league, f"stash-{category}")
+        try:
+            data = _get(f"{BASE_URL}/economy/stash/current/item/overview?{query}", cache_name, CACHE_SECONDS)
+        except (OSError, ValueError, FetchError):
+            continue
+        for row in data.get("lines", []):
+            name, base, value = row.get("name"), row.get("baseType"), row.get("primaryValue")
+            if not name or not base or value is None:
+                continue
+            item = {"name": name, "base": base, "divine": value, "category": category,
+                    "listingCount": row.get("listingCount"), "fetched_at": fetched_at(cache_name)}
+            if divine_rate is not None:
+                item["exalted"] = value * divine_rate
+            if chaos_rate is not None:
+                item["chaos"] = value * chaos_rate
+            # Variants share the same name and ground-filter condition. A cheap
+            # variant must not hide the more valuable one.
+            prior = items.get(name)
+            if prior is None or item["divine"] > prior["divine"]:
+                items[name] = item
+    return items
+
+
 def select(snapshot: dict[str, Any], minimum: float | None = None, maximum: float | None = None, unit: str = "exalted", categories: list[str] | None = None) -> list[dict[str, Any]]:
     """Items whose price is at least minimum and below maximum (in unit), most valuable first."""
     if unit not in UNITS:

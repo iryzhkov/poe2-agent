@@ -191,9 +191,18 @@ def _add_filter_parser(sub: Any) -> None:
     psub = plan.add_subparsers(dest="plan_command", required=True)
     psub.add_parser("list")
     psub.add_parser("show").add_argument("name")
+    psub.add_parser("check", help="validate a plan and its policy").add_argument("name")
+    copy = psub.add_parser("copy", help="copy a loot profile under a new name")
+    copy.add_argument("source")
+    copy.add_argument("name")
+    shared = psub.add_parser("shared", help="read or replace the shared loot policy")
+    shared.add_argument("--set", metavar="JSON", help="policy object, @file or -")
+    searches = psub.add_parser("searches", help="compile campaign search cards from a loot profile")
+    searches.add_argument("name", nargs="?", help="default: the profile selected in the game")
+    searches.add_argument("--area-level", type=int, required=True)
     new = psub.add_parser("new", help="start a plan from a preset")
     new.add_argument("name")
-    new.add_argument("--preset", default="campaign-rush", choices=["campaign-rush", "empty"])
+    new.add_argument("--preset", default="campaign-rush", choices=filter_store.PLAN_PRESETS)
     new.add_argument("--base", help="filter the rules sit above (local name or online:NAME)")
     new.add_argument("--output", help="name of the compiled filter (default: the plan name)")
     new.add_argument("--classes", help="comma-separated item classes for gear windows (default: the build's weapons)")
@@ -285,6 +294,27 @@ def _run_filters(args: argparse.Namespace, session: Session) -> Any:
     command = args.plan_command
     if command == "list":
         return plans.all()
+    if command == "shared":
+        return plans.shared_policy() if args.set is None else plans.save_shared_policy(_json_arg(args.set))
+    if command == "copy":
+        return plans.copy_profile(args.source, args.name)
+    if command == "searches":
+        from .companion.stage import FilterStage
+        from .loot_policy_search import compile_policy_searches
+
+        if args.name is None:
+            stage = FilterStage()
+            plan = stage.active_profile(stage.loaded(None, None))
+            if plan is None:
+                raise ValueError("The selected filter has no loot profile. Pass the name of a plan.")
+        else:
+            plan = plans.get(args.name)
+        return compile_policy_searches(plan, compiler, args.area_level)
+    if command == "check":
+        plan = plans.get(args.name)
+        filter_store.check_plan(plan)
+        compiler.ranges(plan)
+        return {"plan": plan["name"], "valid": True}
     if command == "show":
         plan = plans.get(args.name)
         plan["resolved"] = [
@@ -296,7 +326,7 @@ def _run_filters(args: argparse.Namespace, session: Session) -> Any:
         if not args.overwrite and any(plan["name"].lower() == args.name.lower() for plan in plans.all()):
             raise ValueError(f"A plan named {args.name!r} exists; pass --overwrite or use plan edit.")
         classes = _csv(args.classes)
-        if classes is None and args.preset == "campaign-rush" and session.state_file.is_file():
+        if classes is None and args.preset in ("campaign-rush", "storm-caster") and session.state_file.is_file():
             classes = filter_store.build_item_classes(session.call("items")["items"], store.game) or None
         plan = filter_store.new_plan(args.name, args.preset, args.base, args.output, classes, _windows(args.windows), args.rush_until)
         compiler.ranges(plan)
