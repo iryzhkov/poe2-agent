@@ -86,6 +86,7 @@ const deskIcons = {
   runs: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm0 4v5l4 2",
   ready: "m5 12 4 4L19 6",
   warning: "M12 3 2 21h20L12 3Zm0 6v5m0 3v1",
+  grid: "M3 3h7v7H3zm11 0h7v7h-7zM3 14h7v7H3zm11 0h7v7h-7z",
 };
 
 function deskIcon(name) {
@@ -174,6 +175,13 @@ function migrateSetupDefence(mixes) {
   return setupDefenceMixes(picked);
 }
 
+function setupToggleTile({ label, name = label, icons = [], pressed, action, attributes = "", variant = "", hint = "" }) {
+  return `<button type="button" class="fm-toggle-tile${variant ? " " + variant : ""}" data-setup="${action}"
+    aria-label="${esc(name)}" aria-pressed="${pressed}" ${attributes}>
+    ${icons.length ? `<span class="fm-tile-icons">${icons.map(deskIcon).join("")}</span>` : ""}
+    ${label ? `<span>${esc(label)}</span>` : ""}${hint}</button>`;
+}
+
 function setupGearTiles(editor, group, label, classes, labels) {
   const path = ["campaign", group];
   const picked = editor.document.campaign[group];
@@ -181,9 +189,11 @@ function setupGearTiles(editor, group, label, classes, labels) {
     <div class="fm-gear-tiles">${classes.map(name => {
       const fullName = labels[name] || name;
       const shortName = fullName.replace("One Hand ", "1H ").replace("Two Hand ", "2H ");
-      return `<button type="button" class="fm-gear-tile" data-setup="gear-class" data-gear-group="${group}"
-        data-gear-class="${esc(name)}" aria-label="${esc(fullName)}" aria-pressed="${picked.includes(name)}">
-        ${deskIcon(setupWeaponIcons[name] || "weapon")}<span>${esc(shortName)}</span></button>`;
+      return setupToggleTile({
+        label: shortName, name: fullName, icons: [setupWeaponIcons[name] || "weapon"],
+        pressed: picked.includes(name), action: "gear-class",
+        attributes: `data-gear-group="${group}" data-gear-class="${esc(name)}"`,
+      });
     }).join("")}</div>
     ${filterFieldErrors(path, editor.context)}</div>`;
 }
@@ -220,17 +230,20 @@ function setupCampaignMarkup(wizard, editor) {
       <div class="fm-defence-table"><table class="fm-defence-grid">
         <thead><tr><th scope="col">Act</th>${columns.map(([type, label, short, icons]) =>
           `<th scope="col" title="${label}" aria-label="${label}" class="${type === "armour/evasion" ? "fm-hybrid-start" : ""}">
-            <button type="button" class="fm-gear-tile fm-defence-tile" data-setup="all-act-defence" data-defence-column="${type}" data-defence-type="${type}"
-              aria-label="${label} for all acts" aria-pressed="${setupDefenceColumn(campaign.defence, type)}">
-              <span class="fm-defence-icons">${icons.map(deskIcon).join("")}</span><span>${short}</span>
-            </button>
+            ${setupToggleTile({
+              label: short, name: label + " for all acts", icons, pressed: setupDefenceColumn(campaign.defence, type),
+              action: "all-act-defence", variant: "fm-defence-tile",
+              attributes: `data-defence-column="${type}" data-defence-type="${type}"`,
+            })}
           </th>`).join("")}<th scope="col">Copy</th></tr></thead>
         <tbody>${campaign.defence.map(({ allow }, index) => {
           const act = setupActLabel(info.acts[index]);
           return `<tr><th scope="row">${esc(act)}</th>${columns.map(([type, label]) =>
             `<td class="${type === "armour/evasion" ? "fm-hybrid-start" : ""}">
-              <input type="checkbox" aria-label="${esc(act + " " + label)}" data-setup-defence="${index}" data-defence-type="${type}"
-                value="${type}"${allow.includes(type) ? " checked" : ""}></td>`).join("")}
+              ${setupToggleTile({
+                name: act + " " + label, pressed: allow.includes(type), action: "act-defence", variant: "fm-defence-cell",
+                attributes: `data-setup-defence="${index}" data-defence-type="${type}"`,
+              })}</td>`).join("")}
             <td>${index ? `<button type="button" data-setup="copy-defence" data-act="${index}"
               aria-label="${esc("Copy previous act armour to " + act)}">↑<span> Same</span></button>` : ""}</td></tr>`;
         }).join("")}</tbody>
@@ -240,22 +253,27 @@ function setupCampaignMarkup(wizard, editor) {
     <section class="fm-quick-section fm-weapon-section">
       <div class="fm-weapon-heading">
         <h4>${deskIcon("weapon")}Weapons and off-hand</h4>
-        <button type="button" class="fm-show-all" data-setup="show-all-weapons" aria-pressed="${Boolean(draft.showAllWeapons)}">
-          ${draft.showAllWeapons ? "Show selected styles" : "Show all weapons"}</button>
+        ${setupToggleTile({
+          label: "All weapons", name: "Show all weapons", icons: ["grid"], pressed: Boolean(draft.showAllWeapons),
+          action: "show-all-weapons", variant: "fm-show-all",
+        })}
       </div>
       <div class="fm-play-styles" role="group" aria-label="Play style">
-        ${setupPlayStyles.map(([style, label, icon]) => `<button type="button" class="fm-gear-tile" data-setup="play-style"
-          data-play-style="${style}" aria-pressed="${draft.playStyles.includes(style)}">${deskIcon(icon)}<span>${label}</span></button>`).join("")}
+        ${setupPlayStyles.map(([style, label, icon]) => setupToggleTile({
+          label, icons: [icon], pressed: draft.playStyles.includes(style),
+          action: "play-style", attributes: `data-play-style="${style}"`,
+        })).join("")}
       </div>
       ${visible.combinations.length ? `<div class="fm-gear-combinations" role="group" aria-label="Weapon combinations">
         ${visible.combinations.map(combination => {
           const [label, weapon, offhand, types] = combination;
-          return `<button type="button" class="fm-gear-tile" data-setup="gear-combination"
-              data-combination="${setupGearCombinations.indexOf(combination)}" aria-label="${label}"
-              aria-pressed="${setupCombinationSelected(campaign, combination)}">
-              <span class="fm-combination-icons">${deskIcon(setupWeaponIcons[weapon])}${offhand ?
-                deskIcon(setupWeaponIcons[offhand]) : ""}</span><span>${label}</span>${draft.armourEdited ? "" :
-                `<span class="fm-defence-chips" aria-hidden="true">${setupDefenceChips(types, true)}</span>`}</button>`;
+          return setupToggleTile({
+            label, icons: [weapon, offhand].filter(Boolean).map(name => setupWeaponIcons[name]),
+            pressed: setupCombinationSelected(campaign, combination), action: "gear-combination",
+            attributes: `data-combination="${setupGearCombinations.indexOf(combination)}"`,
+            hint: draft.armourEdited ? "" :
+              `<span class="fm-defence-chips" data-combination-armour>${setupDefenceChips(types, true)}</span>`,
+          });
         }).join("")}
       </div><p class="fm-help" role="status" data-armour-combination-note>${setupArmourCombinationNote(draft)}</p>` : ""}
       <div class="fm-gear-groups">
@@ -265,13 +283,17 @@ function setupCampaignMarkup(wizard, editor) {
     </section>
     <section class="fm-quick-section fm-salvage-section">
       <h4>${deskIcon("craft")}Salvage and selling</h4>
-      <label class="fm-salvage-toggle"><input type="checkbox" role="switch" data-setup-salvage
-        ${campaign.crafting.action === "show" ? "checked" : ""}>
-        Show gear with quality or sockets for salvage</label>
+      <div class="fm-salvage-tiles">
+        ${setupToggleTile({
+          label: "Salvage: quality and sockets", name: "Show gear with quality or sockets for salvage",
+          icons: ["craft"], pressed: campaign.crafting.action === "show", action: "salvage",
+        })}
+        ${setupToggleTile({
+          label: "Rares for gold", name: "Show other rares to sell for gold", icons: ["currency"],
+          pressed: campaign.rares?.action !== "hide", action: "gold-rares",
+        })}
+      </div>
       ${filterFieldErrors(["campaign", "crafting", "action"], editor.context)}
-      <label class="fm-salvage-toggle"><input type="checkbox" role="switch" data-setup-gold-rares
-        ${campaign.rares?.action === "hide" ? "" : "checked"}>
-        Show other rares to sell for gold</label>
       ${filterFieldErrors(["campaign", "rares", "action"], editor.context)}
     </section>
     <details class="fm-group" data-quick-more${more ? " open" : ""}>

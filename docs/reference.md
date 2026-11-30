@@ -493,16 +493,17 @@ filter. Generated rules have `generated: true` in the compile report and are reb
 
 Choose **Desk → New campaign profile**. Name the profile, pick defences for each act,
 and choose weapon and off-hand classes. Each pure or hybrid armour column matches
-that exact mix. Use **Copy** to repeat the previous act's selection and **All** to
-set or clear a column. Play styles filter the gear controls. Selected classes stay
-visible, and **Show all weapons** reveals every class. A weapon combination replaces
-both slots and sets matching defences for every act until you edit armour by hand.
+that exact mix. Use **↑ Same** to repeat the previous act and the column header to
+set or clear a defence in every act. Play styles filter the gear tiles. Selected
+classes stay visible, and **All weapons** reveals every class. A weapon combination
+replaces both slots and sets matching defences until you edit armour by hand.
 
 A saved Path of Building build can prefill its equipped items with the game closed.
 The companion's last-seen character record has class and level. Equipment comes
-from the saved build. Without one, the gear selections start empty. Salvage shows white, magic and rare gear with quality
-or sockets. Other rares are barely shown for gold by default. Turn that switch
-off to hide rares that match neither the build nor the salvage rules. Build drops
+from the saved build. Without one, the gear selections start empty.
+**Salvage: quality and sockets** shows white, magic and rare gear with quality or
+sockets. **Rares for gold** is on by default and shows other rares in the quietest
+style. Turn it off to hide rares that match neither the build nor the salvage rules. Build drops
 keep their stronger styles and gear text keeps its rarity colour. **More options**
 includes currency tiers, wanted drops and updating the active profile.
 

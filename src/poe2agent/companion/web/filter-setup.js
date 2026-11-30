@@ -405,13 +405,18 @@ function drawSetup(wizard, focus = false) {
   if (wizard.pin) root.querySelector('input[name="pin"]').focus();
 }
 
-function updateSetupDefenceColumns(wizard) {
+function updateSetupDefenceButtons(wizard) {
   const { draft } = wizard;
   const defence = draft.document.campaign.defence;
   const note = wizard.root.querySelector("[data-armour-combination-note]");
   if (note) note.textContent = setupArmourCombinationNote(draft);
+  for (const hint of wizard.root.querySelectorAll("[data-combination-armour]")) hint.hidden = draft.armourEdited;
   for (const button of wizard.root.querySelectorAll("[data-defence-column]")) {
     button.setAttribute("aria-pressed", setupDefenceColumn(defence, button.dataset.defenceColumn));
+  }
+  for (const button of wizard.root.querySelectorAll("[data-setup-defence]")) {
+    const { setupDefence, defenceType } = button.dataset;
+    button.setAttribute("aria-pressed", defence[Number(setupDefence)].allow.includes(defenceType));
   }
 }
 
@@ -425,27 +430,6 @@ function setupInput(wizard, event) {
     changeSetupChoice(wizard, control.dataset.setupChoice, value);
     saveSetupDraft(wizard);
     if (input.tagName === "SELECT") drawSetup(wizard);
-    return;
-  }
-  if (input.hasAttribute("data-setup-salvage")) {
-    setSetupSalvage(wizard.draft.document.campaign, input.checked);
-    saveSetupDraft(wizard);
-    return;
-  }
-  if (input.hasAttribute("data-setup-gold-rares")) {
-    wizard.draft.document.campaign.rares = { action: input.checked ? "minimal" : "hide" };
-    saveSetupDraft(wizard);
-    return;
-  }
-  if (input.dataset.setupDefence !== undefined) {
-    const window = wizard.draft.document.campaign.defence[Number(input.dataset.setupDefence)];
-    const picked = new Set(window.allow);
-    if (input.checked) picked.add(input.value);
-    else picked.delete(input.value);
-    window.allow = setupDefenceMixes(picked);
-    wizard.draft.armourEdited = true;
-    updateSetupDefenceColumns(wizard);
-    saveSetupDraft(wizard);
     return;
   }
   if (input.dataset.fmChoice) {
@@ -681,21 +665,28 @@ async function setupClick(wizard, event) {
     root.querySelector('[data-combination="' + index + '"]').focus({ preventScroll: true });
     return;
   }
-  if (action === "all-act-defence") {
-    const type = button.dataset.defenceColumn;
+  if (action === "salvage" || action === "gold-rares") {
+    const on = button.getAttribute("aria-pressed") !== "true";
+    const campaign = draft.document.campaign;
+    if (action === "salvage") setSetupSalvage(campaign, on);
+    else campaign.rares = { action: on ? "minimal" : "hide" };
+    button.setAttribute("aria-pressed", on);
+    saveSetupDraft(wizard);
+    return;
+  }
+  if (action === "act-defence" || action === "all-act-defence") {
+    const { defenceType, setupDefence } = button.dataset;
     const defence = draft.document.campaign.defence;
-    const clear = setupDefenceColumn(defence, type) === "true";
-    for (const row of defence) {
+    const rows = action === "all-act-defence" ? defence : [defence[Number(setupDefence)]];
+    const clear = button.getAttribute("aria-pressed") === "true";
+    for (const row of rows) {
       const picked = new Set(row.allow);
-      if (clear) picked.delete(type);
-      else picked.add(type);
+      if (clear) picked.delete(defenceType);
+      else picked.add(defenceType);
       row.allow = setupDefenceMixes(picked);
     }
-    for (const checkbox of root.querySelectorAll("[data-setup-defence]")) {
-      if (checkbox.value === type) checkbox.checked = !clear;
-    }
     draft.armourEdited = true;
-    updateSetupDefenceColumns(wizard);
+    updateSetupDefenceButtons(wizard);
     saveSetupDraft(wizard);
     return;
   }
@@ -703,12 +694,8 @@ async function setupClick(wizard, event) {
     const index = Number(button.dataset.act);
     const defence = draft.document.campaign.defence;
     defence[index].allow = [...defence[index - 1].allow];
-    const picked = new Set(defence[index].allow);
     draft.armourEdited = true;
-    for (const checkbox of root.querySelectorAll('[data-setup-defence="' + index + '"]')) {
-      checkbox.checked = picked.has(checkbox.value);
-    }
-    updateSetupDefenceColumns(wizard);
+    updateSetupDefenceButtons(wizard);
     saveSetupDraft(wizard);
     return;
   }
