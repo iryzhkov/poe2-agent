@@ -124,7 +124,7 @@ function filterWorthInputs(schema, value, path, context, label) {
     filterInput(schema.properties.unit, value?.unit, [...path, "unit"], context, label + " unit");
 }
 
-function filterTierSample(tier, signal) {
+function filterTierSample(tier, signal, unit) {
   const appearance = signal.levels[tier];
   const currency = signal.categories?.currency || {};
   if (!appearance || tier === "hidden") return '<small class="fm-tier-hidden">Hidden</small>';
@@ -135,7 +135,8 @@ function filterTierSample(tier, signal) {
     MinimapIcon: appearance.colour && currency.shape ? [appearance.size, appearance.colour, currency.shape].join(" ") : "",
     PlayEffect: appearance.beam,
   };
-  return filterDrop("Exalted Orb", { visibility: "Show", tier, style }, signal, false);
+  const name = (filterUnitLabels[unit] || "Exalted Orbs").slice(0, -1);
+  return filterDrop(name, { visibility: "Show", tier, style }, signal, false);
 }
 
 function filterLadder(schema, value, path, context) {
@@ -147,7 +148,8 @@ function filterLadder(schema, value, path, context) {
     return '<div class="fm-step"><div class="fm-step-worth">' +
       filterWorthInputs(schema.items.properties.at, step.at, [...row, "at"], context, label + " worth") +
       "</div>" + filterInput(schema.items.properties.tier, step.tier, [...row, "tier"], context, label + " display tier") +
-      '<div class="fm-step-sample">' + filterTierSample(step.tier, context.signal) + "</div>" +
+      '<div class="fm-step-sample"><small class="fm-example-caption">Example drop</small><div data-fm-tier-sample>' +
+      filterTierSample(step.tier, context.signal, step.at?.unit) + "</div></div>" +
       filterFieldAction("remove", row, "×", "Remove " + label) + errors + "</div>";
   }).join("") + "</div>" + filterFieldAction("append", path, "Add step");
 }

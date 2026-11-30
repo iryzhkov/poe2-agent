@@ -7,7 +7,8 @@ let filterDesk;
 function filterButton(action, label, value, primary = false) {
   return '<button type="button" data-fm-action="' + action + '"' +
     (value === undefined ? "" : ' data-value="' + esc(value) + '"') +
-    (primary ? ' class="fm-primary"' : "") + ">" + esc(label) + "</button>";
+    (action === "delete" || action === "confirm-delete" ? ' class="fm-danger"' :
+      primary ? ' class="fm-primary"' : "") + ">" + esc(label) + "</button>";
 }
 
 async function filterRequest(path, body, method = "GET", pin = null) {
@@ -80,9 +81,9 @@ function filterListMarkup(desk) {
     (desk.list.active === plan.name || plan.selected ? "Active profile · " : "") +
     (plan.compiledAt == null ? "Uncompiled" : "Compiled") +
     (plan.needsReload ? " · Reload needed" : plan.selected ? " · Last loaded" : "") +
-    '</span><div class="fm-controls">' + filterButton("edit", "Edit", plan.name) +
+    '</span><div class="fm-profile-actions"><div class="fm-controls">' + filterButton("edit", "Edit", plan.name) +
     filterButton("wanted", "Wanted list", plan.name) + filterButton("copy", "Copy", plan.name) +
-    filterButton("delete", "Delete", plan.name) + "</div></li>");
+    '</div><div class="fm-controls fm-delete-action">' + filterButton("delete", "Delete", plan.name) + "</div></div></li>");
   return '<div class="fm-controls">' + filterButton("new", "New profile", undefined, true) +
     filterButton("shared", "Shared settings") + "</div>" +
     (rows.length ? '<ul class="desk-list fm-profiles">' + rows.join("") + "</ul>" : "<p>No loot profiles yet.</p>");
@@ -106,6 +107,17 @@ function filterHistoryMarkup(desk) {
       filterButton("restore", "Preview restore", version.id) + "</div></li>").join("") + "</ul>";
 }
 
+function filterMilestoneLabel(value) {
+  const text = String(value);
+  const match = /^(act|waystone|tier|area|level|clvl):(\d+)$/i.exec(text);
+  const labels = { act: "Act", waystone: "Waystone Tier", tier: "Waystone Tier",
+    area: "Area Level", level: "Area Level", clvl: "Area Level" };
+  if (match) return labels[match[1].toLowerCase()] + " " + match[2];
+  if (/^(maps|endgame|waystones)$/i.test(text)) return "Maps";
+  if (/^\d+$/.test(text)) return "Area Level " + text;
+  return text;
+}
+
 function filterWantedMarkup(desk) {
   const options = desk.options || { classes: [], bases: [] };
   const form = desk.form;
@@ -122,22 +134,25 @@ function filterWantedMarkup(desk) {
     input("Base", "base", "Type to find a base", ' list="fm-bases"') + wantedErrors("base") +
     '<datalist id="fm-bases">' + options.bases.map(name => '<option value="' + esc(name) + '"></option>').join("") + "</datalist>" +
     input("Note", "note", "Optional") + wantedErrors("note") +
-    input("Ends before", "to", "e.g. maps") + wantedErrors("to") +
-    '<p class="fm-help">A base takes precedence over Item Class. Leave both milestone and note blank when you do not need them.</p>' +
+    '<label>Ends before<select aria-label="Expiry milestone" data-fm-form="to"><option value="">No expiry</option>' +
+    (options.milestones || []).map(value => '<option value="' + esc(value) + '"' +
+      (value === form.to ? " selected" : "") + ">" + esc(filterMilestoneLabel(value)) + "</option>").join("") +
+    "</select></label>" + wantedErrors("to") +
+    '<p class="fm-help">Choose an Item Class or a Base. When both are set, the Base is used.</p>' +
     filterButton("add-wanted", "Preview add", undefined, true) + "</div>" +
     (desk.wanted.length ? '<ul class="desk-list">' + desk.wanted.map((entry, index) =>
       "<li><strong>" + esc(entry.base || entry.class || entry.currency || entry.unique) + "</strong>" +
       (entry.note ? "<span>" + esc(entry.note) + "</span>" : "") +
-      (entry.to ? "<span>Ends before " + esc(entry.to) + "</span>" : "") +
+      (entry.to ? "<span>Ends before " + esc(filterMilestoneLabel(entry.to)) + "</span>" : "") +
       '<div class="fm-controls">' + filterButton("remove-wanted", "Remove", index) + "</div></li>"
     ).join("") + "</ul>" : "<p>This profile has no wanted items.</p>");
 }
 
 function filterDialogMarkup(desk) {
   if (desk.dialog === "pin") {
-    return '<form class="fm-dialog fm-pin-form"><h3>Edit PIN</h3><p>The PIN is remembered on this device.</p>' +
+    return '<form class="fm-dialog fm-pin-form"><h3>Unlock filter editing</h3><p>The PIN is remembered on this device.</p>' +
       '<label>PIN<input name="pin" type="password" autocomplete="off" required></label>' +
-      '<div class="fm-controls"><button class="fm-primary" type="submit">Continue</button>' +
+      '<div class="fm-controls"><button class="fm-primary" type="submit">Unlock</button>' +
       filterButton("cancel-dialog", "Cancel") + "</div></form>";
   }
   if (desk.dialog === "delete") {
@@ -174,7 +189,8 @@ function drawFilterDesk(desk) {
     (stateStage.next ? " · Next change at " + esc(stateStage.next.where) : "") + "</p>" : "";
   const content = {
     list: filterListMarkup, editor: filterEditorMarkup, history: filterHistoryMarkup, wanted: filterWantedMarkup,
-    preview: desk => '<div class="fm-controls">' + filterButton("apply", "Apply and compile", undefined, true) +
+    preview: desk => '<div class="fm-controls fm-preview-actions">' + filterPreviewSummary(desk.preview) +
+      filterButton("apply", "Apply and compile", undefined, true) +
       "</div>" + filterPreviewMarkup(desk.preview, desk.metadata, desk.openBands),
   };
   desk.root.dataset.fmView = desk.view;
@@ -386,8 +402,10 @@ function filterDeskInput(desk, event) {
       input.type === "number" ? (input.value === "" ? undefined : input.valueAsNumber) : input.value;
     if (parent[key] === undefined) delete parent[key];
     const step = input.closest(".fm-step");
-    if (step && key === "tier") {
-      step.querySelector(".fm-step-sample").innerHTML = filterTierSample(parent[key], desk.metadata.signal);
+    if (step && (key === "tier" || key === "unit")) {
+      const row = filterGet(desk.document, path.slice(0, key === "tier" ? -1 : -2));
+      step.querySelector("[data-fm-tier-sample]").innerHTML =
+        filterTierSample(row.tier, desk.metadata.signal, row.at?.unit);
     }
     refreshFilterDefaults(desk);
     if (step && key !== "tier" && event.type === "change") {

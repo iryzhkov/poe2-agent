@@ -2,11 +2,10 @@
 
 import asyncio
 import hashlib
-import hmac
 import json
 import os
 import re
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from datetime import datetime, timezone
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -16,9 +15,11 @@ from starlette.exceptions import HTTPException
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
-from .. import loot_policy, loot_policy_schema, loot_policy_styles, settings
-from ..filter_store import FilterStore, Milestones, PlanCompiler, PlanStore, _check_name, new_plan
+from .. import loot_policy, loot_policy_schema, loot_policy_styles
+from ..filter_store import FilterStore, Milestones, PlanCompiler, PlanStore, _check_name, _name_stem, new_plan
 from ..filters import FilterError
+from ..library import MAX_WAYSTONE_TIER
+from .filter_auth import FilterWriteAuth
 from .filter_preview import checked_output, compile_change
 
 HISTORY_LIMIT = 10
@@ -41,8 +42,10 @@ def _replace(path, data):
 @contextmanager
 def _recover_files(paths, backup_dirs=()):
     """Restore the settings, output and backups if a later write fails."""
+    if any(folder.is_symlink() for folder in backup_dirs):
+        raise FilterError("A managed backup directory is a symbolic link.")
     original_dirs = {folder: set(folder.glob("*")) for folder in backup_dirs}
-    tracked = set(paths).union(*(files for files in original_dirs.values()))
+    tracked = set(paths) | {folder / "index.json" for folder in backup_dirs}
     originals = {}
     for path in tracked:
         if path.is_symlink():
@@ -103,23 +106,23 @@ def _validate_milestones(document, milestones, path=()):
                 _validate_milestones(value, milestones, field)
 
 
-def _require_pin(request, body):
-    supplied = request.headers.get("X-Edit-Pin", body.get("pin"))
-    actual = settings.current().get("companion.edit_pin")
-    if not isinstance(supplied, str) or not hmac.compare_digest(supplied.encode(), actual.encode()):
-        raise HTTPException(401, "Enter the edit PIN.")
+def _file_hash(path):
+    try:
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+    except FileNotFoundError:
+        return None
 
 
 class FilterManager:
     def __init__(self, stage):
         self.stage = stage
         self.plans = PlanStore()
-        self.store = FilterStore(backups=self.plans.dir / ".compiled-backups")
+        self.store = FilterStore(defer_pruning=True)
 
     def profile(self, name):
         if not isinstance(name, str):
             raise FilterError("A profile name is required.")
-        plan = self.plans.get(name)
+        plan = self.plans.get(_check_name(name))
         if "policy" not in plan:
             raise FileNotFoundError(f"{name!r} has no loot profile.")
         return plan
@@ -129,10 +132,14 @@ class FilterManager:
         if not isinstance(name, str):
             raise FilterError("A profile name is required.")
         name = _check_name(name)
+        key = name.casefold()
+        existing = [path.stem for path in self.plans.dir.glob("*") if path.suffix.lower() == ".json"]
         for plan in self.plans.all():
-            if name.casefold() in {plan["name"].casefold(), (plan.get("output") or plan["name"]).casefold()}:
-                raise HTTPException(409, "That name is already in use.")
-        if any(path.stem.casefold() == name.casefold() for path in self.store.dir.glob("*.filter")):
+            existing.extend((plan["name"], plan.get("output") or plan["name"]))
+        if any(_name_stem(value).casefold() == key for value in existing):
+            raise HTTPException(409, "That name is already in use.")
+        if any(_name_stem(path.stem).casefold() == key for path in self.store.dir.glob("*")
+               if path.suffix.lower() == ".filter"):
             raise HTTPException(409, "A filter output already uses that name.")
         if source is not None:
             self.profile(source)
@@ -144,28 +151,40 @@ class FilterManager:
             plan["policy"] = {"overrides": {"mapping": {}}}
         return self.plans.save(plan)
 
-    def history_path(self, plan):
-        name = "profile-" + _check_name(plan["name"]) if plan else "shared"
+    def history_path(self, profile):
+        name = "profile-" + _check_name(profile) if profile is not None else "shared"
         return self.plans.dir / ".policy-history" / (name + ".json")
 
-    def history(self, plan):
+    def history(self, profile):
         try:
-            return json.loads(self.history_path(plan).read_text(encoding="utf-8"))
+            versions = json.loads(self.history_path(profile).read_text(encoding="utf-8"))
         except FileNotFoundError:
             return []
+        except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+            raise FilterError("Policy history is corrupt.") from exc
+        if not isinstance(versions, list) or any(
+            not isinstance(version, dict) or not {"id", "savedAt", "document"} <= version.keys()
+            for version in versions
+        ):
+            raise FilterError("Policy history is corrupt.")
+        return versions
 
-    def record(self, plan, policy, history, *, deleted=False):
+    def record(self, profile, policy, history):
         history = [{"id": uuid4().hex, "savedAt": datetime.now(timezone.utc).isoformat(),
-                    "document": policy, **({"deletedPlan": plan} if deleted else {})}, *history]
-        _replace(self.history_path(plan), json.dumps(history[:HISTORY_LIMIT], indent=2).encode())
+                    "document": policy}, *history]
+        _replace(self.history_path(profile), json.dumps(history[:HISTORY_LIMIT], indent=2).encode())
 
     def delete(self, name, confirmed):
-        plan = self.profile(name)
+        name = _check_name(name)
+        self.profile(name)
         if confirmed is not True:
             raise FilterError("Confirm profile deletion.")
-        with _recover_files((self.plans._path(plan["name"]), self.history_path(plan))):
-            self.record(plan, plan["policy"], self.history(plan), deleted=True)
-            return self.plans.delete(plan["name"])
+        history = self.history_path(name)
+        archive = history.with_name(f"{history.stem}.deleted-{uuid4().hex}.json")
+        with _recover_files((self.plans._path(name), history, archive)):
+            if history.exists():
+                history.rename(archive)
+            return self.plans.delete(name)
 
     def wanted_change(self, plan, current, body):
         entries = list(current.get("wanted", []))
@@ -186,12 +205,24 @@ class FilterManager:
             entries.append(entry)
         return {**current, "wanted": entries}
 
+    def policy_paths(self, name):
+        shared = self.plans.dir / self.plans.SHARED_FILE
+        profiles = [self.plans._path(name)] if name is not None else list(self.plans.dir.glob("*.json"))
+        return {shared, self.history_path(name), *profiles}
+
     def prepare(self, body, mode, *, details=True):
-        name = body.get("profile")
+        supplied = body.get("profile")
+        if supplied is not None and not isinstance(supplied, str):
+            raise FilterError("A profile name is required.")
+        name = _check_name(supplied) if supplied is not None else None
+        policy_paths = self.policy_paths(name)
+        inputs = {path: _file_hash(path) for path in policy_paths}
         plan = self.profile(name) if name is not None else None
+        if plan and _check_name(plan["name"]).casefold() != name.casefold():
+            raise FilterError("The saved plan name does not match its file.")
         old_shared = self.plans.shared_policy()
         current = plan["policy"] if plan else old_shared
-        history = self.history(plan)
+        history = self.history(name)
         if mode == "wanted":
             if not plan:
                 raise FilterError("Choose a profile for the wanted list.")
@@ -215,12 +246,17 @@ class FilterManager:
         if ladder:
             _validate_milestones(candidate, Milestones(ladder, plan.get("milestones") if plan else None))
         reports, writes = [], {}
-        fingerprint = [current, candidate, old_shared, new_shared]
+        output_keys = set()
         for before in profiles:
             after = {**before, "policy": candidate} if plan else before
             path = checked_output(self.store, after)
-            if path in writes:
+            if path.name.casefold() in output_keys:
                 raise FilterError("More than one profile writes the same filter.")
+            output_keys.add(path.name.casefold())
+            inputs.setdefault(path, _file_hash(path))
+            if after.get("base"):
+                base, _ = self.store.resolve(after["base"])
+                inputs.setdefault(base, _file_hash(base))
             output = after.get("output") or after["name"]
             if details:
                 report, compiled = compile_change(self.store, ladder, before, after, old_shared, new_shared)
@@ -231,34 +267,40 @@ class FilterManager:
                 compiler.compile_built(after, built)
                 compiled = built[0].render()
             writes[path] = (output, compiled)
-            existing = hashlib.sha256(path.read_bytes()).hexdigest() if path.exists() else None
-            fingerprint.append([before, existing, compiled])
+        fingerprint = [candidate, {str(path): digest for path, digest in inputs.items()},
+                       {str(path): compiled for path, (_, compiled) in writes.items()}]
         token = hashlib.sha256(json.dumps(fingerprint, sort_keys=True).encode()).hexdigest()
-        return {"token": token, "profiles": reports}, plan, current, candidate, history, writes
+        return {"token": token, "profiles": reports}, name, plan, current, candidate, history, writes, policy_paths, inputs
 
     def apply(self, prepared, token):
-        preview, plan, current, candidate, history, writes = prepared
-        if token != preview["token"]:
+        preview, name, plan, current, candidate, history, writes, policy_paths, inputs = prepared
+        if (token != preview["token"] or self.policy_paths(name) != policy_paths
+                or any(_file_hash(path) != digest for path, digest in inputs.items())):
             raise HTTPException(409, "The filter or settings changed. Preview the change again.")
-        policy_path = self.plans._path(plan["name"]) if plan else self.plans.dir / self.plans.SHARED_FILE
-        backup_dirs = [self.store._backup_dir(name) for name, _ in writes.values()]
-        paths = [policy_path, self.history_path(plan), *writes]
+        policy_path = self.plans._path(name) if plan else self.plans.dir / self.plans.SHARED_FILE
+        backup_dirs = [self.store._backup_dir(output) for output, _ in writes.values()]
+        paths = [policy_path, self.history_path(name), *writes]
         with _recover_files(paths, backup_dirs):
             if current != candidate:
-                self.record(plan, current, history)
+                self.record(name, current, history)
                 if plan:
-                    self.plans.save({**plan, "policy": candidate})
+                    self.plans.save({**plan, "name": name, "policy": candidate})
                 else:
                     self.plans.replace_shared_policy(candidate)
             for name, compiled in writes.values():
                 self.store.write(name, compiled, "compile loot policy from Desk")
-        outputs = [name for name, _ in writes.values()]
+        outputs = [output for output, _ in writes.values()]
+        for output in outputs:
+            with suppress(OSError):
+                self.store.prune_backups(output)
         return {"outputs": outputs,
                 "inGame": ("Reload the filter in Options > Game > Item Filter. If this is a new profile, "
                            "select its filter there.") if outputs else "Shared settings saved."}
 
 
 def manager_routes(companion, write, read_body):
+    auth = FilterWriteAuth()
+
     def manager():
         return FilterManager(companion.filter_stage)
 
@@ -271,6 +313,8 @@ def manager_routes(companion, write, read_body):
         method = request.method
         params = request.path_params
         try:
+            if "name" in params:
+                params = {**params, "name": _check_name(params["name"])}
             if method in {"GET", "HEAD"}:
                 if action == "schema":
                     return JSONResponse({
@@ -287,20 +331,23 @@ def manager_routes(companion, write, read_body):
                                          "profiles": [p for p in desk.stage.plan_summaries(selection) if p["name"] in names]})
                 if action == "options":
                     item_class = request.query_params.get("class")
-                    return JSONResponse({"classes": sorted(desk.store.game.class_names),
+                    milestones = ["maps", *(f"waystone:{tier}" for tier in range(1, MAX_WAYSTONE_TIER + 1))]
+                    with suppress(OSError):
+                        milestones[:0] = [f"act:{act['act']}" for act in desk.stage.ladder().acts() if act["act"] > 0]
+                    return JSONResponse({"classes": sorted(desk.store.game.class_names), "milestones": milestones,
                                          "bases": sorted({b["name"] for b in desk.store.game.bases
                                                           if not item_class or b["itemClass"] == item_class})})
                 name = params.get("name") or request.query_params.get("profile")
                 plan = desk.profile(name) if name is not None else None
                 if action == "history":
-                    return JSONResponse({"versions": desk.history(plan)})
+                    return JSONResponse({"versions": desk.history(name)})
                 if action == "wanted":
                     return JSONResponse({"wanted": plan["policy"].get("wanted", [])})
                 return JSONResponse({"document": plan["policy"] if plan else desk.plans.shared_policy()})
 
-            body = await read_body(request)
             if action != "preview":
-                _require_pin(request, body)
+                auth.check(request)
+            body = await read_body(request)
             if action == "profiles":
                 return write(lambda: desk.new(body))
             if action == "profile":
@@ -316,7 +363,10 @@ def manager_routes(companion, write, read_body):
             token = body.get("token")
             if not isinstance(token, str):
                 raise HTTPException(409, "Preview the change before applying it.")
-            return write(lambda: desk.apply(desk.prepare(body, mode, details=False), token))
+            prepared = await asyncio.to_thread(desk.prepare, body, mode, details=False)
+            return write(lambda: desk.apply(prepared, token))
+        except HTTPException as exc:
+            return JSONResponse({"error": exc.detail}, status_code=exc.status_code, headers=exc.headers)
         except FieldError as exc:
             return JSONResponse({"error": str(exc), "fields": exc.issues}, status_code=422)
         except FilterError as exc:

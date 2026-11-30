@@ -106,6 +106,7 @@ ACCEPTED: dict[tuple[str, str], str] = {
     ("repeat", "div.fm-diff-pair > div > span.fm-drop"): "the before and after labels use the same drop name",
     ("repeat", "div.fm-diff-pair > div > small.fm-display-tier"): "sample labels say which display tier and sound each drop uses",
     ("repeat", "div.fm-diff-row > small.fm-sample-area"): "campaign samples may share an area level",
+    ("repeat", "div.fm-step > div.fm-step-sample > small.fm-example-caption"): "each ladder step has its own Example drop",
 }
 
 CHECK = r"""(opts) => {

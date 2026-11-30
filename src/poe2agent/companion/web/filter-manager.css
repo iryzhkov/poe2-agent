@@ -7,6 +7,12 @@
 .fm-stack h4 { font-size: 18px; }
 .fm-controls, .fm-inline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .fm-profiles .fm-controls, .fm-stack li .fm-controls { margin-top: 8px; }
+.fm-profile-actions { display: flex; flex-wrap: wrap; column-gap: 14px; align-items: start; }
+.fm-delete-action { margin-inline-start: auto; }
+.fm-stack button.fm-danger { color: #ffad9f; border-color: var(--bad); }
+.fm-stack button.fm-danger:disabled { color: var(--dim); border-color: var(--rule); }
+.fm-preview-actions { justify-content: space-between; }
+.fm-stack .fm-preview-summary { color: var(--ink); font-weight: 600; }
 .fm-stack button, .fm-stack input, .fm-stack select, .fm-stack summary {
   box-sizing: border-box;
   font: inherit;
@@ -90,7 +96,8 @@
 }
 .fm-step-worth { display: grid; gap: 8px; grid-template-columns: minmax(4.75rem, .75fr) minmax(8rem, 1.25fr); }
 .fm-step-worth select { padding-inline: 6px; }
-.fm-step-sample { display: flex; align-items: center; min-width: 0; }
+.fm-step-sample { display: grid; justify-items: start; gap: 3px; min-width: 0; }
+.fm-example-caption { white-space: nowrap; }
 .fm-step-sample .fm-drop { font-weight: 600; font-size: clamp(10px, var(--fm-drop-size), 17px); }
 .fm-step .fm-error, .fm-list-value .fm-error { grid-column: 1 / -1; }
 .fm-row { grid-template-columns: minmax(0, 1fr) 44px; }

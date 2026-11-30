@@ -1,11 +1,15 @@
 """Exercise the Desk's policy edits against a scratch plan and filter store."""
 
+import json
 from copy import deepcopy
+from threading import get_ident
 
 import pytest
 from starlette.testclient import TestClient
 
-from poe2agent import paths, settings
+from poe2agent import filter_store, paths, settings
+from poe2agent.companion import filter_auth
+from poe2agent.companion.filter_manager import FilterManager
 from poe2agent.companion.server import Companion, create_app
 from poe2agent.filter_store import FilterStore, PlanStore
 from test_filters import game, ladder  # noqa: F401
@@ -65,11 +69,13 @@ def test_schema_profiles_and_pin(desk, monkeypatch, tmp_path):
     assert plan["output"] == "Caster"
     assert plan["base"] is None
     assert client.get(API + "profiles/Caster").json()["document"] == plan["policy"]
-    assert post(client, "profiles", {"name": "Caster copy", "source": "Caster", "pin": "0042"}, {}).status_code == 200
+    assert post(client, "profiles", {"name": "Caster copy", "source": "Caster"}).status_code == 200
     assert client.get(API + "profiles/Caster%20copy").json()["document"] == plan["policy"]
     assert client.get(API + "profiles/Caster/wanted").json() == {"wanted": []}
     assert "Wands" in client.get(API + "options").json()["classes"]
-    assert "Bone Wand" in client.get(API + "options?class=Wands").json()["bases"]
+    options = client.get(API + "options?class=Wands").json()
+    assert "Bone Wand" in options["bases"]
+    assert {"act:1", "maps", "waystone:16"} <= set(options["milestones"])
     assert client.request("DELETE", API + "profiles/Caster", json={}, headers=PIN).status_code == 422
     assert client.request("DELETE", API + "profiles/Caster", json={"confirm": True}, headers=PIN).status_code == 200
     assert client.get(API + "profiles/Caster").status_code == 404
@@ -77,9 +83,9 @@ def test_schema_profiles_and_pin(desk, monkeypatch, tmp_path):
     monkeypatch.delenv("POE2AGENT_EDIT_PIN")
     config = tmp_path / "config.toml"
     monkeypatch.setenv("POE2AGENT_CONFIG", str(config))
-    assert post(client, "profiles", {"name": "Default", "preset": "mapping", "pin": "0000"}, {}).status_code == 200
+    assert post(client, "profiles", {"name": "Default", "preset": "mapping"}, {"X-Edit-Pin": "0000"}).status_code == 200
     config.write_text('[companion]\nedit_pin = "0085"\n')
-    assert post(client, "profiles", {"name": "Configured", "preset": "mapping", "pin": "0085"}, {}).status_code == 200
+    assert post(client, "profiles", {"name": "Configured", "preset": "mapping"}, {"X-Edit-Pin": "0085"}).status_code == 200
 
 
 def test_preview_apply_history_and_wanted(desk, monkeypatch):
@@ -109,13 +115,17 @@ def test_preview_apply_history_and_wanted(desk, monkeypatch):
     assert "+++ After" in report["rawDiff"]
     assert plan_store.get("Caster")["policy"] == original
     assert not store._local("Caster").exists()
-    assert post(client, "apply", body).status_code == 409
+    missing = post(client, "apply", body)
+    assert missing.status_code == 409
+    assert missing.json()["error"] == "Preview the change before applying it."
     saved = post(client, "apply", {**apply, "output": "/arbitrary/path", "path": "Other.filter"})
     assert saved.status_code == 200, saved.text
     assert "Reload" in saved.json()["inGame"]
     assert store._local("Caster").exists() and not store._local("Other").exists()
     assert plan_store.get("Caster")["policy"] == candidate
-    assert post(client, "apply", apply).status_code == 409
+    stale = post(client, "apply", apply)
+    assert stale.status_code == 409
+    assert stale.json()["error"] == "The filter or settings changed. Preview the change again."
 
     versions = client.get(API + "history?profile=Caster").json()["versions"]
     assert versions[0]["document"] == original
@@ -123,7 +133,8 @@ def test_preview_apply_history_and_wanted(desk, monkeypatch):
     _, apply = preview(client, undo)
     assert post(client, "undo", apply).status_code == 200
     assert plan_store.get("Caster")["policy"] == original
-    assert list((plan_store.dir / ".compiled-backups" / "Caster").glob("*.filter"))
+    assert store.history("Caster")[0]["reason"] == "before: compile loot policy from Desk"
+    assert store.undo("Caster")["name"] == "Caster"
 
     invalid_wanted = {"profile": "Caster", "mode": "wanted", "add": {}}
     assert post(client, "preview", invalid_wanted, {}).json()["fields"][0]["path"] == ["wanted", 0, "class"]
@@ -158,6 +169,12 @@ def test_shared_history_and_failed_output_rollback(desk, monkeypatch):
 
     create(client)
     create(client, "Other", preset="mapping")
+    monkeypatch.setattr(filter_store, "MAX_BACKUPS", 1)
+    store = FilterStore()
+    store.dir.mkdir()
+    store._local("Caster").write_text("Show\n")
+    store.write("Caster", "Hide\n", "before failed apply")
+    backups = store.history("Caster")
     _, apply = preview(client, {"document": changed})
     write = FilterStore.write
 
@@ -171,7 +188,136 @@ def test_shared_history_and_failed_output_rollback(desk, monkeypatch):
     assert post(client, "apply", apply).status_code == 503
     assert client.get(API + "history").json() == history
     assert client.get(API + "shared").json()["document"] == original
-    assert not list(paths.filter_dir().glob("*.filter"))
+    assert store._local("Caster").read_text() == "Hide\n"
+    assert not store._local("Other").exists()
+    assert store.history("Caster") == backups
+    assert (store._backup_dir("Caster") / backups[0]["file"]).read_text() == "Show\n"
+    assert len(list(store._backup_dir("Caster").glob("*.filter"))) == 1
+
+
+def test_write_content_type_origin_and_header(desk):
+    client, _ = desk
+    body = {"name": "Caster", "preset": "mapping", "pin": PIN["X-Edit-Pin"]}
+    assert client.post(API + "profiles", content=json.dumps(body),
+                       headers={"Content-Type": "text/plain"}).status_code == 415
+    for origin in ("https://foreign.example", "http://testserver:0", "https://testserver"):
+        assert post(client, "profiles", body, {**PIN, "Origin": origin}).status_code == 403
+    assert post(client, "profiles", body, {"Origin": "http://testserver"}).status_code == 401
+    assert client.get(API + "profiles").json()["profiles"] == []
+    assert post(client, "profiles", body, {**PIN, "Origin": "http://testserver"}).status_code == 200
+    for endpoint, method in [
+        ("profiles", "POST"), ("apply", "POST"), ("undo", "POST"),
+        ("profiles/Caster/wanted", "POST"), ("profiles/Caster", "DELETE"),
+    ]:
+        url = API + endpoint
+        assert client.request(method, url, headers=PIN, content="{}").status_code == 415
+        assert client.request(method, url, json={}, headers={**PIN, "Origin": "null"}).status_code == 403
+        assert client.request(method, url, json={}).status_code == 401
+
+
+def test_wrong_pins_are_throttled_per_client(desk, monkeypatch):
+    client, _ = desk
+    now = [100.0]
+    monkeypatch.setattr(filter_auth, "monotonic", lambda: now[0])
+    body = {"name": "Caster", "preset": "mapping"}
+    wrong = {"X-Edit-Pin": "9999"}
+    for index in range(5):
+        now[0] = 100 + index
+        assert post(client, "profiles", body, wrong).status_code == 401
+    blocked = post(client, "profiles", body)
+    assert blocked.status_code == 429
+    assert blocked.headers["Retry-After"] == "60"
+    other = TestClient(client.app, client=("other-device", 1234))
+    assert post(other, "profiles", body).status_code == 200
+    now[0] = 164
+    for _ in range(5):
+        assert post(client, "profiles", body, wrong).status_code == 401
+    assert post(client, "profiles", body).headers["Retry-After"] == "120"
+    now[0] = 284
+    assert post(client, "profiles", {**body, "name": "Other"}).status_code == 200
+
+
+def test_normalized_names_and_url_validation(desk):
+    client, _ = desk
+    assert create(client, "Caster.FILTER.filter")["name"] == "Caster"
+    duplicate = post(client, "profiles", {"name": "caSter.filter.FILTER", "preset": "mapping"})
+    assert duplicate.status_code == 409
+    assert duplicate.json()["error"] == "That name is already in use."
+    plans = PlanStore()
+    plans.save({**plans.get("Caster"), "output": "Alternate.filter.filter"})
+    assert post(client, "profiles", {"name": "alternate.FILTER", "preset": "mapping"}).status_code == 409
+    store = FilterStore()
+    store.dir.mkdir(exist_ok=True)
+    (store.dir / "EXISTING.filter.FILTER").write_text("Show\n")
+    duplicate = post(client, "profiles", {"name": "existing.filter.filter", "preset": "mapping"})
+    assert duplicate.status_code == 409
+    assert duplicate.json()["error"] == "A filter output already uses that name."
+    for name in ("CON", "prn.txt", "AuX.filter.filter", "NUL.txt.filter", "COM1", "com9.save", "LPT1", "lpt9.txt"):
+        assert post(client, "profiles", {"name": name, "preset": "mapping"}).status_code == 422
+    for encoded in ("%2e%2e", "%2eloot-policy"):
+        url = API + "profiles/" + encoded
+        assert client.get(url).status_code == 422
+        assert client.get(url + "/wanted").status_code == 422
+        assert client.post(url + "/wanted", json={}, headers=PIN).status_code == 422
+        assert client.request("DELETE", url, json={"confirm": True}, headers=PIN).status_code == 422
+
+
+def test_invalid_pin_value_is_redacted(desk, monkeypatch, tmp_path):
+    monkeypatch.delenv("POE2AGENT_EDIT_PIN")
+    config = tmp_path / "invalid.toml"
+    config.write_text("[companion]\nedit_pin = 12345678\n")
+    with pytest.raises(settings.SettingsError) as exc:
+        settings.load(config)
+    assert "companion.edit_pin" in str(exc.value)
+    assert "12345678" not in str(exc.value)
+
+
+def test_delete_uses_url_and_detaches_corrupt_history(desk):
+    client, _ = desk
+    original = create(client)
+    create(client, "Other")
+    plans = PlanStore()
+    path = plans._path("Caster")
+    path.write_text(json.dumps({**original, "name": "Other"}))
+    history = plans.dir / ".policy-history" / "profile-Caster.json"
+    history.parent.mkdir()
+    history.write_text("{broken")
+    response = client.get(API + "history?profile=Caster")
+    assert response.status_code == 422
+    assert response.json()["error"] == "Policy history is corrupt."
+    response = client.request("DELETE", API + "profiles/Caster", json={"confirm": True}, headers=PIN)
+    assert response.json() == {"deleted": "Caster"}
+    assert plans.get("Other")["name"] == "Other"
+    assert len(list(history.parent.glob("profile-Caster.deleted-*.json"))) == 1
+    create(client)
+    assert client.get(API + "history?profile=Caster").json() == {"versions": []}
+
+
+def test_apply_rechecks_files_after_worker_compile(desk, monkeypatch):
+    client, _ = desk
+    policy = create(client)["policy"]
+    _, body = preview(client, {"profile": "Caster", "document": policy})
+    prepare, apply = FilterManager.prepare, FilterManager.apply
+    thread_ids = {}
+
+    def changed_after_compile(self, body, mode, **kwargs):
+        result = prepare(self, body, mode, **kwargs)
+        thread_ids["prepare"] = get_ident()
+        self.store.dir.mkdir(exist_ok=True)
+        self.store._local("Caster").write_text("Hide\n")
+        return result
+
+    def check_apply(self, *args):
+        thread_ids["apply"] = get_ident()
+        return apply(self, *args)
+
+    monkeypatch.setattr(FilterManager, "prepare", changed_after_compile)
+    monkeypatch.setattr(FilterManager, "apply", check_apply)
+    response = post(client, "apply", body)
+    assert response.status_code == 409
+    assert response.json()["error"] == "The filter or settings changed. Preview the change again."
+    assert thread_ids["prepare"] != thread_ids["apply"]
+    assert FilterStore()._local("Caster").read_text() == "Hide\n"
 
 
 def test_reminder_follows_the_trackers_known_character(desk, monkeypatch):

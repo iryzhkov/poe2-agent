@@ -44,9 +44,22 @@ function filterDrop(item, result, signal, caption = true) {
     esc(colour + " " + shape) + '" aria-label="' + esc(colour + " " + shape) + '"></span> ' : "";
   let label = result.customOverride ? "Custom rule" : result.decidedByBase ? "Base filter" : tier?.label;
   label ||= result.visibility === "Minimal" ? "Barely shown" : "Shown";
-  const sound = style.PlayAlertSound || style.CustomAlertSound || style.PlayAlertSoundPositional;
+  const sound = style.PlayAlertSound || style.PlayAlertSoundPositional || style.CustomAlertSound;
+  const soundParts = /^(.+?)\s+(\d+)$/.exec(sound || "");
+  const soundLabel = soundParts ? "Sound " + soundParts[1] + " · Volume " + soundParts[2] :
+    sound ? "Sound " + sound : "";
   return '<span class="fm-drop" style="' + appearance + '">' + icon + esc(item) + "</span>" +
-    (caption ? '<small class="fm-display-tier">' + esc(label) + (sound ? " · Sound " + esc(sound) : "") + "</small>" : "");
+    (caption ? '<small class="fm-display-tier">' + esc(label) + (soundLabel ? " · " + esc(soundLabel) : "") + "</small>" : "");
+}
+
+function filterPreviewSummary(preview) {
+  const bands = preview.profiles.flatMap(profile => profile.bands);
+  const rows = bands.flatMap(band => band.rows);
+  if (!rows.length) return "";
+  const changed = rows.filter(row => row.changed).length;
+  const bandCount = new Set(bands.map(band => band.label)).size;
+  return '<p class="fm-preview-summary">' + changed + " of " + rows.length + " drops changed · " +
+    bandCount + (bandCount === 1 ? " band" : " bands") + "</p>";
 }
 
 function filterPreviewMarkup(preview, metadata, openBand) {
@@ -55,13 +68,14 @@ function filterPreviewMarkup(preview, metadata, openBand) {
     const coverage = profile.coverage;
     const consistency = profile.consistency;
     const defaultBand = profile.bands.findIndex(band => band.rows.some(row => row.changed));
-    return '<section class="fm-preview-profile"><h4>' + esc(profile.plan) + "</h4><p>" +
+    const counts = "<p>" +
       esc(consistency.samples) + " drops checked · " + esc(consistency.beforeDisagreements) + " → " +
       esc(consistency.afterDisagreements) + " disagreements · " + esc(consistency.withoutSearchOpinion) +
       " without a search opinion</p><p>" + (coverage.base ? "Base filter " + esc(coverage.base) : "No base filter") +
       " · " + esc(coverage.before.decidedByBase) + " → " + esc(coverage.after.decidedByBase) +
       " drops decided by base · " + esc(coverage.after.customOverride) +
-      " decided by custom rules · " + esc(coverage.after.unmatched) + " unmatched</p>" +
+      " decided by custom rules · " + esc(coverage.after.unmatched) + " unmatched</p>";
+    return '<section class="fm-preview-profile"><h4>' + esc(profile.plan) + "</h4>" +
       profile.bands.map((band, index) => {
         const changes = band.rows.filter(row => row.changed);
         const rows = changes.length ? [...changes, ...band.rows.filter(row => !row.changed)] : band.rows;
@@ -76,7 +90,7 @@ function filterPreviewMarkup(preview, metadata, openBand) {
           (rows.length > 4 ? '<details class="fm-more"><summary>Show ' + (rows.length - 4) + " more drops</summary>" +
             rows.slice(4).map(row => filterPreviewRow(row, metadata.signal, mixedAreas)).join("") + "</details>" : "") +
           "</details>";
-      }).join("") + '<details class="fm-group"><summary>Compile notes and resolved modifiers</summary>' +
+      }).join("") + '<details class="fm-group"><summary>Compile notes and resolved modifiers</summary>' + counts +
       (profile.warnings.length ? "<ul>" + profile.warnings.map(w => "<li>" + esc(w) + "</li>").join("") + "</ul>" :
         "<p>No compile warnings.</p>") +
       profile.wantedMods.map(mod => "<p>" + esc(mod.name || mod.text) + " · " +

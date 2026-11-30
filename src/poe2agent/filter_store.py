@@ -87,11 +87,19 @@ def _now() -> str:
     return dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def _check_name(name: str) -> str:
+def _name_stem(name: str) -> str:
     name = name.strip()
-    if name.lower().endswith(".filter"):
-        name = name[: -len(".filter")]
-    if not _NAME.match(name):
+    while name.lower().endswith(".filter"):
+        name = name[:-len(".filter")].rstrip()
+    return name
+
+
+def _check_name(name: str) -> str:
+    name = _name_stem(name)
+    device = name.partition(".")[0].rstrip().upper()
+    if re.fullmatch(r"CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9]", device):
+        raise FilterError(f"Invalid filter name {name!r}: Windows reserves this name.")
+    if not _NAME.fullmatch(name):
         raise FilterError(
             f"Invalid filter name {name!r}: use letters, digits, spaces and _-.()' (at most 80 characters)."
         )
@@ -205,10 +213,10 @@ def base_fields(base: dict[str, Any]) -> dict[str, Any]:
 
 class FilterStore:
     def __init__(self, directory: Path | None = None, game: GameItems | None = None,
-                 backups: Path | None = None) -> None:
+                 *, defer_pruning: bool = False) -> None:
         self.dir = Path(directory) if directory else paths.filter_dir()
         self.game = game or GameItems()
-        self.backups = backups
+        self.defer_pruning = defer_pruning
 
     # Finding filters
 
@@ -273,7 +281,7 @@ class FilterStore:
     # Writing, backups and undo
 
     def _backup_dir(self, name: str) -> Path:
-        return (self.backups or paths.filter_backups_dir()) / _check_name(name)
+        return paths.filter_backups_dir() / _check_name(name)
 
     def _history(self, name: str) -> list[dict[str, Any]]:
         try:
@@ -284,9 +292,17 @@ class FilterStore:
     def _save_history(self, name: str, history: list[dict[str, Any]]) -> None:
         folder = self._backup_dir(name)
         folder.mkdir(parents=True, exist_ok=True)
-        while len(history) > MAX_BACKUPS:
-            (folder / history.pop(0)["file"]).unlink(missing_ok=True)
-        (folder / "index.json").write_text(json.dumps(history, indent=1), encoding="utf-8")
+        older = history[:-MAX_BACKUPS] if not self.defer_pruning else []
+        kept = history[len(older):]
+        (folder / "index.json").write_text(json.dumps(kept, indent=1), encoding="utf-8")
+        for entry in older:
+            (folder / entry["file"]).unlink(missing_ok=True)
+
+    def prune_backups(self, name: str) -> None:
+        history = self._history(name)
+        if len(history) > MAX_BACKUPS:
+            store = FilterStore(self.dir, self.game)
+            store._save_history(name, history)
 
     def _backup(self, name: str, reason: str) -> None:
         path = self._local(name)

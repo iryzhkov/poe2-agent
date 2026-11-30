@@ -187,6 +187,8 @@ def _convert(key: Key, value: Any, base: Path | None) -> Any:
     if ok and key.choices:
         ok = value in key.choices
     if not ok:
+        if key.name == "companion.edit_pin":
+            raise ValueError(f"expected {_expected(key)}")
         raise ValueError(f"expected {_expected(key)}, got {_show(value)}")
     if key.kind == "path":
         path = Path(value).expanduser()

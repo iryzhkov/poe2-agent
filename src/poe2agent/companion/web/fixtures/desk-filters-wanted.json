@@ -68,7 +68,8 @@
         "Bone Wand",
         "Breach Ring",
         "Twig Focus"
-      ]
+      ],
+      "milestones": ["act:1", "act:2", "act:3", "maps", "waystone:1", "waystone:6", "waystone:11", "waystone:16"]
     },
     "wanted": [
       {

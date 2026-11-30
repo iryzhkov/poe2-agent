@@ -1262,8 +1262,8 @@ optionally set a note and an expiry milestone, and preview the add or remove bef
 History keeps the 10 previous policy documents per profile and for Shared settings under
 `filter-plans/.policy-history`. Undo previews the most recent saved version, and the history
 list can preview any retained version. A restore that changes policy also saves the outgoing
-version. Compiled outputs replaced by the Desk are backed up under
-`filter-plans/.compiled-backups`. The companion remembers the active profile for each
+version. Deleting a profile archives its policy history separately. The Desk, CLI and MCP
+share the same compiled-filter backups and undo chain under `filter-backups`. The companion remembers the active profile for each
 character the tracker identifies. If that character returns with a different filter loaded,
 the companion prompts you to select the remembered filter. Character identity comes from
 level-up lines, so the prompt can be delayed until the tracker recognises the character.
@@ -1271,7 +1271,10 @@ level-up lines, so the prompt can be delayed until the tracker recognises the ch
 Set `companion.edit_pin` as a quoted string in `config.toml` or set
 `POE2AGENT_EDIT_PIN`. The default is `0000`. Reads and dry preview are open.
 The browser remembers a successful PIN in local storage for this origin and asks again if
-the server rejects it. Write requests accept `X-Edit-Pin` or a JSON `pin` string.
+the server rejects it. Writes require `Content-Type: application/json` and the `X-Edit-Pin`
+header. When the request supplies an Origin it must match the companion's origin. Five wrong
+PINs from the same client in a minute trigger a one-minute pause. Repeated lockouts can
+increase the pause up to eight minutes.
 
 | Endpoint under `/api/filter` | Method | Purpose |
 | --- | --- | --- |
@@ -1279,7 +1282,7 @@ the server rejects it. Write requests accept `X-Edit-Pin` or a JSON `pin` string
 | `profiles` | GET, POST | List and create profiles. Send `name` and either `preset` or `source` to copy |
 | `profiles/{name}` | GET, DELETE | Read a profile policy or delete its plan with `confirm: true` |
 | `shared` | GET | Read effective shared settings |
-| `options` | GET | Read game item classes and bases, optionally filtered by `class` |
+| `options` | GET | Read game item classes, bases and expiry milestones. Use `class` to filter bases |
 | `preview` | POST | Dry compile. Send a `document` or use `mode: "wanted"` or `mode: "undo"` |
 | `apply` | POST | Save the proposed `document` and compile |
 | `history` | GET | List previous versions. Use `?profile=NAME` for a profile |
