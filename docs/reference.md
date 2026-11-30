@@ -1303,6 +1303,8 @@ Every companion route checks the HTTP Host header. It accepts IPv4 and IPv6 lite
 `companion.allowed_hosts` as a TOML array, such as `allowed_hosts = ["desk.example.net"]`
 under `[companion]`. The `POE2AGENT_COMPANION_ALLOWED_HOSTS` environment variable overrides
 that array with a comma-separated list. Requests to other hosts receive HTTP 400.
+A TLS-terminating proxy must preserve the public request scheme so the companion can check the
+Origin. If the proxy cannot preserve it, reach the companion directly.
 Write requests require `Content-Type: application/json`. If the request includes an Origin,
 it must match the companion origin. Browsers that send `Sec-Fetch-Site` must report
 `same-origin` or `none`.

@@ -265,18 +265,23 @@ def test_host_allowlist(desk, monkeypatch):
         assert client.request(method, url, headers={"Host": "foreign.example"}).status_code == 400
 
 
-@pytest.mark.parametrize("path", [
+@pytest.mark.parametrize("route", [
     "/api/runs/start", "/api/runs/stop", "/api/runs/1/label",
     "/api/notes", "/api/steps", "/api/chains", "/api/bosses", "/api/trials/dismiss",
     "/api/stash/plan", "/api/sell/queue", "/api/searches/select",
     "/api/vendor-regex/copy", "/api/vendor-targets", "/api/item-check",
     "/api/filter/preview",
+    "DELETE /api/filter/profiles/Caster", "DELETE /api/filter/preview",
 ])
-def test_write_routes_check_request_headers(desk, path):
+def test_write_routes_check_request_headers(desk, route):
     client, _ = desk
-    assert client.post(path, json={}, headers={"Sec-Fetch-Site": "same-site"}).status_code == 403
-    assert client.post(path, json={}, headers={"Origin": "https://example.org"}).status_code == 403
-    assert client.post(path, headers={"Content-Type": "text/plain"}).status_code == 415
+    method, _, path = route.partition(" ") if " " in route else ("POST", "", route)
+    assert client.request(method, path, json={}, headers={"Sec-Fetch-Site": "same-site"}).status_code == 403
+    assert client.request(method, path, json={}, headers={"Origin": "https://example.org"}).status_code == 403
+    assert client.request(method, path, headers={"Content-Type": "text/plain"}).status_code == 415
+    headers = {"Origin": "http://testserver", "Sec-Fetch-Site": "same-origin"}
+    body = {"text": "Example"} if path == "/api/item-check" else {}
+    assert client.request(method, path, json=body, headers=headers).status_code not in (404, 405)
 
 
 def test_same_origin_run_requests_need_no_pin(desk):
@@ -332,7 +337,12 @@ def test_wrong_pins_are_throttled_per_client(desk, monkeypatch):
     for _ in range(5):
         assert post(client, "profiles", body, wrong).status_code == 401
     assert post(client, "profiles", body).headers["Retry-After"] == "120"
-    now[0] = 4185  # The last lockout ended at 585.
+    now[0] = 4184  # One second before the penalty from the last lockout expires.
+    for _ in range(5):
+        assert post(client, "profiles", body, wrong).status_code == 401
+    retry = int(post(client, "profiles", body).headers["Retry-After"])
+    assert retry > 60
+    now[0] += retry + 3600
     for _ in range(5):
         assert post(client, "profiles", body, wrong).status_code == 401
     assert post(client, "profiles", body).headers["Retry-After"] == "60"

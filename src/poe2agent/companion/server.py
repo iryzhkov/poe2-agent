@@ -609,7 +609,7 @@ def create_app(companion: Companion | None = None) -> Starlette:
         return JSONResponse(companion.state())
 
     async def copy_vendor(request: Request) -> Response:
-        # Require JSON so a cross-origin form cannot trigger a desktop clipboard write.
+        # The shared middleware enforces JSON for writes.
         body = await _body(request)
         search = companion.current_vendor_search()
         if search is None:
@@ -630,7 +630,7 @@ def create_app(companion: Companion | None = None) -> Starlette:
         {"preset": "caster"} or {"reset": true} saves the class's picks, then answers the same view;
         the page gets the new searches and, with vendor.auto_copy, the first is copied again."""
         if request.method == "POST":
-            # Require JSON so a cross-origin form cannot change the picks or write the clipboard.
+            # The shared middleware enforces JSON for writes.
             body = await _body(request)
             try:
                 if body.get("reset") is True:
@@ -657,7 +657,7 @@ def create_app(companion: Companion | None = None) -> Starlette:
         """Check the item the player copied with Ctrl+C: {} reads the game's clipboard, and
         {"text": "..."} checks pasted item text instead (for tests, or when xclip fails). The
         clipboard is read only here, when the player taps; nothing is sent to the game."""
-        # Require JSON so a cross-origin form cannot trigger a clipboard read.
+        # The shared middleware enforces JSON for writes.
         body = await _body(request)
         text = body.get("text")
         if text is not None:
@@ -1044,7 +1044,7 @@ def create_app(companion: Companion | None = None) -> Starlette:
             return JSONResponse({"error": str(exc)}, status_code=400)
 
     async def stash_action(request: Request) -> Response:
-        # Require JSON so a cross-origin form cannot trigger a clipboard write or a settings change.
+        # The shared middleware enforces JSON for writes.
         body = await _body(request)
         action = request.path_params["action"]
         try:
