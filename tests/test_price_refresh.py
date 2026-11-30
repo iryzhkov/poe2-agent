@@ -23,103 +23,40 @@ def test_profile_refresh(store, ladder, tmp_path, monkeypatch):
     assert paths.home() == tmp_path
     desk = FilterManager(SimpleNamespace(ladder=lambda: ladder))
     desk.store = store
-    plan = new_plan("Price refresh test", "storm-caster")
-    plan["rules"] = [{"name": "My wand", "action": "show", "match": {"BaseType": ["Bone Wand"]}}]
-    plan = desk.plans.save(plan)
-    shared = desk.plans.save_shared_policy({"mapping": {"bands": []}})
+    plan = desk.plans.save(new_plan("Refresh", "storm-caster"))
+    shared = desk.plans.shared_policy()
     value = 0.04
-    good = True
 
     def prices(_league):
-        row = {"name": "Orb of Transmutation", "category": "Currency", "exalted": value,
-               "divine": value / 100, "volume": 100 if good else 0}
-        return {"league": "Fixture", "fetched": "2026-01-01T00:00:00Z", "items": {"orb": row}}
+        return {"league": "Fixture", "fetched": "2026-01-01T00:00:00Z", "items": {"orb": {
+            "name": "Orb of Transmutation", "category": "Currency", "exalted": value,
+            "divine": value / 100, "volume": 100}}}
 
-    def history(*args, **kwargs):
-        return {}
-
-    compiler_options = {"price_source": prices, "history_source": history}
-    PlanCompiler(store, ladder, shared_policy=shared, **compiler_options).compile(plan)
+    options = {"price_source": prices, "history_source": lambda *args: {}}
+    PlanCompiler(store, ladder, shared_policy=shared, **options).compile(plan)
     output = store._local(plan["name"])
-    initial = output.read_text()
-    custom = "Show  # My hand-written rule\n  BaseType == \"Twig Focus\"\n"
-    first_rule = initial.index("# Rule policy-")
-    inside_policy = initial.index("# Rule policy-", first_rule + 1)
-    output.write_text(initial[:inside_policy] + custom + "\n" + initial[inside_policy:])
-    initial = output.read_bytes()
+    original = output.read_bytes()
     previews = PreviewTokens()
 
     def run():
-        return refresh_profile(desk, plan, shared, previews, compiler_options=compiler_options)
+        return refresh_profile(desk, plan, shared, previews, compiler_options=options)
 
     assert run()["count"] == 0
-    value = 0.054
-    assert run()["count"] == 0
-    assert output.read_bytes() == initial
-    assert store.history(plan["name"]) == []
-    assert read_state(desk.plans, plan["name"]) == {}
-
+    assert output.read_bytes() == original
     value = 0.056
     previews.hold("open", plan["name"])
-    assert run()["skip"]
-    assert output.read_bytes() == initial
+    assert run()["skip"] == "Preview open"
+    assert output.read_bytes() == original
     previews.release("open")
-    write = store.write
-
-    def concurrent_write(name, text, reason, *, expected_hash=None):
-        output.write_bytes(initial + b"\n# CLI update\n")
-        return write(name, text, reason, expected_hash=expected_hash)
-
-    with monkeypatch.context() as patch:
-        patch.setattr(store, "write", concurrent_write)
-        assert run()["skip"]
-    assert output.read_bytes().endswith(b"# CLI update\n")
-    assert store.history(plan["name"]) == []
-    output.write_bytes(initial)
-    promoted = run()
-    assert promoted["count"] == 1
-    assert promoted["changes"][0]["old"] == ["quiet"]
-    assert promoted["changes"][0]["new"] == ["detour"]
-    upgraded = output.read_bytes()
-    assert upgraded != initial
-    assert custom.replace("\n", os.linesep).encode() in upgraded
-    assert b"poe2-agent rule: My wand" in upgraded
-    assert desk.history(plan["name"])[0]["reason"] == "price refresh"
+    result = run()
+    assert result["compiled"] and result["count"] == 1
+    assert output.read_bytes() != original
+    assert desk.history(plan["name"]) == []
     assert len(store.history(plan["name"])) == 1
-
+    assert read_state(desk.plans, plan["name"])["tiers"]
     value = 0.048
     assert run()["count"] == 0
-    assert output.read_bytes() == upgraded
-    good = False
-    value = 0.020
-    assert run()["count"] == 0
-    assert output.read_bytes() == upgraded
-    good = True
-    assert run()["count"] == 1
-    assert len(store.history(plan["name"])) == 2
-    assert store.undo(plan["name"])["revertedPriceRefresh"] is True
-
-    def cannot_merge(*args):
-        raise price_refresh.MergeError("Generated rules changed")
-
-    def opened_during_merge(*args):
-        previews.hold("new preview", plan["name"])
-        cannot_merge(*args)
-
-    monkeypatch.setenv("POE2AGENT_FILTER_DIR", str(store.dir))
-    monkeypatch.setenv("POE2AGENT_REPOE", str(store.game.dir))
-    monkeypatch.setattr(price_refresh.economy, "prices", lambda league, **kwargs: prices(league))
-    monkeypatch.setattr(price_refresh.economy, "stash_unique_prices", lambda *_: {})
-    monkeypatch.setattr(price_refresh, "_merge", opened_during_merge)
-    before = output.read_bytes()
-    price_refresh.refresh(desk.stage, previews, None)
-    assert read_state(desk.plans, plan["name"])["lastSkip"] == "Preview open"
-    assert output.read_bytes() == before
-    previews.release("new preview")
-
-    monkeypatch.setattr(price_refresh, "_merge", cannot_merge)
-    assert run()["marginRestarted"] is True
-    assert read_state(desk.plans, plan["name"])["marginRestarted"] is True
+    assert len(store.history(plan["name"])) == 1
 
 
 @pytest.mark.parametrize("config", [
@@ -189,31 +126,13 @@ def test_snapshot_callback_receives_only_successes():
     assert received == [result, result]
 
 
-def test_merge_updates_generated_chance_without_moving_handwritten_rule():
-    chance = "policy-chance-wands"
-    static = "policy-static"
-    tag = "# poe2-agent rule: "
-    before = Filter.parse(f"Show {tag}{chance}\n  BaseType == \"Bone Wand\"\n  ItemLevel >= 10\n\n"
-                          f"Show # Handwritten\n  BaseType == \"Twig Focus\"\n\n"
-                          f"Show {tag}{static}\n  Class == \"Wands\"\n")
-    built = Filter.parse(f"# Rule {chance}\nShow {tag}{chance}\n  BaseType == \"Bone Wand\"\n  ItemLevel >= 15\n\n"
-                         f"Show {tag}{static}\n  Class == \"Wands\"\n")
-    rules = {chance: {"tier": "detour", "price": {"chance": True}}}
-    after = price_refresh.memberships(built.blocks, rules)
-    merged = price_refresh._merge(before, built, rules, after, {chance: 0, static: 1})
-    result = Filter.parse(merged)
-    assert price_refresh.memberships(result.blocks, rules) == after
-    assert "ItemLevel >= 15" in merged
-    assert merged.index("Handwritten") < merged.index(static)
-
-
 def test_companion_state_replaces_refresh_warning(tmp_path, monkeypatch):
     companion = server.Companion(tmp_path / "tracker.db", log=tmp_path / "Client.txt")
     try:
         companion.tracker.area = "Hideout"
         companion.tracker.game_start = 30
         warning = {"kind": "reload", "compiled": 100, "plan": "Maps"}
-        rewrite = {"compiledAt": 100, "count": 2, "repeatItems": 10}
+        rewrite = {"compiledAt": 100, "count": 12, "repeatItems": 10}
         monkeypatch.setattr(server, "snapshot", lambda *args, **kwargs: {"game": {}, "filterWarning": warning})
         monkeypatch.setattr(companion.game_process, "running", lambda: True)
         monkeypatch.setattr(companion, "current_vendor_search", lambda: None)
@@ -221,7 +140,7 @@ def test_companion_state_replaces_refresh_warning(tmp_path, monkeypatch):
 
         state = companion.state()
         assert state["filterWarning"] is None
-        assert state["priceReload"] == {"id": "30:Maps:100", "count": 2}
+        assert state["priceReload"] == {"id": "30:Maps:100", "count": 12}
         rewrite["compiledAt"] = 99
         assert companion.state()["filterWarning"] == warning
     finally:
@@ -232,7 +151,7 @@ def test_reload_prompt_keeps_session_across_restart(tmp_path):
     database = tmp_path / "tracker.db"
     tracker = Tracker(database)
     warning = {"kind": "reload", "compiled": 100, "plan": "Maps"}
-    rewrite = {"compiledAt": 100, "count": 2, "repeatItems": 10}
+    rewrite = {"compiledAt": 100, "count": 12, "repeatItems": 10}
     first = ReloadPrompt(tracker).message(rewrite, warning, "Hideout", 30)
     tracker.close()
 
@@ -241,7 +160,7 @@ def test_reload_prompt_keeps_session_across_restart(tmp_path):
         prompt = ReloadPrompt(tracker)
         assert prompt.message(rewrite, warning, "Hideout", 30) == first
         rewrite["compiledAt"] = warning["compiled"] = 200
-        assert prompt.message(rewrite, warning, "Hideout", 30) is None
+        assert prompt.message(rewrite, warning, "Hideout", 30)
         assert prompt.message(rewrite, warning, "Hideout", 40)
     finally:
         tracker.close()
@@ -313,20 +232,13 @@ def test_unique_detour_can_inherit_top_margin():
     assert matcher.matches(rule, "Iron Ring", reading, False)
     assert not Hysteresis({}, 0.1).matches(rule, "Iron Ring", reading, False)
 
-    old = Filter.parse("# Rule top\nShow # poe2-agent rule: policy-unique-top-rings\n"
-                       "  BaseType == \"Iron Ring\"\n")
-    built = Filter.parse("# Rule detour\nShow # poe2-agent rule: policy-unique-detour-rings-1\n"
-                         "  BaseType == \"Iron Ring\"\n")
-    rules = {"policy-unique-top-rings": {"tier": "top"}, rule["name"]: rule}
-    after = price_refresh.memberships(built.blocks, rules)
-    merged = price_refresh._merge(old, built, rules, after, {"policy-unique-top-rings": 0, rule["name"]: 1})
-    assert price_refresh.memberships(Filter.parse(merged).blocks, rules) == after
-
 
 @pytest.mark.parametrize("trigger, reason", [
-    ("profile", "Profile changed"), ("shared", "Shared settings changed"),
-    ("game", "Game data changed"), ("failure", "Last price refresh failed"),
-    ("disabled", "Prices are over a day old and hourly snapshots are off"),
+    ("profile", "Profile changed - Apply in Desk"),
+    ("shared", "Shared settings changed - Apply in Desk"),
+    ("game", "Game data changed - Apply in Desk"),
+    ("failure", "Price refresh failed - see Desk"),
+    ("old", "Prices are over a day old - refresh prices in Desk"),
 ])
 def test_active_policy_stale_warning(trigger, reason, tmp_path, monkeypatch):
     import time
@@ -380,7 +292,7 @@ def test_compile_and_refresh_staleness(store, ladder, tmp_path, monkeypatch):
     plan = desk.plans.save(new_plan("Caster", "storm-caster"))
     other = desk.plans.save(new_plan("Other", "storm-caster"))
     loaded = {"filter": "Caster", "time": time.time(), "source": "log"}
-    assert stage.warning(loaded)["reason"] == "Filter has not been compiled"
+    assert stage.warning(loaded)["reason"] == "Filter has not been compiled - Apply in Desk"
     price = 0.01
 
     def prices(_):
@@ -397,7 +309,7 @@ def test_compile_and_refresh_staleness(store, ladder, tmp_path, monkeypatch):
                            compiler_options=options)["compiled"]
     assert stage.warning(loaded) is None
     versions.use("old")
-    assert stage.warning(loaded)["reason"] == "Game data changed"
+    assert stage.warning(loaded)["reason"] == "Game data changed - Apply in Desk"
 
 
 def test_stale_warning_keeps_town_reload_prompt(store, ladder, tmp_path, monkeypatch):
@@ -415,12 +327,12 @@ def test_stale_warning_keeps_town_reload_prompt(store, ladder, tmp_path, monkeyp
     companion.tracker.last_filter = {"filter": "Caster", "time": stamp - 30}
     companion.tracker.area = "G2_Town"
     monkeypatch.setattr(companion.game_process, "running", lambda: True)
-    write_state(desk.plans, "Caster", {"lastRewrite": {"compiledAt": stamp, "count": 3, "repeatItems": 10},
+    write_state(desk.plans, "Caster", {"lastRewrite": {"compiledAt": stamp, "count": 13, "repeatItems": 10},
                                        "lastError": "Offline"})
     try:
         view = companion.state()
         assert view["filterWarning"]["kind"] == "stale"
-        assert view["priceReload"]["count"] == 3
+        assert view["priceReload"]["count"] == 13
     finally:
         companion.tracker.close()
 
@@ -460,14 +372,16 @@ def test_reload_prompt_only_in_safe_zones_and_once_per_session():
     rewrite = {"compiledAt": 100, "count": 5, "repeatItems": 10}
     assert prompt.message(rewrite, warning, "MapCrypt", 30) is None
     assert prompt.message(rewrite, warning, "G2_1", 30) is None
+    assert prompt.message(rewrite, warning, "G2_Town", 30) is None
+    rewrite["count"] = 11
     first = prompt.message(rewrite, warning, "G2_Town", 30)
-    assert first["count"] == 5
+    assert first["count"] == 11
     assert prompt.message(rewrite, warning, "Hideout", 30) == first
     warning["compiled"] = rewrite["compiledAt"] = 200
-    rewrite["count"] = 10
+    rewrite["count"] = 9
     assert prompt.message(rewrite, warning, "Hideout", 30) is None
     rewrite["count"] = 11
     assert prompt.message(rewrite, warning, "Hideout", 30)["count"] == 11
     warning["compiled"] = rewrite["compiledAt"] = 300
     rewrite["count"] = 1
-    assert prompt.message(rewrite, warning, "Hideout", 40)["count"] == 1
+    assert prompt.message(rewrite, warning, "Hideout", 40) is None

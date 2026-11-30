@@ -72,18 +72,18 @@ def test_campaign_invariant(store, ladder, game):
         _sample(make("Twig Circlet", rarity="Rare", area_level=65)),
     ]
     expected = [
-        "keep", "keep", "keep", "keep", "keep", "keep", "keep", "keep", "keep", "sell", "keep", "ignore",
+        "keep", "keep", "keep", "keep", "keep", "keep", "keep", "keep", "keep", "keep", "keep", "ignore",
         "keep", "keep", "keep", "sell", "salvage", "salvage", "keep", "sell", "keep",
     ]
     rows = compare_policy(plan, compiler, samples)
     assert [row["verdict"] for row in rows] == expected
     assert all(row["disagreements"] == [] for row in rows), rows
     assert [row["visibility"] for row in rows[:3]] == ["Show", "Show", "Show"]
-    assert [row["filter"]["style"]["SetFontSize"] for row in rows[:3]] == ["26", "42", "45"]
-    assert rows[0]["filter"]["style"]["DisableDropSound"] == ""
+    assert [row["filter"]["style"]["SetFontSize"] for row in rows[:3]] == ["34", "42", "45"]
+    assert rows[0]["tier"] == "on_the_way"
     assert "PlayEffect" not in rows[0]["filter"]["style"]
     assert rows[4]["filter"]["style"]["SetFontSize"] == "26"
-    assert rows[9]["visibility"] == "Minimal" and rows[9]["searchMatches"] == ["sell"]
+    assert rows[9]["visibility"] == "Show" and rows[9]["searchMatches"] == ["keep"]
     assert rows[14]["noOpinion"] == "base-defences"
     assert rows[-1]["tier"] == "quiet"
 
@@ -180,6 +180,7 @@ def test_mapping_bands_and_relative_waystone_floor(store, ladder):
         {"from": 6, "to": 11, "overrides": {"tablets": {"rarities": ["Rare"]}}},
         {"from": 16, "overrides": {"tablets": {"rarities": ["Rare"]}}},
     ]}}}}
+    shared["mapping"]["bands"] = plan["policy"]["overrides"]["mapping"].pop("bands")
     compiler = PlanCompiler(store, ladder, _prices, shared)
     compiled, ranges, _ = compiler.build(plan)
     tablet_normal = [entry for entry in ranges if entry["rule"]["name"].startswith("policy-mapping-tablets-normal-")]
@@ -335,7 +336,7 @@ def test_mapping_fragments_use_their_own_floor(store, ladder, unique_floor, reli
     ({"campaign": {"offhand": ["Wands"]}}, "offhand"),
     ({"campaign": {"defence": [{"allow": ["armour/quantum"]}]}}, "unknown defence"),
     ({"overrides": {"mapping": {"bands": [{"from": 15, "overrides": {}}, {"from": 16, "overrides": {}}]}}}, "without overlap"),
-    ({"overrides": {"mapping": {"waystones": {"min_tier": 14, "relative_to_current": -1}}}}, "exactly one"),
+    ({"overrides": {"mapping": {"waystones": {"min_tier": 14, "relative_to_current": -1}}}}, "overrides are disabled"),
     ({"overrides": {"mapping": {"magic_tiers": [6]}}}, "magic_tiers"),
     ({"overrides": {"mapping": {"keep_search": {"floors": {"waystone-quantity": 9}}}}}, "belongs in shared mapping settings"),
 ])
@@ -387,9 +388,9 @@ def test_confidence_map_bands_and_base_coverage(store, ladder, game):
     ]
     rows = compare_policy(plan, compiler, samples)
     assert [row["tier"] for row in rows] == [
-        "quiet", "quiet", "quiet", "quiet", "quiet", "quiet", "quiet", "quiet", "quiet", "top", "quiet",
+        "on_the_way", "on_the_way", "quiet", "quiet", "quiet", "quiet", "quiet", "quiet", "quiet", "top", "quiet",
     ]
-    assert rows[-1]["decidedByBase"] and rows[-1]["filter"]["style"]["SetFontSize"] == "41"
+    assert not rows[-1]["decidedByBase"] and rows[-1]["tier"] == "quiet"
     assert all(not row["disagreements"] for row in rows), rows
     sources = compiler.compile(plan, write=False)["priceSources"]
     assert sources["Orb of Transmutation"]["source"] == "live"
@@ -464,7 +465,7 @@ def test_relics_and_identified_jewellery(stash_repoe, tmp_path, ladder):
     ]
     rows = compare_policy(plan, compiler, samples)
     assert [row["tier"] for row in rows[:3]] == ["hidden", "detour", "on_the_way"]
-    assert [row["tier"] for row in rows[3:]] == ["quiet", "wanted", "wanted", "quiet", "on_the_way"], rows
+    assert [row["tier"] for row in rows[3:]] == ["on_the_way", "wanted", "wanted", "on_the_way", "on_the_way"], rows
     assert all(not row["disagreements"] for row in rows), rows
 
 
@@ -522,7 +523,7 @@ def test_map_collection_and_crafting_flows(store, ladder, game):
     rows = compare_policy(plan, compiler, [_sample(item) for item in specs])
     assert [row["tier"] for row in rows] == [
         "detour", "on_the_way", "detour", "on_the_way", "detour", "detour", "quiet", "on_the_way", "hidden",
-        "detour", "hidden", "wanted", "quiet", "wanted", "top",
+        "detour", "quiet", "wanted", "quiet", "wanted", "top",
     ]
     for index, flow in ((2, "unidentified"), (11, "reroll"), (13, "crafting")):
         assert flow in rows[index]["searchFlows"], rows[index]

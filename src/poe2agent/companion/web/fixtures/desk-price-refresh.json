@@ -43,10 +43,10 @@
           "compiledAt": 1799999000,
           "selected": true,
           "needsReload": true,
-          "staleReason": "Last price refresh failed",
+          "staleReason": "Price refresh failed - see Desk",
           "priceRefresh": {
             "lastRun": "2026-11-30T13:00:00Z",
-            "lastError": "Generated policy rules changed since the last compile.",
+            "lastError": "The price service could not be reached.",
             "time": "2026-11-30T12:00:00Z",
             "count": 2,
             "changes": [

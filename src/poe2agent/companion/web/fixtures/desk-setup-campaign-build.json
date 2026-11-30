@@ -47,6 +47,8 @@
     "step": 0,
     "info": {
       "profile": null,
+      "baseFilters": {"online:NeverSink": "NeverSink (subscription)", "Campaign base": "Campaign base"},
+      "baseFilter": "online:NeverSink",
       "policy": null,
       "prices": [],
       "shared": {},

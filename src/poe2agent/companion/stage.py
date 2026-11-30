@@ -182,10 +182,10 @@ class FilterStage:
         path = paths.filter_dir() / f"{output or name}.filter" if compiled is not None else None
         reason = stale_input(plans, name, compiled, path)
         if reason:
-            return reason
+            return reason + " - Apply in Desk"
         state = read_state(plans, name) if (_mtime(state_path(plans, name)) or 0) >= compiled else {}
         if state.get("lastError"):
-            return "Last price refresh failed"
+            return "Price refresh failed - see Desk"
         if not economy_snapshots.enabled():
             fetched = state.get("pricesFetched")
             try:
@@ -193,7 +193,7 @@ class FilterStage:
             except (TypeError, ValueError):
                 priced_at = compiled
             if time.time() - priced_at > 86400:
-                return "Prices are over a day old and hourly snapshots are off"
+                return "Prices are over a day old - refresh prices in Desk"
         return None
 
     def __call__(self, filter_name: str | None, area_level: int, *, selected: bool = False) -> dict[str, Any] | None:

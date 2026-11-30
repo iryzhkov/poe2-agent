@@ -55,7 +55,7 @@ def test_campaign_setup_copies_loaded_gear_and_applies_through_guards(desk, monk
     rare = FilterItem("Rings", "Iron Ring", rarity="Rare", area_level=5)
     assert evaluate(compiled, rare)["visibility"] == "Show"
     rare.area_level = 25
-    assert evaluate(compiled, rare)["visibility"] == "Minimal"
+    assert evaluate(compiled, rare)["visibility"] == "Show"
 
     monkeypatch.setattr(companion.filter_stage, "loaded", lambda *_: {"filter": body["newName"], "time": 1})
     options = client.get(API + "setup/campaign").json()

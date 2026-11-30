@@ -26,6 +26,9 @@ def _sample(item):
         lines.append(f"Unidentified (Tier {item.unidentified_tier})")
     if not item.identified and rarity in ("Magic", "Rare"):
         lines.append("Unidentified")
+    if item.identified and item.explicit_mods:
+        lines.extend(["--------", *item.explicit_mods])
+        lines.extend(f'{{ Prefix Modifier "{name}" (Tier: 1) }}' for name in item.explicit_mods)
     return PolicySample(item, lines)
 
 
@@ -100,7 +103,9 @@ def _outcome(row):
     return {
         "visibility": result["visibility"], "tier": row["filterTier"], "style": result["style"], "reason": reason,
         "verdict": row["verdict"], "searchMatches": row["searchMatches"], "noOpinion": row["noOpinion"],
-        "disagreements": row["disagreements"], "decidedByBase": row["decidedByBase"],
+        "disagreements": [{"filter": "Filter disagrees with policy", "search": "Search disagrees with policy",
+                            "mapping-keep": "Mapping keep search matches a hidden item"}.get(code, code)
+                          for code in row["disagreements"]], "decidedByBase": row["decidedByBase"],
         "customOverride": row["customOverride"], "unmatched": result["block"] is None,
         **{key: row[key] for key in ("mappingKeep", "mappingKeepNoOpinion") if key in row},
     }

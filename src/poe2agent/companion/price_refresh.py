@@ -13,7 +13,6 @@ from ..filter_store import PlanCompiler, _check_name
 from ..filters import Filter, FilterError, write_check
 from .filter_manager import FilterManager, _file_hash, _recover_files, _replace
 from .logwatch import is_town
-from .stage import stale_input
 from .filter_preview import checked_output
 
 logger = logging.getLogger(__name__)

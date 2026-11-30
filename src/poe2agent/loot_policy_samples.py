@@ -21,8 +21,10 @@ def generated_samples(compiled, game):
         names = base_line.values if base_line else []
         classes = class_line.values if class_line else []
         candidates = [base for base in game.bases
-                      if (not names or any(n.lower() in base["name"].lower() for n in names))
-                      and (not classes or any(c.lower() in base["itemClass"].lower() for c in classes))]
+                      if (not names or any(n.lower() == base["name"].lower() if base_line.op == "=="
+                                            else n.lower() in base["name"].lower() for n in names))
+                      and (not classes or any(c.lower() == base["itemClass"].lower() if class_line.op == "=="
+                                              else c.lower() in base["itemClass"].lower() for c in classes))]
         base = candidates[0] if candidates else None
         item = FilterItem(base["itemClass"] if base else classes[0] if classes else "Stackable Currency",
                           base["name"] if base else names[0] if names else "Example",
@@ -38,7 +40,7 @@ def generated_samples(compiled, game):
                 index = RARITIES.index(values[0])
                 item.rarity = RARITIES[index + (1 if op == ">" else -1 if op == "<" else 0)]
             elif key == "HasExplicitMod":
-                item.explicit_mods = [value for value in values if not value.isdigit()]
+                item.explicit_mods.extend(value for value in values if not value.isdigit())
         if block_matches(block, item)[0]:
             item.label = block.comment
             yield item

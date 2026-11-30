@@ -109,7 +109,7 @@ def test_preview_apply_history_and_wanted(desk, monkeypatch):
     report = result["profiles"][0]
     assert report["consistency"]["samples"] > 10
     assert report["coverage"]["base"] == "Base"
-    assert report["coverage"]["after"]["decidedByBase"] > 0
+    assert report["coverage"]["after"]["unmatched"] == 0
     assert "Waystone Tier" in report["bands"][1]["label"]
     assert any(row["changed"] for group in report["bands"] for row in group["rows"])
     assert any(row["after"]["style"] for group in report["bands"] for row in group["rows"])

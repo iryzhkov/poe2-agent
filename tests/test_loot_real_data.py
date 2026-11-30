@@ -1,10 +1,14 @@
 """Public poe.ninja exchange snapshot regression, Runes of Aldur."""
 
 import json
+import os
 from pathlib import Path
 
 from poe2agent import economy, loot_policy
-from poe2agent.filter_store import Milestones, PlanCompiler
+from poe2agent.filter_store import Milestones, PlanCompiler, FilterStore, GameItems, new_plan
+from poe2agent.loot_policy_samples import generated_samples
+from poe2agent.companion.filter_preview import _sample
+from poe2agent.loot_policy_search import compare_policy
 from poe2agent.filters import Filter, FilterItem
 from test_filters import game, ladder, store  # noqa: F401
 
@@ -20,7 +24,7 @@ def snapshot():
             name = names[line["id"]]
             items[name] = {"name": name, "category": category, "divine": line["primaryValue"],
                            "exalted": line["primaryValue"] * rate, "volume": line["volumePrimaryValue"]}
-    return {"league": "Runes of Aldur", "items": items}
+    return {"league": "Runes of Aldur", "fetched": "2026-11-30T00:00:00Z", "items": items}
 
 
 def test_real_exchange_confidence(store, ladder):
@@ -44,6 +48,37 @@ def test_real_exchange_confidence(store, ladder):
         decision = loot_policy.policy_decision(rules, item, readings[item.base_type])
         assert decision["tier"] == "quiet"
     print(f"Live fraction: {fraction:.1%}")
+
+
+def test_default_profile_probe(stash_repoe, tmp_path, ladder):
+    game = GameItems(stash_repoe)
+    store = FilterStore(tmp_path, game)
+    compiler = PlanCompiler(store, ladder, price_source=lambda _: snapshot(),
+                            shared_policy=loot_policy.default_shared_policy(),
+                            history_source=lambda *args, **kwargs: {}, unique_source=lambda: [],
+                            stash_price_source=lambda *args: {})
+    plan = new_plan("Real data probe", "storm-caster")
+    built = compiler.build(plan)
+    samples = [_sample(item) for item in generated_samples(built[0], game)]
+    assert len(samples) > 100
+    sampled = {sample.item.label for sample in samples}
+    omitted = [block.comment for block in built[0].blocks if (block.comment or "").startswith("poe2-agent rule: policy-")
+               and block.comment not in sampled]
+    assert not omitted, omitted
+    rows = compare_policy(plan, compiler, samples, built=built)
+    unmatched = sum(row["filter"]["block"] is None and row["areaLevel"] >= 65 for row in rows)
+    no_opinion = sum(bool(row["noOpinion"]) for row in rows)
+    assert unmatched == 0
+    assert no_opinion / len(rows) <= 0.25
+    report = compiler.compile_built(plan, built)
+    if base := os.environ.get("LOOT_PROBE_BASE"):
+        (tmp_path / "NeverSink.filter").write_bytes(Path(base).read_bytes())
+        plan["base"] = "NeverSink"
+        with_base = compiler.build(plan)[0]
+        print(json.dumps({"withNeverSinkBlocks": len(with_base.blocks), "withNeverSinkBytes": len(with_base.render().encode())}))
+    print(json.dumps({"samples": len(rows), "mappingUnmatched": unmatched,
+                      "noOpinion": no_opinion, "warnings": len(report["warnings"]),
+                      "blocks": len(built[0].blocks), "bytes": len(built[0].render().encode())}))
 
 
 def test_exchange_count():
