@@ -2,8 +2,10 @@
 
 The tests cannot rely on a full RePoE export (CI has none), so they read
 tests/fixtures/mapping_repoe.json.gz: the tablet and waystone bases, every tablet modifier (the
-unique-only and the Precursor variants included) and every waystone prefix and suffix. Only the
-fields the compiler reads are kept.
+unique-only and the Precursor variants included) and every waystone prefix and suffix. The searches
+have no item class term, so the proof also needs every other line a stash item can show: the
+modifiers of mapping_mods.STASH_DOMAINS, every base name with its description and directions, and
+every item class. Only the fields the compiler reads are kept.
 
 Run it from the repository root after a game data update:
 
@@ -22,6 +24,11 @@ from pathlib import Path
 CLASSES = {"TowerAugmentation", "Map"}
 MOD_FIELDS = ("domain", "generation_type", "groups", "name", "required_level", "spawn_weights", "stats", "text")
 BASE_FIELDS = ("domain", "item_class", "name", "release_state", "tags", "implicits", "drop_level")
+# Fields of the other stash items' modifiers and bases: the text the proof renders, and names.
+OTHER_MOD_FIELDS = ("domain", "generation_type", "name", "text")
+OTHER_BASE_FIELDS = ("item_class", "name")
+# Must match mapping_mods.STASH_DOMAINS (the test checks it).
+STASH_DOMAINS = ("crafted", "desecrated", "expedition_relic", "flask", "item", "misc", "sanctum_relic")
 OUTPUT = Path(__file__).resolve().parent.parent / "tests" / "fixtures" / "mapping_repoe.json.gz"
 
 
@@ -44,7 +51,17 @@ def excerpt(directory: Path) -> dict:
 
     kept_mods = {key: {field: mod[field] for field in MOD_FIELDS if field in mod}
                  for key, mod in sorted(mods.items()) if wanted(mod)}
-    names = {key: {"name": value.get("name", key)} for key, value in classes.items() if key in CLASSES}
+    for key, mod in sorted(mods.items()):
+        if key not in kept_mods and mod.get("domain") in STASH_DOMAINS:
+            kept_mods[key] = {field: mod[field] for field in OTHER_MOD_FIELDS if field in mod}
+    for key, base in bases.items():
+        if key in kept_bases or not base.get("name"):
+            continue
+        kept_bases[key] = {field: base[field] for field in OTHER_BASE_FIELDS if field in base}
+        text = {field: (base.get("properties") or {}).get(field) for field in ("description", "directions")}
+        if any(text.values()):
+            kept_bases[key]["properties"] = {field: value for field, value in text.items() if value}
+    names = {key: {"name": value.get("name", key)} for key, value in classes.items()}
     return {"mods.json": kept_mods, "base_items.json": dict(sorted(kept_bases.items())),
             "item_classes.json": names}
 

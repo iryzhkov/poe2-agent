@@ -1,15 +1,23 @@
 # The mapping keep search: the tablet and waystone modifiers worth keeping while mapping, compiled by
 # mapping_mods.py into as few stash searches as fit the game's 250-character limit.
 #
-# Every tablet entry names the RePoE modifier IDs it is meant to find and a short fragment of their
-# tooltip text. The compiler proves each fragment against every line a tablet or a waystone can show
-# (rendered from the RePoE templates): it must match a line of each named modifier and no line of any
-# other modifier. match and miss are one tooltip line it must find and one similar line it must not.
-# Tablet modifiers have a single tier, so any roll counts; crafting decides the rest.
+# Every entry is one alternative of the search and can be switched off with enabled: false; the
+# companion and `poe2 search mapping-keep` then pack the rest again. The waystone totals come first,
+# then the tablet entries in this order; each goes into the first search with room for it, so the
+# first search (copied on hideout entry) holds the totals and the top tablet rewards.
 #
-# Waystone entries are property lines of the waystone tooltip (sums of all its modifiers), with the
-# lowest value worth keeping. A stash search reads one line at a time, so it cannot count modifiers or
-# combine Corrupted with a property in an OR. See eight_mods for how 8-modifier waystones are caught.
+# Patterns are golfed: scripts/mapping_golf.py finds the shortest piece of a modifier's text that the
+# proof accepts, and its suggestions are copied here. The search has no item class term, so the proof
+# checks each pattern against every line a stash item can show (rendered from the RePoE templates):
+#   - a tablet pattern matches a line of each modifier it names (mods) and no line of any other
+#     tablet or waystone modifier, equipment, jewel, flask or relic modifier, base name, currency
+#     description, affix name or header line, except the lines listed under also;
+#   - a waystone total matches its own property line exactly from its minimum up, for every value
+#     from 0 to 999, and no other line;
+#   - match and miss are one tooltip line it must find and one similar line it must not.
+# Pieces have at least four characters (two on each side of a space), because a rare item's name is
+# two words the export does not list. \S+ stands for a rolled number with or without its range.
+# Tablet modifiers have a single tier, so any roll counts; crafting decides the rest.
 #
 # Sources for the choice of modifiers (checked 2026-11-29, game 0.5.5):
 #   - maxroll.gg/poe2/resources/rolling-waystones-and-precursor-tablets (tablet and waystone rolling)
@@ -17,203 +25,272 @@
 #   - timesaver.gg/blog/poe2-tablet-prices-which-mods-worth-divines-0-5-5 (tablet mods that sell)
 #   - mmoso.com/news/path-of-exile-2-tablet-value-guide (Expedition and Ritual priorities)
 #   - the owner's request: Breach rares, Hiveblood and Wombgifts; Ritual rerolls and Tribute;
-#     Irradiated waystone quantity; corrupted waystones with 8 modifiers.
+#     Irradiated waystone quantity; corrupted waystones with 8 modifiers; every good waystone total.
+# Sources for the golfing (poe2.re by veiset, github.com/veiset/poe.re): per-line, case-insensitive
+# matching with ^ and $; "<prefix>.*<number>" for waystone properties; the property names a waystone
+# shows; the game dropping a space at the ends of a quoted search.
 
-schema: 1
+schema: 2
 
-# Groups in priority order. card names the search a group goes into: keep is the one copied on
-# hideout entry while mapping, more holds the tablet types that do not fit into it.
+# Tablet groups in priority order.
 groups:
   - id: shared
     label: Any tablet
-    card: keep
     mods:
       - id: waystone-quantity
+        enabled: true
         label: Increased Quantity of Waystones (Irradiated or any tablet; Overseer boss waystones too)
-        fragment: of Waystones
+        pattern: 'of way'
         mods: [TowerMapDroppedMapsIncrease, TowerMapBossWaystoneChance]
         match: 37% increased Quantity of Waystones found in Map
         miss: 15% more Waystones found in Area
       - id: extra-modifiers
+        enabled: true
         label: Map has additional random Modifiers
-        fragment: random Mod
+        # "random Mod" also lit up currency that adds or rerolls random modifiers. The same line on the
+        # Path of Exile 1 Synthesis and Kirac map modifiers is on no Path of Exile 2 item.
+        pattern: 'p has \S+ additional r'
         mods: [TowerMapAdditionalModifier]
+        also: [mod:MapAddsExtraSynthesisMods, mod:MapAddsExtraSynthesisModsCortexReplica, mod:MapGainsRandomZanaMod]
         match: Map has 2 additional random Modifiers
-        miss: Unique Monsters have 1 additional Rare Modifier
+        miss: Area has 2 additional random Modifiers
   - id: breach
     label: Breach
-    card: keep
     mods:
       - id: breach-rares
+        enabled: true
         label: Unstable Breaches spawn additional Rare Monsters when Stabilised
-        fragment: Stabilised
+        pattern: 'rs wh'
         mods: [TowerBreachAdditionalRares, UniqueBreachUnstableAdditionalRares]
         match: Unstable Breaches in Map spawn 2 additional Rare Monsters when Stabilised
         miss: 12% increased Effectiveness of Rare Breach Monsters in Map
       - id: hiveblood
+        enabled: true
         label: Increased Quantity of Hiveblood
-        fragment: Hiveblood
+        pattern: 'vebl'
         mods: [TowerBreachHivebloodQuantity]
         match: 45(30-60)% increased Quantity of Hiveblood found in Map
         miss: Breaches in Map have 10% increased Pack Size
       - id: wombgifts
+        enabled: true
         label: Wombgift quantity, or Wombgifts dropping one level higher
-        fragment: Wombgift
+        # "Wombgift" also lit up the Wombgift items themselves.
+        pattern: '^womb|of wom'
         mods: [TowerBreachWombgiftQuantity, TowerBreachWombgiftLevelChance]
         match: Wombgifts have 20% chance to drop one Level higher in Map
-        miss: Unstable Breaches in Map have 30% increased chance to contain Vruun, Marshal of Xesht
+        miss: Ornate Wombgift
   - id: ritual
     label: Ritual
-    card: keep
     mods:
       - id: ritual-rerolls
+        enabled: true
         label: Extra Favour rerolls, cheaper rerolls or rerolls that cost no Tribute
-        fragment: Rerol
+        # "Rerol" also lit up currency and omens that reroll modifiers.
+        pattern: 'erolli|ll fa|no tr'
         mods: [TowerRitualAdditionalReroll, TowerRitualRerollCostIncrease, TowerRitualChanceForNoCost,
                UniqueRitualUnlimitedRerolls]
         match: Ritual Altars in Map allow rerolling Favours 3 additional times
         miss: Deferring Favours at Ritual Altars in Map costs 25% reduced Tribute
       - id: ritual-tribute
+        enabled: true
         label: Sacrificed Monsters grant increased Tribute
-        fragment: Sacrificed
+        pattern: 'rs sa'
         mods: [TowerRitualTributeIncrease]
         match: Monsters Sacrificed at Ritual Altars in Map grant 30% increased Tribute
         miss: Favours at Ritual Altars in Area costs 12% increased Tribute
       - id: ritual-omens
+        enabled: true
         label: Favours are more likely to be Omens
-        fragment: Omens
+        pattern: 'al fa'
         mods: [TowerRitualOmenChance]
         match: Ritual Favours in Map have 50% increased chance to be Omens
         miss: Revived Monsters from Ritual Altars in Map have 40% increased chance to be Rare
   - id: delirium
     label: Delirium
-    card: more
     mods:
       - id: delirium-splinters
+        enabled: true
         label: More Simulacrum Splinters (or Breach Splinters on a Precursor tablet)
-        fragment: Splinters
+        # "Splinters" also lit up the splinters themselves.
+        pattern: 'by br|ze of'
         mods: [TowerDeliriumMonsterSplinterIncrease, TowerBreachMonsterSplinterIncrease]
         match: 25% increased Stack size of Simulacrum Splinters found in Map
-        miss: Delirium Fog in Map spawns 20% increased Fracturing Mirrors
+        miss: Combine 300 Splinters to create a Simulacrum.
       - id: delirium-bosses
+        enabled: true
         label: Delirium Encounters more likely to spawn Unique Bosses
-        fragment: Unique Bosses
+        pattern: 'wn un'
         mods: [TowerDeliriumBossChance]
         match: Delirium Encounters in Map are 20% more likely to spawn Unique Bosses
         miss: Delirium Monsters in Map have 20% increased Pack Size
       - id: delirium-shards
+        enabled: true
         label: Delirium Fog spawns increased Mirror Shards
-        fragment: Mirror Shards
+        pattern: 'ed mir'
         mods: [TowerDeliriumAdditionalShardsChance]
         match: Delirium Fog in Map spawns 20% increased Mirror Shards
         miss: Delirium Fog in Map spawns 20% increased Fracturing Mirrors
   - id: expedition
     label: Expedition
-    card: more
     mods:
       - id: expedition-remnant
+        enabled: true
         label: An additional Verisium Remnant, or additional Verisium Sentries
-        fragment: nal Verisium
+        pattern: 'itional ve'
         mods: [TowerExpeditionChanceForVerisiumRemnant, TowerExpeditionAdditionalSentinels]
         match: Expeditions have +35% Surpassing chance to contain an additional Verisium Remnant
         miss: Monsters from Verisium Remnants drop 20% increased Verisium
       - id: expedition-logbooks
+        enabled: true
         label: Increased Quantity of Expedition Logbooks
-        fragment: Logbooks
+        # "Logbooks" also lit up Logbooks and their class line; every shorter piece of the line is on
+        # another item too.
+        pattern: 'by runic monsters in'
         mods: [TowerExpeditionLogbookIncrease]
         match: 20% increased Quantity of Expedition Logbooks dropped by Runic Monsters in Map
         miss: Map contains 20% increased number of Runic Monster Markers
       - id: expedition-duplicate
+        enabled: true
         label: Chance to Duplicate Runic Monsters
-        fragment: Duplicate
+        pattern: 'ps ar|te ru'
         mods: [TowerExpeditionChanceForTwinnedElites, UniqueExpeditionTwinnedElites]
         match: Expeditions have +35% Surpassing chance to Duplicate Runic Monsters in Map
         miss: The first 2 unearthed Runic Monsters will be Rare Monsters in Map
   - id: abyss
     label: Abyss
-    card: more
     mods:
       - id: abyss-four
+        enabled: true
         label: Chance to contain four additional Abysses
-        fragment: four add
+        pattern: 'ur ad'
         mods: [TowerAbyss4AdditionalChance]
         match: Map has 30% chance to contain four additional Abysses
         miss: Map contains an additional Abyss
       - id: abyss-rewards
+        enabled: true
         label: Additional Rare Monsters or Desecrated Currency from Abysses
-        fragment: from Abysses
+        pattern: 'ses in map$'
         mods: [TowerAbyssRareMonsterIncrease, TowerAbyssExtraTickets]
         match: 3 additional Rare Monsters are spawned from Abysses in Map
         miss: Abysses in Map spawn 25% increased Monsters
   - id: overseer
     label: Overseer
-    card: more
     mods:
       - id: boss-drops
+        enabled: true
         label: Map Bosses drop more Items, Waystones or Rarity
-        fragment: by Map Bosses
+        pattern: 'ped by ma'
         mods: [TowerMapBossQuantity, TowerMapBossRarity, TowerMapBossWaystoneChance]
         match: 15% increased Quantity of Items dropped by Map Bosses
         miss: Map Bosses grant 60% increased Experience
   - id: temple
     label: Temple
-    card: more
     mods:
       - id: temple-unique
+        enabled: true
         label: Chance to add a Vaal Beacon Unique Monster
-        fragment: Beacon U
+        pattern: 'on un'
         mods: [TowerIncursionBossChance]
         match: 20% chance to add a Vaal Beacon Unique Monster to the Map
         miss: 1 extra pack of Monsters around Vaal Beacons in Map
       - id: temple-crystal
+        enabled: true
         label: Chance to gain an additional Crystal
-        fragment: Crystal
+        # "Crystal" also lit up foci, harvest seeds and other items named after crystals.
+        pattern: 'om va'
         mods: [TowerIncursionTokenChance]
         match: 8% chance to gain an additional Crystal from Vaal Beacons in Map
         miss: 40% increased chance Vaal Beacon Chests are Rare in Map
   - id: shared-more
     label: Any tablet
-    card: more
     mods:
       - id: rare-monsters
+        enabled: true
         label: Increased number of Rare Monsters (or Rare Expedition Monsters)
-        fragment: number of Rare
+        pattern: 'er of rar'
         mods: [TowerRarePackIncrease1, TowerExpeditionRareMonsters]
         match: Map has 30% increased number of Rare Monsters
         miss: Map has 35% increased Magic Monsters
 
-# Waystone tooltip properties (the sum of every modifier's reward), with the lowest value kept. The
-# floors sit near the top tenth of 380 corrupted tier 16 waystones listed on trade in November 2026
-# (Item Rarity 56%, Pack Size 23%, Monster Rarity 62%).
+# Waystone tooltip properties: the sum of every modifier's reward, with the lowest value kept. Each
+# total is a prefix (a piece of the property name and .+ over ": +") and a floor; totals with the same
+# floor share one number pattern. Tune a floor by changing minimum, and the proof checks it again.
+# properties lists every property line a waystone shows, so each total is proven against the others.
+# The floors for Item Rarity, Pack Size and Monster Rarity sit near the top tenth of 380 corrupted
+# tier 16 waystones listed on trade in November 2026 (Item Rarity 56%, Pack Size 23%, Monster Rarity
+# 62%). Magic and Rare Monsters come from the same modifiers as Monster Rarity (the magic and rare
+# pack modifiers, up to 25% each), so they share its floor. Monster Effectiveness makes monsters
+# harder without a reward of its own, and no 0.5.5 waystone modifier adds Item Quantity or
+# Experience, so those three are listed but off.
 waystones:
   label: Waystones
-  card: keep
+  properties: [Revives Available, Pack Size, Monster Effectiveness, Item Rarity, Item Quantity, Monster Rarity,
+               Magic Monsters, Rare Monsters, Waystone Drop Chance, Experience Gained]
   totals:
     - id: item-rarity
+      enabled: true
       label: Item Rarity
-      fragment: m Rarity
+      prefix: 'em R.+'
       minimum: 55
       match: "Item Rarity: +58%"
       miss: "Item Rarity: +54%"
     - id: pack-size
+      enabled: true
       label: Pack Size
-      fragment: k Size
+      prefix: 'Pac.+'
       minimum: 25
       match: "Pack Size: +26%"
       miss: "Pack Size: +24%"
     - id: monster-rarity
+      enabled: true
       label: Monster Rarity
-      fragment: r Rarity
+      prefix: 'r R.+'
       minimum: 60
       match: "Monster Rarity: +62%"
       miss: "Monster Rarity: +59%"
+    - id: waystone-magic-monsters
+      enabled: true
+      label: Magic Monsters
+      prefix: 'c M.+'
+      minimum: 60
+      match: "Magic Monsters: +62%"
+      miss: "Magic Monsters: +59%"
+    - id: waystone-rare-monsters
+      enabled: true
+      label: Rare Monsters
+      prefix: 'e Monsters: \+'
+      minimum: 60
+      match: "Rare Monsters: +62%"
+      miss: "Rare Monsters: +59%"
     - id: drop-chance
+      enabled: true
       label: Waystone Drop Chance
-      fragment: p Chance
+      prefix: 'ayst.+'
       minimum: 105
       eight_mods: true
       match: "Waystone Drop Chance: +115%"
       miss: "Waystone Drop Chance: +100%"
+    - id: monster-effectiveness
+      enabled: false
+      label: Monster Effectiveness
+      prefix: 'r Ef.+'
+      minimum: 60
+      match: "Monster Effectiveness: +64%"
+      miss: "Monster Effectiveness: +59%"
+    - id: item-quantity
+      enabled: false
+      label: Item Quantity
+      prefix: 'tit.+'
+      minimum: 20
+      match: "Item Quantity: +24%"
+      miss: "Item Quantity: +19%"
+    - id: experience
+      enabled: false
+      label: Experience Gained
+      prefix: 'd: \+'
+      minimum: 20
+      match: "Experience Gained: +24%"
+      miss: "Experience Gained: +19%"
 
 # How 8-modifier corrupted waystones are caught. A Vaal Orb can reforge a rare waystone with extra
 # modifiers beyond 3 prefixes and 3 suffixes; nothing on the tooltip names the count, and the stash
@@ -234,9 +311,16 @@ unverified:
       weaker one would be missed, and strong 6- and 7-modifier waystones light up too.
   - id: waystone-property-labels
     text: >-
-      The Pack Size and Monster Rarity property names come from trade listings. Copy a waystone with
-      them in game (poe2 search learn-item) to confirm the tooltip uses the same words.
+      The Pack Size, Monster Rarity, Magic Monsters and Rare Monsters property names come from trade
+      listings and poe2.re. Copy a waystone with them in game (poe2 search learn-item) to confirm the
+      tooltip uses the same words, and whether Magic and Rare Monsters show the same number.
   - id: tablet-tooltip-wording
     text: >-
-      Tablet fragments are proven against the RePoE modifier text of game 0.5.5. A patch that
+      Tablet patterns are proven against the RePoE modifier text of game 0.5.5. A patch that
       rewords a tablet modifier needs the catalogue updated (the proof then fails loudly).
+  - id: rare-names
+    text: >-
+      The short patterns are proven against every modifier, base and currency line, but not
+      against the random two-word names of rare items, which the export does not list. Every tablet
+      pattern has at least four characters to make that unlikely, but a rare waystone whose name
+      contains one would light up.

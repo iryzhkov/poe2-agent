@@ -25,6 +25,9 @@ from . import settings
 # The profile used when neither a command nor the settings choose one (settings key vendor.profile).
 DEFAULT_PROFILE = "sorceress-campaign"
 SEARCH_LIMIT = 250
+# The largest value a placeholder's line can show, so a minimum needs no alternative for longer
+# numbers. Movement speed rolls at most 35% on boots (tests/test_vendor_targets.py checks the data).
+MAXIMUMS = {"movement": 99}
 PROC_ROOT = Path("/proc")
 logger = logging.getLogger(__name__)
 
@@ -60,18 +63,20 @@ def _digit_range(first: int, last: int) -> str:
     return r"\d" if (first, last) == (0, 9) else rf"[{first}-{last}]"
 
 
-def _at_least(minimum: int) -> str:
-    """Match canonical, unpadded integers from minimum through 999.
+def _at_least(minimum: int, maximum: int = 999) -> str:
+    """Match canonical, unpadded integers from minimum through the largest number with as many
+    digits as maximum (999 by default; 99 for a stat that never reaches 100).
 
     Walk the cutoff's digits from right to left. For each position, keep the
     preceding digits, admit a larger digit here, and allow any remaining digits.
     """
-    if not 1 <= minimum <= 999:
-        raise ValueError(f"Vendor minimum must be between 1 and 999, got {minimum}")
+    widest = len(str(maximum))
+    if not 1 <= minimum <= 10 ** widest - 1:
+        raise ValueError(f"Vendor minimum must be between 1 and {10 ** widest - 1}, got {minimum}")
     if minimum == 1:
-        return r"[1-9]\d?\d?"
+        return r"[1-9]" + r"\d?" * (widest - 1)
     if minimum == 10:
-        return r"[1-9]\d\d?"
+        return r"[1-9]\d" + r"\d?" * (widest - 2)
     digits = str(minimum)
     # Trailing zeroes already allow any digit at those positions.
     prefix = digits.rstrip("0")
@@ -82,7 +87,7 @@ def _at_least(minimum: int) -> str:
             alternatives.append(
                 prefix[:index] + _digit_range(first, 9) + r"\d" * (len(digits) - index - 1)
             )
-    for width in range(len(digits) + 1, 4):
+    for width in range(len(digits) + 1, widest + 1):
         alternatives.append(r"[1-9]" + r"\d" * (width - 1))
     return "(" + "|".join(alternatives) + ")" if len(alternatives) > 1 else alternatives[0]
 
@@ -117,9 +122,10 @@ def compile_band(profile: str, config: dict, start: int, upper: int | None) -> V
 
 
 def band_values(band: dict) -> dict[str, str]:
-    """A band's placeholder values: numbers are minimum values; text is inserted as written (for
-    band-specific alternatives)."""
-    return {name: value if isinstance(value, str) else _at_least(value) for name, value in band.items() if name != "level"}
+    """A band's placeholder values: numbers are minimum values (up to the placeholder's MAXIMUMS
+    entry); text is inserted as written (for band-specific alternatives)."""
+    return {name: value if isinstance(value, str) else _at_least(value, MAXIMUMS.get(name, 999))
+            for name, value in band.items() if name != "level"}
 
 
 @cache

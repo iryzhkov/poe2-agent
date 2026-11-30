@@ -219,11 +219,11 @@ wins over a `POE2AGENT_*` environment variable, which wins over the file. Every 
   keep and trash, sell in bands at today's study prices) from one set of rules, proven against the
   game data and split, never cut, to fit the game's search box; the older goal editor stays as
   Custom search (`poe2 search`). [Details](docs/reference.md#bulk-keep-and-sell-searches).
-- **Mapping keep search** (the Stash tab's While mapping card, `poe2 search mapping-keep`): one
-  search, copied on hideout entry while mapping, that highlights the tablets with a reward worth
-  keeping (Breach rares, Hiveblood and Wombgifts, Ritual rerolls and Tribute, waystone quantity,
-  extra modifiers) and waystones with a top property, including most 8-modifier corrupted ones.
-  [Details](docs/reference.md#mapping-keep-search).
+- **Mapping keep search** (the Stash tab's While mapping card, `poe2 search mapping-keep`): a
+  search, copied on hideout entry while mapping, that highlights waystones with a top property
+  (including most 8-modifier corrupted ones) and the tablets with a reward worth keeping, with a
+  second search for the tablet rewards that do not fit. Golfed patterns, proven against every
+  stash line. [Details](docs/reference.md#mapping-keep-search).
 - **Build planning** (`poe2 load`, `tree`, `item`, `gem`, `library`): Path of Building Community's
   PoE2 engine run headless, for what-if questions about the passive tree, items and gems, levelling
   plans checked against the campaign, and gear theorycrafting. Also an MCP server, so an AI agent can

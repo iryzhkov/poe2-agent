@@ -218,7 +218,7 @@ bands = [
   { level = 33, movement = 20 },
   { level = 51, movement = 25 },
 ]
-patterns = ['^{movement}% inc.*mov', '^(stone|thawing) ch']
+patterns = ['^{movement}% inc.*mov', '^thaw|one ch']
 ```
 
 ## Use from an agent (MCP)
@@ -528,6 +528,17 @@ campaign vendor can show (rendered from the RePoE export in
 `tests/fixtures/vendor_repoe.json.gz`, written by `scripts/vendor_fixture.py`).
 The same test checks each target's item classes and first item level against
 the RePoE spawn weights, so a label never promises less than the search finds.
+
+The patterns are golfed: `scripts/vendor_golf.py` tries every piece of the
+wording (with `^` or `$` where it starts or ends the line) and prints the
+shortest one the proof accepts, such as `all spe` for levels to all spell
+skills or `ll pr` for projectile skills. Pieces have at least four characters,
+two on each side of a space, so they are unlikely to sit inside a rare item's
+random name. Movement speed never rolls 100% on one line, so its minimum stops
+at two digits (`vendor.MAXIMUMS`; the test checks the largest roll in the data).
+Every starting set is one search at every band: 22–79 characters for Default
+(the profile's own search is 68–77), 22–93 for Caster, 32–69 for Minion and
+77–112 for Attack. Ticking every target still needs three searches.
 The API is `GET /api/vendor-targets` (the picker) and `POST /api/vendor-targets`
 with `{"picks": [...]}`, `{"preset": "caster"}` or `{"reset": true}`.
 `POST /api/vendor-regex/copy` takes `{"card": n}` to copy the nth search.
@@ -552,31 +563,46 @@ described below, unchanged.
 
 ### Mapping keep search
 
-One stash search for mapping: it highlights every tablet with a reward
+Stash searches for mapping: they highlight every tablet with a reward
 modifier worth keeping and every waystone with a top property, so you can
-craft or reforge the rest. It is the **Stash → Check first → While mapping**
-card and the default goal copied on hideout entry while mapping. The catalogue
-is `src/poe2agent/data/mapping_mods.yaml`; `mapping_mods.py` compiles it and
-proves every fragment against the lines a tablet or a waystone can show
-(rendered from RePoE): a fragment must match a line of each modifier it names
-and no line of any other, and each entry has one line it must find and one it
-must skip.
+craft or reforge the rest. The first is the **Stash → Check first → While
+mapping** card and the default goal copied on hideout entry while mapping. The
+catalogue is `src/poe2agent/data/mapping_mods.yaml`, one entry per modifier or
+waystone property, each with an `enabled` flag. `mapping_mods.py` packs the
+enabled entries into searches of at most 250 characters, first fit in priority
+order (waystone totals, then the tablet groups), so switching one off moves the
+next ones up.
 
-The keep search (237 of 250 characters on game 0.5.5):
+The searches have no item class term, so every pattern is proven against
+every line a stash item can show, rendered from RePoE: a tablet pattern must
+match a line of each modifier it names and no line of any other tablet or
+waystone modifier, equipment, jewel, flask or relic modifier, base or affix
+name, currency description or header line; a waystone total must match its
+property line exactly from its minimum up, for every value from 0 to 999, and
+no other line. Each entry also has one line it must find and one it must skip.
+The patterns are golfed: `scripts/mapping_golf.py` prints the shortest piece
+the proof accepts (at least four characters, two on each side of a space, so
+it is unlikely to sit inside a rare item's random name), such as `vebl` for
+Hiveblood or `of way` for waystone quantity. Waystone totals are a piece of
+the property name, `.+` and the floor, and totals with the same floor share
+one number pattern: `(r R.+|c M.+|e Monsters: \+)([6-9]|\d\d)\d`.
 
-| Group | Kept when the item shows |
+On game 0.5.5 everything needs two searches (246 and 95 characters):
+
+| Search | Kept when the item shows |
 | --- | --- |
-| Any tablet | increased Quantity of Waystones (Irradiated, any tablet, Overseer boss waystones); additional random Modifiers |
-| Breach | additional Rare Monsters when Stabilised; Hiveblood quantity; Wombgift quantity or Wombgifts one level higher |
-| Ritual | extra, cheaper or free Favour rerolls; Sacrificed Monsters grant increased Tribute; Favours more likely to be Omens |
-| Waystones | Item Rarity 55%+, Pack Size 25%+, Monster Rarity 60%+ or Waystone Drop Chance 105%+ |
+| 1 | Waystones: Item Rarity 55%+, Pack Size 25%+, Monster Rarity, Magic Monsters or Rare Monsters 60%+, Waystone Drop Chance 105%+ |
+| 1 | Any tablet: increased Quantity of Waystones; additional random Modifiers |
+| 1 | Breach: additional Rare Monsters when Stabilised; Hiveblood; Wombgift quantity or level |
+| 1 | Ritual: extra, cheaper or free Favour rerolls; Sacrificed Monsters Tribute; Omens |
+| 1 | Delirium: Simulacrum or Breach Splinters; Unique Bosses; Mirror Shards |
+| 2 | Expedition: Verisium Remnants or Sentries; Logbooks; duplicated Runic Monsters |
+| 2 | Abyss: four additional Abysses; Rare Monsters or Desecrated Currency |
+| 2 | Overseer: map boss quantity, rarity and waystones; Temple: Unique Monsters and Crystals; Rare Monsters on any tablet |
 
-The other tablet types do not fit, so a second card (tablets only) keeps
-Delirium splinters, Unique Bosses and Mirror Shards; Expedition Verisium
-Remnants or Sentries, Logbooks and duplicated Runic Monsters; Abyss four
-additional Abysses, Rare Monsters and Desecrated Currency; Overseer map boss
-quantity, rarity and waystones; Temple Vaal Beacon Unique Monsters and
-Crystals; and increased number of Rare Monsters on any tablet.
+Monster Effectiveness, Item Quantity and Experience Gained are in the
+catalogue but off: the first makes monsters harder without a reward of its
+own, and no 0.5.5 waystone modifier adds the other two.
 
 A stash search reads one line at a time: it cannot count modifiers, and it
 cannot require Corrupted in the same OR as a tablet line. Corrupted waystones

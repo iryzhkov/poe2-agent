@@ -10,17 +10,17 @@ sorceress-campaign:
   bands:
     # Starting level, movement speed %, and which skill-level mods count: fire, lightning and
     # all spell skills, and projectile skills at every level (an amulet with projectile levels
-    # is kept for a long time). Skill levels use the poe2.re word endings: fiRE, lightniNG,
-    # aLL Spell Skills, projectILE Skills. life and res are the maximum life and elemental
-    # resistance minimums for players who pick those targets; this profile's own patterns do
-    # not use them.
-    - { level: 1, movement: 10, life: 10, res: 6, skills: '((re|ng|ll) sp|ile s).*ls$' }
-    - { level: 16, movement: 15, life: 30, res: 11, skills: '((re|ng|ll) sp|ile s).*ls$' }
-    - { level: 33, movement: 20, life: 40, res: 16, skills: '((re|ng|ll) sp|ile s).*ls$' }
-    - { level: 51, movement: 25, life: 60, res: 21, skills: '((re|ng|ll) sp|ile s).*ls$' }
+    # is kept for a long time). Skill levels are the vendor targets' golfed patterns (all spell,
+    # fire, lightning and projectile skills), proven like them against every equipment line.
+    # life and res are the maximum life and elemental resistance minimums for players who pick
+    # those targets; this profile's own patterns do not use them.
+    - { level: 1, movement: 10, life: 10, res: 6, skills: 'all spe|re sp.*ls$|ning spel|ll pr' }
+    - { level: 16, movement: 15, life: 30, res: 11, skills: 'all spe|re sp.*ls$|ning spel|ll pr' }
+    - { level: 33, movement: 20, life: 40, res: 16, skills: 'all spe|re sp.*ls$|ning spel|ll pr' }
+    - { level: 51, movement: 25, life: 60, res: 21, skills: 'all spe|re sp.*ls$|ning spel|ll pr' }
   patterns:
     # Movement speed tiers are fixed values.
     - '^{movement}% inc.*mov'
-    # Words are cut short where the rest is unique among item lines.
-    - '^\+\d.* to .*{skills}'
-    - '^(stone|thawing) ch'
+    - '{skills}'
+    # Stone (stun) and Thawing (freeze) charms.
+    - '^thaw|one ch'

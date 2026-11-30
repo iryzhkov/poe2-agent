@@ -224,8 +224,11 @@ function stashCopyButton(card, source, next) {
   </div>`;
 }
 
+// The summary starts with the search's own first characters, so two cards on one screen never
+// show the same line and the player can tell them apart before opening one.
 function stashCode(card) {
-  return `<details class="scard-code"><summary>Show search text <span>${card.regex.length}/250</span></summary>
+  const start = card.regex.length > 22 ? `${card.regex.slice(0, 20)}…` : card.regex;
+  return `<details class="scard-code"><summary>Show ${esc(start)} <span>${card.regex.length}/250</span></summary>
     <code>${esc(card.regex)}</code></details>`;
 }
 

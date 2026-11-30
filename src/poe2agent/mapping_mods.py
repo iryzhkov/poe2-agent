@@ -1,23 +1,30 @@
 """The mapping keep search: one stash search for the tablets and waystones worth keeping.
 
 data/mapping_mods.yaml lists the tablet modifiers that matter per tablet type and the waystone
-property floors. This module compiles them into stash searches (one quoted block of alternatives, so
-any wanted line highlights the item) and proves every fragment against the lines a tablet or a
-waystone can show, rendered from RePoE:
+property floors, each as its own entry that can be switched off with enabled: false. This module
+compiles them into stash searches (one quoted block of alternatives, so any wanted line highlights
+the item) and proves every pattern against the lines a stash item can show, rendered from RePoE:
 
-- a tablet fragment matches a line of each modifier it names and no line of any other modifier;
-- a waystone property pattern matches no modifier line at all;
+- a tablet pattern matches a line of each modifier it names and no line of any other tablet or
+  waystone modifier; the searches have no item class term and read every item in the tab, so it
+  also matches no line of any other stash item: equipment, jewel, flask and relic modifiers, base
+  and affix names, currency descriptions and the header lines, except the lines it lists under also;
+- a waystone property pattern matches its own property line exactly from its minimum up, for every
+  value a waystone can show, and no other property, modifier or stash line;
 - each entry finds its match example and skips its miss example.
 
-The keep card is the search the companion copies on hideout entry while mapping. Groups marked
-card: more go into a second search; a card that does not fit 250 characters is an error, never cut.
+The patterns are golfed (scripts/mapping_golf.py finds the shortest one the proof accepts), so they
+are short fragments rather than whole words; the proof is what makes them safe.
+
+The entries are packed into searches of at most 250 characters, first fit in priority order
+(waystone totals, then the tablet groups), never cut. The first search is the one the companion
+copies on hideout entry while mapping.
 """
 
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from decimal import Decimal
 from functools import cache, lru_cache
 from importlib.resources import files
 from typing import Any
@@ -28,23 +35,36 @@ from . import search_goals as goals, vendor
 
 GOAL = "mapping-keep"
 NAME = "Mapping · keep tablets and waystones"
-# Card key: ID, title, explanation and an optional scope block ANDed with the alternatives (the
-# keep card covers two item classes, so it has none).
-CARDS = {
-    "keep": ("mapping-keep", "Keep · tablets and waystones",
+# The first card (copied on hideout entry) and the ones the rest overflows into: ID, title and
+# explanation. The cards have no item class term: every pattern is proven against every stash line.
+KEEP_CARD = ("mapping-keep", "Keep · tablets and waystones",
              "Highlights tablets with a wanted reward modifier and "
-             "waystones with a top property, including most corrupted waystones with 8 modifiers.", None),
-    "more": ("mapping-more", "Keep · more tablet types",
-             "The Delirium, Expedition, Abyss, Overseer and Temple rewards that do not fit into the first "
-             "search, and Rare Monsters on any tablet.", "^Item Class: Tablet$"),
-}
-# Values for rendering RePoE templates into proof lines: a small and a large roll, with and without
-# the roll range the game may show after a value.
-PROOF_VALUES = ("1", "37", "37(30-40)", "120")
+             "waystones with a top property, including most corrupted waystones with 8 modifiers.")
+MORE_CARD = ("mapping-more", "Keep · more tablet rewards",
+             "The tablet rewards that do not fit into the first search.")
+# Values for rendering RePoE templates into proof lines: small and large rolls, the floors the
+# waystone properties use, and a roll with the range the game may show after a value.
+PROOF_VALUES = ("1", "37", "37(30-40)", "58", "62", "105", "120", "999")
+# Modifier domains whose lines an item in a stash tab can show besides tablets and waystones.
+STASH_DOMAINS = frozenset({"item", "desecrated", "crafted", "flask", "misc", "sanctum_relic", "expedition_relic"})
+# Header and property lines every item or a tablet shows, besides the class line and the base name.
+HEADERS = ("Rarity: Normal", "Rarity: Magic", "Rarity: Rare", "Rarity: Unique", "Rarity: Currency",
+           "Rarity: Gem", "Item Level: 82", "Level: 20", "Requires: Level 65", "Requires: Level 65, 120 Str",
+           "Quality: +20%", "Quality: +20% (augmented)", "Corrupted", "Unidentified", "Mirrored", "Unmodifiable",
+           "9 uses remaining", "Uses Remaining: 9", "Waystone Tier: 16", "Area Level: 82", "Stack Size: 37/40",
+           "Stack Size: 999/5000", "Stack Size: 1,234/5,000", "Sockets: S S S", "Spirit: 100", "Charm Slots: 2",
+           "Limited to: 1", "Radius: Large", "Physical Damage: 37-62", "Elemental Damage: 37-62",
+           "Critical Hit Chance: 5.00%", "Attacks per Second: 1.20", "Reload Time: 0.80", "Armour: 120",
+           "Evasion Rating: 120", "Energy Shield: 58", "Block chance: 25%", "Lasts 4.00 Seconds",
+           "Consumes 10 of 60 Charges on use", "Currently has 60 Charges", "Recovers 120 Life over 3.00 Seconds",
+           "Note: ~price 1 divine", "Gold: 105")
+# Waystone properties stay below this (the test checks it against the sum of the largest rolls), so a
+# floor needs no alternative for four-digit values.
+PROPERTY_LIMIT = 1000
 
 
 class CompileError(ValueError):
-    """The catalogue does not compile or a fragment fails its proof; the message names it."""
+    """The catalogue does not compile or a pattern fails its proof; the message names it."""
 
 
 @cache
@@ -57,7 +77,6 @@ class Entry:
     id: str
     group: str
     group_label: str
-    card: str
     label: str
     pattern: str
     mods: tuple[str, ...]
@@ -65,6 +84,9 @@ class Entry:
     miss: str
     minimum: int | None = None
     eight_mods: bool = False
+    also: tuple[str, ...] = ()
+    prefix: str = ""
+    enabled: bool = True
 
     @property
     def waystone(self) -> bool:
@@ -77,34 +99,80 @@ class Entry:
         return f"{self.group_label}: {self.label}"
 
 
-def total_pattern(fragment: str, minimum: int) -> str:
-    """A waystone property line at or above minimum, as "Item Rarity: +58%"."""
-    return goals._literal(fragment) + r": *\+?" + goals._minimum(Decimal(minimum)) + "%"
+def floor(minimum: int) -> str:
+    """Match an unpadded whole number from minimum up to PROPERTY_LIMIT - 1, read from its first
+    digit, with no % after it: a larger number only has more digits, so a pattern that accepts its
+    first digits accepts it ("(5[5-9]|[6-9]\\d|\\d{3})" for 55)."""
+    if not 1 <= minimum < PROPERTY_LIMIT:
+        raise CompileError(f"Waystone property minimum must be from 1 to {PROPERTY_LIMIT - 1}, got {minimum}")
+    digits = str(minimum)
+    prefix = digits.rstrip("0")
+    parts = []
+    for index in range(len(prefix) - 1, -1, -1):
+        first = int(prefix[index]) + (index != len(prefix) - 1)
+        if first <= 9:
+            parts.append(prefix[:index] + vendor._digit_range(first, 9) + r"\d" * (len(digits) - index - 1))
+    for width in range(len(digits) + 1, len(str(PROPERTY_LIMIT - 1)) + 1):
+        parts.append(r"\d" * width if width < 3 else rf"\d{{{width}}}")
+    plain = goals._or(parts)
+    # All alternatives ending in a digit share it: "([6-9]|\d\d)\d" is two shorter than "([6-9]\d|\d{3})".
+    expanded = [re.sub(r"\\d\{(\d)\}$", lambda m: r"\d" * int(m[1]), part) for part in parts]
+    if len(parts) > 1 and all(part.endswith(r"\d") for part in expanded):
+        factored = goals._or([part[:-2] for part in expanded]) + r"\d"
+        if len(factored) < len(plain):
+            return factored
+    return plain
 
 
-def entries(cat: dict | None = None) -> list[Entry]:
+def total_pattern(prefix: str, minimum: int) -> str:
+    """A waystone property line at or above minimum: the golfed prefix (the end of the property name
+    and a wildcard over ": +") and the floor."""
+    return prefix + floor(minimum)
+
+
+def entries(cat: dict | None = None, enabled_only: bool = True) -> list[Entry]:
+    """The catalogue entries in priority order (waystone totals, then tablet groups);
+    switched-off entries only with enabled_only=False."""
     cat = cat or catalogue()
-    found = []
+    tablets = []
     for group in cat["groups"]:
         for row in group["mods"]:
-            found.append(Entry(row["id"], group["id"], group["label"], group["card"], row["label"],
-                               goals._literal(row["fragment"]), tuple(row["mods"]), row["match"], row["miss"]))
+            pattern = row["pattern"] if "pattern" in row else goals._literal(row["fragment"])
+            tablets.append(Entry(row["id"], group["id"], group["label"], row["label"], pattern, tuple(row["mods"]),
+                                 row["match"], row["miss"], also=tuple(row.get("also", ())),
+                                 enabled=row.get("enabled", True)))
     waystones = cat["waystones"]
-    for row in waystones["totals"]:
-        found.append(Entry(row["id"], "waystones", waystones["label"], waystones["card"], row["label"],
-                           total_pattern(row["fragment"], row["minimum"]), (), row["match"], row["miss"],
-                           row["minimum"], bool(row.get("eight_mods"))))
+    found = [Entry(row["id"], "waystones", waystones["label"], row["label"], total_pattern(row["prefix"], row["minimum"]),
+                   (), row["match"], row["miss"], row["minimum"], bool(row.get("eight_mods")), prefix=row["prefix"],
+                   enabled=row.get("enabled", True))
+             for row in waystones["totals"]] + tablets
     ids = [entry.id for entry in found]
     if len(ids) != len(set(ids)):
         raise CompileError("Mapping catalogue entry IDs must be unique")
-    if unknown := {entry.card for entry in found} - CARDS.keys():
-        raise CompileError(f"Unknown mapping card: {', '.join(sorted(unknown))}")
-    return found
+    labels = set(waystones["properties"])
+    if stray := [entry.label for entry in found if entry.waystone and entry.label not in labels]:
+        raise CompileError(f"Waystone totals not among the properties: {', '.join(stray)}")
+    return [entry for entry in found if entry.enabled or not enabled_only]
 
 
 def _map_tags(data) -> set[str]:
     return {tag for base in data.bases.values() if base.get("item_class") == "Map"
             for tag in base.get("tags", ())} - {"default"}
+
+
+def _waystone_mod(mod: dict, map_tags: set[str]) -> bool:
+    return (mod.get("domain") == "area" and mod.get("generation_type") in ("prefix", "suffix")
+            and any(w["tag"] in map_tags and w["weight"] > 0 for w in mod.get("spawn_weights", ())))
+
+
+def _render(mod: dict) -> set[str]:
+    lines = set()
+    for words, _ in goals._translations(mod):
+        if len(words) == 1:
+            lines.add(words[0])
+        else:
+            lines.update(value.join(words) for value in PROOF_VALUES)
+    return lines
 
 
 @lru_cache(maxsize=4)
@@ -114,25 +182,53 @@ def corpus(data) -> tuple[tuple[str, str], ...]:
     map_tags = _map_tags(data)
     lines = set()
     for mod_id, mod in data.mods.items():
-        tablet = mod.get("domain") == "tablet"
-        waystone = (mod.get("domain") == "area" and mod.get("generation_type") in ("prefix", "suffix")
-                    and any(w["tag"] in map_tags and w["weight"] > 0 for w in mod.get("spawn_weights", ())))
-        if not (tablet or waystone):
-            continue
-        for words, _ in goals._translations(mod):
-            if len(words) == 1:
-                lines.add((words[0], mod_id))
-            else:
-                lines.update((value.join(words), mod_id) for value in PROOF_VALUES)
+        if mod.get("domain") == "tablet" or _waystone_mod(mod, map_tags):
+            lines.update((line, mod_id) for line in _render(mod))
+    return tuple(sorted(lines))
+
+
+@lru_cache(maxsize=4)
+def foreign(data) -> tuple[tuple[str, str], ...]:
+    """Every (line, source) any other item in a stash tab can show: the modifiers of the stash
+    domains, base names, currency descriptions and directions, the item class and header lines, and
+    every waystone property line from 0 to 999. A source starting with "tablet" is a line a tablet
+    itself shows (its base name, affix names, class and header lines)."""
+    map_tags = _map_tags(data)
+    lines = set()
+    for mod_id, mod in data.mods.items():
+        own = mod.get("domain") == "tablet" or _waystone_mod(mod, map_tags)
+        if mod.get("domain") in STASH_DOMAINS and not own:
+            lines.update((line, f"mod:{mod_id}") for line in _render(mod))
+        # A magic item's name carries its prefix and suffix names ("Lucky ... of Testing").
+        if (own or mod.get("domain") in STASH_DOMAINS) and mod.get("name"):
+            lines.add((mod["name"], "tablet:affix" if own else "affix"))
+    tablets = {key for key, value in data.item_classes.items() if key == "TowerAugmentation"}
+    for key, base in data.bases.items():
+        kind = "tablet" if base.get("item_class") in tablets else "base"
+        if base.get("name"):
+            lines.add((base["name"], f"{kind}:{key}"))
+        for field in ("description", "directions"):
+            text = (base.get("properties") or {}).get(field)
+            for line in goals.clean_text(text).splitlines() if text else ():
+                if line.strip():
+                    lines.add((line.strip(), f"{field}:{key}"))
+    for key, value in data.item_classes.items():
+        lines.add(("Item Class: " + value.get("name", key), "tablet:class" if key in tablets else f"class:{key}"))
+    lines.update((text, "tablet:header") for text in HEADERS)
+    for label in catalogue()["waystones"]["properties"]:
+        lines.update((f"{label}: +{value}%", f"property:{label}") for value in range(PROPERTY_LIMIT))
+        lines.update((f"{label}: {value}", f"property:{label}") for value in (0, 1, 37, 58, 105))
     return tuple(sorted(lines))
 
 
 def prove(data, found: list[Entry] | None = None) -> list[dict[str, Any]]:
     """The proof of every entry against the rendered corpus. Raises CompileError on the first entry
-    that matches a line of another modifier, misses one of its own, or fails its examples."""
+    that matches a line of another modifier or stash item, misses one of its own, or fails its
+    examples."""
     lines = corpus(data)
     if not lines:
         raise CompileError("No tablet or waystone modifiers in the game data")
+    others = foreign(data)
     known = {mod_id for _, mod_id in lines}
     proofs = []
     for entry in found or entries():
@@ -144,23 +240,68 @@ def prove(data, found: list[Entry] | None = None) -> list[dict[str, Any]]:
         hits = {mod_id for line, mod_id in lines if pattern.search(line)}
         if stray := hits - set(entry.mods):
             raise CompileError(f"{entry.id}: {entry.pattern!r} also matches {', '.join(sorted(stray))}")
+        own = f"property:{entry.label}" if entry.waystone else None
+        foreign_hits = {source for line, source in others if source != own and pattern.search(line)}
+        if stray := foreign_hits - set(entry.also):
+            raise CompileError(f"{entry.id}: {entry.pattern!r} also matches {', '.join(sorted(stray)[:6])}")
+        if entry.minimum is not None:
+            minimum = entry.minimum
+            wrong = [value for value in range(PROPERTY_LIMIT)
+                     if bool(pattern.search(f"{entry.label}: +{value}%")) != (value >= minimum)]
+            if wrong:
+                raise CompileError(f"{entry.id}: {entry.pattern!r} is wrong for {entry.label} {wrong[:5]}")
         missing = [mod_id for mod_id in entry.mods if mod_id in known and mod_id not in hits]
         absent = [mod_id for mod_id in entry.mods if mod_id not in known]
         if missing:
             raise CompileError(f"{entry.id}: {entry.pattern!r} misses {', '.join(missing)}")
         if absent and len(absent) == len(entry.mods):
             raise CompileError(f"{entry.id}: {', '.join(absent)} not in the game data")
-        proofs.append({"id": entry.id, "pattern": entry.pattern, "mods": sorted(hits), "absent": absent})
+        proofs.append({"id": entry.id, "pattern": entry.pattern, "mods": sorted(hits), "absent": absent,
+                       "also": sorted(foreign_hits)})
     return proofs
 
 
-def _regex(patterns: list[str], scope: str | None = None) -> str:
-    return goals._quote([*([scope] if scope else []), "|".join(patterns)])
+def units(rows: list[Entry]) -> list[tuple[str, list[Entry]]]:
+    """The alternatives in priority order, each with the entries it stands for: tablet patterns as
+    written, and waystone totals with the same floor folded into one, as "(r R.+|c M.+)([6-9]|\\d\\d)\\d".
+    The fold is safe because each prefix is proven on its own with that floor."""
+    found: list[tuple[Any, list[Entry]]] = []
+    floors: dict[int, list[Entry]] = {}
+    for entry in rows:
+        if entry.minimum is None:
+            found.append((entry.pattern, [entry]))
+        elif entry.minimum in floors:
+            floors[entry.minimum].append(entry)
+        else:
+            floors[entry.minimum] = [entry]
+            found.append((entry.minimum, floors[entry.minimum]))
+    return [(goals._or([entry.prefix for entry in group]) + floor(key), group) if isinstance(key, int) else (key, group)
+            for key, group in found]
+
+
+def _regex(patterns: list[str]) -> str:
+    return goals._quote(["|".join(patterns)])
+
+
+def pack(rows: list[Entry]) -> list[list[tuple[str, list[Entry]]]]:
+    """The alternatives split into searches of at most 250 characters: each goes into the first
+    search with room for it, in priority order, so the first search holds the top entries."""
+    cards: list[list[tuple[str, list[Entry]]]] = []
+    for unit in units(rows):
+        if len(_regex([unit[0]])) > vendor.SEARCH_LIMIT:
+            raise CompileError(f"{unit[1][0].id} is too long for a search on its own")
+        for card in cards:
+            if len(_regex([pattern for pattern, _ in card] + [unit[0]])) <= vendor.SEARCH_LIMIT:
+                card.append(unit)
+                break
+        else:
+            cards.append([unit])
+    return cards
 
 
 def compile_cards(data=None) -> dict[str, Any]:
     """The mapping keep cards, proven against data when it is given (the companion passes the active
-    RePoE export; without game data the fragments are used as written and the proofs are skipped)."""
+    RePoE export; without game data the patterns are used as written and the proofs are skipped)."""
     found = entries()
     notes = []
     try:
@@ -170,28 +311,43 @@ def compile_cards(data=None) -> dict[str, Any]:
     if lines:
         prove(data, found)
     else:
-        notes.append("No tablet or waystone game data: the fragments are not proven against a RePoE export.")
+        notes.append("No tablet or waystone game data: the patterns are not proven against a RePoE export.")
     cards = []
-    for key, (card_id, title, explanation, scope) in CARDS.items():
-        rows = [entry for entry in found if entry.card == key]
-        if not rows:
-            continue
-        regex = _regex([entry.pattern for entry in rows], scope)
-        if len(regex) > vendor.SEARCH_LIMIT:
-            raise CompileError(f"{title} is {len(regex)} characters, over the {vendor.SEARCH_LIMIT} limit")
+    for index, units_ in enumerate(pack(found)):
+        card_id, title, explanation = KEEP_CARD if index == 0 else MORE_CARD
+        if index > 1:
+            card_id, title = f"{card_id}-{index + 1}", f"{title} ({index})"
+        regex = _regex([pattern for pattern, _ in units_])
+        rows = [entry for _, group in units_ for entry in group]
         cards.append({
             "id": card_id, "rule": card_id, "intent": "keep", "title": title, "explanation": explanation,
-            "accepts": [entry.describe() for entry in rows],
-            "skips": ["unidentified tablets and waystones (no modifier lines to read)"],
+            "accepts": [entry.describe() for entry in rows], "entries": [entry.id for entry in rows],
+            "skips": ["unidentified tablets and waystones (no modifier lines to read)"] if index == 0 else [],
             "regex": regex, "length": len(regex), "limit": vendor.SEARCH_LIMIT,
             "part": len(cards) + 1, "parts": 0, "partLabel": "", "priority": 1, "stage": "",
             "itemClass": "Tablet", "details": [],
-            "unverified": catalogue().get("unverified", []) if key == "keep" else [],
+            "unverified": catalogue().get("unverified", []) if index == 0 else [],
         })
     for card in cards:
         card["parts"] = len(cards)
         card["partLabel"] = f"Search {card['part']} of {len(cards)}" if len(cards) > 1 else ""
     return {"goal": GOAL, "name": NAME, "cards": cards, "notes": notes, "eightMods": catalogue()["eight_mods"]}
+
+
+def lengths() -> list[dict[str, Any]]:
+    """What each entry costs: its pattern, the search it is packed into and the characters
+    switching it off saves on that search (its pattern and one |; a waystone total folded with
+    others saves its prefix and one |)."""
+    enabled = entries()
+    card_of = {entry.id: index + 1 for index, card in enumerate(pack(enabled)) for _, group in card for entry in group}
+    rows = []
+    for entry in entries(enabled_only=False):
+        shared = sum(1 for other in enabled if other.minimum is not None and other.minimum == entry.minimum) > 1
+        rows.append({"id": entry.id, "enabled": entry.enabled, "pattern": entry.pattern,
+                     "search": card_of.get(entry.id), "length": len(entry.pattern),
+                     "saves": (len(entry.prefix) + 1 if shared and entry.waystone else len(entry.pattern) + 1)
+                     if entry.enabled else 0})
+    return rows
 
 
 def goal_result(data=None) -> dict[str, Any]:

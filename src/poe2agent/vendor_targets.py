@@ -180,7 +180,7 @@ def values(band: dict) -> dict[str, str]:
     found = {}
     for name, table in catalogue()["thresholds"].items():
         steps = [minimum for level, minimum in sorted(table.items()) if level <= band["level"]]
-        found[name] = vendor._at_least(steps[-1] if steps else min(table.values()))
+        found[name] = vendor._at_least(steps[-1] if steps else min(table.values()), vendor.MAXIMUMS.get(name, 999))
     return {**found, **vendor.band_values(band)}
 
 

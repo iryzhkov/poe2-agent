@@ -1,8 +1,12 @@
 """The mapping keep search (mapping_mods.py) against the RePoE tablet and waystone excerpt.
 
 tests/fixtures/mapping_repoe.json.gz comes from scripts/mapping_fixture.py: every tablet modifier and
-every waystone prefix and suffix of game 0.5.5, so the proofs run without a RePoE export.
+every waystone prefix and suffix of game 0.5.5, and the text of every other item a stash tab can
+hold (the searches have no item class term), so the proofs run without a RePoE export.
 """
+
+import re
+import sys
 
 import gzip
 import json
@@ -23,9 +27,11 @@ EXCERPT = Path(__file__).resolve().parent / "fixtures" / "mapping_repoe.json.gz"
 def _write(directory: Path, *excerpts: dict) -> Path:
     directory.mkdir(parents=True, exist_ok=True)
     merged: dict[str, dict] = {}
+    # The first excerpt wins: the mapping excerpt keeps only a few fields of other items.
     for excerpt in excerpts:
         for name, rows in excerpt.items():
-            merged.setdefault(name, {}).update(rows)
+            for key, row in rows.items():
+                merged.setdefault(name, {}).setdefault(key, row)
     for name, rows in merged.items():
         (directory / name).write_text(json.dumps(rows), encoding="utf-8")
     return directory
@@ -62,6 +68,54 @@ def test_every_fragment_is_proven_against_the_tablet_and_waystone_lines(mapping_
     corpus = mapping_mods.corpus(mapping_data)
     assert any(mod_id == "TowerBreachHivebloodQuantity" for _, mod_id in corpus)
     assert any(mod_id.startswith("MapPlayerMaximumResists") for _, mod_id in corpus)
+    # The other stash items are in the proof too: equipment, currency text and Wombgift bases.
+    sources = {source for _, source in mapping_mods.foreign(mapping_data)}
+    assert "mod:IncreasedLife1" in sources and any(source.startswith("description:") for source in sources)
+    assert any(line == "Ornate Wombgift" for line, _ in mapping_mods.foreign(mapping_data))
+
+
+def test_fixture_covers_the_stash_domains():
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+    import mapping_fixture
+
+    assert set(mapping_fixture.STASH_DOMAINS) == mapping_mods.STASH_DOMAINS
+
+
+def test_waystone_properties_stay_below_the_floor_limit(mapping_data):
+    """A floor has no alternative for four-digit values: even eight modifiers with the largest roll
+    of every reward stat stay far below 1000."""
+    tags = mapping_mods._map_tags(mapping_data)
+    largest: dict[str, list[int]] = {}
+    for mod in mapping_data.mods.values():
+        if mapping_mods._waystone_mod(mod, tags):
+            for stat in mod.get("stats", ()):
+                largest.setdefault(stat["id"], []).append(stat["max"])
+    rewards = [stat for stat in largest if stat.endswith("_final_from_map")]
+    assert len(rewards) >= 4
+    for stat in rewards:
+        assert sum(sorted(largest[stat])[-8:]) < mapping_mods.PROPERTY_LIMIT / 2, stat
+
+
+@pytest.mark.parametrize("minimum", [1, 8, 10, 25, 55, 60, 99, 100, 105, 250, 999])
+def test_floor_accepts_exactly_the_values_from_its_minimum(minimum):
+    for prefix in (r"y: \+", "y.+"):
+        pattern = re.compile(prefix + mapping_mods.floor(minimum))
+        wrong = [value for value in range(mapping_mods.PROPERTY_LIMIT)
+                 if bool(pattern.search(f"Item Rarity: +{value}%")) != (value >= minimum)]
+        assert not wrong, (prefix, mapping_mods.floor(minimum), wrong[:5])
+    assert mapping_mods.floor(60) == r"([6-9]|\d\d)\d"
+    assert mapping_mods.floor(55) == r"(5[5-9]|[6-9]\d|\d{3})"
+
+
+def test_tablet_patterns_are_at_least_four_characters():
+    """A rare item's random name could contain a shorter piece ("p g" in "Deep Gloom"). Waystone
+    totals need a number after their prefix, which no name has."""
+    for entry in mapping_mods.entries(enabled_only=False):
+        if entry.waystone:
+            continue
+        for piece in entry.pattern.split("|"):
+            words = re.sub(r"\\S\+|\.\+|[\^$\\]", "", piece)
+            assert len(words) >= 4, (entry.id, piece)
 
 
 @pytest.mark.parametrize("entry", mapping_mods.entries(), ids=lambda entry: entry.id)
@@ -101,6 +155,8 @@ def test_keep_card_highlights_wanted_tablets_and_good_waystones(mapping_data):
         _waystone(16, "Item Rarity: +58%", "Waystone Drop Chance: +90%"),
         _waystone(15, "Pack Size: +26%", "Waystone Drop Chance: +80%", corrupted=False),
         _waystone(16, "Monster Rarity: +62%", "Waystone Drop Chance: +90%"),
+        _waystone(16, "Magic Monsters: +64%", "Waystone Drop Chance: +90%"),
+        _waystone(16, "Rare Monsters: +60%", "Waystone Drop Chance: +90%"),
     ]
     for item in wanted:
         assert search_matches(keep, item), item
@@ -108,18 +164,35 @@ def test_keep_card_highlights_wanted_tablets_and_good_waystones(mapping_data):
         _tablet("Breach", "Breaches in Map have 10% increased Pack Size", "(5-7)% increased Pack Size in Map"),
         _tablet("Ritual", "Deferring Favours at Ritual Altars in Map costs 25% reduced Tribute"),
         _tablet("Irradiated", "Monsters have 12% increased Effectiveness"),
-        _waystone(16, "Item Rarity: +40%", "Pack Size: +14%", "Monster Rarity: +41%", "Waystone Drop Chance: +95%"),
+        _waystone(16, "Item Rarity: +40%", "Pack Size: +14%", "Monster Rarity: +41%", "Waystone Drop Chance: +95%",
+                  "Magic Monsters: +59%", "Rare Monsters: +41%", "Monster Effectiveness: +90%"),
         _waystone(1, "Waystone Drop Chance: +15%", corrupted=False),
     ]
     for item in unwanted:
         assert not search_matches(keep, item), item
         assert not search_matches(more, item), item
 
-    # The second card holds the other tablet types and needs the tablet class line.
+    # The second card holds the tablet rewards that do not fit; neither needs the tablet class line.
     delirium = _tablet("Delirium", "25% increased Stack size of Simulacrum Splinters found in Map")
-    assert search_matches(more, delirium) and not search_matches(keep, delirium)
-    assert search_matches(more, _tablet("Overseer", "15% increased Quantity of Items dropped by Map Bosses"))
-    assert not search_matches(more, ["Item Class: Logbooks", "25% increased Stack size of Simulacrum Splinters"])
+    assert search_matches(keep, delirium)
+    overseer = _tablet("Overseer", "15% increased Quantity of Items dropped by Map Bosses")
+    assert search_matches(more, overseer) and not search_matches(keep, overseer)
+    assert search_matches(more, _tablet("Expedition", "20% increased Quantity of Expedition Logbooks dropped by "
+                                                      "Runic Monsters in Map"))
+    # Items the old whole-word fragments lit up: the Wombgifts, splinters, Logbooks and currency
+    # named in tablet lines.
+    others = [
+        ["Item Class: Wombgifts", "Rarity: Normal", "Ornate Wombgift"],
+        ["Item Class: Stackable Currency", "Rarity: Currency", "Breach Splinter",
+         "Combine 300 Splinters to create a Revelatory Wombgift."],
+        ["Item Class: Expedition Logbooks", "Rarity: Normal", "Expedition Logbook"],
+        ["Item Class: Stackable Currency", "Rarity: Currency", "Orb of Augmentation",
+         "Augments a Magic item with a new random modifier"],
+        ["Item Class: Stackable Currency", "Rarity: Currency", "Chaos Orb",
+         "Removes a random modifier and augments a Rare item with a new random modifier"],
+    ]
+    for item in others:
+        assert not search_matches(keep, item) and not search_matches(more, item), item
 
 
 def test_eight_modifier_waystones_are_found_through_drop_chance():
@@ -133,6 +206,24 @@ def test_eight_modifier_waystones_are_found_through_drop_chance():
         assert not search_matches(keep, [f"Waystone Drop Chance: +{value}%"]), value
     assert "8-modifier" in drop.describe()
     assert any(question["id"] == "eight-mod-proxy" for question in catalogue["unverified"])
+
+
+def test_switching_an_entry_off_packs_the_rest_again(monkeypatch):
+    catalogue = mapping_mods.catalogue()
+    before = mapping_mods.compile_cards()["cards"]
+    rows = {row["id"]: row for row in mapping_mods.lengths()}
+    assert rows["monster-effectiveness"]["enabled"] is False and rows["monster-effectiveness"]["saves"] == 0
+    assert rows["hiveblood"]["search"] == 1 and rows["hiveblood"]["saves"] == len("vebl|")
+    # Folded waystone totals share their floor: switching one off saves its prefix and one |.
+    assert rows["waystone-magic-monsters"]["saves"] == len("c M.+|")
+    groups = [{**group, "mods": [{**row, "enabled": row["id"] != "extra-modifiers"} for row in group["mods"]]}
+              for group in catalogue["groups"]]
+    monkeypatch.setattr(mapping_mods, "catalogue", lambda: {**catalogue, "groups": groups})
+    after = mapping_mods.compile_cards()["cards"]
+    assert "extra-modifiers" in before[0]["entries"] and all("extra-modifiers" not in card["entries"] for card in after)
+    assert sum(card["length"] for card in after) < sum(card["length"] for card in before)
+    # The freed room goes to the next tablet entries in priority order.
+    assert len(after[0]["entries"]) > len(before[0]["entries"]) - 1
 
 
 def test_without_game_data_the_cards_are_unproven_but_identical(mapping_data, tmp_path):

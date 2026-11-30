@@ -36,7 +36,8 @@ def test_search_roll_thresholds(first, last, movement):
     terms = re.findall(r'"([^"]*)"', text)
     search = re.compile(terms[0], re.IGNORECASE).search
     assert search(MOVEMENT.format(movement).swapcase())
-    assert search(MOVEMENT.format(199))
+    # Movement speed never reaches 100% on one line (vendor.MAXIMUMS), so the search stops at 99.
+    assert search(MOVEMENT.format(35)) and search(MOVEMENT.format(99))
     assert not search(MOVEMENT.format(movement - 1))
     assert not search(MOVEMENT.format(1000))
 
@@ -108,6 +109,15 @@ def test_numeric_range(minimum):
     for number in range(1001):
         assert bool(matches(str(number))) == (minimum <= number <= 999)
     assert not matches("099")
+
+
+@pytest.mark.parametrize("minimum", [1, 9, 10, 15, 20, 25, 30, 79, 99])
+def test_numeric_range_below_a_hundred(minimum):
+    matches = re.compile(vendor._at_least(minimum, 99)).fullmatch
+    for number in range(1001):
+        assert bool(matches(str(number))) == (minimum <= number <= 99)
+    with pytest.raises(ValueError, match="between 1 and 99"):
+        vendor._at_least(100, 99)
 
 
 def test_cli_outputs_paste_ready_text(capsys):

@@ -7,7 +7,9 @@
 #   label      what the player reads, with where the mod rolls in classes
 #   classes    every item class (RePoE names) a campaign vendor sells with this mod; the tests check
 #              this against the RePoE spawn weights, so the label never promises less than it finds
-#   pattern    the search alternative; {movement}, {life} and {res} are the level band's minimums
+#   pattern    the search alternative; {movement}, {life} and {res} are the level band's minimums.
+#              Golfed with scripts/vendor_golf.py: the shortest piece (at least four characters)
+#              that matches exactly what exact matches
 #   exact      the full wording the pattern stands for; the tests prove pattern and exact match the
 #              same lines of every item a vendor can sell. # is any number, with or without the roll
 #              range the game shows with advanced descriptions
@@ -124,7 +126,7 @@ targets:
     group: all
     label: Stone and Thawing charms
     classes: [Charms]
-    pattern: '^(stone|thawing) ch'
+    pattern: '^thaw|one ch'
     exact: '^(stone|thawing) charm$'
     example: Thawing Charm
     near_miss: Staunching Charm
@@ -146,7 +148,7 @@ targets:
     group: caster
     label: Level of all spell skills
     classes: [Amulets, Foci, Staves, Wands]
-    pattern: 'all sp.*ls$'
+    pattern: 'all spe'
     exact: '^\+# to level of all spell skills$'
     example: +2 to Level of all Spell Skills
     near_miss: +2 to Level of all Fire Spell Skills
@@ -176,7 +178,7 @@ targets:
     group: caster
     label: Level of lightning spell skills
     classes: [Staves, Wands]
-    pattern: 'ng sp.*ls$'
+    pattern: 'ning spel'
     exact: '^\+# to level of all lightning spell skills$'
     example: +2 to Level of all Lightning Spell Skills
     near_miss: +2 to Level of all Cold Spell Skills
@@ -186,7 +188,7 @@ targets:
     group: caster
     label: Level of chaos spell skills
     classes: [Staves, Wands]
-    pattern: 'os sp.*ls$'
+    pattern: 'os sp'
     exact: '^\+# to level of all chaos spell skills$'
     example: +2 to Level of all Chaos Spell Skills
     near_miss: +2 to Level of all Physical Spell Skills
@@ -196,7 +198,7 @@ targets:
     group: caster
     label: Level of physical spell skills
     classes: [Staves, Wands]
-    pattern: 'al sp.*ls$'
+    pattern: 'all ph'
     exact: '^\+# to level of all physical spell skills$'
     example: +2 to Level of all Physical Spell Skills
     near_miss: +2 to Level of all Chaos Spell Skills
@@ -248,7 +250,7 @@ targets:
     group: minion
     label: Level of minion skills
     classes: [Amulets, Helmets, Sceptres]
-    pattern: 'll min'
+    pattern: 'll mi'
     exact: '^\+# to level of all minion skills$'
     example: +1 to Level of all Minion Skills
     near_miss: +1 to Level of all Spell Skills
@@ -270,7 +272,7 @@ targets:
     group: attack
     label: Level of projectile skills
     classes: [Amulets, Bows, Crossbows, Quivers, Spears]
-    pattern: 'ile sk.*ls$'
+    pattern: 'll pr'
     exact: '^\+# to level of all projectile skills$'
     example: +1 to Level of all Projectile Skills
     near_miss: +1 to Level of all Melee Skills
@@ -280,7 +282,7 @@ targets:
     group: attack
     label: Level of melee skills
     classes: [Amulets, Claws, Daggers, Flails, Gloves, One Hand Axes, One Hand Maces, One Hand Swords, Quarterstaves, Spears, Talismans, Two Hand Axes, Two Hand Maces, Two Hand Swords]
-    pattern: 'ee sk.*ls$'
+    pattern: 'll mel'
     exact: '^\+# to level of all melee skills$'
     example: +1 to Level of all Melee Skills
     near_miss: +1 to Level of all Projectile Skills

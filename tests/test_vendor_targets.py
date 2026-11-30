@@ -143,6 +143,21 @@ def test_presets_leave_noisy_targets_opt_in():
         "spell-all", "spell-fire", "spell-cold", "spell-lightning"}
 
 
+@pytest.mark.parametrize("level", [1, 16, 33, 51, 90])
+def test_every_preset_is_one_search(level):
+    for name, picks in [("default", vendor_targets.default_picks()), *vendor_targets.presets().items()]:
+        found = vendor_targets.compile_picks(level, picks)
+        assert len(found.cards) <= 1 and len(found.regex) <= 125, (name, len(found.regex))
+    assert len(vendor.vendor_regex(level)) <= 80
+
+
+def test_capped_placeholders_cover_every_roll(vendor_data):
+    """vendor.MAXIMUMS leaves longer numbers out of a minimum: no movement speed line rolls that high."""
+    rolls = [stat["max"] for mod in vendor_data.mods.values() for words, _ in goals._translations(mod)
+             if "#".join(words).casefold() == "#% increased movement speed" for stat in mod.get("stats", ())]
+    assert rolls and max(rolls) <= vendor.MAXIMUMS["movement"]
+
+
 def test_default_picks_keep_the_profile_search():
     assert vendor_targets.load_picks("Sorceress") is None
     # In catalogue order, like every list of picks.
