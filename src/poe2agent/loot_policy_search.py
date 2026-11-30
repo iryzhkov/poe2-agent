@@ -8,10 +8,10 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from itertools import product
 
-from . import loot_policy as policy
+from . import loot_policy as policy, mapping_mods
 from .filter_store import GameItems, PlanCompiler, rule_block
 from .filters import Filter, FilterError, FilterItem, RARITIES, condition_holds, evaluate
-from .item_check import search_matches
+from .item_check import search_matches, search_terms
 from .vendor import SEARCH_LIMIT, _at_least
 
 VERDICTS = ("keep", "salvage", "sell")
@@ -356,6 +356,22 @@ class PolicySample:
     price: float | dict | None = None
 
 
+def _mapping_keep_result(sample: PolicySample, cards: list[dict], shown: bool) -> dict:
+    if not sample.lines:
+        return {"mappingKeep": None, "mappingKeepNoOpinion": "missing-item-text"}
+    if sample.item.item_class.lower() == "waystones" and not any(
+        re.fullmatch(r"Waystone (?:\(Tier [1-9]\d*\)|Tier: [1-9]\d*)", line, re.IGNORECASE)
+        for line in sample.lines
+    ):
+        return {"mappingKeep": None, "mappingKeepNoOpinion": "missing-waystone-tier"}
+    matched = any(search_matches(card["regex"], sample.lines) for card in cards)
+    if not matched and shown and sample.item.item_class.lower() == "waystones":
+        # A waystone can clear the filter's floor here but fall below the account-wide guard.
+        if any(search_matches(_quote(search_terms(card["regex"])[:1]), sample.lines) for card in cards):
+            return {"mappingKeep": None, "mappingKeepNoOpinion": "current-map-tier"}
+    return {"mappingKeep": matched, "mappingKeepNoOpinion": None}
+
+
 def compare_policy(plan: dict, compiler: PlanCompiler, samples: Iterable[PolicySample]) -> list[dict]:
     """Return JSON-ready verdict, simulation and search results for each sample."""
     if "policy" not in plan:
@@ -366,6 +382,7 @@ def compare_policy(plan: dict, compiler: PlanCompiler, samples: Iterable[PolicyS
     custom = {entry["rule"]["name"] for entry in ranges if not entry["rule"].get("generated")}
     decisions = policy.decision_blocks(list(generated.values()))
     searches_by_level: dict[int, dict] = {}
+    keep_cards = None
     rows = []
     for sample in samples:
         item = sample.item
@@ -375,12 +392,21 @@ def compare_policy(plan: dict, compiler: PlanCompiler, samples: Iterable[PolicyS
         searches = searches_by_level[area]
         matches, reason = _search_outcome(searches, sample.lines)
         simulation = evaluate(compiled, item) if compiled is not None else None
+        mapping = {}
+        if area >= policy.MAPS_AREA_LEVEL and (item.item_class.lower() == "waystones"
+                                               or "tablet" in item.item_class.lower()):
+            if keep_cards is None:
+                keep_cards = mapping_mods.compile_cards(shared=compiler.shared_policy(), profiles=[plan])["cards"]
+            mapping = _mapping_keep_result(sample, keep_cards, bool(simulation and simulation["shown"]))
+        keep_conflict = (mapping.get("mappingKeep") is True and simulation is not None
+                         and simulation["visibility"] == "Hide")
         expected = policy.policy_decision(decisions, item, sample.price, reading_for=compiler.reading_for)
         if expected is None:
             rows.append({
                 "item": item.name, "areaLevel": area, "verdict": None, "visibility": None,
                 "filter": simulation, "filterVerdict": None, "searchMatches": matches,
-                "noOpinion": reason or "base-filter", "customOverride": False, "disagreements": [],
+                "noOpinion": reason or "base-filter", "customOverride": False,
+                "disagreements": ["mapping-keep"] if keep_conflict else [], **mapping,
                 "decidedByBase": bool(simulation and simulation["block"] is not None
                                       and simulation["block"] >= compiler.policy_block_count), "tier": None,
             })
@@ -388,7 +414,7 @@ def compare_policy(plan: dict, compiler: PlanCompiler, samples: Iterable[PolicyS
         actual_name = (simulation["comment"] or "").removeprefix("poe2-agent rule: ")
         actual = generated.get(actual_name)
         visibility = expected["action"].capitalize()
-        disagreements = []
+        disagreements = ["mapping-keep"] if keep_conflict else []
         custom_override = actual_name in custom
         if not custom_override and (
             actual is None or actual["verdict"] != expected["verdict"] or actual["tier"] != expected["tier"]
@@ -396,13 +422,13 @@ def compare_policy(plan: dict, compiler: PlanCompiler, samples: Iterable[PolicyS
             or any(simulation["style"].get(key) != value for key, value in expected["style"].items())
         ):
             disagreements.append("filter")
-        if reason is None and matches != [expected["verdict"]]:
+        if not mapping and reason is None and matches != [expected["verdict"]]:
             disagreements.append("search")
         rows.append({
             "item": item.name, "areaLevel": area, "verdict": expected["verdict"], "visibility": visibility,
             "filter": simulation, "filterVerdict": actual["verdict"] if actual is not None else None,
             "searchMatches": matches, "noOpinion": reason, "customOverride": custom_override,
-            "disagreements": disagreements, "decidedByBase": False, "tier": expected["tier"],
+            "disagreements": disagreements, "decidedByBase": False, "tier": expected["tier"], **mapping,
             "searchWanted": bool(sample.lines and any(search_matches(card, sample.lines) for card in searches["wanted"])),
             "searchChance": bool(sample.lines and any(search_matches(card, sample.lines) for card in searches["chance"])),
             "searchFlows": [kind for kind, cards in searches["flows"].items()

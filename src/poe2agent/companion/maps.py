@@ -24,6 +24,8 @@ from __future__ import annotations
 import re
 import statistics
 from functools import lru_cache
+from hashlib import sha256
+from os import fstat
 from pathlib import Path
 from typing import Any
 
@@ -555,13 +557,16 @@ def mapping_state(tracker: Any, content: Content, now: float) -> dict[str, Any]:
 
 
 @lru_cache(maxsize=1)
-def _keep_cards() -> tuple[tuple[str, str, int], ...]:
-    """The mapping keep searches' IDs, short names and lengths. How the catalogue packs into cards
-    does not depend on the game data (that only proves the patterns), so the shipped catalogue is
-    enough and the result never changes while the companion runs."""
-    from .. import mapping_mods
+def _keep_cards(path: Path, mtime_ns: int, digest: bytes,
+                profile_stamps: tuple[tuple[str, int], ...]) -> tuple[tuple[str, str, int], ...]:
+    """Cache the card summaries for the current shared settings file."""
+    from .. import mapping_mods, search_goals
+    from ..filter_store import PlanStore
 
-    return tuple((card["id"], card["short"], card["length"]) for card in mapping_mods.compile_cards()["cards"])
+    store = PlanStore(path.parent)
+    compiled = mapping_mods.compile_cards(search_goals.game_data(), shared=store.shared_policy(),
+                                          profiles=store.all())
+    return tuple((card["id"], card["short"], card["length"]) for card in compiled["cards"])
 
 
 def keep_switch(selected_goal: str | None) -> dict[str, Any] | None:
@@ -572,9 +577,21 @@ def keep_switch(selected_goal: str | None) -> dict[str, Any] | None:
     the catalogue does not compile, or fits in one search (then the hideout entry copy is enough and
     the Stash tab copies it again)."""
     from .. import mapping_mods
+    from ..filter_store import PlanStore
 
+    store = PlanStore()
+    path = store.dir / store.SHARED_FILE
     try:
-        cards = _keep_cards()
+        try:
+            with path.open("rb") as settings:
+                stamp = fstat(settings.fileno()).st_mtime_ns
+                digest = sha256(settings.read()).digest()
+        except FileNotFoundError:
+            stamp, digest = 0, b""
+        profile_stamps = tuple(sorted(
+            (profile.name, profile.stat().st_mtime_ns) for profile in path.parent.glob("*.json") if profile != path
+        ))
+        cards = _keep_cards(path, stamp, digest, profile_stamps)
     except (OSError, ValueError):
         return None
     if len(cards) < 2:

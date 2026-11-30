@@ -1,8 +1,9 @@
 # The mapping keep search: the tablet and waystone modifiers worth keeping while mapping, compiled by
 # mapping_mods.py into as few stash searches as fit the game's 250-character limit.
 #
-# Every entry is one alternative of the search and can be switched off with enabled: false; the
-# companion and `poe2 search mapping-keep` then pack the rest again. The waystone totals come first,
+# Every entry supplies an alternative. The shared loot policy can override enabled and minimum
+# by entry ID before the companion and `poe2 search mapping-keep` repack the search.
+# The waystone totals come first,
 # then the tablet entries in this order; each goes into the first search with room for it, so the
 # first search (copied on hideout entry) holds the totals and the top tablet rewards.
 #

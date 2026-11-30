@@ -5,6 +5,7 @@ every waystone prefix and suffix of game 0.5.5, and the text of every other item
 hold (the searches have no item class term), so the proofs run without a RePoE export.
 """
 
+import os
 import re
 import sys
 
@@ -16,7 +17,8 @@ import pytest
 from starlette.testclient import TestClient
 
 from poe2agent import mapping_mods, paths, search_goals, settings, vendor
-from poe2agent.companion import server
+from poe2agent.companion import maps, server
+from poe2agent.filter_store import PlanStore
 from poe2agent.gamedata import GameData
 from poe2agent.item_check import search_matches
 from test_companion import content, make  # noqa: F401 - content is a fixture
@@ -233,6 +235,76 @@ def test_without_game_data_the_cards_are_unproven_but_identical(mapping_data, tm
     assert bare["notes"] and not proven["notes"]
 
 
+def _settings(*, entries=None, floors=None):
+    return {"mapping": {"keep_search": {"entries": entries or {}, "floors": floors or {}}}}
+
+
+def test_shared_settings_can_enable_and_disable_entries(mapping_data):
+    shared = _settings(entries={"hiveblood": False, "waystone-magic-monsters": True})
+    cards = mapping_mods.compile_cards(mapping_data, shared=shared)["cards"]
+    ids = {entry for card in cards for entry in card["entries"]}
+    assert "hiveblood" not in ids
+    assert "waystone-magic-monsters" in ids
+    assert all(card["length"] <= vendor.SEARCH_LIMIT for card in cards)
+
+
+def test_exact_floors_with_two_entries_off(mapping_data):
+    floors = {"item-rarity": 56, "pack-size": 23}
+    shared = _settings(entries={"extra-modifiers": False, "ritual-rerolls": False}, floors=floors)
+    result = mapping_mods.compile_cards(mapping_data, shared=shared)
+    card, = result["cards"]
+    assert card["length"] <= 250
+    assert r"em R.+(5[6-9]|[6-9]\d|\d{3})" in card["regex"]
+    assert result["roundedFloors"] == []
+    for label, minimum in (("Item Rarity", 56), ("Pack Size", 23)):
+        assert search_matches(card["regex"], _waystone(16, f"{label}: +{minimum}%"))
+        assert not search_matches(card["regex"], _waystone(16, f"{label}: +{minimum - 1}%"))
+
+
+def test_rounding_prefers_to_keep_higher_priority_floors_exact(mapping_data):
+    floors = {"item-rarity": 56, "pack-size": 23, "drop-chance": 105}
+    shared = _settings(entries={"extra-modifiers": False, "ritual-rerolls": False}, floors=floors)
+    result = mapping_mods.compile_cards(mapping_data, shared=shared)
+    card, = result["cards"]
+    assert result["roundedFloors"] == [{"id": "drop-chance", "requested": 105, "used": 110}]
+    assert r"em R.+(5[6-9]|[6-9]\d|\d{3})" in card["regex"]
+    assert search_matches(card["regex"], _waystone(16, "Pack Size: +23%"))
+    assert not search_matches(card["regex"], _waystone(16, "Waystone Drop Chance: +109%"))
+    assert search_matches(card["regex"], _waystone(16, "Waystone Drop Chance: +110%"))
+    assert card["length"] <= 250
+
+
+def test_full_search_reports_rounded_floors(mapping_data):
+    shared = _settings(floors={"item-rarity": 59, "pack-size": 29})
+    result = mapping_mods.compile_cards(mapping_data, shared=shared)
+    card, = result["cards"]
+    assert card["length"] <= 250
+    assert result["roundedFloors"] == [
+        {"id": "item-rarity", "requested": 59, "used": 60},
+        {"id": "pack-size", "requested": 29, "used": 30},
+    ]
+    assert result["notes"] == ["item-rarity: rounded 59% up to 60%.", "pack-size: rounded 29% up to 30%."]
+
+
+@pytest.mark.parametrize("shared, message", [
+    (_settings(entries={"unknown": True}), "keep_search.entries.unknown"),
+    (_settings(floors={"pack-size": 1000}), "keep_search.floors.pack-size"),
+])
+def test_invalid_shared_overrides_are_reported(mapping_data, shared, message):
+    with pytest.raises(mapping_mods.CompileError, match=message):
+        mapping_mods.compile_cards(mapping_data, shared=shared)
+
+
+def test_unprovable_override_is_reported(mapping_data, monkeypatch):
+    catalogue = mapping_mods.catalogue()
+    totals = [{**row, "prefix": "r R.+"} if row["id"] == "item-rarity" else row
+              for row in catalogue["waystones"]["totals"]]
+    monkeypatch.setattr(mapping_mods, "catalogue",
+                        lambda: {**catalogue, "waystones": {**catalogue["waystones"], "totals": totals}})
+    with pytest.raises(mapping_mods.CompileError, match="item-rarity"):
+        mapping_mods.compile_cards(mapping_data, shared=_settings(floors={"item-rarity": 56}))
+
+
 def test_mapping_keep_is_the_default_goal(mapping_data, tmp_path):
     store = search_goals.SearchGoals(mapping_data, tmp_path)
     listing = store.listing()
@@ -260,6 +332,30 @@ def mapping_home(scratch_home, monkeypatch, tmp_path):
     settings._cache.clear()
 
 
+def test_keep_switch_refreshes_when_policy_content_changes_with_same_mtime(mapping_home):
+    store = PlanStore()
+    store.dir.mkdir(parents=True, exist_ok=True)
+    path = store.dir / store.SHARED_FILE
+    assert maps.keep_switch(mapping_mods.GOAL) is None
+    path.write_text(json.dumps(_settings(entries={"waystone-rare-monsters": True})))
+    stamp = path.stat()
+    switch = maps.keep_switch(mapping_mods.GOAL)
+    assert switch is not None and len(switch["cards"]) == 2
+    path.write_text(json.dumps(_settings(entries={"waystone-rare-monsters": False})))
+    os.utime(path, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
+    assert maps.keep_switch(mapping_mods.GOAL) is None
+
+
+def test_saved_profile_tier_floor_applies_to_the_account_search(mapping_home):
+    PlanStore().save({"name": "Maps", "policy": {"overrides": {"mapping": {
+        "waystones": {"min_tier": 16},
+    }}}})
+    cards = mapping_mods.compile_cards(search_goals.game_data())["cards"]
+    for tier, kept in ((15, False), (16, True)):
+        assert any(search_matches(card["regex"], _waystone(tier, "Item Rarity: +100%"))
+                   for card in cards) == kept
+
+
 def test_stash_tab_serves_and_copies_the_mapping_cards(mapping_home, content, monkeypatch):
     companion = make(mapping_home, content, [])
     copied = []
@@ -277,3 +373,12 @@ def test_stash_tab_serves_and_copies_the_mapping_cards(mapping_home, content, mo
         client.post("/api/searches/select", json={"goal": "generic-loot"})
         assert client.get("/api/stash/flows").json()["mappingDefault"] is False
         assert client.post("/api/searches/select", json={"goal": "mapping-keep"}).json()["selected"] == "mapping-keep"
+
+        store = PlanStore()
+        store.dir.mkdir(parents=True, exist_ok=True)
+        (store.dir / store.SHARED_FILE).write_text(json.dumps(_settings(entries={"hiveblood": False})))
+        updated, = client.get("/api/stash/flows").json()["mapping"]
+        assert "hiveblood" not in updated["entries"]
+        assert len(updated["regex"]) < len(keep["regex"])
+        assert client.post("/api/stash/copy", json={"source": "mapping", "card": "mapping-keep"}).json()["copied"]
+        assert copied[-1] == updated["regex"]

@@ -502,7 +502,7 @@ filter. Generated rules have `generated: true` in the compile report and are reb
 | `mapping.bands` | Waystone Tier bands | Ordered `from` and optional exclusive `to`, with `overrides`. Area Level is the Waystone Tier plus 64 |
 | `mapping.waystones`, `tablets` | Waystone Tier, tablet rarities | Schema accepts `min_tier` or `relative_to_current` and tablet `rarities` |
 | `mapping.fragments`, `uniques` | Fragment worth, Unique worth | `hide_below` on fragments, `detour_at` on Uniques. Unique detour defaults to 1 Exalted Orb |
-| `mapping.magic_tiers`, `exceptional`, `keep_search` | Unidentified Item Tier, Exceptional, mapping keep search | Mapping magic tiers accept `magic_classes`. Only `keep_search` is validation-only. `keep_search.entries` switches catalogue IDs on or off. `floors` sets property floors |
+| `mapping.magic_tiers`, `exceptional`, `keep_search` | Unidentified Item Tier, Exceptional, mapping keep search | Mapping magic tiers accept `magic_classes`. Shared `keep_search.entries` switches catalogue IDs on or off. `keep_search.floors` sets waystone property floors |
 | `wanted` | Wanted items | One `base`, `class`, `currency` or `unique` per entry, optional `rarity`, `min_item_level`, `to` and `note` |
 | `relics` | Trial of the Sekhemas Relics | `rarities` and `levels` by rarity, with an optional `unique_detour_at` |
 | `jewels.levels` | Magic and Rare Jewels | Magic `on_the_way`, Rare `detour` |
@@ -769,22 +769,33 @@ On game 0.5.5 everything fits in one search of exactly 250 characters:
 | Abyss: four additional Abysses; Rare Monsters or Desecrated Currency |
 | Overseer: map boss quantity, rarity and waystones; Temple: Unique Monsters and Crystals; Rare Monsters on any tablet |
 
-The floors are rounded to cheap number patterns so everything fits: Item
-Rarity 60 shares Monster Rarity's floor, Pack Size 30 and Drop Chance 100
-(any three-digit number, `\d{3}`). Magic Monsters and Rare Monsters (from the
-same modifiers as Monster Rarity) are off to make room;
-switching them on again brings back a second search, and the hideout view then
-shows a switch between the two. Monster Effectiveness, Item Quantity and
-Experience Gained are off too: the first makes monsters harder without a reward
-of its own, and no 0.5.5 waystone modifier adds the other two.
+The CLI, Stash tab and hideout use the same account-wide settings from
+`.loot-policy.json` beside the filter plans. Under `mapping.keep_search`,
+set `entries` to a map of catalogue IDs to true or false and `floors` to
+a map of waystone property IDs to minimum percentages. For example, turn
+off `extra-modifiers` and `ritual-rerolls` to make room for an
+`item-rarity` floor of 56% and a `pack-size` floor of 23%.
+
+The compiler tries the requested thresholds first. If needed to fit one
+search, it tries rounding thresholds upward to a multiple of 10 or 100,
+keeping higher-priority catalogue entries exact where possible. The search
+notes list any changed thresholds. Each resulting card has at most 250
+characters. The hideout shows a card switch when entries require a second
+search.
+
+The stash has no current map tier. A shared absolute or relative waystone
+tier floor excludes waystones below the strictest threshold across shared
+and saved profile tier bands. The consistency report checks for hidden items that
+the keep search would highlight and records no opinion when a sample lacks
+its waystone tier or would meet the filter's floor only in the current map.
 
 A stash search reads one line at a time: it cannot count modifiers, and it
 cannot require Corrupted in the same OR as a tablet line. Corrupted waystones
 with 8 modifiers are caught through Waystone Drop Chance, which every
 modifier adds to: every 8-modifier waystone in a November 2026 trade sample
 had 105% or more, against half of the 7-modifier ones and one in seven
-6-modifier ones (strong waystones worth keeping anyway). The search uses
-100%, a shorter pattern that still catches all of them. Revives Available
+6-modifier ones (strong waystones worth keeping anyway). The default floor of
+100% uses a shorter pattern and still catches all of them. Revives Available
 reads 0 from six modifiers up, so it cannot tell them apart.
 
 ```sh

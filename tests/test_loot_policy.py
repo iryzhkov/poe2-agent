@@ -205,6 +205,41 @@ def test_mapping_bands_and_relative_waystone_floor(store, ladder):
     assert any("keep-search overrides" in warning for warning in report["warnings"])
 
 
+def test_mapping_keep_consistency_with_tier_bands_and_tablets(store, ladder):
+    shared = {"mapping": {
+        "waystones": {"relative_to_current": -2},
+        "bands": [{"from": 15, "overrides": {"waystones": {"min_tier": 15}}}],
+        "tablets": {"rarities": ["Magic"]},
+        "keep_search": {"entries": {"hiveblood": False, "extra-modifiers": False}},
+    }}
+    plan = {"name": "Maps", "policy": {"overrides": {"mapping": {}}}}
+    compiler = PlanCompiler(store, ladder, _prices, shared)
+
+    def stone(tier, *lines, area=80):
+        return PolicySample(FilterItem("Waystones", "Waystone", area_level=area, waystone_tier=tier),
+                            ["Item Class: Waystones", "Rarity: Normal", *lines])
+
+    def tablet(mod):
+        return PolicySample(FilterItem("Tablet", "Breach Tablet", rarity="Magic", area_level=80),
+                            ["Item Class: Tablet", "Rarity: Magic", mod])
+
+    samples = [
+        stone(14, "Waystone (Tier 14)", "Item Rarity: +100%"),
+        stone(15, "Waystone Tier: 15", "Item Rarity: +100%"),
+        stone(15, "Waystone (Tier 15)", "Item Rarity: +1%"),
+        stone(8, "Waystone (Tier 8)", "Item Rarity: +100%", area=74),
+        stone(14, "Item Rarity: +100%"),
+        tablet("Unstable Breaches in Map spawn 2 additional Rare Monsters when Stabilised"),
+        tablet("45% increased Quantity of Hiveblood found in Map"),
+    ]
+    rows = compare_policy(plan, compiler, samples)
+    assert [row["visibility"] for row in rows] == ["Hide", "Show", "Show", "Show", "Hide", "Show", "Show"]
+    assert [row["mappingKeep"] for row in rows] == [False, True, False, None, None, True, False]
+    assert rows[3]["mappingKeepNoOpinion"] == "current-map-tier"
+    assert rows[4]["mappingKeepNoOpinion"] == "missing-waystone-tier"
+    assert not any(row["disagreements"] for row in rows)
+
+
 def test_mapping_currency_stacks_and_single_currency_are_quiet(store, ladder, game):
     plan = new_plan("Stack guard", "storm-caster")
     prices = _prices(None)

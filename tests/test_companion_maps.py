@@ -99,7 +99,7 @@ def test_the_hideout_offers_both_mapping_keep_searches(tmp_path, monkeypatch):
     # A catalogue that needs two searches gets the switch.
     cards = [{"id": "mapping-keep", "short": "Tablets & waystones", "length": 246},
              {"id": "mapping-more", "short": "More rewards", "length": 95}]
-    monkeypatch.setattr(maps, "_keep_cards", lambda: tuple((card["id"], card["short"], card["length"]) for card in cards))
+    monkeypatch.setattr(maps, "_keep_cards", lambda *_: tuple((card["id"], card["short"], card["length"]) for card in cards))
     switch = maps.keep_switch(mapping_mods.GOAL)
     assert switch["auto"] is True, "search 1 is copied on hideout entry while it is the selected goal"
     assert [(c["id"], c["number"], c["label"]) for c in switch["cards"]] == [

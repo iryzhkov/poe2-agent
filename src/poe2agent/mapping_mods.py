@@ -24,22 +24,24 @@ copies on hideout entry while mapping.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from collections.abc import Iterable
+from dataclasses import dataclass, replace
 from functools import cache, lru_cache
 from importlib.resources import files
+from itertools import product
 from typing import Any
 
 import yaml
 
 from . import search_goals as goals, vendor
+from .library import MAX_WAYSTONE_TIER
 
 GOAL = "mapping-keep"
 NAME = "Mapping · keep tablets and waystones"
 # The first card (copied on hideout entry) and the ones the rest overflows into: ID, title and
 # explanation. The cards have no item class term: every pattern is proven against every stash line.
 KEEP_CARD = ("mapping-keep", "Keep · tablets and waystones",
-             "Highlights tablets with a wanted reward modifier and "
-             "waystones with a top property, including most corrupted waystones with 8 modifiers.")
+             "Highlights tablets with a wanted reward modifier and waystones with a wanted property total.")
 MORE_CARD = ("mapping-more", "Keep · more tablet rewards",
              "The tablet rewards that do not fit into the first search.")
 # The cards' names on the hideout's keep search switch, which has room for a few words only.
@@ -97,7 +99,7 @@ class Entry:
     def describe(self) -> str:
         if self.waystone:
             text = f"Waystone {self.label} {self.minimum}%+"
-            return text + " (catches most 8-modifier corrupted waystones)" if self.eight_mods else text
+            return text + " (8-modifier proxy)" if self.eight_mods else text
         return f"{self.group_label}: {self.label}"
 
 
@@ -236,7 +238,7 @@ def prove(data, found: list[Entry] | None = None) -> list[dict[str, Any]]:
     others = foreign(data)
     known = {mod_id for _, mod_id in lines}
     proofs = []
-    for entry in found or entries():
+    for entry in entries() if found is None else found:
         pattern = re.compile(entry.pattern, re.IGNORECASE)
         if not pattern.search(entry.match):
             raise CompileError(f"{entry.id}: does not match its example {entry.match!r}")
@@ -284,19 +286,19 @@ def units(rows: list[Entry]) -> list[tuple[str, list[Entry]]]:
             for key, group in found]
 
 
-def _regex(patterns: list[str]) -> str:
-    return goals._quote(["|".join(patterns)])
+def _regex(patterns: list[str], tier_guard: str | None = None) -> str:
+    return goals._quote(["|".join(patterns)], [tier_guard] if tier_guard else None)
 
 
-def pack(rows: list[Entry]) -> list[list[tuple[str, list[Entry]]]]:
+def pack(rows: list[Entry], tier_guard: str | None = None) -> list[list[tuple[str, list[Entry]]]]:
     """The alternatives split into searches of at most 250 characters: each goes into the first
     search with room for it, in priority order, so the first search holds the top entries."""
     cards: list[list[tuple[str, list[Entry]]]] = []
     for unit in units(rows):
-        if len(_regex([unit[0]])) > vendor.SEARCH_LIMIT:
+        if len(_regex([unit[0]], tier_guard)) > vendor.SEARCH_LIMIT:
             raise CompileError(f"{unit[1][0].id} is too long for a search on its own")
         for card in cards:
-            if len(_regex([pattern for pattern, _ in card] + [unit[0]])) <= vendor.SEARCH_LIMIT:
+            if len(_regex([pattern for pattern, _ in card] + [unit[0]], tier_guard)) <= vendor.SEARCH_LIMIT:
                 card.append(unit)
                 break
         else:
@@ -304,26 +306,112 @@ def pack(rows: list[Entry]) -> list[list[tuple[str, list[Entry]]]]:
     return cards
 
 
-def compile_cards(data=None) -> dict[str, Any]:
-    """The mapping keep cards, proven against data when it is given (the companion passes the active
-    RePoE export; without game data the patterns are used as written and the proofs are skipped)."""
-    found = entries()
-    notes = []
+def _waystone_floor(entry: Entry, minimum: int) -> Entry:
+    return replace(entry, minimum=minimum, pattern=total_pattern(entry.prefix, minimum),
+                   match=f"{entry.label}: +{minimum}%", miss=f"{entry.label}: +{minimum - 1}%")
+
+
+def _tier_guard(shared: dict, profiles: Iterable[dict]) -> str | None:
+    """Exclude tiers that a shared or profile filter can hide in any map band."""
+    from . import loot_policy
+
+    mappings = [loot_policy.effective_policy({"overrides": {"mapping": {}}}, shared)["mapping"]]
+    for plan in profiles:
+        profile = plan.get("policy", {})
+        mapping = profile.get("overrides", {}).get("mapping", {})
+        if "waystones" in mapping or any("waystones" in band["overrides"] for band in mapping.get("bands", [])):
+            mappings.append(loot_policy.effective_policy(profile, shared)["mapping"])
+
+    minimum = 1
+    for mapping in mappings:
+        for tier in range(1, MAX_WAYSTONE_TIER + 1):
+            stones = loot_policy.mapping_settings_at(mapping, tier).get("waystones")
+            if stones:
+                threshold = stones.get("min_tier", min(MAX_WAYSTONE_TIER, tier + stones.get("relative_to_current", 0)))
+                minimum = max(minimum, threshold)
+    if minimum == 1:
+        return None
+    digits = [vendor._digit_range(1, min(9, minimum - 1))]
+    if minimum > 10:
+        digits.append("1" + vendor._digit_range(0, minimum - 11))
+    return rf"^Waystone \(?Tier:? {goals._or(digits)}\)?$"
+
+
+def _fit_floors(found: list[Entry], floors: dict, tier_guard: str | None) -> list[Entry]:
+    """Try exact floors first in catalogue order, then higher, shorter cutoffs."""
+    if len(pack(found, tier_guard)) <= 1 or not floors:
+        return found
+    if len(pack([entry for entry in found if not entry.waystone], tier_guard)) > 1:
+        return found
+
+    choices = []
+    for entry in found:
+        options = [entry]
+        if entry.id in floors:
+            minimum = floors[entry.id]
+            for step in (10, 100):
+                rounded = (minimum + step - 1) // step * step
+                if minimum < rounded < PROPERTY_LIMIT and rounded not in {e.minimum for e in options}:
+                    options.append(_waystone_floor(entry, rounded))
+        choices.append(options)
+    for combination in product(*choices):
+        rows = list(combination)
+        if len(_regex([pattern for pattern, _ in units(rows)], tier_guard)) <= vendor.SEARCH_LIMIT:
+            return rows
+    return found
+
+
+def compile_cards(data=None, *, shared: dict | None = None, profiles: Iterable[dict] = ()) -> dict[str, Any]:
+    """Compile the account's keep searches and prove the emitted patterns against RePoE."""
+    from .filter_store import PlanStore
+    from .filters import FilterError
+
+    try:
+        if shared is None:
+            store = PlanStore()
+            shared = store.shared_policy()
+            profiles = store.all()
+        tier_guard = _tier_guard(shared, profiles)
+    except FilterError as exc:
+        raise CompileError(str(exc)) from exc
+    keep = shared.get("mapping", {}).get("keep_search", {})
+    toggles, floors = keep.get("entries", {}), keep.get("floors", {})
+    found = [entry for entry in entries(enabled_only=False) if toggles.get(entry.id, entry.enabled)]
+    exact = [_waystone_floor(entry, floors[entry.id]) if entry.id in floors else entry for entry in found]
+    found = _fit_floors(exact, floors, tier_guard)
+    rounded = [{"id": requested.id, "requested": requested.minimum, "used": used.minimum}
+               for requested, used in zip(exact, found) if requested.minimum != used.minimum]
+    notes = [f"{row['id']}: rounded {row['requested']}% up to {row['used']}%." for row in rounded]
     try:
         lines = corpus(data) if data is not None else ()
     except OSError:
         lines = ()
     if lines:
-        prove(data, found)
+        prove(data, exact)
+        if rounded:
+            prove(data, found)
     else:
         notes.append("No tablet or waystone game data: the patterns are not proven against a RePoE export.")
+    eight_mods = dict(catalogue()["eight_mods"])
+    drop = next((entry for entry in found if entry.eight_mods), None)
+    eight_mods["minimum"] = drop.minimum if drop else None
+    unverified = []
+    for question in catalogue().get("unverified", []):
+        if question["id"] != "eight-mod-proxy":
+            unverified.append(question)
+        elif drop:
+            unverified.append({**question, "text": (
+                f"The search uses Waystone Drop Chance {drop.minimum}% as a proxy for 8 modifiers. "
+                "The stash search cannot count modifiers. Lower rolls can be missed, and strong "
+                "6- and 7-modifier waystones can light up too."
+            )})
     cards = []
-    for index, units_ in enumerate(pack(found)):
+    for index, units_ in enumerate(pack(found, tier_guard)):
         card_id, title, explanation = KEEP_CARD if index == 0 else MORE_CARD
         short = KEEP_SHORT if index == 0 else MORE_SHORT
         if index > 1:
             card_id, title, short = f"{card_id}-{index + 1}", f"{title} ({index})", f"{short} ({index})"
-        regex = _regex([pattern for pattern, _ in units_])
+        regex = _regex([pattern for pattern, _ in units_], tier_guard)
         rows = [entry for _, group in units_ for entry in group]
         cards.append({
             "id": card_id, "rule": card_id, "intent": "keep", "title": title, "short": short,
@@ -333,12 +421,13 @@ def compile_cards(data=None) -> dict[str, Any]:
             "regex": regex, "length": len(regex), "limit": vendor.SEARCH_LIMIT,
             "part": len(cards) + 1, "parts": 0, "partLabel": "", "priority": 1, "stage": "",
             "itemClass": "Tablet", "details": [],
-            "unverified": catalogue().get("unverified", []) if index == 0 else [],
+            "unverified": unverified if index == 0 else [],
         })
     for card in cards:
         card["parts"] = len(cards)
         card["partLabel"] = f"Search {card['part']} of {len(cards)}" if len(cards) > 1 else ""
-    return {"goal": GOAL, "name": NAME, "cards": cards, "notes": notes, "eightMods": catalogue()["eight_mods"]}
+    return {"goal": GOAL, "name": NAME, "cards": cards, "notes": notes, "roundedFloors": rounded,
+            "eightMods": eight_mods}
 
 
 def lengths() -> list[dict[str, Any]]:
@@ -361,11 +450,15 @@ def goal_result(data=None) -> dict[str, Any]:
     """The keep card as a saved-goal result (search_goals.SearchGoals.compile), with the rest of the
     cards named in the notes."""
     compiled = compile_cards(data)
+    if not compiled["cards"]:
+        raise CompileError("All mapping keep entries are disabled.")
     keep, *more = compiled["cards"]
     notes = [*compiled["notes"], keep["explanation"]]
-    notes += [f"Also in the Stash tab: {card['title']} ({card['length']} characters)." for card in more]
-    notes.append("A stash search cannot count modifiers: Waystone Drop Chance "
-                 f"{compiled['eightMods']['minimum']}%+ stands in for 8-modifier corrupted waystones.")
+    notes += [f"The Stash tab also has {card['title']} ({card['length']} characters)." for card in more]
+    if (minimum := compiled["eightMods"]["minimum"]) is not None:
+        notes.append("A stash search cannot count modifiers. The Waystone Drop Chance floor is "
+                     f"{minimum}% for the 8-modifier proxy.")
     return {"goal": GOAL, "name": NAME, "regex": keep["regex"], "length": keep["length"],
             "limit": vendor.SEARCH_LIMIT, "depth": None, "item_level": None, "notes": notes,
-            "includes": [], "excludes": [], "accepts": keep["accepts"], "cards": compiled["cards"]}
+            "includes": [], "excludes": [], "accepts": keep["accepts"], "cards": compiled["cards"],
+            "roundedFloors": compiled["roundedFloors"]}
