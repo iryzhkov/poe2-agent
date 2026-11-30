@@ -144,9 +144,10 @@ function setupWaystones(wizard, editor) {
 function setupMappingOverrideNote(info, key) {
   const mapping = info.policy?.overrides?.mapping;
   if (!mapping?.[key] && !mapping?.bands?.some(band => band.overrides?.[key])) return "";
-  return '<p class="fm-help">The active profile has a ' + (key === "waystones" ? "Waystone" : "Tablet") +
-    ' override, so its filter can differ from the stash search. <a href="#desk-filters" data-setup-profile-editor="' +
-    esc(info.profile) + '">Open profile editor</a> to remove it.</p>';
+  return '<div><p class="fm-help">The active profile has a ' + (key === "waystones" ? "Waystone" : "Tablet") +
+    ' override, so its filter can differ from the stash search.</p>' +
+    '<a class="fm-profile-editor-link" href="#desk-filters" data-setup-profile-editor="' +
+    esc(info.profile) + '">Open profile editor to remove it</a></div>';
 }
 
 function setupMappingDefaults(wizard, document) {

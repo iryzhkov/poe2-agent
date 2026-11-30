@@ -189,9 +189,10 @@ function setupRebaseMarkup(wizard) {
     (value ? "On" : "Off") : typeof value === "object" ? JSON.stringify(value) : value);
   return '<div class="fm-stack"><h4>Conflicting changes</h4><p>Uncheck any edit you want to drop.</p>' +
     wizard.rebase.changes.map((change, index) => change.conflict ?
-      '<div><label><input type="checkbox" checked data-setup-conflict="' + index + '"> Keep my change to ' +
+      '<div class="fm-setup-conflict"><div class="fm-choices"><label><input type="checkbox" checked data-setup-conflict="' +
+      index + '"> Keep my change to ' +
       esc(change.path.map(part => /^\d+$/.test(part) ? "Entry " + (Number(part) + 1) : filterLabel(part)).join(" / ")) +
-      "</label><p>Draft " + show(change.draft) + "</p><p>Saved " + show(change.current) + "</p></div>" : "").join("") +
+      "</label></div><p>Draft " + show(change.draft) + "</p><p>Saved " + show(change.current) + "</p></div>" : "").join("") +
     '<button type="button" data-setup="finish-rebase">Update draft</button></div>';
 }
 
