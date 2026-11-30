@@ -533,7 +533,7 @@
               "rows": [
                 {
                   "item": "Exalted Orb",
-                  "areaLevel": 75,
+                  "areaLevel": 15,
                   "before": {
                     "visibility": "Show",
                     "tier": "detour",
@@ -635,7 +635,7 @@
               "rows": [
                 {
                   "item": "Exalted Orb",
-                  "areaLevel": 75,
+                  "areaLevel": 80,
                   "before": {
                     "visibility": "Show",
                     "tier": "detour",

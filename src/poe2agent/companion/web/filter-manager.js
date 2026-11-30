@@ -191,7 +191,9 @@ function drawFilterDesk(desk) {
     }
   }
   if (priorView !== desk.view && (desk.view !== "list" || desk.dialog)) {
-    desk.root.closest(".desk-card").scrollIntoView({ block: "start" });
+    const scroller = $("desk");
+    const card = desk.root.closest(".desk-card");
+    scroller.scrollTop += card.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 14;
   }
 }
 
