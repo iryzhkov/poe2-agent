@@ -46,6 +46,14 @@ def test_saved_disabled_overrides_load_with_desk_warning(desk):
     profiles = client.get("/api/filter/profiles").json()
     assert profiles["profiles"][0]["loadWarnings"] == loaded["loadWarnings"]
 
+    # An edit-and-save keeps the migration but never writes the in-memory warnings to the file.
+    loaded["description"] = "edited"
+    store.save(loaded)
+    saved = json.loads(path.read_text())
+    assert "loadWarnings" not in saved
+    assert "waystones" not in saved["policy"]["overrides"]["mapping"]
+    assert "loadWarnings" not in store.get("Legacy")
+
 
 def test_unique_cannot_be_quiet():
     with pytest.raises(FilterError):

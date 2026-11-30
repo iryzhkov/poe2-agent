@@ -757,7 +757,9 @@ class PlanStore:
         self.dir.mkdir(parents=True, exist_ok=True)
         path = self._path(plan["name"])
         temporary = path.with_name(f".{path.name}.tmp")
-        temporary.write_text(json.dumps(plan, indent=2), encoding="utf-8")
+        # loadWarnings describe what _loaded dropped in memory; they are never part of the saved plan.
+        stored = {key: value for key, value in plan.items() if key != "loadWarnings"}
+        temporary.write_text(json.dumps(stored, indent=2), encoding="utf-8")
         os.replace(temporary, path)
         return plan
 
