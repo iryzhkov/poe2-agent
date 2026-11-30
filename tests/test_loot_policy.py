@@ -202,7 +202,7 @@ def test_mapping_bands_and_relative_waystone_floor(store, ladder):
     assert rows[-1]["searchMatches"] == ["keep"]
     assert not any(row["disagreements"] for row in rows)
     report = compiler.compile(plan, write=False)
-    assert any("keep-search overrides" in warning for warning in report["warnings"])
+    assert not any("keep-search overrides" in warning for warning in report["warnings"])
 
 
 def test_mapping_keep_consistency_with_tier_bands_and_tablets(store, ladder):
