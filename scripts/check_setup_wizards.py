@@ -111,7 +111,7 @@ def mapping(page, expect):
     band = setup.locator(".fm-mapping-band").filter(has_text="T14–15 · Area 78–79")
     floor = band.get_by_label("T14–15 currency floor")
     floor.fill("")
-    expect(setup.get_by_text("Enter a floor of 0 or more")).to_be_visible()
+    expect(band.get_by_text("Enter a floor of 0 or more")).to_be_visible()
     setup.get_by_role("button", name="Next").click()
     expect(setup.get_by_role("heading", name="Tier bands and currency")).to_be_visible()
     expect(floor).to_have_value("")

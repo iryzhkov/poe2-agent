@@ -33,15 +33,17 @@ def _sample(item):
     return PolicySample(item, lines)
 
 
-def _sample_bands(before, after, old_shared, new_shared, game, ladder=None):
+def _sample_bands(before, after, old_shared, new_shared, game, ladder=None, *, quick_mapping=False):
     effective = [loot_policy.effective_policy(p.get("policy", {"overrides": {"mapping": {}}}), s)
                  for p, s in ((before, old_shared), (after, new_shared))]
-    boundaries = {1, 6, 11, 16, MAX_WAYSTONE_TIER + 1}
-    for rules in effective:
+    boundaries = {1, MAX_WAYSTONE_TIER + 1}
+    if not quick_mapping:
+        boundaries.update((6, 11, 16))
+    for rules in (new_shared,) if quick_mapping else effective:
         for band in rules.get("mapping", {}).get("bands", []):
             boundaries.update((band["from"], band.get("to", MAX_WAYSTONE_TIER + 1)))
     limits = sorted(n for n in boundaries if n <= MAX_WAYSTONE_TIER + 1)
-    bands = [("Campaign", (5, 15, 50))]
+    bands = [] if quick_mapping else [("Campaign", (5, 15, 50))]
     if ladder is not None:
         interludes = {area.act for area in ladder.campaign if area.key.startswith("P")}
         bands = [("Interludes" if not act["act"] or act["act"] in interludes else f"Act {act['act']}",
@@ -128,6 +130,9 @@ def _mapping_probes(compiled, previous, game, area):
                 continue
             sample = next(generated_samples(Filter(blocks=[block]), game), None)
             if sample:
+                affixes = block.get("HasExplicitMod")
+                if affixes and affixes.values[0].isdigit():
+                    sample.explicit_mods = sample.explicit_mods[:int(affixes.values[0])]
                 probes.append(replace(sample, area_level=area, label=label))
                 break
     return [_sample(replace(probe, area_level=area, item_level=max(probe.item_level, area))) for probe in probes]
@@ -183,7 +188,8 @@ def compile_change(store, ladder, before, after, old_shared, new_shared, *, per_
     first, second = old.build(before), new.build(after)
     full_coverage = not (per_act or quick_mapping)
     report = new.compile_built(after, second, mapping_coverage=full_coverage)
-    bands = list(_sample_bands(before, after, old_shared, new_shared, store.game, ladder if per_act else None))
+    bands = list(_sample_bands(before, after, old_shared, new_shared, store.game,
+                               ladder if per_act else None, quick_mapping=quick_mapping))
     if quick_mapping:
         areas = set()
         for label, group in bands:

@@ -106,6 +106,7 @@ const legacyMappingFields = [
   [["mapping", "tablets", "rarities"], "Tablet rarities"],
   [["mapping", "uniques"], "Unique worth"],
   [["mapping", "fragments"], "Fragment floors"],
+  [["mapping", "currency", "ladder"], "Currency worth ladder"],
   [["chance_bases"], "Chance bases"],
   [["crafting_bases"], "Crafting bases"],
   [["reroll_bases"], "Reroll bases"],
@@ -119,10 +120,15 @@ const legacyMappingFields = [
 function legacyMappingChanges(saved) {
   const labels = legacyMappingFields.filter(([path]) =>
     !setupEqual(filterGet(saved.baseShared, path), filterGet(saved.document, path))).map(([, label]) => label);
-  const fragments = document => (document.mapping?.bands ?? []).filter(band => band.overrides.fragments)
-    .map(band => [band.from, band.to, band.overrides.fragments]);
-  if (!labels.includes("Fragment floors") && !setupEqual(fragments(saved.baseShared), fragments(saved.document))) {
-    labels.push("Fragment floors");
+  const bandValues = (document, path) => (document.mapping?.bands ?? [])
+    .flatMap(band => {
+      const value = filterGet(band.overrides, path);
+      return value === undefined ? [] : [[band.from, band.to, value]];
+    });
+  for (const [path, label] of [[["fragments"], "Fragment floors"], [["currency", "ladder"], "Currency worth ladder"]]) {
+    if (!labels.includes(label) && !setupEqual(bandValues(saved.baseShared, path), bandValues(saved.document, path))) {
+      labels.push(label);
+    }
   }
   return labels;
 }
