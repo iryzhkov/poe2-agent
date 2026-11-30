@@ -35,7 +35,9 @@ def test_profile_refresh(store, ladder, tmp_path, monkeypatch):
     output = store._local(plan["name"])
     initial = output.read_text()
     custom = "Show  # My hand-written rule\n  BaseType == \"Twig Focus\"\n"
-    output.write_text(initial + "\n" + custom)
+    first_rule = initial.index("# Rule policy-")
+    inside_policy = initial.index("# Rule policy-", first_rule + 1)
+    output.write_text(initial[:inside_policy] + custom + "\n" + initial[inside_policy:])
     initial = output.read_bytes()
     previews = PreviewTokens()
 
@@ -54,7 +56,10 @@ def test_profile_refresh(store, ladder, tmp_path, monkeypatch):
     assert run() is None
     assert output.read_bytes() == initial
     previews.release("open")
-    assert run()["count"] == 1
+    promoted = run()
+    assert promoted["count"] == 1
+    assert promoted["changes"][0]["old"] == ["quiet"]
+    assert promoted["changes"][0]["new"] == ["detour"]
     upgraded = output.read_bytes()
     assert upgraded != initial
     assert custom.encode() in upgraded
@@ -79,6 +84,18 @@ def test_fallback_cannot_hide():
     matcher = Hysteresis(previous, 0.1)
     rule = {"name": "floor", "tier": "hidden", "price": {"max": 1, "live_only": True}}
     assert matcher(rule, {"orb": {"name": "orb", "source": "last-good", "exalted": 0.1}}) == []
+
+
+def test_automatic_history_preserves_restorable_versions(tmp_path, monkeypatch):
+    monkeypatch.setenv("POE2AGENT_HOME", str(tmp_path))
+    assert paths.home() == tmp_path
+    desk = FilterManager(None)
+    desk.record("Caster", {"before": True}, [])
+    for _ in range(11):
+        desk.record("Caster", {}, desk.history("Caster"), reason="price refresh")
+    entries = desk.history("Caster")
+    assert len(entries) == 11
+    assert entries[-1]["document"] == {"before": True}
 
 
 def test_refresh_state_round_trip(tmp_path, monkeypatch):

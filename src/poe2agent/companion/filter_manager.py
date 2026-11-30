@@ -172,7 +172,14 @@ class FilterManager:
     def record(self, profile, policy, history, *, reason=None):
         history = [{"id": uuid4().hex, "savedAt": datetime.now(timezone.utc).isoformat(),
                     "document": policy, **({"reason": reason} if reason else {})}, *history]
-        _replace(self.history_path(profile), json.dumps(history[:HISTORY_LIMIT], indent=2).encode())
+        retained = []
+        counts = {True: 0, False: 0}
+        for entry in history:
+            automatic = entry.get("reason") == "price refresh"
+            if counts[automatic] < HISTORY_LIMIT:
+                retained.append(entry)
+                counts[automatic] += 1
+        _replace(self.history_path(profile), json.dumps(retained, indent=2).encode())
 
     def delete(self, name, confirmed):
         name = _check_name(name)

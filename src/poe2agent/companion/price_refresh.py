@@ -169,7 +169,7 @@ class Hysteresis:
         return _passes(reading.get(unit), boundary, previous, self.margin, minimum=True)
 
 
-def _merge(old, built, rules, after):
+def _merge(old, built, rules, after, order):
     """Replace only generated price blocks, using unchanged generated rules as anchors."""
     price_names = set(rules)
     static_names = {_name(block) for block in built.blocks} - price_names
@@ -179,15 +179,21 @@ def _merge(old, built, rules, after):
         raise FilterError("No generated policy section in the compiled filter.")
     start, end = indices[0], indices[-1] + 1
     previous = old.blocks[start:end]
-    if any(_name(block) not in names for block in previous):
-        raise FilterError("Custom rules interrupt the generated policy section.")
+    custom = []
+    next_rank = len(order)
+    for block in reversed(previous):
+        if _name(block) in names:
+            next_rank = order[_name(block)]
+        else:
+            custom.append((next_rank, block))
     anchors = [block for block in previous if _name(block) in static_names]
     if [_name(block) for block in anchors] != [_name(block) for block in built.blocks if _name(block) in static_names]:
         raise FilterError("Generated policy rules changed since the last compile.")
     prefix = previous[0].leading[:-1]
     groups = defaultdict(list)
     for block in previous:
-        groups[_name(block)].append(block)
+        if _name(block) in price_names:
+            groups[_name(block)].append(block)
     merged = []
     kept = set()
     for block in built.blocks:
@@ -205,11 +211,19 @@ def _merge(old, built, rules, after):
         else:
             block.leading = block.leading[-2:] if len(block.leading) == 2 else ["", block.leading[-1]]
             merged.append(block)
-    if merged and merged[0] is not previous[0]:
+    with_custom = []
+    for block in merged:
+        while custom and custom[-1][0] <= order[_name(block)]:
+            _, handwritten = custom.pop()
+            with_custom.append(handwritten)
+        with_custom.append(block)
+    with_custom.extend(block for _, block in reversed(custom))
+    if with_custom and with_custom[0] is not previous[0]:
         if previous[0].leading:
             previous[0].leading = ["", previous[0].leading[-1]]
-        merged[0].leading = prefix + merged[0].leading[-1:]
-    old.blocks[start:end] = merged
+        first = with_custom[0]
+        first.leading = prefix + (first.leading[-1:] if _name(first) in names else first.leading)
+    old.blocks[start:end] = with_custom
     return old.render()
 
 
@@ -225,6 +239,11 @@ def _changes(before, after, details):
                     row["old"].add(old[item][0])
                 if item in new:
                     row["new"].add(new[item][0])
+    for side, memberships_by_rule in (("old", before), ("new", after)):
+        missing = {item for item, row in changed.items() if not row[side]}
+        for group in memberships_by_rule.values():
+            for item in missing & group.keys():
+                changed[item][side].add(group[item][0])
     return [{**row, "old": sorted(row["old"]), "new": sorted(row["new"])} for row in changed.values()]
 
 
@@ -267,7 +286,8 @@ def refresh_profile(desk, plan, shared, previews, *, snapshot=None, compiler_opt
     payload = {"time": economy.utc_stamp(time.time()), "count": len(changes), "changes": changes[:12]}
     if not changes:
         return payload
-    text = _merge(old, built, rules, after)
+    order = {entry["rule"]["name"]: index for index, entry in enumerate(ranges)}
+    text = _merge(old, built, rules, after, order)
     if os.linesep == "\n" and "\r\n" in original_text:
         text = text.replace("\n", "\r\n")
     base = desk.store.load(plan["base"]) if plan.get("base") else Filter()
