@@ -1338,8 +1338,6 @@ class PlanCompiler:
             self.policy_prices = self._policy_prices(policy_snapshot, base, confidence)
             self._prepare_uniques(policy_snapshot, base, shared, plan)
         for entry in ranges:
-            if self.refresh_match is not None and not (entry["rule"].get("generated") or entry["rule"].get("price")):
-                continue
             if entry["rule"].get("price"):
                 priced = self._priced(entry["rule"], plan, snapshots, policy_snapshot)
                 if priced is None:

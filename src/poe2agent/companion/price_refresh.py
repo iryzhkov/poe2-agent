@@ -170,68 +170,6 @@ class Hysteresis:
         return _passes(reading.get(unit), boundary, previous, self.margin, minimum=True)
 
 
-class MergeError(FilterError):
-    pass
-
-
-def _merge(old, built, rules, after, order):
-    """Replace only generated price blocks, using unchanged generated rules as anchors."""
-    price_names = set(rules)
-    static_names = {_name(block) for block in built.blocks} - price_names
-    names = static_names | price_names
-    indices = [index for index, block in enumerate(old.blocks) if _name(block) in names]
-    if not indices:
-        raise MergeError("No generated policy section in the compiled filter.")
-    start, end = indices[0], indices[-1] + 1
-    previous = old.blocks[start:end]
-    custom = []
-    next_rank = len(order)
-    for block in reversed(previous):
-        if _name(block) in names:
-            next_rank = order[_name(block)]
-        else:
-            custom.append((next_rank, block))
-    anchors = [block for block in previous if _name(block) in static_names]
-    if [_name(block) for block in anchors] != [_name(block) for block in built.blocks if _name(block) in static_names]:
-        raise MergeError("Generated policy rules changed since the last compile.")
-    prefix = previous[0].leading[:-1]
-    groups = defaultdict(list)
-    for block in previous:
-        if _name(block) in price_names:
-            groups[_name(block)].append(block)
-    merged = []
-    kept = set()
-    for block in built.blocks:
-        name = _name(block)
-        if name in static_names:
-            merged.append(anchors.pop(0))
-            continue
-        # Identical groups retain their original spelling, order and formatting.
-        if name in kept:
-            continue
-        existing = groups.get(name, [])
-        if memberships(existing, rules).get(name) == after.get(name):
-            merged.extend(existing)
-            kept.add(name)
-        else:
-            block.leading = block.leading[-2:] if len(block.leading) == 2 else ["", block.leading[-1]]
-            merged.append(block)
-    with_custom = []
-    for block in merged:
-        while custom and custom[-1][0] <= order[_name(block)]:
-            _, handwritten = custom.pop()
-            with_custom.append(handwritten)
-        with_custom.append(block)
-    with_custom.extend(block for _, block in reversed(custom))
-    if with_custom and with_custom[0] is not previous[0]:
-        if previous[0].leading:
-            previous[0].leading = ["", previous[0].leading[-1]]
-        first = with_custom[0]
-        first.leading = prefix + (first.leading[-1:] if _name(first) in names else first.leading)
-    old.blocks[start:end] = with_custom
-    return old.render()
-
-
 def _changes(before, after, details):
     changed = {}
     for name in sorted(before.keys() | after.keys()):
@@ -285,28 +223,13 @@ def refresh_profile(desk, plan, shared, previews, *, snapshot=None, compiler_opt
         before = memberships(old.blocks, rules)
     matcher.set_previous({name: group for name, group in before.items() if rules.get(name, {}).get("generated")})
     built, _, _ = compiler.build(plan, write=live)
-    built.blocks = built.blocks[:compiler.policy_block_count]
     after = memberships(built.blocks, rules)
-    order = {entry["rule"]["name"]: index for index, entry in enumerate(ranges)}
-    restarted = False
-    try:
-        if stale_input(desk.plans, profile, path.stat().st_mtime, path):
-            raise MergeError("Filter inputs changed.")
-        text = _merge(old, built, rules, after, order)
-    except MergeError:
-        with previews.lock:
-            if previews.editing(profile):
-                return {"skip": "Preview open"}
-        compiler.refresh_match = None
-        built, _, _ = compiler.build(plan, write=live)
-        after = memberships(built.blocks[:compiler.policy_block_count], rules)
-        text = built.render()
-        restarted = True
+    text = built.render()
     changes = _changes(before, after, matcher.details)
     fetched = min((note["pricesFetched"] for note in compiler.price_notes if note.get("pricesFetched")), default=None)
     payload = {"time": economy.utc_stamp(time.time()), "count": len(changes), "changes": changes[:12],
-               "pricesFetched": fetched, "marginRestarted": restarted}
-    if not changes and not restarted:
+               "pricesFetched": fetched, "marginRestarted": False}
+    if not changes and text == original_text:
         return payload
     if "\r\n" in original_text:
         text = text.replace("\n", "\r\n")
@@ -318,14 +241,12 @@ def refresh_profile(desk, plan, shared, previews, *, snapshot=None, compiler_opt
         if (previews.editing(profile) or _file_hash(path) != version
                 or desk.plans.get(profile) != plan or desk.plans.shared_policy() != shared):
             return {"skip": "Filter, plan or preview changed during refresh"}
-        history = desk.history(profile)
-        paths = [path, state_path(desk.plans, profile), desk.history_path(profile)]
+        paths = [path, state_path(desk.plans, profile)]
         with _recover_files(paths, [desk.store._backup_dir(output)]):
             if desk.store.write(output, text, "price refresh", expected_hash=version) is None:
                 return {"skip": "Filter changed during refresh"}
             version = _file_hash(path)
             rewrite = {**payload, "compiledAt": path.stat().st_mtime, "repeatItems": settings["repeat_prompt_items"]}
-            desk.record(profile, plan["policy"], history, reason="price refresh")
             write_state(desk.plans, profile, {**payload, "filterHash": version,
                                              "tiers": after, "lastRewrite": rewrite})
         with suppress(OSError):

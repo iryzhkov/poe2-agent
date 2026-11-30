@@ -647,6 +647,10 @@ Campaign currency ladders include an on-the-way step at their floor. Campaign je
 to Rare at on-the-way and Magic at quiet. The best available Flask and Charm bases by drop level
 show at on-the-way. Reroll-base hides at Tier 16 apply only to Normal and Magic items.
 
+Price refresh rebuilds the full filter with hysteresis seeded from stored item memberships.
+It writes only when memberships or output change. The output hash and preview lock protect
+concurrent edits. Filter backups support undo; automatic refresh does not add policy history.
+
 #### Filter and search agreement
 
 The compilers and `loot_policy_search.compare_policy` use the ordered
