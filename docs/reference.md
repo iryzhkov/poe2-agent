@@ -1246,7 +1246,10 @@ The **Filter manager** shows each loot profile's compile and loaded status. The 
 in game determines the active profile. Create a profile from the Storm caster or Mapping
 preset, copy one under a new name, or confirm its deletion. Deletion leaves the compiled
 filter in the game. Open a profile or Shared settings to edit. The form uses the exported
-policy JSON Schemas. Shared values are inherited until explicitly overridden in a profile.
+policy JSON Schemas. Inherited values appear muted. Reset to default appears when an optional
+setting changes. Worth ladder steps sort by value within each currency unit and display a
+sample label beside the tier picker. Shared values are inherited until explicitly overridden
+in a profile. Mapping keep search appears only in Shared settings under Mapping.
 
 Preview shows sample drops before and after the edit at campaign levels and Waystone Tier
 bands. It includes ground label styles, sound names or numbers, filter and search consistency,

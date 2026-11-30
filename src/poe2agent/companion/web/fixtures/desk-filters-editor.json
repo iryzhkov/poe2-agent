@@ -68,16 +68,34 @@
             "label": "Barely shown"
           },
           "on_the_way": {
-            "label": "Pick up if on the way"
+            "label": "Pick up if on the way",
+            "font": 34,
+            "size": 2,
+            "colour": "White"
           },
           "detour": {
-            "label": "Go out of the way"
+            "label": "Go out of the way",
+            "font": 42,
+            "size": 2,
+            "colour": "Yellow",
+            "beam": "Yellow"
           },
           "wanted": {
             "label": "Go out of the way for a wanted item"
           },
           "top": {
-            "label": "Top"
+            "label": "Top",
+            "font": 45,
+            "size": 0,
+            "colour": "Red",
+            "beam": "Red"
+          }
+        },
+        "categories": {
+          "currency": {
+            "text": "240 207 132 255",
+            "border": "240 207 132 255",
+            "shape": "Circle"
           }
         }
       },
@@ -110,7 +128,8 @@
                               "unit": {
                                 "enum": [
                                   "exalted",
-                                  "divine"
+                                  "divine",
+                                  "chaos"
                                 ]
                               }
                             },
@@ -129,7 +148,11 @@
                               "top"
                             ]
                           }
-                        }
+                        },
+                        "required": [
+                          "at",
+                          "tier"
+                        ]
                       }
                     },
                     "hide_below": {
@@ -205,6 +228,25 @@
                       "from",
                       "overrides"
                     ]
+                  }
+                },
+                "keep_search": {
+                  "type": "object",
+                  "properties": {
+                    "entries": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "boolean"
+                      }
+                    },
+                    "floors": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 999
+                      }
+                    }
                   }
                 }
               }
@@ -297,7 +339,8 @@
                                   "unit": {
                                     "enum": [
                                       "exalted",
-                                      "divine"
+                                      "divine",
+                                      "chaos"
                                     ]
                                   }
                                 },
@@ -316,7 +359,11 @@
                                   "top"
                                 ]
                               }
-                            }
+                            },
+                            "required": [
+                              "at",
+                              "tier"
+                            ]
                           }
                         },
                         "hide_below": {
@@ -447,7 +494,21 @@
                   "value": 0.05,
                   "unit": "exalted"
                 },
+                "tier": "on_the_way"
+              },
+              {
+                "at": {
+                  "value": 0.25,
+                  "unit": "exalted"
+                },
                 "tier": "detour"
+              },
+              {
+                "at": {
+                  "value": 1,
+                  "unit": "divine"
+                },
+                "tier": "top"
               }
             ],
             "hide_below": {
@@ -505,7 +566,21 @@
                 "value": 0.05,
                 "unit": "exalted"
               },
+              "tier": "on_the_way"
+            },
+            {
+              "at": {
+                "value": 0.35,
+                "unit": "exalted"
+              },
               "tier": "detour"
+            },
+            {
+              "at": {
+                "value": 1,
+                "unit": "divine"
+              },
+              "tier": "top"
             }
           ],
           "hide_below": {
@@ -555,11 +630,7 @@
     },
     "fixtureOpen": [
       "campaign",
-      "campaign.currency",
-      "campaign.currency.ladder",
-      "campaign.currency.ladder.0",
-      "mapping",
-      "mapping.bands"
+      "mapping"
     ]
   }
 }

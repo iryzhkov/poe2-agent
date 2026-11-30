@@ -94,6 +94,7 @@ def _outcome(row):
         "verdict": row["verdict"], "searchMatches": row["searchMatches"], "noOpinion": row["noOpinion"],
         "disagreements": row["disagreements"], "decidedByBase": row["decidedByBase"],
         "customOverride": row["customOverride"], "unmatched": result["block"] is None,
+        **{key: row[key] for key in ("mappingKeep", "mappingKeepNoOpinion") if key in row},
     }
 
 

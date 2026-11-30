@@ -49,7 +49,10 @@ def test_schema_profiles_and_pin(desk, monkeypatch, tmp_path):
     client, _ = desk
     schema = client.get(API + "schema").json()
     assert schema["signal"]["levels"]["on_the_way"]["label"] == "Pick up if on the way"
-    assert schema["schemas"]["shared"]["properties"]["mapping"]["type"] == "object"
+    shared_mapping = schema["schemas"]["shared"]["properties"]["mapping"]["properties"]
+    profile_mapping = schema["schemas"]["policy"]["properties"]["overrides"]["properties"]["mapping"]["properties"]
+    assert "keep_search" in shared_mapping and "keep_search" not in profile_mapping
+    assert "keep_search" not in shared_mapping["bands"]["items"]["properties"]["overrides"]["properties"]
     assert client.get(API + "shared").status_code == 200
     assert client.get(API + "profiles").json() == {"active": None, "profiles": []}
     for endpoint in ("profiles", "apply", "undo", "profiles/Caster/wanted"):

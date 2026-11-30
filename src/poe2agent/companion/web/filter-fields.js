@@ -99,63 +99,150 @@ function filterFieldAction(action, path, label, title = label) {
     '" aria-label="' + esc(title) + '">' + esc(label) + "</button>";
 }
 
-function filterFields(schema, value, path, context, inherited, level = 0, compact = false) {
+function filterDefaultText(value, context) {
+  if (value === undefined) return "Not set";
+  if (Array.isArray(value)) return value.length + (value.length === 1 ? " entry" : " entries");
+  if (typeof value === "object" && value !== null) {
+    return "unit" in value ? value.value + " " + (filterUnitLabels[value.unit] || value.unit) : "Inherited settings";
+  }
+  if (typeof value === "boolean") return value ? "Yes" : "No";
+  return context.signal.levels[value]?.label || filterActionLabels[value] || String(value);
+}
+
+function filterFieldDefault(path, value, inherited, context, required) {
+  if (!path.length || required || typeof path.at(-1) === "number") return "";
+  const serialized = JSON.stringify(inherited);
+  const changed = value !== undefined && JSON.stringify(value) !== serialized;
+  return '<div class="fm-default" data-fm-default="' + filterFieldPath(path) + '"' + (changed ? "" : " hidden") + '>' +
+    '<small>' + (inherited === undefined ? "Default: Not set" : "Default: " + esc(filterDefaultText(inherited, context))) +
+    "</small>" + filterFieldAction("reset", path, "Reset to default", "Reset " + filterLabel(path.at(-1)) + " to default") +
+    "</div>";
+}
+
+function filterWorthInputs(schema, value, path, context, label) {
+  return filterInput(schema.properties.value, value?.value, [...path, "value"], context, label + " value") +
+    filterInput(schema.properties.unit, value?.unit, [...path, "unit"], context, label + " unit");
+}
+
+function filterTierSample(tier, signal) {
+  const appearance = signal.levels[tier];
+  const currency = signal.categories?.currency || {};
+  if (!appearance || tier === "hidden") return '<small class="fm-tier-hidden">Hidden</small>';
+  const style = {
+    SetFontSize: appearance.font,
+    SetTextColor: currency.text,
+    SetBorderColor: currency.border,
+    MinimapIcon: appearance.colour && currency.shape ? [appearance.size, appearance.colour, currency.shape].join(" ") : "",
+    PlayEffect: appearance.beam,
+  };
+  return filterDrop("Exalted Orb", { visibility: "Show", tier, style }, signal, false);
+}
+
+function filterLadder(schema, value, path, context) {
+  return '<div class="fm-steps">' + value.map((step, index) => {
+    const row = [...path, index];
+    const label = "Step " + (index + 1);
+    const errors = [row, [...row, "at"], [...row, "at", "value"], [...row, "at", "unit"], [...row, "tier"]]
+      .map(p => filterFieldErrors(p, context)).join("");
+    return '<div class="fm-step"><div class="fm-step-worth">' +
+      filterWorthInputs(schema.items.properties.at, step.at, [...row, "at"], context, label + " worth") +
+      "</div>" + filterInput(schema.items.properties.tier, step.tier, [...row, "tier"], context, label + " display tier") +
+      '<div class="fm-step-sample">' + filterTierSample(step.tier, context.signal) + "</div>" +
+      filterFieldAction("remove", row, "×", "Remove " + label) + errors + "</div>";
+  }).join("") + "</div>" + filterFieldAction("append", path, "Add step");
+}
+
+function filterRows(schema, value, path, context, inherited) {
   const key = path.at(-1);
-  const label = filterLabel(key);
-  const required = context.required.has(path.join("."));
+  const fields = schema.items.properties;
+  if (key === "ladder" && fields?.at && fields.tier) return filterLadder(schema, value, path, context);
+  const bands = key === "bands";
+  const action = bands ? "Add band" : key === "wanted" ? "Add wanted item" :
+    key === "wanted_mods" ? "Add modifier" : "Add entry";
+  const rows = value.map((entry, index) => {
+    const row = [...path, index];
+    const remove = filterFieldAction("remove", row, "×", "Remove " + (bands ? "band " : "entry ") + (index + 1));
+    if (!fields) {
+      return '<div class="fm-row fm-list-value">' + filterInput(schema.items, entry, row, context,
+        filterLabel(key) + " " + (index + 1)) + remove + filterFieldErrors(row, context) + "</div>";
+    }
+    const required = new Set(schema.items.required || []);
+    const visible = Object.keys(fields).filter(field => Object.hasOwn(entry, field) || required.has(field) ||
+      (bands && (field === "from" || field === "to")));
+    const optional = Object.keys(fields).filter(field => !visible.includes(field));
+    const inheritedRow = inherited?.[index];
+    const addField = optional.length ? '<select data-fm-add-field="' + filterFieldPath(row) +
+      '" aria-label="Add an optional field"><option value="">Add optional field</option>' +
+      optional.map(field => '<option value="' + esc(field) + '">' + esc(filterLabel(field)) + "</option>").join("") +
+      "</select>" : "";
+    const rowRole = bands ? ' role="row"' : "";
+    const cellRole = bands ? ' role="cell"' : "";
+    const removeCell = bands ? '<div role="cell">' + remove + "</div>" : remove;
+    return '<div class="fm-row fm-object-row"' + rowRole + '><div class="fm-row-fields"' + cellRole + ">" +
+      visible.map(field => filterFields(fields[field], entry[field], [...row, field], context,
+        inheritedRow?.[field], true)).join("") + addField + filterFieldErrors(row, context) +
+      "</div>" + removeCell + "</div>";
+  }).join("");
+  const group = bands ? '<div class="fm-band-rows" role="table" aria-label="' +
+    esc(filterLabel(key)) + '">' + rows + "</div>" : rows;
+  return group + filterFieldAction("append", path, action);
+}
+
+function filterFields(schema, value, path, context, inherited, compact = false) {
+  const key = path.at(-1);
+  const label = key === "overrides" && path.length > 1 ? "Band overrides" : filterLabel(key);
   const error = filterFieldErrors(path, context);
   const help = !compact && filterHelp[key] ? '<p class="fm-help">' + esc(filterHelp[key]) + "</p>" : "";
-  if (value === undefined) {
-    return '<div class="fm-optional">' + filterFieldAction("add", path, "Add " + label) + error + "</div>";
-  }
-  const remove = path.length && !required ? filterFieldAction("remove", path, "Remove", "Remove " + label) : "";
+  const editable = value === undefined ? inherited : value;
+  const required = context.required.has(path.join("."));
   const worth = schema.type === "object" && schema.properties?.value && schema.properties?.unit;
+  const fieldDefault = schema.type !== "object" || worth ?
+    filterFieldDefault(path, value, inherited, context, required) : "";
+  const muted = editable !== undefined && JSON.stringify(editable) === JSON.stringify(inherited) ? " fm-inherited" : "";
+  const fieldClass = 'class="fm-field' + muted + '" data-fm-control="' + filterFieldPath(path) + '"';
+
   if (worth) {
-    return '<div class="fm-field"><div>' + esc(label) + '</div><div class="fm-inline fm-worth">' +
-      filterInput(schema.properties.value, value.value, [...path, "value"], context, label + " value") +
-      filterInput(schema.properties.unit, value.unit, [...path, "unit"], context, label + " unit") + remove +
-      "</div>" + help + error + filterFieldErrors([...path, "value"], context) +
-      filterFieldErrors([...path, "unit"], context) + "</div>";
+    if (editable === undefined) return '<div class="fm-optional">' + filterFieldAction("add", path, "Set " + label) + error + "</div>";
+    return "<div " + fieldClass + "><div>" + esc(label) + '</div><div class="fm-worth">' +
+      filterWorthInputs(schema, editable, path, context, label) + "</div>" + help + error +
+      filterFieldErrors([...path, "value"], context) + filterFieldErrors([...path, "unit"], context) + fieldDefault + "</div>";
   }
   if (schema.type !== "array" && schema.type !== "object") {
-    return '<div class="fm-field"><label>' + (compact ? "" : esc(label)) +
-      filterInput(schema, value, path, context, label) + "</label>" + help + error + remove + "</div>";
+    if (editable === undefined && !compact) {
+      return '<div class="fm-optional">' + filterFieldAction("add", path, "Set " + label) + error + "</div>";
+    }
+    return "<div " + fieldClass + "><label>" + esc(label) +
+      filterInput(schema, editable, path, context, label) + "</label>" + help + error + fieldDefault + "</div>";
   }
 
   let contents;
   if (schema.type === "array") {
-    if (key === "bands" && schema.items.properties?.from) {
-      const columns = Object.keys(schema.items.properties).filter(k => ["from", "to", "overrides"].includes(k));
-      if (columns.length === 3) {
-        contents = '<table class="fm-band-table"><thead><tr>' + columns.map(k =>
-          "<th scope=\"col\">" + esc(k === "overrides" ? "Overrides" : k === "from" ? "From tier" : "Before tier") + "</th>").join("") +
-          "</tr></thead><tbody>" + value.map((entry, index) =>
-            "<tr>" + columns.map(k => "<td>" + filterFields(schema.items.properties[k], entry[k],
-              [...path, index, k], context, undefined, level + 1, true) +
-              (k === "overrides" ? filterFieldAction("remove", [...path, index], "Remove band") : "") +
-              "</td>").join("") + "</tr>").join("") + "</tbody></table>";
-      }
-    }
-    contents ??= value.map((entry, index) =>
-      filterFields(schema.items, entry, [...path, index], context, undefined, level + 1)).join("");
-    contents += filterFieldAction("append", path, key === "bands" ? "Add band" : "Add entry");
+    contents = filterRows(schema, editable || [], path, context, inherited);
   } else {
-    const properties = schema.properties || Object.fromEntries(Object.keys(value).map(k => [k, schema.additionalProperties]));
+    const properties = schema.properties || Object.fromEntries(Object.keys(editable || {}).map(k => [k, schema.additionalProperties]));
     let keys = Object.keys(properties);
     const order = !path.length && context.shared || key === "overrides" ? filterSharedOrder : null;
-    const rank = child => order.includes(child) ? order.indexOf(child) : order.length;
-    if (order) keys.sort((left, right) => rank(left) - rank(right));
-    contents = keys.map(child => filterFields(properties[child], value[child],
-      [...path, child], context, inherited?.[child], level + 1)).join("");
+    if (order) {
+      const rank = child => order.includes(child) ? order.indexOf(child) : order.length;
+      keys.sort((left, right) => rank(left) - rank(right));
+    }
+    contents = keys.map(child => filterFields(properties[child], value?.[child],
+      [...path, child], context, inherited?.[child], compact)).join("");
     if (!schema.properties) contents += filterFieldAction("record", path, "Add entry");
   }
-  if (!level) return contents + error;
-  if (compact) return '<details class="fm-group"' + (error ? " open" : "") + '><summary>' + esc(label) +
-    "</summary>" + help + error + contents + remove + "</details>";
-  // Top-level sections stay separate, with errors opening the affected section.
-  return '<details class="fm-group" data-fm-open="' + filterFieldPath(path) + '"' + (error || context.errors.some(e =>
-    path.every((part, i) => String(part) === String(e.path[i]))) ? " open" : "") + "><summary>" +
-    esc(label) + "</summary>" + help + error + contents + remove + "</details>";
+  if (!path.length) return contents + error;
+  if (path.length === 1) {
+    const showError = context.errors.some(issue => String(issue.path[0]) === String(key));
+    return '<details class="fm-group fm-editor-section" data-fm-open="' + filterFieldPath(path) + '"' +
+      (showError ? " open" : "") + "><summary>" + esc(label) + "</summary><div class=\"fm-section-body\">" +
+      help + error + contents + fieldDefault + "</div></details>";
+  }
+  return '<section class="fm-field-group"><h5>' + esc(label) + "</h5>" + help + error + contents + fieldDefault + "</section>";
+}
+
+function filterSortLadder(rows, units) {
+  return rows.slice().sort((left, right) => units.indexOf(left.at?.unit) - units.indexOf(right.at?.unit) ||
+    (left.at?.value ?? Infinity) - (right.at?.value ?? Infinity));
 }
 
 function filterSchemaAt(schema, path) {

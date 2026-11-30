@@ -24,7 +24,7 @@ function filterRgba(value, fallback) {
   return "rgb(" + parts.slice(0, 3).join(" ") + " / " + (parts[3] === undefined ? 1 : parts[3] / 255) + ")";
 }
 
-function filterDrop(item, result, signal) {
+function filterDrop(item, result, signal, caption = true) {
   const style = result.style;
   if (result.visibility === "Hide") return "<p>Hidden</p>";
   const tier = signal.levels[result.tier];
@@ -46,7 +46,7 @@ function filterDrop(item, result, signal) {
   label ||= result.visibility === "Minimal" ? "Barely shown" : "Shown";
   const sound = style.PlayAlertSound || style.CustomAlertSound || style.PlayAlertSoundPositional;
   return '<span class="fm-drop" style="' + appearance + '">' + icon + esc(item) + "</span>" +
-    '<small class="fm-display-tier">' + esc(label) + (sound ? " · Sound " + esc(sound) : "") + "</small>";
+    (caption ? '<small class="fm-display-tier">' + esc(label) + (sound ? " · Sound " + esc(sound) : "") + "</small>" : "");
 }
 
 function filterPreviewMarkup(preview, metadata, openBand) {

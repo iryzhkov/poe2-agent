@@ -92,7 +92,7 @@ function filterEditorMarkup(desk) {
   const shared = desk.profile === null;
   const schema = desk.metadata.schemas[shared ? "shared" : "policy"];
   const context = filterFormContext(schema, desk.document, desk.metadata, desk.errors, shared);
-  const defaults = shared ? desk.metadata.defaults : { overrides: desk.shared };
+  const defaults = filterDeskDefaults(desk);
   return '<div class="fm-controls">' + filterButton("preview", "Preview changes", undefined, true) +
     filterButton("history", "History") + "</div>" +
     filterFields(schema, desk.document, [], context, defaults);
@@ -198,6 +198,7 @@ function drawFilterDesk(desk) {
 }
 
 async function filterWork(desk, work) {
+  clearTimeout(desk.ladderSort);
   desk.busy = true;
   desk.message = "";
   desk.errors = [];
@@ -306,13 +307,95 @@ function submitFilterName(desk) {
   return writeFilterChange(desk, { path: "profiles", body, message: "Profile saved. Open it to preview and compile." });
 }
 
+function filterDeskDefaults(desk) {
+  if (desk.profile === null) return desk.metadata.defaults;
+  const mapping = { ...desk.shared?.mapping };
+  delete mapping.keep_search;
+  return { overrides: { ...desk.shared, mapping } };
+}
+
+function filterGet(document, path) {
+  return path.reduce((value, key) => value?.[key], document);
+}
+
+function filterDraftParent(desk, path) {
+  const defaults = filterDeskDefaults(desk);
+  const parentPath = path.slice(0, -1);
+  let node = desk.document;
+  for (const [index, key] of parentPath.entries()) {
+    if (!Object.hasOwn(node, key)) {
+      const inherited = filterGet(defaults, parentPath.slice(0, index + 1));
+      const worth = inherited && Object.hasOwn(inherited, "value") && Object.hasOwn(inherited, "unit");
+      node[key] = Array.isArray(inherited) || worth ? structuredClone(inherited) : {};
+    }
+    node = node[key];
+  }
+  return node;
+}
+
+function refreshFilterDefaults(desk) {
+  const defaults = filterDeskDefaults(desk);
+  const controlValue = path => {
+    const value = filterGet(desk.document, path);
+    const inherited = filterGet(defaults, path);
+    return [value, inherited, JSON.stringify(value) === JSON.stringify(inherited)];
+  };
+  for (const node of desk.root.querySelectorAll("[data-fm-default]")) {
+    const [value, , same] = controlValue(JSON.parse(node.dataset.fmDefault));
+    node.hidden = value === undefined || same;
+  }
+  for (const node of desk.root.querySelectorAll("[data-fm-control]")) {
+    const [value, inherited, same] = controlValue(JSON.parse(node.dataset.fmControl));
+    node.classList.toggle("fm-inherited", inherited !== undefined && (value === undefined || same));
+  }
+}
+
+function sortFilterLadders(schema, node) {
+  if (!node || !schema) return false;
+  let changed = false;
+  for (const [key, value] of Object.entries(node)) {
+    const spec = schema.items || schema.properties?.[key] || schema.additionalProperties;
+    if (key === "ladder" && Array.isArray(value) && spec?.items?.properties?.at) {
+      const sorted = filterSortLadder(value, spec.items.properties.at.properties.unit.enum);
+      if (sorted.some((step, index) => step !== value[index])) {
+        node[key] = sorted;
+        changed = true;
+      }
+    } else if (typeof value === "object") {
+      changed = sortFilterLadders(spec, value) || changed;
+    }
+  }
+  return changed;
+}
+
+function filterEditorSchema(desk) {
+  return desk.metadata.schemas[desk.profile === null ? "shared" : "policy"];
+}
+
 function filterDeskInput(desk, event) {
   const input = event.target;
+  if (input.dataset.fmAddField && event.type === "change" && input.value) {
+    const path = [...JSON.parse(input.dataset.fmAddField), input.value];
+    return changeFilterField(desk, { dataset: { path: JSON.stringify(path), fmField: "add" } });
+  }
   if (input.dataset.fmValue) {
     const path = JSON.parse(input.dataset.fmValue);
-    const parent = path.slice(0, -1).reduce((value, key) => value[key], desk.document);
-    parent[path.at(-1)] = input.tagName === "SELECT" ? JSON.parse(input.value) :
-      input.type === "number" ? (input.value === "" ? null : input.valueAsNumber) : input.value;
+    const parent = filterDraftParent(desk, path);
+    const key = path.at(-1);
+    parent[key] = input.tagName === "SELECT" ? JSON.parse(input.value) :
+      input.type === "number" ? (input.value === "" ? undefined : input.valueAsNumber) : input.value;
+    if (parent[key] === undefined) delete parent[key];
+    const step = input.closest(".fm-step");
+    if (step && key === "tier") {
+      step.querySelector(".fm-step-sample").innerHTML = filterTierSample(parent[key], desk.metadata.signal);
+    }
+    refreshFilterDefaults(desk);
+    if (step && key !== "tier" && event.type === "change") {
+      clearTimeout(desk.ladderSort);
+      desk.ladderSort = setTimeout(() => {
+        if (desk.view === "editor" && sortFilterLadders(filterEditorSchema(desk), desk.document)) drawFilterDesk(desk);
+      }, 150);
+    }
   }
   if (input.dataset.fmForm) {
     desk.form[input.dataset.fmForm] = input.value;
@@ -329,28 +412,56 @@ function filterDeskInput(desk, event) {
 function changeFilterField(desk, button) {
   const path = JSON.parse(button.dataset.path);
   const key = path.at(-1);
-  const schema = desk.metadata.schemas[desk.profile === null ? "shared" : "policy"];
-  const parent = path.slice(0, -1).reduce((value, part) => value[part], desk.document);
+  const schema = filterEditorSchema(desk);
+  const parent = filterDraftParent(desk, path);
   const spec = filterSchemaAt(schema, path);
-  const present = path.reduce((value, part) => value?.[part], desk.document);
-  const defaults = desk.profile === null ? desk.metadata.defaults : { overrides: desk.shared };
-  const inherited = path.reduce((value, part) => value?.[part], defaults);
+  const inherited = filterGet(filterDeskDefaults(desk), path);
+  const present = filterGet(desk.document, path);
   switch (button.dataset.fmField) {
     case "add": parent[key] = filterFieldValue(spec, key === "overrides" ? undefined : inherited); break;
-    case "remove":
-      if (Array.isArray(parent)) parent.splice(key, 1);
-      else delete parent[key];
+    case "reset":
+      if (inherited !== undefined && (desk.profile === null || path.some(part => typeof part === "number"))) {
+        parent[key] = structuredClone(inherited);
+      }
+      else {
+        delete parent[key];
+        // Empty optional objects can violate required fields or a one-of choice.
+        for (let depth = path.length - 1; depth > 2; depth--) {
+          const parentPath = path.slice(0, depth);
+          const name = parentPath.at(-1);
+          const object = filterGet(desk.document, parentPath);
+          const container = filterGet(desk.document, parentPath.slice(0, -1));
+          if (Array.isArray(container) || !object || Array.isArray(object) || Object.keys(object).length) break;
+          if (filterSchemaAt(schema, parentPath.slice(0, -1)).required?.includes(name)) break;
+          delete container[name];
+        }
+      }
       break;
-    case "append": present.push(filterFieldValue(spec.items)); break;
+    case "remove": parent.splice(key, 1); break;
+    case "append": {
+      const rows = present || filterFieldValue(spec, inherited);
+      const entry = filterFieldValue(spec.items);
+      if (key === "ladder" && rows.length) {
+        const last = rows.at(-1);
+        entry.at = { ...last.at, value: (last.at.value ?? 0) + 1 };
+      }
+      rows.push(entry);
+      parent[key] = rows;
+      break;
+    }
     case "record": {
       const name = window.prompt("Entry name")?.trim();
-      if (name && !Object.hasOwn(present, name)) {
-        Object.defineProperty(present, name, { enumerable: true, configurable: true, writable: true,
+      const record = present || filterFieldValue(spec, inherited);
+      if (name && !Object.hasOwn(record, name)) {
+        parent[key] = record;
+        Object.defineProperty(record, name, { enumerable: true, configurable: true, writable: true,
           value: filterFieldValue(spec.additionalProperties) });
       }
       break;
     }
   }
+  clearTimeout(desk.ladderSort);
+  sortFilterLadders(schema, desk.document);
   desk.errors = [];
   drawFilterDesk(desk);
 }
@@ -379,7 +490,9 @@ function filterDeskClick(desk, event) {
     case "edit": return openFilterEditor(desk, value);
     case "shared": return openFilterEditor(desk, null);
     case "wanted": return openFilterWanted(desk, value);
-    case "preview": return previewFilterChange(desk, { document: desk.document, baseDocument: desk.baseDocument });
+    case "preview":
+      sortFilterLadders(filterEditorSchema(desk), desk.document);
+      return previewFilterChange(desk, { document: desk.document, baseDocument: desk.baseDocument });
     case "history":
       return filterWork(desk, async () => {
         const query = desk.profile === null ? "" : "?profile=" + encodeURIComponent(desk.profile);
