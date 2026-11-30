@@ -86,6 +86,22 @@ def test_the_file_sets_values_and_the_environment_wins(config, monkeypatch, tmp_
     assert settings.current().source("game.filter_dir") == "env:POE2AGENT_FILTER_DIR"
 
 
+def test_allowed_hosts_string_list(config, monkeypatch):
+    env = "POE2AGENT_COMPANION_ALLOWED_HOSTS"
+    monkeypatch.delenv(env)
+    config('[companion]\nallowed_hosts = ["desk.example", "tablet.example"]\n')
+    assert settings.get("companion.allowed_hosts") == ("desk.example", "tablet.example")
+    monkeypatch.setenv(env, "other.example, tablet.example")
+    assert settings.get("companion.allowed_hosts") == ("other.example", "tablet.example")
+    monkeypatch.setenv(env, "other.example,,tablet.example")
+    with pytest.raises(settings.SettingsError, match=r"companion\.allowed_hosts"):
+        settings.load()
+    monkeypatch.delenv(env)
+    config('[companion]\nallowed_hosts = ["desk.example", ""]\n')
+    with pytest.raises(settings.SettingsError, match=r"companion\.allowed_hosts"):
+        settings.load()
+
+
 def test_auto_paths_follow_the_file(config, monkeypatch, tmp_path):
     monkeypatch.delenv("POE2AGENT_FILTER_DIR")
     monkeypatch.delenv("POE2AGENT_CLIENT_LOG")

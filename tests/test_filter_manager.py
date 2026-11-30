@@ -228,6 +228,55 @@ def test_host_allowlist(desk, monkeypatch):
         assert client.request(method, url, headers={"Host": "foreign.example"}).status_code == 400
 
 
+@pytest.mark.parametrize("path", [
+    "/api/runs/start", "/api/runs/stop", "/api/runs/1/label",
+    "/api/notes", "/api/steps", "/api/chains", "/api/bosses", "/api/trials/dismiss",
+    "/api/stash/plan", "/api/sell/queue", "/api/searches/select",
+    "/api/vendor-regex/copy", "/api/vendor-targets", "/api/item-check",
+    "/api/filter/preview",
+])
+def test_write_routes_check_request_headers(desk, path):
+    client, _ = desk
+    assert client.post(path, json={}, headers={"Sec-Fetch-Site": "same-site"}).status_code == 403
+    assert client.post(path, json={}, headers={"Origin": "https://example.org"}).status_code == 403
+    assert client.post(path, headers={"Content-Type": "text/plain"}).status_code == 415
+
+
+def test_same_origin_run_requests_need_no_pin(desk):
+    client, _ = desk
+    headers = {"Origin": "http://testserver", "Sec-Fetch-Site": "same-origin"}
+    assert client.post("/api/runs/start", json={"label": "From Desk"}, headers=headers).status_code == 200
+    assert client.post("/api/runs/stop", json={}, headers=headers).status_code == 200
+
+
+def test_fqdn_host_short_name_and_invalid_authorities(desk, monkeypatch):
+    client, _ = desk
+    monkeypatch.setattr(socket, "gethostname", lambda: "desk.example.net")
+    from poe2agent.companion.trusted_hosts import TrustedHosts
+
+    def host_status(*hosts):
+        async def ok(scope, receive, send):
+            await send({"type": "http.response.start", "status": 200})
+        messages = []
+
+        async def send(message):
+            messages.append(message)
+
+        import asyncio
+        scope = {"type": "http", "method": "GET",
+                 "headers": [(b"host", host.encode()) for host in hosts]}
+        asyncio.run(TrustedHosts(ok)(scope, None, send))
+        return messages
+
+    for host in ("DESK", "desk.", "desk.example.net"):
+        assert host_status(host)[0]["status"] == 200
+    for hosts in ((), ("desk", "desk"), ("1.2.3.4.evil.example",)):
+        assert host_status(*hosts)[0]["status"] == 400
+    rejected = client.get("/", headers={"Host": "1.2.3.4.evil.example"})
+    for detail in ("1.2.3.4.evil.example", "companion.allowed_hosts", "POE2AGENT_COMPANION_ALLOWED_HOSTS"):
+        assert detail in rejected.text
+
+
 def test_wrong_pins_are_throttled_per_client(desk, monkeypatch):
     client, _ = desk
     now = [100.0]
@@ -246,7 +295,11 @@ def test_wrong_pins_are_throttled_per_client(desk, monkeypatch):
     for _ in range(5):
         assert post(client, "profiles", body, wrong).status_code == 401
     assert post(client, "profiles", body).headers["Retry-After"] == "120"
-    now[0] = 585
+    now[0] = 4185  # The last lockout ended at 585.
+    for _ in range(5):
+        assert post(client, "profiles", body, wrong).status_code == 401
+    assert post(client, "profiles", body).headers["Retry-After"] == "60"
+    now[0] += 60
     assert post(client, "profiles", {**body, "name": "Other"}).status_code == 200
 
 

@@ -127,12 +127,12 @@ a suggestion for a likely typo.
 | `vendor.auto_copy` | `true` | `POE2AGENT_VENDOR_AUTO_COPY` | Copy the vendor search on town entry |
 | `companion.host` | `"0.0.0.0"` | | Listen address; `127.0.0.1` keeps the page on this computer |
 | `companion.port` | `8099` | | Port of the page |
+| `companion.allowed_hosts` | `[]` | `POE2AGENT_COMPANION_ALLOWED_HOSTS` | Extra companion hostnames. Use a TOML array or a comma-separated environment value |
 | `companion.under_level_margin` | `3` | | Levels below the zone that count as under-levelled |
 | `companion.projection_factor` | `1.2` | | The projected finish assumes the rest goes this much slower than the baseline run |
 | `companion.afk_idle_seconds` | `90` | | No controller input for this long counts as AFK, from the last input |
 | `companion.silence_seconds` | `600` | | A log silence this long is an unknown gap: not counted |
 | `companion.sound.enabled` | `true` | | Sound for a device that has not chosen yet |
-| `companion.allowed_hosts` | `[]` | `POE2AGENT_COMPANION_ALLOWED_HOSTS` | Extra companion hostnames. Use a TOML array or a comma-separated environment value |
 | `companion.sound.volume` | `0.5` | | Volume (0 to 1) for a device that has not chosen yet |
 | `filters.watchdog` | `true` | `POE2AGENT_FILTER_WATCHDOG` | Recompile price-based filters when the game starts |
 | `economy.hourly_snapshots` | `true` | `POE2AGENT_ECONOMY_HOURLY_SNAPSHOTS` | While the companion runs, store poe.ninja prices hourly for the economy pulse (see Hourly price store) |
@@ -1283,17 +1283,19 @@ level-up lines, so the prompt can be delayed until the tracker recognises the ch
 Set `companion.edit_pin` as a quoted string in `config.toml` or set
 `POE2AGENT_EDIT_PIN`. The default is `0000`. Reads and dry preview are open.
 The browser remembers a successful PIN in local storage for this origin and asks again if
-the server rejects it. Writes require `Content-Type: application/json` and the `X-Edit-Pin`
-header. When the request supplies an Origin it must match the companion's origin. Five wrong
+the server rejects it. Filter writes also require the `X-Edit-Pin` header. Five wrong
 PINs from the same client in a minute trigger a one-minute pause. Repeated lockouts can
 increase the pause up to eight minutes. The escalation expires after one idle hour
 following the last lockout or failed attempt. A successful PIN clears it immediately.
 
 Every companion route checks the HTTP Host header. It accepts IPv4 and IPv6 literals,
-`localhost`, the machine hostname and its `.local` name. Add custom DNS names to
+`localhost`, the machine hostname, its first label and the short `.local` name. Add custom DNS names to
 `companion.allowed_hosts` as a TOML array, such as `allowed_hosts = ["desk.example.net"]`
 under `[companion]`. The `POE2AGENT_COMPANION_ALLOWED_HOSTS` environment variable overrides
 that array with a comma-separated list. Requests to other hosts receive HTTP 400.
+Write requests require `Content-Type: application/json`. If the request includes an Origin,
+it must match the companion origin. Browsers that send `Sec-Fetch-Site` must report
+`same-origin` or `none`.
 
 | Endpoint under `/api/filter` | Method | Purpose |
 | --- | --- | --- |

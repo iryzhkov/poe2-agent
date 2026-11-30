@@ -5,7 +5,6 @@ from collections import deque
 from dataclasses import dataclass, field
 from math import ceil
 from time import monotonic
-from urllib.parse import urlsplit
 
 from starlette.exceptions import HTTPException
 
@@ -28,33 +27,12 @@ class Attempts:
         return max(self.seen, self.until) + idle
 
 
-def _origin(url):
-    parsed = urlsplit(url)
-    port = parsed.port
-    if port is None:
-        port = {"http": 80, "https": 443}.get(parsed.scheme)
-    return parsed.scheme, parsed.hostname, port
-
-
 class FilterWriteAuth:
     def __init__(self):
         self.clients: dict[str, Attempts] = {}
         self.next_cleanup = 0.0
 
     def check(self, request):
-        if request.headers.get("content-type", "").partition(";")[0].strip().lower() != "application/json":
-            raise HTTPException(415, "Filter edits require application/json.")
-        origin = request.headers.get("origin")
-        if origin is not None:
-            try:
-                parsed = urlsplit(origin)
-                same_origin = (not (parsed.path or parsed.query or parsed.fragment or parsed.username is not None)
-                               and _origin(origin) == _origin(str(request.url)))
-            except ValueError:
-                same_origin = False
-            if not same_origin:
-                raise HTTPException(403, "Filter edits require the companion's own origin.")
-
         now = monotonic()
         client = request.client.host if request.client else ""
         if now >= self.next_cleanup:

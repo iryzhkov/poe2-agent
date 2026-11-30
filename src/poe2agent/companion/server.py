@@ -598,8 +598,6 @@ def create_app(companion: Companion | None = None) -> Starlette:
 
     async def copy_vendor(request: Request) -> Response:
         # Require JSON so a cross-origin form cannot trigger a desktop clipboard write.
-        if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/json":
-            return JSONResponse({"error": "Expected application/json"}, status_code=415)
         body = await _body(request)
         search = companion.current_vendor_search()
         if search is None:
@@ -621,8 +619,6 @@ def create_app(companion: Companion | None = None) -> Starlette:
         the page gets the new searches and, with vendor.auto_copy, the first is copied again."""
         if request.method == "POST":
             # Require JSON so a cross-origin form cannot change the picks or write the clipboard.
-            if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/json":
-                return JSONResponse({"error": "Expected application/json"}, status_code=415)
             body = await _body(request)
             try:
                 if body.get("reset") is True:
@@ -650,8 +646,6 @@ def create_app(companion: Companion | None = None) -> Starlette:
         {"text": "..."} checks pasted item text instead (for tests, or when xclip fails). The
         clipboard is read only here, when the player taps; nothing is sent to the game."""
         # Require JSON so a cross-origin form cannot trigger a clipboard read.
-        if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/json":
-            return JSONResponse({"error": "Expected application/json"}, status_code=415)
         body = await _body(request)
         text = body.get("text")
         if text is not None:
@@ -684,8 +678,6 @@ def create_app(companion: Companion | None = None) -> Starlette:
             return JSONResponse({"error": str(exc)}, status_code=400)
 
     async def search_action(request: Request) -> Response:
-        if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/json":
-            return JSONResponse({"error": "Expected application/json"}, status_code=415)
         body = await _body(request)
         action = request.path_params["action"]
         goal, spec = body.get("goal"), body.get("spec")
@@ -763,8 +755,6 @@ def create_app(companion: Companion | None = None) -> Starlette:
                     date = target["study"]["date"] if target["study"] else None
                     target["sentProgress"] = companion.sell_progress.get((target["id"], date))
                 return JSONResponse(result)
-            if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/json":
-                return JSONResponse({"error": "Expected application/json"}, status_code=415)
             body = await _body(request)
             action = request.path_params["action"]
             if action == "queue":
@@ -1043,8 +1033,6 @@ def create_app(companion: Companion | None = None) -> Starlette:
 
     async def stash_action(request: Request) -> Response:
         # Require JSON so a cross-origin form cannot trigger a clipboard write or a settings change.
-        if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/json":
-            return JSONResponse({"error": "Expected application/json"}, status_code=415)
         body = await _body(request)
         action = request.path_params["action"]
         try:

@@ -730,7 +730,7 @@ def test_bad_requests_change_nothing(tmp_path, content):
     with TestClient(create_app(companion)) as client:
         active = client.get("/api/runs").json()[0]
         assert client.post("/api/runs/start", json={"label": {}}).status_code == 400
-        assert client.post("/api/runs/start", content=b"[1]").status_code == 400
+        assert client.post("/api/runs/start", content=b"[1]", headers={"Content-Type": "application/json"}).status_code == 400
         assert client.post("/api/steps", json={"area": "G1_1", "done": "2"}).status_code == 400
         assert client.post("/api/steps", json={"done": 1}).status_code == 400
         assert client.post("/api/notes", json={"area": 5}).status_code == 400
@@ -1173,7 +1173,7 @@ def test_review_round_2_fixes(tmp_path, content):
 
     # A manual start moves the zone clock to the run's open visit.
     with TestClient(create_app(companion)) as client:
-        assert client.post("/api/runs/stop", content=b"not-json").status_code == 400
+        assert client.post("/api/runs/stop", content=b"not-json", headers={"Content-Type": "application/json"}).status_code == 400
         assert client.get("/api/runs").json()[0]["status"] == "active", "a rejected stop changes nothing"
         assert client.post("/api/notes", json={"area": "G1_1", "exitAt": "NEW"}).status_code == 400
     start = companion.tracker.last_line
