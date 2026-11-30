@@ -3,7 +3,7 @@
 const deskSections = [
   { id: "game", title: "Game", render: deskGame, live: true },
   { id: "filters", title: "Filter manager", mount: mountFilterDesk, refreshEveryMs: 15000 },
-  { id: "setup", title: "Setup", render: () => "<p>Campaign and mapping wizards are coming.</p>" },
+  { id: "setup", title: "Setup", mount: mountFilterSetup },
   { id: "runs", title: "Runs", render: deskRuns },
 ];
 
@@ -28,6 +28,7 @@ function renderDesk(open) {
 function renderDeskSection(section) {
   const body = $(`desk-${section.id}`);
   const markup = section.mount ? section.mount(body) : section.render();
+  if (markup == null) return;
   if (typeof markup === "string") {
     if (body.deskMarkup !== markup) {
       body.innerHTML = markup;

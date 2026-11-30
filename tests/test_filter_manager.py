@@ -270,7 +270,7 @@ def test_host_allowlist(desk, monkeypatch):
     "/api/notes", "/api/steps", "/api/chains", "/api/bosses", "/api/trials/dismiss",
     "/api/stash/plan", "/api/sell/queue", "/api/searches/select",
     "/api/vendor-regex/copy", "/api/vendor-targets", "/api/item-check",
-    "/api/filter/preview",
+    "/api/filter/preview", "/api/filter/keep-preview",
     "DELETE /api/filter/profiles/Caster", "DELETE /api/filter/preview",
 ])
 def test_write_routes_check_request_headers(desk, route):

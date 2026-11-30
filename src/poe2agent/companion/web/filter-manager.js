@@ -349,6 +349,7 @@ function submitFilterName(desk) {
 }
 
 function filterDeskDefaults(desk) {
+  if (desk.defaults) return desk.defaults;
   if (desk.profile === null) return desk.metadata.defaults;
   const mapping = { ...desk.shared?.mapping };
   delete mapping.keep_search;
@@ -506,7 +507,7 @@ function changeFilterField(desk, button) {
   clearTimeout(desk.ladderSort);
   sortFilterLadders(schema, desk.document);
   desk.errors = [];
-  drawFilterDesk(desk);
+  (desk.render || drawFilterDesk)(desk);
 }
 
 function filterDeskClick(desk, event) {

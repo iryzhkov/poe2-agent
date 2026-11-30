@@ -169,7 +169,12 @@ def _campaign(value: Any) -> None:
     for field, endpoints in (("rares", {"from", "to"}), ("crafting", {"from", "to"})):
         if field not in campaign:
             continue
-        rule = _object(campaign[field], f"{path}.{field}", {"action", *endpoints})
+        optional = {"before_action"} if field == "rares" else set()
+        rule = _object(campaign[field], f"{path}.{field}", {"action", *endpoints, *optional})
+        if "before_action" in rule:
+            if "from" not in rule:
+                raise FilterError(f"{path}.{field}.before_action needs a start milestone.")
+            _choice(rule["before_action"], f"{path}.{field}.before_action", ACTIONS)
         _choice(rule.get("action"), f"{path}.{field}.action", ACTIONS)
         for endpoint in endpoints & rule.keys():
             _milestone(rule[endpoint], f"{path}.{field}.{endpoint}")
@@ -210,7 +215,9 @@ def _mapping_settings(data: dict, path: str) -> None:
     if "exceptional" in data and type(data["exceptional"]) is not bool:
         raise FilterError(f"{path}.exceptional must be true or false.")
     if "keep_search" in data:
-        keep = _object(data["keep_search"], f"{path}.keep_search", {"entries", "floors"})
+        keep = _object(data["keep_search"], f"{path}.keep_search", {"entries", "floors", "exact_floors"})
+        if "exact_floors" in keep and type(keep["exact_floors"]) is not bool:
+            raise FilterError(f"{path}.keep_search.exact_floors must be true or false.")
         entries = {entry.id: entry for entry in mapping_mods.entries(enabled_only=False)}
         for entry, enabled in _object(keep.get("entries", {}), f"{path}.keep_search.entries", set(entries)).items():
             if type(enabled) is not bool:
@@ -480,8 +487,9 @@ def _overlay(defaults: dict, overrides: dict) -> dict:
         merged["currency"] = {**defaults["currency"], **overrides["currency"]}
     if "keep_search" in defaults and "keep_search" in overrides:
         merged["keep_search"] = {
-            field: {**defaults["keep_search"].get(field, {}), **overrides["keep_search"].get(field, {})}
-            for field in ("entries", "floors")
+            **defaults["keep_search"], **overrides["keep_search"],
+            **{field: {**defaults["keep_search"].get(field, {}), **overrides["keep_search"].get(field, {})}
+               for field in ("entries", "floors")},
         }
     return merged
 
@@ -886,6 +894,9 @@ def campaign_rules(campaign: dict, resolve: Callable[[Any], int | None]) -> list
     if rares := campaign.get("rares"):
         bounds = {key: rares[key] for key in ("from", "to") if key in rares}
         start, end = window(bounds, "rares")
+        if start > 1 and "before_action" in rares:
+            add("early-other-rares", {"Rarity": "Rare"}, rares["before_action"], "sell", 1, start,
+                category="wanted_gear", level=levels["rares"], rarity="Rare")
         add("other-rares", {"Rarity": "Rare"}, rares["action"], "sell", start, end,
             category="wanted_gear", level=levels["rares"], rarity="Rare")
 

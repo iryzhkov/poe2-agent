@@ -1,0 +1,115 @@
+"""Exercise Desk setup navigation, draft persistence and review in Chromium."""
+
+import argparse
+import json
+import tempfile
+from pathlib import Path
+
+from readme_shots import free_port, start_server
+
+FIXTURES = Path(__file__).resolve().parents[1] / "src/poe2agent/companion/web/fixtures"
+
+
+def fixture(name):
+    return json.loads((FIXTURES / f"desk-setup-{name}.json").read_text())["filterSetup"]
+
+
+def campaign(page, expect):
+    setup = page.locator("#desk-setup")
+    page.get_by_role("button", name="Campaign setup", exact=True).click()
+    expect(setup.get_by_label("Gear defaults")).to_have_value('"loaded"')
+    setup.get_by_label("Profile name").fill("Act practice")
+    setup.get_by_role("button", name="Next").click()
+    expect(setup.get_by_role("heading", name="Weapons and off-hand")).to_be_visible()
+    expect(setup.get_by_label("Focus", exact=True)).to_be_checked()
+    setup.get_by_label("Bows", exact=True).check()
+    setup.get_by_role("button", name="Finish later").click()
+
+    page.reload()
+    page.get_by_role("button", name="Resume campaign setup", exact=True).click()
+    expect(setup.get_by_role("heading", name="Weapons and off-hand")).to_be_visible()
+    expect(setup.get_by_label("Bows", exact=True)).to_be_checked()
+    setup.get_by_role("button", name="Back").click()
+    expect(setup.get_by_label("Profile name")).to_have_value("Act practice")
+
+    for _ in range(6):
+        setup.get_by_role("button", name="Next", exact=True).click()
+    setup.get_by_role("button", name="Review changes").click()
+    expect(setup.get_by_role("heading", name="Review and apply")).to_be_visible()
+    expect(setup.get_by_text("Act 1", exact=False)).to_be_visible()
+    setup.get_by_role("button", name="Cancel", exact=True).click()
+    page.reload()
+    expect(setup.get_by_role("button", name="Campaign setup", exact=True)).to_be_visible()
+    assert page.evaluate("localStorage.getItem('companion.filterSetup.v1.campaign')") is None
+
+
+def mapping(page, expect):
+    setup = page.locator("#desk-setup")
+    setup.get_by_role("button", name="Mapping setup", exact=True).click()
+    setup.get_by_label("Waystone floor", exact=True).select_option('"min_tier"')
+    setup.get_by_label("Minimum Waystone Tier", exact=True).fill("11")
+    setup.get_by_role("button", name="Next").click()
+    setup.get_by_label("Magic", exact=True).uncheck()
+    page.reload()
+    setup.get_by_role("button", name="Resume mapping setup").click()
+    expect(setup.get_by_label("Magic", exact=True)).not_to_be_checked()
+    setup.get_by_role("button", name="Back").click()
+    expect(setup.get_by_label("Minimum Waystone Tier", exact=True)).to_have_value("11")
+    for _ in range(8):
+        setup.get_by_role("button", name="Next", exact=True).click()
+    expect(setup.locator("[data-setup-search]")).to_contain_text("characters")
+    setup.get_by_label("Waystone Item Rarity minimum", exact=True).fill("57")
+    setup.get_by_label("Waystone Item Rarity minimum", exact=True).blur()
+    setup.get_by_role("button", name="Review changes").click()
+    setup.get_by_role("button", name="Apply and compile").click()
+    expect(setup.get_by_role("heading", name="Unlock filter editing")).to_be_visible()
+    setup.get_by_label("PIN", exact=True).fill("0042")
+    setup.get_by_role("button", name="Unlock", exact=True).click()
+    expect(setup.get_by_text("Shared settings saved.", exact=True)).to_be_visible()
+    assert page.evaluate("localStorage.getItem('companion.filterSetup.v1.mapping')") is None
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--chromium")
+    args = parser.parse_args()
+    from playwright.sync_api import expect, sync_playwright
+
+    with tempfile.TemporaryDirectory(prefix="setup-wizards-") as folder:
+        port = free_port()
+        server, thread = start_server(Path(folder), port)
+        base = f"http://127.0.0.1:{port}"
+        try:
+            with sync_playwright() as play:
+                browser = play.chromium.launch(executable_path=args.chromium)
+                page = browser.new_page(viewport={"width": 390, "height": 844}, has_touch=True)
+                errors = []
+                page.on("pageerror", lambda error: errors.append(str(error)))
+                page.route("**/api/filter/setup/campaign", lambda route:
+                           route.fulfill(json=fixture("campaign-build")["info"]))
+                page.route("**/api/filter/setup/*/prices", lambda route:
+                           route.fulfill(json={"prices": [], "league": ""}))
+
+                def preview(route):
+                    if route.request.method == "POST" and route.request.post_data_json["mode"] == "campaign-setup":
+                        document = route.request.post_data_json["document"]["campaign"]
+                        assert "Bows" in document["weapons"]
+                        assert document["offhand"] == ["Foci"]
+                        route.fulfill(json={**fixture("campaign-review")["preview"], "token": "example"})
+                    else:
+                        route.continue_()
+
+                page.route("**/api/filter/preview", preview)
+                page.goto(base + "/?tab=desk")
+                campaign(page, expect)
+                mapping(page, expect)
+                assert not errors, errors
+                browser.close()
+        finally:
+            server.should_exit = True
+            thread.join(timeout=5)
+    print("Campaign and Mapping setup resume, cancel and review passed.")
+
+
+if __name__ == "__main__":
+    main()

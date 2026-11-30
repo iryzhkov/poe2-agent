@@ -1,0 +1,88 @@
+"""Read the build and game choices used by the Desk setup wizards."""
+
+import logging
+
+from .. import economy, loot_policy, mapping_mods, vendor_targets
+from ..filter_store import Milestones, build_item_classes, defence_mix
+from ..gamedata import GameData
+from ..service import Session
+
+logger = logging.getLogger(__name__)
+EXAMPLES = {
+    "campaign": ("Orb of Transmutation", "Orb of Augmentation", "Regal Orb", "Exalted Orb", "Divine Orb"),
+    "mapping": ("Exalted Orb", "Divine Orb", "Breach Splinter", "Simulacrum Splinter", "Expedition Logbook"),
+}
+
+
+def build_defaults(game):
+    session = Session(persist=False)
+    if not session.state_file.is_file():
+        return None
+    try:
+        equipped = session.call("items")["items"]
+    except Exception:  # A missing or incompatible PoB install still allows manual setup.
+        logger.warning("Could not read the loaded build for Campaign setup.", exc_info=True)
+        return None
+    finally:
+        session.close()
+    classes = build_item_classes(equipped, game)
+    armour = [base for item in equipped if (base := game.base(item.get("base") or ""))
+              and base["itemClass"] in loot_policy.ARMOUR]
+    mixes = list(dict.fromkeys(mix.replace("ES", "energy_shield") for base in armour if (mix := defence_mix(base))))
+    if not classes and not mixes:
+        return None
+    defaults = loot_policy.storm_caster_policy(classes)["campaign"]
+    return {"weapons": defaults["weapons"], "offhand": defaults["offhand"], "defences": mixes}
+
+
+def price_examples(flow, league, *, live=False):
+    categories = ["Currency", "Fragments"] if flow == "mapping" else ["Currency"]
+    try:
+        source = economy.prices(league, types=categories, cache_only=not live)
+    except (OSError, economy.FetchError):
+        source = economy.prices(league, types=categories, cache_only=True)
+    observations = source.get("observed", {})
+    prices = [{"name": name, "value": row["exalted"], "observed": observations.get(row["category"])}
+              for name in EXAMPLES[flow] if (row := source["items"].get(name)) and "exalted" in row]
+    return {"prices": prices, "league": source["league"]}
+
+
+def setup_options(desk, flow, active):
+    plan = active or {}
+    shared = desk.plans.shared_policy()
+    result = {"profile": plan.get("name"), "policy": plan.get("policy"), "shared": shared,
+              **price_examples(flow, plan.get("league"))}
+    if flow == "campaign":
+        weapons = set().union(*(classes for kind, classes in vendor_targets.KINDS if kind.endswith("weapons")))
+        ladder = desk.stage.ladder()
+        milestones = Milestones(ladder, plan.get("milestones"))
+        campaign = (result["policy"] or {}).get("campaign", {})
+        build = build_defaults(desk.store.game)
+        weapons.update(campaign.get("weapons", []))
+        if build:
+            weapons.update(build["weapons"])
+        acts = sorted(ladder.acts(), key=lambda act: act["areaLevels"][0])
+        acts = [act for act in acts if 0 < act["areaLevels"][0] < loot_policy.MAPS_AREA_LEVEL]
+        defence = [(milestones.level(row.get("from")) or 1,
+                    milestones.level(row.get("to")) or loot_policy.MAPS_AREA_LEVEL, row["allow"])
+                   for row in campaign.get("defence", [])]
+        result.update(
+            build=build,
+            defaults=loot_policy.storm_caster_policy()["campaign"],
+            weapons=sorted(weapons),
+            acts=[{"number": act["act"], "label": f"Act {act['act']}" if act["act"] else "Interludes",
+                   "start": f"act:{act['act']}" if act["act"] else str(act["areaLevels"][0])} for act in acts],
+            defenceByAct=[next((allow for start, end, allow in defence if start <= act["areaLevels"][0] < end),
+                               [] if defence else None) for act in acts],
+        )
+    else:
+        result["keep"] = [{"id": entry.id, "name": f"Waystone {entry.label}" if entry.waystone else entry.label,
+                           "group": "Waystones" if entry.waystone else entry.group_label,
+                           "enabled": entry.enabled, "minimum": entry.minimum}
+                          for entry in mapping_mods.entries(enabled_only=False)]
+    return result
+
+
+def keep_preview(shared):
+    result = mapping_mods.compile_cards(GameData(), shared=shared)
+    return {key: result[key] for key in ("cards", "roundedFloors", "waystoneTierMinimum")}

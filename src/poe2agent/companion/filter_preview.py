@@ -29,8 +29,8 @@ def _sample(item):
     return PolicySample(item, lines)
 
 
-def _sample_bands(before, after, old_shared, new_shared, game):
-    effective = [loot_policy.effective_policy(p["policy"], s)
+def _sample_bands(before, after, old_shared, new_shared, game, ladder=None):
+    effective = [loot_policy.effective_policy(p.get("policy", {"overrides": {"mapping": {}}}), s)
                  for p, s in ((before, old_shared), (after, new_shared))]
     boundaries = {1, 6, 11, 16, MAX_WAYSTONE_TIER + 1}
     for rules in effective:
@@ -38,6 +38,10 @@ def _sample_bands(before, after, old_shared, new_shared, game):
             boundaries.update((band["from"], band.get("to", MAX_WAYSTONE_TIER + 1)))
     limits = sorted(n for n in boundaries if n <= MAX_WAYSTONE_TIER + 1)
     bands = [("Campaign", (5, 15, 50))]
+    if ladder is not None:
+        bands = [(f"Act {act['act']}" if act["act"] else "Interludes", (max(1, act["areaLevels"][1]),))
+                 for act in sorted(ladder.acts(), key=lambda row: row["areaLevels"][0])
+                 if 0 < act["areaLevels"][1] <= WAYSTONE_TIER_OFFSET] or bands
     for start, end in zip(limits, limits[1:]):
         label = str(start) if start == end - 1 else f"{start}–{end - 1}"
         bands.append((f"Waystone Tier {label}", (WAYSTONE_TIER_OFFSET + start,)))
@@ -102,15 +106,16 @@ def _coverage(rows):
     return {key: sum(row[key] for row in rows) for key in ("decidedByBase", "customOverride", "unmatched")}
 
 
-def compile_change(store, ladder, before, after, old_shared, new_shared):
+def compile_change(store, ladder, before, after, old_shared, new_shared, *, per_act=False):
     """Check both policies against the same drops and return the proposed filter text."""
     old = PlanCompiler(store, ladder, shared_policy=old_shared)
     new = PlanCompiler(store, ladder, shared_policy=new_shared)
     first, second = old.build(before), new.build(after)
     report = new.compile_built(after, second)
-    bands = list(_sample_bands(before, after, old_shared, new_shared, store.game))
+    bands = list(_sample_bands(before, after, old_shared, new_shared, store.game, ladder if per_act else None))
     samples = [sample for _, group in bands for sample in group]
-    old_rows = list(map(_outcome, compare_policy(before, old, samples, built=first)))
+    baseline = {"policy": {}, **before}
+    old_rows = list(map(_outcome, compare_policy(baseline, old, samples, built=first)))
     new_rows = list(map(_outcome, compare_policy(after, new, samples, built=second)))
     offset = 0
     preview_bands = []

@@ -80,7 +80,8 @@ SHARED_FIELDS = {
     "mapping": obj({
         **MAPPING_VALUES, "bands": MAPPING_BANDS,
         "keep_search": obj({"entries": record(BOOL),
-                            "floors": record(integer(1, policy.mapping_mods.PROPERTY_LIMIT - 1))}),
+                            "floors": record(integer(1, policy.mapping_mods.PROPERTY_LIMIT - 1)),
+                            "exact_floors": BOOL}),
     }),
     "confidence": obj({"min_volume": integer(0, 10**9), "min_listings": integer(0, 10**9),
                        "history_hours": integer(1, 720)}),
@@ -117,7 +118,10 @@ SCHEMAS = {
             "campaign": obj({
                 "weapons": NAMES, "offhand": array(choice(policy.OFFHANDS)),
                 "defence": array(obj({**WINDOW, "allow": array(DEFENCE_MIX)}, "allow")),
-                **{key: obj({**WINDOW, "action": choice(policy.ACTIONS)}, "action") for key in ("rares", "crafting")},
+                "rares": {**obj({**WINDOW, "action": choice(policy.ACTIONS),
+                                 "before_action": choice(policy.ACTIONS)}, "action"),
+                          "dependentRequired": {"before_action": ["from"]}},
+                "crafting": obj({**WINDOW, "action": choice(policy.ACTIONS)}, "action"),
             }),
             "wanted": WANTED,
             "overrides": obj({**SHARED_FIELDS, "mapping": obj({**MAPPING_VALUES, "bands": MAPPING_BANDS})}),

@@ -489,6 +489,31 @@ filter. Generated rules have `generated: true` in the compile report and are reb
 }
 ```
 
+#### Desk setup wizards
+
+Open **Desk → Setup** while the game is closed. Campaign setup can update the last
+selected loot profile or create a new one. Start with the equipped weapons, off-hand
+and armour in the current Path of Building build, or select gear classes manually.
+The resulting classes and defences are saved with the profile. Choose defences by
+act, when to turn down other Rares, the Quality and Sockets rules for salvage, the
+currency worth ladder and any wanted drops.
+
+Mapping setup saves account-wide settings. Set a fixed or relative Waystone Tier
+floor, Tablet rarities, currency and Fragment floors by tier band, Unique worth
+and chance bases, crafting and reroll bases, Breach Ring bases and wanted modifiers,
+Jewel and unidentified gear tiers, and Relic rarities. You can give the active
+profile its own Waystone floor and Tablet rarities. The final settings step edits
+the mapping keep search and shows the length of each resulting search. Exact floors
+can split the stash search into several cards, each at most 250 characters.
+
+The currency steps refresh example exchange prices and show their observation dates.
+If the fetch fails, the wizard can show cached prices. Back and Next keep a draft
+in this browser. Choose Finish later and reopen the same wizard to resume, or use
+Cancel to discard the draft. Review compares ground labels
+by act and Waystone Tier. Apply uses the same edit PIN, backups and profile history
+as the filter manager. Select a new filter or reload an updated one in the game's
+Item Filter options.
+
 #### Settings and game terms
 
 | Key | Display label or game term | Default or meaning |
@@ -777,8 +802,9 @@ a map of waystone property IDs to minimum percentages. For example, turn
 off `extra-modifiers` and `ritual-rerolls` to make room for an
 `item-rarity` floor of 56% and a `pack-size` floor of 23%.
 
-The compiler tries the requested thresholds first. If needed to fit one
-search, it tries rounding thresholds upward to a multiple of 10 or 100,
+Set `exact_floors` to true to keep the requested thresholds across as many
+search cards as needed. Otherwise the compiler tries the requested thresholds first.
+If needed to fit one search, it tries rounding thresholds upward to a multiple of 10 or 100,
 keeping higher-priority catalogue entries exact where possible. The search
 notes list any changed thresholds. Each resulting card has at most 250
 characters. The hideout shows a card switch when entries require a second

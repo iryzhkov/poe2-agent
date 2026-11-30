@@ -367,12 +367,12 @@ def compile_cards(data=None, *, shared: dict | None = None) -> dict[str, Any]:
     toggles, floors = keep.get("entries", {}), keep.get("floors", {})
     found = [entry for entry in entries(enabled_only=False) if toggles.get(entry.id, entry.enabled)]
     exact = [_waystone_floor(entry, floors[entry.id]) if entry.id in floors else entry for entry in found]
-    found = _fit_floors(exact, floors)
+    found = exact if keep.get("exact_floors") else _fit_floors(exact, floors)
     rounded = [{"id": requested.id, "requested": requested.minimum, "used": used.minimum}
                for requested, used in zip(exact, found) if requested.minimum != used.minimum]
     notes = [f"{row['id']}: rounded {row['requested']}% up to {row['used']}%." for row in rounded]
     packed = pack(found)
-    if floors and len(packed) > 1 and any(entry.id in floors for entry in found):
+    if not keep.get("exact_floors") and floors and len(packed) > 1 and any(entry.id in floors for entry in found):
         notes.append(f"No higher rounded floor up to {PROPERTY_LIMIT - 1}% fits in one search.")
     tier_guard = None
     if tier_minimum > 1 and any(entry.waystone for entry in found):

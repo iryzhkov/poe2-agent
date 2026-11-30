@@ -1,0 +1,448 @@
+"use strict";
+
+const setupDraftKey = flow => "companion.filterSetup.v1." + flow;
+const setupTitle = flow => flow === "campaign" ? "Campaign setup" : "Mapping setup";
+const setupActStart = act => act.start || "act:" + (act.number ?? act);
+const setupActLabel = act => act.label || "Act " + (act.number ?? act);
+
+function readSetupDraft(flow) {
+  try {
+    const draft = JSON.parse(localStorage.getItem(setupDraftKey(flow)));
+    return draft?.flow === flow && Number.isInteger(draft.step) &&
+      draft.step >= 0 && draft.step <= setupSteps[flow].length ? draft : null;
+  } catch (_) { return null; }
+}
+
+function saveSetupDraft(wizard) {
+  if (fixture || !wizard.draft) return;
+  try { localStorage.setItem(setupDraftKey(wizard.draft.flow), JSON.stringify(wizard.draft)); }
+  catch (_) { wizard.storageError = true; }
+}
+
+function removeSetupDraft(flow) {
+  try { localStorage.removeItem(setupDraftKey(flow)); } catch (_) { /* Storage may be disabled. */ }
+}
+
+function setupCampaignDocument(wizard, active) {
+  const { info, draft } = wizard;
+  const document = structuredClone(active || {});
+  const previous = document.campaign || {};
+  const acts = info.acts;
+  const defence = (draft.buildMode === "loaded" && draft.build.defences.length > 0) ? draft.build.defences : null;
+  const recommended = {
+    action: "minimal",
+    ...(acts.length > 1 ? { from: setupActStart(acts[1]), before_action: "show" } : {}),
+  };
+  const windows = acts.map((act, index) => {
+    const start = setupActStart(act);
+    return {
+      ...(index ? { from: start } : {}),
+      to: acts[index + 1] ? setupActStart(acts[index + 1]) : "maps",
+      allow: structuredClone(defence || (active ? info.defenceByAct?.[index] : undefined) ||
+        info.defaults.defence[index ? 1 : 0].allow),
+    };
+  });
+  document.campaign = { ...info.defaults, rares: recommended, ...previous, defence: windows };
+  document.wanted ??= [];
+  if (draft.buildMode === "loaded") {
+    document.campaign.weapons = structuredClone(draft.build.weapons);
+    document.campaign.offhand = structuredClone(draft.build.offhand);
+  }
+  return document;
+}
+
+function createSetupDraft(wizard, flow) {
+  const { info } = wizard;
+  const active = info.policy;
+  const draft = { flow, step: 0, profile: info.profile, baseProfile: active };
+  wizard.draft = draft;
+  if (flow === "campaign") {
+    draft.target = info.profile ? "active" : "new";
+    draft.newName = "Campaign";
+    draft.build = info.build;
+    draft.buildMode = active || !info.build ? "manual" : "loaded";
+    draft.document = setupCampaignDocument(wizard, active);
+  } else {
+    const document = structuredClone(info.shared);
+    const mapping = document.mapping;
+    mapping.waystones ??= { relative_to_current: -1 };
+    mapping.tablets ??= { rarities: ["Magic", "Rare", "Unique"] };
+    mapping.keep_search = { exact_floors: true, ...mapping.keep_search };
+    draft.baseShared = info.shared;
+    draft.document = document;
+    draft.tuneProfile = false;
+    draft.profileDocument = structuredClone(active || {});
+  }
+}
+
+function mountFilterSetup(root) {
+  const wizard = { root, errors: [] };
+  root.onclick = event => setupClick(wizard, event);
+  root.onchange = event => setupInput(wizard, event);
+  root.oninput = event => {
+    if (!event.target.matches("input:not([type=checkbox])")) return;
+    setupInput(wizard, event);
+  };
+  root.onsubmit = event => {
+    event.preventDefault();
+    const pin = new FormData(event.target).get("pin");
+    if (wizard.pin && pin) applySetup(wizard, pin);
+  };
+  const example = fixture?.filterSetup;
+  if (example) {
+    wizard.metadata = example.metadata;
+    wizard.info = example.info;
+    createSetupDraft(wizard, example.flow);
+    wizard.draft.step = example.step;
+    wizard.preview = example.preview;
+    wizard.search = example.search;
+  }
+  drawSetup(wizard, Boolean(example));
+}
+
+async function openSetup(wizard, flow) {
+  wizard.busy = true;
+  wizard.message = "";
+  wizard.errors = [];
+  wizard.search = null;
+  wizard.searchError = "";
+  drawSetup(wizard);
+  try {
+    [wizard.metadata, wizard.info] = await Promise.all([filterRequest("schema"), filterRequest("setup/" + flow)]);
+    const saved = readSetupDraft(flow);
+    if (saved) wizard.draft = saved;
+    else createSetupDraft(wizard, flow);
+    wizard.info.acts = wizard.draft.flow === "campaign" ?
+      (wizard.draft.acts ?? wizard.info.acts) : undefined;
+    wizard.draft.acts = wizard.info.acts;
+    saveSetupDraft(wizard);
+    if (wizard.draft.step === setupSteps[flow].length) await previewSetup(wizard);
+    else if (wizard.draft.flow === "mapping" && wizard.draft.step === 8) await updateSetupSearch(wizard);
+  } catch (error) { setupError(wizard, error); }
+  finally {
+    wizard.busy = false;
+    drawSetup(wizard, true);
+    refreshSetupPrices(wizard);
+  }
+}
+
+function setupEditor(wizard, profile = false) {
+  const { draft, root, metadata, errors } = wizard;
+  const campaign = draft.flow === "campaign";
+  const shared = !campaign && !profile;
+  const document = profile ? draft.profileDocument : draft.document;
+  const defaults = shared ? setupMappingDefaults(wizard, document) :
+    { overrides: campaign ? wizard.info.shared : {} };
+  const editor = { root, metadata, document, defaults, errors, profile: shared ? null : draft.profile || "",
+    render: () => drawSetup(wizard) };
+  const issues = errors.filter(issue => profile === (issue.path[0] === "profile"))
+    .map(issue => profile ? { ...issue, path: issue.path.slice(1) } : issue);
+  editor.context = { ...filterFormContext(filterEditorSchema(editor), document, metadata, issues, shared),
+    guided: true, labels: {} };
+  return editor;
+}
+
+function drawSetup(wizard, focus = false) {
+  const { root, draft } = wizard;
+  root.dataset.setupOpen = draft ? "yes" : "no";
+  if (!draft) {
+    delete root.dataset.setupStep;
+    root.innerHTML = '<div class="fm-stack">' +
+      (wizard.message ? '<p role="status" class="' + (wizard.failed ? "fm-error" : "fm-notice") + '">' +
+        esc(wizard.message) + "</p>" : "") +
+      '<div class="fm-controls">' + Object.keys(setupSteps).map(flow =>
+        '<button type="button" data-setup="' + flow + '"' + (wizard.busy ? " disabled" : "") + ">" +
+        esc(readSetupDraft(flow) ? "Resume " + setupTitle(flow).toLowerCase() : setupTitle(flow)) + "</button>").join("") +
+      "</div></div>";
+    return;
+  }
+  const open = [...root.querySelectorAll("details[open][data-fm-open]")].map(node => node.dataset.fmOpen);
+  wizard.openSetupGroups = root.dataset.setupStep === String(draft.step) && root.dataset.setupFlow === draft.flow &&
+    root.querySelector("[data-setup-group]") ? new Set([...root.querySelectorAll("details[open][data-setup-group]")]
+      .map(node => node.dataset.setupGroup)) : undefined;
+  root.dataset.setupStep = draft.step;
+  root.dataset.setupFlow = draft.flow;
+  const total = setupSteps[draft.flow].length + 1;
+  const review = draft.step === total - 1;
+  const [title, reason] = review ? ["Review and apply", "Compare the ground labels before saving your changes."] :
+    setupSteps[draft.flow][draft.step];
+  wizard.editor = setupEditor(wizard);
+  if (draft.tuneProfile) wizard.profileEditor = setupEditor(wizard, true);
+  const preview = wizard.preview;
+  const content = review ? (preview ? filterPreviewSummary(preview) +
+    filterPreviewMarkup(preview, wizard.metadata, open.length ? new Set(open) : undefined) :
+    "<p>Build a preview to see the changes.</p>") :
+    draft.flow === "campaign" ? setupCampaignMarkup(wizard, wizard.editor) : setupMappingMarkup(wizard, wizard.editor);
+  root.innerHTML = '<div class="fm-stack fm-setup"><div class="fm-setup-head"><h3>' +
+    esc(setupTitle(draft.flow)) + '</h3><p>Step ' + (draft.step + 1) + " of " + total +
+    '</p></div><progress max="' + total + '" value="' + (draft.step + 1) + '" aria-label="Setup progress"></progress>' +
+    '<h4 tabindex="-1" data-setup-heading>' + esc(title) + '</h4><p class="fm-help">' + esc(reason) + "</p>" +
+    (wizard.message ? '<p class="fm-error" role="alert">' + esc(wizard.message) + "</p>" : "") +
+    (wizard.storageError ? '<p class="fm-error">This browser could not save the draft for later.</p>' : "") +
+    (wizard.busy ? '<p role="status">Working…</p>' : "") +
+    (wizard.pin ? filterDialogMarkup({ dialog: "pin" }) : "") +
+    '<fieldset class="fm-surface"' + (wizard.busy || wizard.pin ? " disabled" : "") + ">" + content +
+    '<div class="fm-controls fm-setup-nav">' +
+    (draft.step ? '<button type="button" data-setup="back">Back</button>' : "") +
+    '<button type="button" data-setup="cancel">Cancel</button>' +
+    '<button type="button" data-setup="later">Finish later</button>' +
+    '<button type="button" class="fm-primary" data-setup="' + (review ? (preview ? "apply" : "preview") : "next") + '">' +
+    (review ? (preview ? "Apply and compile" : "Preview changes") : (draft.step === total - 2 ? "Review changes" : "Next")) +
+    "</button></div></fieldset></div>";
+  if (focus) {
+    const heading = root.querySelector("[data-setup-heading]");
+    heading.focus({ preventScroll: true });
+    const scroller = $("desk");
+    scroller.scrollTop += root.closest(".desk-card").getBoundingClientRect().top - scroller.getBoundingClientRect().top - 14;
+  }
+  if (wizard.pin) root.querySelector('input[name="pin"]').focus();
+}
+
+function setupInput(wizard, event) {
+  const input = event.target;
+  if (!wizard.draft || wizard.busy) return;
+  const editor = input.closest(".fm-setup-override") ? wizard.profileEditor : wizard.editor;
+  const control = input.closest("[data-setup-choice]");
+  if (control) {
+    const value = input.tagName === "SELECT" ? JSON.parse(input.value) : input.value;
+    changeSetupChoice(wizard, control.dataset.setupChoice, value);
+    saveSetupDraft(wizard);
+    if (input.tagName === "SELECT") drawSetup(wizard);
+    return;
+  }
+  if (input.dataset.fmChoice) {
+    const path = JSON.parse(input.dataset.fmChoice);
+    const option = JSON.parse(input.value);
+    if (path[0] === "modifierGroups") {
+      const jewellery = editor.document.jewellery;
+      jewellery.wanted_mods = [
+        ...jewellery.wanted_mods.filter(mod => mod.archetype !== option),
+        ...(input.checked ? setupModifierGroup(wizard, option) : []),
+      ];
+      drawSetup(wizard);
+    } else {
+      const parent = filterDraftParent(editor, path);
+      const key = path.at(-1);
+      const values = parent[key] ?? filterGet(editor.defaults, path) ?? [];
+      parent[key] = input.checked ? [...new Set([...values, option])] : values.filter(value => value !== option);
+    }
+  } else {
+    filterDeskInput(editor, event);
+  }
+  saveSetupDraft(wizard);
+  if (wizard.draft.flow === "mapping" && wizard.draft.step === 8 && event.type === "change") updateSetupSearch(wizard);
+}
+
+function changeSetupChoice(wizard, key, value) {
+  const { draft } = wizard;
+  const campaign = draft.document.campaign;
+  switch (key) {
+    case "target":
+      draft.target = value;
+      draft.document = setupCampaignDocument(wizard, value === "active" ? draft.baseProfile : null);
+      break;
+    case "newName": draft.newName = value; break;
+    case "buildMode":
+      draft.buildMode = value;
+      if (value === "loaded") {
+        campaign.weapons = structuredClone(draft.build.weapons);
+        campaign.offhand = structuredClone(draft.build.offhand);
+        if (draft.build.defences.length) {
+          campaign.defence.forEach(window => { window.allow = structuredClone(draft.build.defences); });
+        }
+      }
+      break;
+    case "rareAt": {
+      const action = campaign.rares?.action === "hide" ? "hide" : "minimal";
+      campaign.rares = value === "maps" ? { action: "show", to: "maps" } :
+        { action, ...(value === "start" ? {} : { from: value, before_action: "show" }) };
+      break;
+    }
+    case "waystoneMode":
+      draft.document.mapping.waystones = value === "min_tier" ? { min_tier: 1 } : { relative_to_current: -1 };
+      break;
+    case "tuneProfile": draft.tuneProfile = value === "yes"; break;
+    case "profileWaystoneMode":
+    case "profileTablets": {
+      const profile = draft.profileDocument;
+      profile.overrides ??= {};
+      profile.overrides.mapping ??= {};
+      const mapping = profile.overrides.mapping;
+      const field = key === "profileWaystoneMode" ? "waystones" : "tablets";
+      if (value === "inherit") delete mapping[field];
+      else if (field === "tablets") mapping.tablets = structuredClone(draft.document.mapping.tablets);
+      else mapping.waystones = value === "min_tier" ? { min_tier: 1 } : { relative_to_current: -1 };
+      break;
+    }
+  }
+}
+
+async function updateSetupSearch(wizard) {
+  const { draft } = wizard;
+  const revision = wizard.searchRevision = (wizard.searchRevision ?? 0) + 1;
+  wizard.searchError = "";
+  try {
+    const result = await filterRequest("keep-preview", { document: draft.document }, "POST");
+    if (revision === wizard.searchRevision) wizard.search = result;
+  } catch (error) {
+    if (revision === wizard.searchRevision) wizard.searchError = error.message;
+  }
+  const view = wizard.root.querySelector("[data-setup-search]");
+  if (view && revision === wizard.searchRevision) view.innerHTML = setupSearchMarkup(wizard);
+}
+
+function setupBody(wizard) {
+  const { draft, metadata } = wizard;
+  const campaign = draft.flow === "campaign";
+  sortFilterLadders(metadata.schemas[campaign ? "policy" : "shared"], draft.document);
+  return campaign ? {
+    mode: "campaign-setup", document: draft.document,
+    ...(draft.target === "active" ? { profile: draft.profile, baseDocument: draft.baseProfile } : { newName: draft.newName }),
+  } : {
+    mode: "mapping-setup", document: draft.document, baseDocument: draft.baseShared,
+    ...(draft.tuneProfile ? { profile: draft.profile, baseProfile: draft.baseProfile,
+      profileDocument: draft.profileDocument } : {}),
+  };
+}
+
+function setupError(wizard, error) {
+  wizard.message = error.message;
+  wizard.failed = true;
+  wizard.errors = error.fields || [];
+  const path = wizard.errors[0]?.path;
+  if (!path?.length || !wizard.draft) return;
+  const [root, key] = path;
+  if (wizard.draft.flow === "campaign") {
+    wizard.draft.step = root === "newName" ? 0 : root === "wanted" ? 6 : root === "overrides" ?
+      (path.includes("always_show") ? 4 : 5) : ({
+        weapons: 1, offhand: 1, defence: 2, rares: 3, crafting: 4,
+      })[key] ?? wizard.draft.step;
+  } else {
+    wizard.draft.step = root === "profile" ? (path.includes("tablets") ? 1 : 0) : root === "mapping" ?
+      ({ waystones: 0, tablets: 1, uniques: 3, keep_search: 8 })[key] ?? 2 :
+      ({ chance_bases: 3, crafting_bases: 4, reroll_bases: 4, jewellery: 5, jewels: 6, unidentified: 6, relics: 7 })[root] ?? wizard.draft.step;
+  }
+  saveSetupDraft(wizard);
+}
+
+async function previewSetup(wizard) {
+  wizard.previewBody = setupBody(wizard);
+  wizard.preview = await filterRequest("preview", wizard.previewBody, "POST");
+}
+
+function releaseSetupPreview(wizard) {
+  if (!wizard.preview) return;
+  filterRequest("preview", { token: wizard.preview.token }, "DELETE").catch(() => {});
+  wizard.preview = null;
+}
+
+async function applySetup(wizard, pin = filterSavedPin()) {
+  if (wizard.busy) return;
+  if (pin === null) {
+    wizard.pin = true;
+    drawSetup(wizard);
+    return;
+  }
+  wizard.pin = false;
+  wizard.busy = true;
+  wizard.message = "";
+  drawSetup(wizard);
+  try {
+    const result = await filterRequest("apply", { ...wizard.previewBody, token: wizard.preview.token }, "POST", pin);
+    rememberFilterPin(pin);
+    removeSetupDraft(wizard.draft.flow);
+    wizard.draft = wizard.preview = null;
+    wizard.failed = false;
+    wizard.errors = [];
+    wizard.message = result.inGame;
+    const filters = $("desk-filters");
+    if (filters) mountFilterDesk(filters);
+  } catch (error) {
+    if (error.status === 401) {
+      rememberFilterPin(null);
+      wizard.pin = true;
+    } else {
+      releaseSetupPreview(wizard);
+    }
+    setupError(wizard, error);
+  } finally {
+    wizard.busy = false;
+    drawSetup(wizard, true);
+  }
+}
+
+async function setupClick(wizard, event) {
+  const button = event.target.closest("button");
+  if (!button || wizard.busy || fixture) return;
+  const action = button.dataset.setup;
+  if (action === "campaign" || action === "mapping") return openSetup(wizard, action);
+  if (!wizard.draft) return;
+  if (button.dataset.fmAction === "cancel-dialog") {
+    wizard.pin = false;
+    drawSetup(wizard);
+    return;
+  }
+  if (button.dataset.fmField) {
+    const editor = button.closest(".fm-setup-override") ? wizard.profileEditor : wizard.editor;
+    changeFilterField(editor, button);
+    saveSetupDraft(wizard);
+    return;
+  }
+  const { draft, root } = wizard;
+  if (action === "apply") return applySetup(wizard);
+  if (!action) return;
+  wizard.message = "";
+  wizard.errors = [];
+  if (action === "cancel" || action === "later") {
+    releaseSetupPreview(wizard);
+    if (action === "cancel") removeSetupDraft(draft.flow);
+    wizard.draft = null;
+    drawSetup(wizard);
+    return;
+  }
+  if (action === "next") {
+    const invalid = root.querySelector("input:invalid, select:invalid");
+    if (invalid) return invalid.reportValidity();
+    if (draft.flow === "campaign" && draft.step === 0 && draft.target === "new" && !draft.newName.trim()) {
+      setupError(wizard, { message: "Enter a profile name.", fields: [{ path: ["newName"], message: "A profile name is required." }] });
+      drawSetup(wizard);
+      return;
+    }
+    draft.step++;
+  } else if (action === "back") {
+    releaseSetupPreview(wizard);
+    draft.step--;
+  }
+  saveSetupDraft(wizard);
+  const review = draft.step === setupSteps[draft.flow].length;
+  wizard.busy = review;
+  drawSetup(wizard, true);
+  try {
+    if (review) await previewSetup(wizard);
+    else if (draft.flow === "mapping" && draft.step === 8) await updateSetupSearch(wizard);
+  } catch (error) { setupError(wizard, error); }
+  finally {
+    if (review) {
+      wizard.busy = false;
+      drawSetup(wizard, true);
+    } else refreshSetupPrices(wizard);
+  }
+}
+
+async function refreshSetupPrices(wizard) {
+  const { draft, root, info } = wizard;
+  if (!draft || !root.querySelector("[data-setup-prices]") || info.refreshingPrices) return;
+  const today = new Date().toDateString();
+  if (info.prices.length && info.prices.every(price => new Date(price.observed).toDateString() === today)) return;
+  info.refreshingPrices = true;
+  try {
+    const result = await filterRequest("setup/" + draft.flow + "/prices");
+    if (result.prices.length) Object.assign(info, result);
+    const target = root.querySelector("[data-setup-prices]");
+    if (target && wizard.info === info) target.innerHTML = setupPriceMarkup(info);
+  } catch (_) {
+    // Keep showing the cache with its observation dates if live prices are unavailable.
+  } finally {
+    info.refreshingPrices = false;
+  }
+}

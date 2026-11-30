@@ -1,0 +1,171 @@
+{
+  "state": {
+    "mode": "items",
+    "now": 1800000000,
+    "game": {
+      "running": false,
+      "process": false,
+      "offline": true,
+      "lastLine": 1799999080,
+      "logPath": "/games/Path of Exile 2/logs/Client.txt"
+    }
+  },
+  "filterPlans": [
+    {
+      "name": "Campaign essentials",
+      "base": "Campaign base",
+      "output": "Campaign",
+      "ruleCount": 12,
+      "compiledAt": 1799999000,
+      "selected": true,
+      "needsReload": false
+    },
+    {
+      "name": "Early mapping",
+      "base": "Mapping base",
+      "output": "Maps",
+      "ruleCount": 6,
+      "compiledAt": null,
+      "selected": false,
+      "needsReload": false
+    }
+  ],
+  "runs": [
+    {
+      "id": 2,
+      "label": "Act split practice",
+      "seconds": 7925
+    },
+    {
+      "id": 1,
+      "label": "Campaign baseline",
+      "seconds": 14752
+    }
+  ],
+  "filterSetup": {
+    "flow": "campaign",
+    "step": 2,
+    "info": {
+      "profile": null,
+      "policy": null,
+      "prices": [],
+      "shared": {},
+      "build": {
+        "weapons": [
+          "Wands"
+        ],
+        "offhand": [
+          "Foci"
+        ],
+        "defences": [
+          "energy_shield"
+        ]
+      },
+      "acts": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "weapons": [
+        "Bows",
+        "Crossbows",
+        "Daggers",
+        "One Hand Maces",
+        "Quarterstaves",
+        "Sceptres",
+        "Staves",
+        "Wands"
+      ],
+      "defaults": {
+        "weapons": [
+          "Wands"
+        ],
+        "offhand": [
+          "Foci",
+          "Shields"
+        ],
+        "defence": [
+          {
+            "allow": [
+              "energy_shield"
+            ]
+          },
+          {
+            "allow": [
+              "energy_shield",
+              "evasion/energy_shield"
+            ]
+          }
+        ],
+        "crafting": {
+          "action": "show",
+          "to": "maps"
+        }
+      }
+    },
+    "metadata": {
+      "schemas": {
+        "policy": {
+          "type": "object",
+          "properties": {
+            "campaign": {
+              "type": "object",
+              "properties": {
+                "defence": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "allow": {
+                        "type": "array",
+                        "items": {
+                          "enum": [
+                            "armour",
+                            "evasion",
+                            "energy_shield",
+                            "armour/evasion",
+                            "armour/energy_shield",
+                            "evasion/energy_shield",
+                            "armour/evasion/energy_shield"
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "shared": {
+          "type": "object",
+          "properties": {}
+        }
+      },
+      "signal": {
+        "levels": {
+          "hidden": {
+            "label": "Hidden"
+          },
+          "quiet": {
+            "label": "Barely shown"
+          },
+          "on_the_way": {
+            "label": "Pick up if on the way"
+          },
+          "detour": {
+            "label": "Go out of the way"
+          },
+          "wanted": {
+            "label": "Go out of the way for a wanted item"
+          },
+          "top": {
+            "label": "Top"
+          }
+        }
+      },
+      "defaults": {}
+    }
+  }
+}

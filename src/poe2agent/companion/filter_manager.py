@@ -19,8 +19,10 @@ from .. import loot_policy, loot_policy_schema, loot_policy_styles
 from ..filter_store import FilterStore, Milestones, PlanCompiler, PlanStore, _check_name, _name_stem, new_plan
 from ..filters import FilterError
 from ..library import MAX_WAYSTONE_TIER
+from ..mapping_mods import CompileError
 from .filter_auth import FilterWriteAuth
 from .filter_preview import checked_output, compile_change
+from .filter_setup import keep_preview, price_examples, setup_options
 
 HISTORY_LIMIT = 10
 PRESETS = {"storm-caster": "Storm caster", "mapping": "Mapping"}
@@ -74,6 +76,13 @@ class FieldError(FilterError):
         self.issues = issues
 
 
+def _policy_issue(exc, prefix=()):
+    message = str(exc)
+    match = re.match(r"^(?:policy|shared)(?: policy)?([\w.\[\]]*)(?:\s+|:)", message)
+    path = re.findall(r"\w+", match[1]) if match else []
+    return {"path": [*prefix, *(int(key) if key.isdigit() else key for key in path)], "message": message}
+
+
 def _validate(kind, document):
     issues = [{"path": list(error.absolute_path), "message": error.message}
               for error in loot_policy_schema._validator(kind).iter_errors(document)]
@@ -85,9 +94,7 @@ def _validate(kind, document):
         else:
             loot_policy.validate_policy(document)
     except FilterError as exc:
-        match = re.match(r"^(?:policy|shared)([\w.\[\]]*)(?:\s+|:)", str(exc))
-        path = re.findall(r"\w+", match[1]) if match else []
-        raise FieldError([{"path": path, "message": str(exc)}]) from exc
+        raise FieldError([_policy_issue(exc)]) from exc
 
 
 def _validate_milestones(document, milestones, path=()):
@@ -127,8 +134,7 @@ class FilterManager:
             raise FileNotFoundError(f"{name!r} has no loot profile.")
         return plan
 
-    def new(self, body):
-        name, source, preset = body.get("name"), body.get("source"), body.get("preset")
+    def available_name(self, name):
         if not isinstance(name, str):
             raise FilterError("A profile name is required.")
         name = _check_name(name)
@@ -141,6 +147,11 @@ class FilterManager:
         if any(_name_stem(path.stem).casefold() == key for path in self.store.dir.glob("*")
                if path.suffix.lower() == ".filter"):
             raise HTTPException(409, "A filter output already uses that name.")
+        return name
+
+    def new(self, body):
+        name = self.available_name(body.get("name"))
+        source, preset = body.get("source"), body.get("preset")
         if source is not None:
             self.profile(source)
             return self.plans.copy_profile(source, name)
@@ -225,42 +236,80 @@ class FilterManager:
         supplied = body.get("profile")
         if supplied is not None and not isinstance(supplied, str):
             raise FilterError("A profile name is required.")
-        name = _check_name(supplied) if supplied is not None else None
-        policy_paths = self.policy_paths(name)
+        creating = mode == "campaign-setup" and supplied is None
+        if creating:
+            try:
+                name = self.available_name(body.get("newName"))
+            except (FilterError, HTTPException) as exc:
+                message = exc.detail if isinstance(exc, HTTPException) else str(exc)
+                raise FieldError([{"path": ["newName"], "message": message}]) from exc
+        else:
+            name = _check_name(supplied) if supplied is not None else None
+        scope = None if mode == "mapping-setup" or creating else name
+        policy_paths = self.policy_paths(scope)
+        if name is not None:
+            policy_paths.update(self.policy_paths(name))
         inputs = {path: _file_hash(path) for path in policy_paths}
-        plan = self.profile(name) if name is not None else None
+        plan = self.profile(name) if name is not None and not creating else None
         if plan and _check_name(plan["name"]).casefold() != name.casefold():
             raise FilterError("The saved plan name does not match its file.")
         old_shared = self.plans.shared_policy()
-        current = plan["policy"] if plan else old_shared
-        history = self.history(name)
+        new_shared = old_shared
+        updates = {}
+        candidate = body.get("document")
+        current = plan["policy"] if plan else None
         if mode == "wanted":
             if not plan:
                 raise FilterError("Choose a profile for the wanted list.")
             candidate = self.wanted_change(plan, current, body)
         elif mode == "undo":
             version = body.get("version")
-            entry = next((entry for entry in history if entry.get("reason") != "price refresh"
+            entry = next((entry for entry in self.history(name) if entry.get("reason") != "price refresh"
                           and version in (None, entry["id"])), None)
             if not entry:
                 raise HTTPException(404, "No saved policy version found.")
             candidate = entry["document"]
+        elif "baseDocument" in body and body["baseDocument"] != (current if name and mode != "mapping-setup" else old_shared):
+            raise HTTPException(409, "These settings changed. Open the editor again.")
+
+        if scope is None and not creating:
+            _validate("shared", candidate)
+            new_shared = loot_policy.merge_shared(loot_policy.default_shared_policy(), candidate)
+            updates[None] = (old_shared, new_shared)
+        if name is not None:
+            if mode == "mapping-setup":
+                if "baseProfile" not in body or body["baseProfile"] != current:
+                    raise HTTPException(409, "The profile changed. Restart Mapping setup.")
+                candidate = body.get("profileDocument")
+            try:
+                _validate("policy", candidate)
+            except FieldError as exc:
+                if mode == "mapping-setup":
+                    raise FieldError([{**issue, "path": ["profile", *issue["path"]]} for issue in exc.issues]) from exc
+                raise
+            updates[name] = (current, candidate)
+
+        if creating:
+            profiles = [new_plan(name, "empty")]
+        elif plan is not None and scope is not None:
+            profiles = [plan]
         else:
-            if "baseDocument" in body and body["baseDocument"] != current:
-                raise HTTPException(409, "These settings changed. Open the editor again.")
-            candidate = body.get("document")
-        _validate("policy" if plan else "shared", candidate)
-        new_shared = old_shared if plan else loot_policy.merge_shared(loot_policy.default_shared_policy(), candidate)
-        if not plan:
-            candidate = new_shared
-        profiles = [plan] if plan else [p for p in self.plans.all() if "policy" in p]
+            profiles = [p for p in self.plans.all() if "policy" in p]
         ladder = self.stage.ladder() if profiles else None
         if ladder:
-            _validate_milestones(candidate, Milestones(ladder, plan.get("milestones") if plan else None))
+            for target, (_, document) in updates.items():
+                try:
+                    _validate_milestones(document, Milestones(ladder, plan.get("milestones") if target and plan else None))
+                except FieldError as exc:
+                    if target and mode == "mapping-setup":
+                        raise FieldError([{"path": ["profile", *issue["path"]], "message": issue["message"]}
+                                          for issue in exc.issues]) from exc
+                    raise
         reports, writes = [], {}
         output_keys = set()
         for before in profiles:
-            after = {**before, "policy": candidate} if plan else before
+            proposed = updates.get(before["name"])
+            after = {**before, "policy": proposed[1]} if proposed else before
             path = checked_output(self.store, after)
             if path.name.casefold() in output_keys:
                 raise FilterError("More than one profile writes the same filter.")
@@ -270,37 +319,57 @@ class FilterManager:
                 base, _ = self.store.resolve(after["base"])
                 inputs.setdefault(base, _file_hash(base))
             output = after.get("output") or after["name"]
-            if details:
-                report, compiled = compile_change(self.store, ladder, before, after, old_shared, new_shared)
-                reports.append(report)
-            else:
-                compiler = PlanCompiler(self.store, ladder, shared_policy=new_shared)
-                built = compiler.build(after)
-                compiler.compile_built(after, built)
-                compiled = built[0].render()
+            try:
+                if details:
+                    report, compiled = compile_change(self.store, ladder, before, after, old_shared, new_shared,
+                                                       per_act=mode == "campaign-setup")
+                    reports.append(report)
+                else:
+                    compiler = PlanCompiler(self.store, ladder, shared_policy=new_shared)
+                    built = compiler.build(after)
+                    compiler.compile_built(after, built)
+                    compiled = built[0].render()
+            except FilterError as exc:
+                if mode in ("campaign-setup", "mapping-setup"):
+                    prefix = ("profile",) if mode == "mapping-setup" and proposed else ()
+                    issue = _policy_issue(exc, prefix)
+                    if len(issue["path"]) > len(prefix):
+                        raise FieldError([issue]) from exc
+                raise
             writes[path] = (output, compiled)
-        fingerprint = [candidate, {str(path): digest for path, digest in inputs.items()},
+        fingerprint = [updates.get(None), updates.get(name) if name is not None else None,
+                       {str(path): digest for path, digest in inputs.items()},
                        {str(path): compiled for path, (_, compiled) in writes.items()}]
         token = hashlib.sha256(json.dumps(fingerprint, sort_keys=True).encode()).hexdigest()
-        return {"token": token, "profiles": reports}, name, plan, current, candidate, history, writes, policy_paths, inputs
+        return {"token": token, "profiles": reports}, scope, name, plan, creating, updates, writes, policy_paths, inputs
 
     def apply(self, prepared, token):
-        preview, name, plan, current, candidate, history, writes, policy_paths, inputs = prepared
-        if (token != preview["token"] or self.policy_paths(name) != policy_paths
+        preview, scope, name, plan, creating, updates, writes, policy_paths, inputs = prepared
+        current_paths = self.policy_paths(scope)
+        if name is not None:
+            current_paths.update(self.policy_paths(name))
+        if (token != preview["token"] or current_paths != policy_paths
                 or any(_file_hash(path) != digest for path, digest in inputs.items())):
             raise HTTPException(409, "The filter or settings changed. Preview the change again.")
-        policy_path = self.plans._path(name) if plan else self.plans.dir / self.plans.SHARED_FILE
+        if creating:
+            self.available_name(name)
         backup_dirs = [self.store._backup_dir(output) for output, _ in writes.values()]
-        paths = [policy_path, self.history_path(name), *writes]
+        paths = [*writes]
+        for target in updates:
+            paths.append(self.plans._path(target) if target else self.plans.dir / self.plans.SHARED_FILE)
+            paths.append(self.history_path(target))
         with _recover_files(paths, backup_dirs):
-            if current != candidate:
-                self.record(name, current, history)
-                if plan:
-                    self.plans.save({**plan, "name": name, "policy": candidate})
-                else:
+            for target, (current, candidate) in updates.items():
+                if current == candidate:
+                    continue
+                if current is not None:
+                    self.record(target, current, self.history(target))
+                if target is None:
                     self.plans.replace_shared_policy(candidate)
-            for name, compiled in writes.values():
-                self.store.write(name, compiled, "compile loot policy from Desk")
+                else:
+                    self.plans.save({**(plan or new_plan(target, "empty")), "name": target, "policy": candidate})
+            for output, compiled in writes.values():
+                self.store.write(output, compiled, "compile loot policy from Desk")
         outputs = [output for output, _ in writes.values()]
         for output in outputs:
             with suppress(OSError):
@@ -328,6 +397,15 @@ def manager_routes(companion, write, read_body):
             if "name" in params:
                 params = {**params, "name": _check_name(params["name"])}
             if method in {"GET", "HEAD"}:
+                if action in ("setup", "setup-prices"):
+                    flow = params["flow"]
+                    if flow not in ("campaign", "mapping"):
+                        raise HTTPException(404, "Unknown setup.")
+                    active = desk.stage.active_profile(loaded())
+                    if action == "setup-prices":
+                        league = (active or {}).get("league")
+                        return JSONResponse(await asyncio.to_thread(price_examples, flow, league, live=True))
+                    return JSONResponse(await asyncio.to_thread(setup_options, desk, flow, active))
                 if action == "schema":
                     return JSONResponse({
                         "schemas": loot_policy_schema.export_schemas(), "defaults": loot_policy.default_shared_policy(),
@@ -372,16 +450,20 @@ def manager_routes(companion, write, read_body):
                     return JSONResponse({"wanted": plan["policy"].get("wanted", [])})
                 return JSONResponse({"document": plan["policy"] if plan else desk.plans.shared_policy()})
 
-            if action != "preview":
+            if action not in ("preview", "keep-preview"):
                 auth.check(request)
             body = await read_body(request)
+            if action == "keep-preview":
+                document = body.get("document")
+                _validate("shared", document)
+                return JSONResponse(await asyncio.to_thread(keep_preview, document))
             if action == "profiles":
                 return write(lambda: desk.new(body))
             if action == "profile":
                 with companion.price_previews.lock:
                     return write(lambda: desk.delete(params["name"], body.get("confirm")))
-            mode = body.get("mode", "edit") if action == "preview" else action if action in ("undo", "wanted") else "edit"
-            if mode not in ("edit", "undo", "wanted"):
+            mode = action if action in ("undo", "wanted") else body.get("mode", "edit")
+            if mode not in ("edit", "undo", "wanted", "campaign-setup", "mapping-setup"):
                 raise FilterError("Unknown change type.")
             if action == "wanted":
                 body["profile"] = params["name"]
@@ -392,7 +474,7 @@ def manager_routes(companion, write, read_body):
                 return JSONResponse({})
             if action == "preview":
                 pending = uuid4().hex
-                profile = body.get("profile")
+                profile = body.get("profile") if mode != "mapping-setup" else None
                 companion.price_previews.hold(pending, _name_stem(profile) if isinstance(profile, str) else None)
                 try:
                     preview, normalized, *_ = await asyncio.to_thread(desk.prepare, body, mode)
@@ -412,7 +494,7 @@ def manager_routes(companion, write, read_body):
             return JSONResponse({"error": exc.detail}, status_code=exc.status_code, headers=exc.headers)
         except FieldError as exc:
             return JSONResponse({"error": str(exc), "fields": exc.issues}, status_code=422)
-        except FilterError as exc:
+        except (FilterError, CompileError) as exc:
             return JSONResponse({"error": str(exc)}, status_code=422)
         except FileNotFoundError as exc:
             return JSONResponse({"error": str(exc)}, status_code=404)
@@ -427,6 +509,9 @@ def manager_routes(companion, write, read_body):
 
     return [
         route("/schema", "schema", ["GET"]),
+        route("/setup/{flow:str}", "setup", ["GET"]),
+        route("/setup/{flow:str}/prices", "setup-prices", ["GET"]),
+        route("/keep-preview", "keep-preview", ["POST"]),
         route("/profiles", "profiles", ["GET", "POST"]),
         route("/profiles/{name:str}", "profile", ["GET", "DELETE"]),
         route("/profiles/{name:str}/wanted", "wanted", ["GET", "POST"]),

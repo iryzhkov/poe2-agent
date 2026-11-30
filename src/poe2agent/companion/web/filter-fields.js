@@ -78,7 +78,7 @@ function filterInput(schema, value, path, context, label) {
     const choices = schema.enum || [true, false];
     return "<select " + attr + ">" + choices.map(option => {
       const defence = path.at(-2) === "allow" && option.split("/").map(part => filterDefenceLabels[part]).join(" / ");
-      const title = context.signal.levels[option]?.label || filterUnitLabels[option] || defence ||
+      const title = context.choiceLabels?.[option] || context.signal.levels[option]?.label || filterUnitLabels[option] || defence ||
         (key === "action" ? filterActionLabels[option] : null) ||
         (typeof option === "boolean" ? (option ? "Yes" : "No") : null) || option;
       return '<option value="' + esc(JSON.stringify(option)) + '"' +
@@ -92,6 +92,15 @@ function filterInput(schema, value, path, context, label) {
   return '<input ' + attr + ' type="' + (numeric ? "number" : "text") + '" value="' + esc(value) + '"' +
     (numeric ? min + max + ' step="' + (schema.type === "number" ? "any" : "1") + '"' : "") +
     (milestone ? ' placeholder="e.g. maps"' : "") + ">";
+}
+
+function filterChecklist(choices, value, path, labels = {}) {
+  return '<div class="fm-choices">' + choices.map(choice => {
+    const checked = value.includes(choice) ? " checked" : "";
+    return '<label><input type="checkbox" data-fm-choice="' + filterFieldPath(path) +
+      '" value="' + esc(JSON.stringify(choice)) + '"' + checked + '> <span>' +
+      esc(labels[choice] ?? choice) + "</span></label>";
+  }).join("") + "</div>";
 }
 
 function filterFieldAction(action, path, label, title = label) {
@@ -192,13 +201,14 @@ function filterRows(schema, value, path, context, inherited) {
 
 function filterFields(schema, value, path, context, inherited, compact = false) {
   const key = path.at(-1);
-  const label = key === "overrides" && path.length > 1 ? "Band overrides" : filterLabel(key);
+  const label = context.labels?.[path.join(".")] ??
+    (key === "overrides" && path.length > 1 ? "Band overrides" : filterLabel(key));
   const error = filterFieldErrors(path, context);
-  const help = !compact && filterHelp[key] ? '<p class="fm-help">' + esc(filterHelp[key]) + "</p>" : "";
+  const help = !context.guided && !compact && filterHelp[key] ? '<p class="fm-help">' + esc(filterHelp[key]) + "</p>" : "";
   const editable = value === undefined ? inherited : value;
   const required = context.required.has(path.join("."));
   const worth = schema.type === "object" && schema.properties?.value && schema.properties?.unit;
-  const fieldDefault = schema.type !== "object" || worth ?
+  const fieldDefault = !context.guided && (schema.type !== "object" || worth) ?
     filterFieldDefault(path, value, inherited, context, required) : "";
   const muted = editable !== undefined && JSON.stringify(editable) === JSON.stringify(inherited) ? " fm-inherited" : "";
   const fieldClass = 'class="fm-field' + muted + '" data-fm-control="' + filterFieldPath(path) + '"';
@@ -233,7 +243,7 @@ function filterFields(schema, value, path, context, inherited, compact = false) 
     if (!schema.properties) contents += filterFieldAction("record", path, "Add entry");
   }
   if (!path.length) return contents + error;
-  if (path.length === 1) {
+  if (path.length === 1 && !context.guided) {
     const showError = context.errors.some(issue => String(issue.path[0]) === String(key));
     return '<details class="fm-group fm-editor-section" data-fm-open="' + filterFieldPath(path) + '"' +
       (showError ? " open" : "") + "><summary>" + esc(label) + "</summary><div class=\"fm-section-body\">" +
