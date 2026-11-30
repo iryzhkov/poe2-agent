@@ -362,14 +362,15 @@ def renders(fixtures: list[str], sizes: list[str]):
     """(label, size, query, tab, extra CSS, reduced motion, root to check) for every render."""
     for fixture in fixtures:
         for size in sizes:
-            tabs = [*TABS, "desk"] if fixture.startswith("desk-") else TABS
-            for tab in tabs:
+            desk = fixture.startswith("desk-")
+            for tab in ("desk",) if desk else TABS:
                 yield f"{fixture}/{tab}/{size}", size, f"fixture={fixture}", tab, "", False, None
             if size in IPADS:
-                for tab in ("field", "run"):
+                for tab in ("desk",) if desk else ("field", "run"):
                     yield f"{fixture}/{tab}/{size}+inset", size, f"fixture={fixture}", tab, INSET, False, None
+    field_fixtures = [fixture for fixture in fixtures if not fixture.startswith("desk-")]
     for size in sizes:
-        for fixture in fixtures[:1] + [f for f in ("act-summary", "upgrades") if f in fixtures]:
+        for fixture in field_fixtures[:1] + [f for f in ("act-summary", "upgrades") if f in fixtures]:
             yield f"{fixture}/flash/{size}", size, f"fixture={fixture}&flash=1", None, "", False, "#zoneflash"
         if "act-summary" in fixtures:
             yield f"act-summary/actcard/{size}", size, "fixture=act-summary", None, "", False, "#actcard"
