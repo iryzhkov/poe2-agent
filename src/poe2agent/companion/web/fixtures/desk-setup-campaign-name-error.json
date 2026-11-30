@@ -80,6 +80,10 @@
         "Staves",
         "Wands"
       ],
+      "weaponFamilies": {
+        "spell": ["Sceptres", "Staves", "Wands"],
+        "attack": ["Bows", "Crossbows", "Daggers", "One Hand Maces", "Quarterstaves"]
+      },
       "defaults": {
         "weapons": [
           "Wands"

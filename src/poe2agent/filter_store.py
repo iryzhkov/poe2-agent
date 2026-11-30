@@ -1031,11 +1031,12 @@ def plan_rules(plan: dict, milestones: Milestones, shared: dict | None = None, *
                         continue
                     rule = {**rule, "from": 2}
                 opening_rules.append(rule)
+            gear = loot_policy.exact(sorted(loot_policy.GEAR_CLASSES))
             rules = [*opening_rules, *(
-                loot_policy.make_rule(f"riverbank-{rarity.lower()}", {"Rarity": rarity}, 1, 2,
+                loot_policy.make_rule(f"riverbank-{rarity.lower()}", {"Class": gear, "Rarity": rarity}, 1, 2,
                                       style={"SetTextColor": loot_policy_styles.RARITY_COLOURS[rarity]})
                 for rarity in RARITIES
-            )]
+            ), loot_policy.make_rule("riverbank", {}, 1, 2, style={})]
     return rules
 
 

@@ -103,7 +103,6 @@ const setupDefences = [
   ["evasion/energy_shield", "Evasion / Energy Shield", "Ev/ES", ["evasion", "shield"]],
   ["armour/evasion/energy_shield", "Armour / Evasion / Energy Shield", "Ar/Ev/ES", ["armour", "evasion", "shield"]],
 ];
-const setupSpellWeapons = info => info.weaponFamilies?.spell || ["Wands", "Staves", "Sceptres"];
 const setupWeaponIcons = {
   Wands: "wand", Staves: "staff", Sceptres: "sceptre", Bows: "bow", Crossbows: "crossbow",
   Claws: "claw", Daggers: "dagger", Flails: "flail", Quarterstaves: "quarterstaff",
@@ -123,21 +122,22 @@ const setupGearCombinations = [
   ["Mace + Shield", "One Hand Maces", "Shields", ["armour", "armour/evasion"]],
   ["Two-handed mace", "Two Hand Maces", null, ["armour", "armour/evasion"]],
 ];
-const setupPlayStyles = [
-  ["spell", "Spell", "spell", ["Wands", "Staves", "Sceptres"], ["Foci", "Shields"]],
-  ["melee", "Melee", "weapon", ["One Hand Maces", "Two Hand Maces", "One Hand Axes", "Two Hand Axes",
-    "One Hand Swords", "Two Hand Swords", "Daggers", "Claws", "Flails", "Spears", "Quarterstaves", "Talismans"],
-    ["Shields", "Bucklers"]],
-  ["ranged", "Ranged", "bow", ["Bows", "Crossbows", "Spears"], ["Quivers"]],
-];
+function setupPlayStyles(info) {
+  const { spell = [], attack = [] } = info.weaponFamilies || {};
+  return [
+    ["spell", "Spell", "spell", spell, ["Foci", "Shields"]],
+    ["melee", "Melee", "weapon", attack.filter(name => !["Bows", "Crossbows"].includes(name)), ["Shields", "Bucklers"]],
+    ["ranged", "Ranged", "bow", attack.filter(name => ["Bows", "Crossbows", "Spears"].includes(name)), ["Quivers"]],
+  ];
+}
 
-function setupStylesForWeapons(weapons) {
-  return setupPlayStyles.filter(([, , , classes]) => classes.some(name => weapons.includes(name))).map(([style]) => style);
+function setupStylesForWeapons(weapons, info) {
+  return setupPlayStyles(info).filter(([, , , classes]) => classes.some(name => weapons.includes(name))).map(([style]) => style);
 }
 
 function setupVisibleGear(draft, info) {
   const { weapons, offhand } = draft.document.campaign;
-  const styles = setupPlayStyles.filter(([style]) => draft.playStyles.includes(style));
+  const styles = setupPlayStyles(info).filter(([style]) => draft.playStyles.includes(style));
   return {
     weapons: info.weapons.filter(name => draft.showAllWeapons || weapons.includes(name) ||
       styles.some(([, , , classes]) => classes.includes(name))),
@@ -191,7 +191,7 @@ function setupGearTiles(editor, group, label, classes, labels) {
       const shortName = fullName === "Quarterstaves" ? "Quarterstaff" :
         fullName.replace("One Hand ", "1H ").replace("Two Hand ", "2H ");
       return setupToggleTile({
-        label: shortName, name: fullName, icons: [setupWeaponIcons[name] || "weapon"],
+        label: shortName, icons: [setupWeaponIcons[name] || "weapon"],
         pressed: picked.includes(name), action: "gear-class",
         attributes: `data-gear-group="${group}" data-gear-class="${esc(name)}"`,
       });
@@ -232,7 +232,7 @@ function setupCampaignMarkup(wizard, editor) {
         <thead><tr><th scope="col">Act</th>${columns.map(([type, label, short, icons]) =>
           `<th scope="col" title="${label}" aria-label="${label}" class="${type === "armour/evasion" ? "fm-hybrid-start" : ""}">
             ${setupToggleTile({
-              label: short, name: label + " for all acts", icons, pressed: setupDefenceColumn(campaign.defence, type),
+              label: short, name: short + ": " + label + " for all acts", icons, pressed: setupDefenceColumn(campaign.defence, type),
               action: "all-act-defence", variant: "fm-defence-tile",
               attributes: `data-defence-column="${type}" data-defence-type="${type}"`,
             })}
@@ -246,7 +246,7 @@ function setupCampaignMarkup(wizard, editor) {
                 attributes: `data-setup-defence="${index}" data-defence-type="${type}"`,
               })}</td>`).join("")}
             <td>${index ? `<button type="button" data-setup="copy-defence" data-act="${index}"
-              aria-label="${esc("Copy previous act armour to " + act)}">↑<span> Same</span></button>` : ""}</td></tr>`;
+              aria-label="${esc("Same: copy previous act armour to " + act)}">↑<span> Same</span></button>` : ""}</td></tr>`;
         }).join("")}</tbody>
       </table></div>
       ${filterFieldErrors(["campaign", "defence"], editor.context)}
@@ -255,12 +255,12 @@ function setupCampaignMarkup(wizard, editor) {
       <div class="fm-weapon-heading">
         <h4>${deskIcon("weapon")}Weapons and off-hand</h4>
         ${setupToggleTile({
-          label: "All weapons", name: "Show all weapons", icons: ["grid"], pressed: Boolean(draft.showAllWeapons),
+          label: "All weapons", icons: ["grid"], pressed: Boolean(draft.showAllWeapons),
           action: "show-all-weapons", variant: "fm-show-all",
         })}
       </div>
       <div class="fm-play-styles" role="group" aria-label="Play style">
-        ${setupPlayStyles.map(([style, label, icon]) => setupToggleTile({
+        ${setupPlayStyles(info).map(([style, label, icon]) => setupToggleTile({
           label, icons: [icon], pressed: draft.playStyles.includes(style),
           action: "play-style", attributes: `data-play-style="${style}"`,
         })).join("")}
@@ -268,8 +268,9 @@ function setupCampaignMarkup(wizard, editor) {
       ${visible.combinations.length ? `<div class="fm-gear-combinations" role="group" aria-label="Weapon combinations">
         ${visible.combinations.map(combination => {
           const [label, weapon, offhand, types] = combination;
+          const armour = setupDefences.filter(([type]) => types.includes(type)).map(([, name]) => name);
           return setupToggleTile({
-            label, icons: [weapon, offhand].filter(Boolean).map(name => setupWeaponIcons[name]),
+            label, name: draft.armourEdited ? label : label + ": " + armour.join(", "), icons: [weapon, offhand].filter(Boolean).map(name => setupWeaponIcons[name]),
             pressed: setupCombinationSelected(campaign, combination), action: "gear-combination",
             attributes: `data-combination="${setupGearCombinations.indexOf(combination)}"`,
             hint: draft.armourEdited ? "" :
@@ -286,11 +287,11 @@ function setupCampaignMarkup(wizard, editor) {
       <h4>${deskIcon("craft")}Salvage and selling</h4>
       <div class="fm-salvage-tiles">
         ${setupToggleTile({
-          label: "Salvage: quality and sockets", name: "Show gear with quality or sockets for salvage",
+          label: "Salvage: quality and sockets", name: "Salvage: quality and sockets: show gear with quality or sockets",
           icons: ["craft"], pressed: campaign.crafting.action === "show", action: "salvage",
         })}
         ${setupToggleTile({
-          label: "Rares for gold", name: "Show other rares to sell for gold", icons: ["currency"],
+          label: "Rares for gold", name: "Rares for gold: show other rares to sell", icons: ["currency"],
           pressed: campaign.rares?.action !== "hide", action: "gold-rares",
         })}
       </div>
@@ -311,9 +312,9 @@ function setupCampaignReview(wizard) {
   const { draft, info, preview } = wizard;
   const campaign = draft.document.campaign;
   const gear = [...campaign.weapons, ...campaign.offhand.map(name => setupOffhands[name] || name)];
-  const spell = setupSpellWeapons(info);
-  const families = [campaign.weapons.some(name => spell.includes(name)) ? "Spell levels and Spirit" : "",
-    campaign.weapons.some(name => !spell.includes(name)) ? "Physical damage and attack skill levels" : ""].filter(Boolean);
+  const { spell = [], attack = [] } = info.weaponFamilies || {};
+  const families = [spell.some(name => campaign.weapons.includes(name)) ? "Spell levels and Spirit" : "",
+    attack.some(name => campaign.weapons.includes(name)) ? "Physical damage and attack skill levels" : ""].filter(Boolean);
   const row = (icon, label, value) => `<li>${deskIcon(icon)}<div><strong>${label}</strong><p>${esc(value)}</p></div></li>`;
   const name = draft.target === "active" ? draft.profile : draft.newName;
   const emptyActs = campaign.defence.flatMap(({ allow }, index) => allow.length ? [] : [setupActLabel(info.acts[index])]);

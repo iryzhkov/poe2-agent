@@ -52,16 +52,21 @@ async function failPreview(wizard, status, payload) {
   legacyArmour.armourEdited = false;
   setupCombinationArmour(legacyArmour, mace[3]);
   assert.ok(legacyArmour.document.campaign.defence.every(row => row.allow.join(",") === "armour,armour/evasion"));
-  assert.deepEqual(setupStylesForWeapons(["Spears"]), ["melee", "ranged"]);
+  const styleInfo = {
+    weapons: [...example.info.weapons, "Spears"],
+    weaponFamilies: { ...example.info.weaponFamilies, attack: [...example.info.weaponFamilies.attack, "Spears"] },
+  };
+  assert.deepEqual(setupStylesForWeapons(["Spears"], styleInfo), ["melee", "ranged"]);
+  assert.deepEqual(setupStylesForWeapons(["Spears"], { weaponFamilies: { spell: ["Spears"] } }), ["spell"]);
   legacyArmour.playStyles = ["ranged"];
   legacyArmour.document.campaign.weapons = ["Wands"];
   legacyArmour.document.campaign.offhand = ["Foci"];
-  const gear = setupVisibleGear(legacyArmour, { weapons: ["Wands", "Staves", "Bows", "Crossbows", "Spears"] });
+  const gear = setupVisibleGear(legacyArmour, { ...styleInfo, weapons: ["Wands", "Staves", "Bows", "Crossbows", "Spears"] });
   assert.deepEqual(gear.weapons, ["Wands", "Bows", "Crossbows", "Spears"]);
   assert.deepEqual(gear.offhand, ["Foci", "Quivers"]);
   assert.deepEqual(gear.combinations.map(([label]) => label), ["Bow + Quiver", "Crossbow", "Spear + Shield"]);
   legacyArmour.playStyles = ["melee", "ranged"];
-  assert.ok(setupVisibleGear(legacyArmour, { weapons: ["One Hand Maces", "Bows"] })
+  assert.ok(setupVisibleGear(legacyArmour, { ...styleInfo, weapons: ["One Hand Maces", "Bows"] })
     .combinations.some(([label]) => label === "Mace + Shield"));
   legacyArmour.showAllWeapons = true;
   assert.ok(setupVisibleGear(legacyArmour, { weapons: ["Staves"] }).weapons.includes("Staves"));

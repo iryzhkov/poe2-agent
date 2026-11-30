@@ -289,6 +289,10 @@ def test_generated_gear_blocks_keep_rarity_text_colours(store, ladder, game):
             continue
         classes = block.get("Class")
         bases = block.get("BaseType")
+        if name == "poe2-agent rule: policy-riverbank":
+            assert classes is None and block.get("Rarity") is None and not block.style()
+        elif name.startswith("poe2-agent rule: policy-riverbank-"):
+            assert classes is not None and set(classes.values) == loot_policy.GEAR_CLASSES
         if not ((classes and loot_policy.GEAR_CLASSES.intersection(classes.values))
                 or (bases and gear_bases.intersection(bases.values))
                 or any(label in name for label in ("policy-riverbank-", "policy-other-rares", "policy-always-unique"))):
@@ -336,6 +340,20 @@ def test_campaign_essentials_and_riverbank_with_optional_choices_off(store, ladd
         assert evaluate(compiled, item)["visibility"] == "Show"
         item.area_level = 2
         assert not evaluate(compiled, item)["shown"]
+
+
+def test_riverbank_preserves_low_tier_currency_colour(store, ladder):
+    plan = new_plan("Riverbank currency", "empty")
+    plan["policy"] = {"campaign": {}}
+    plan["rules"] = [{"name": "low-tier currency", "action": "hide",
+                      "match": {"BaseType": loot_policy.exact(["Orb of Augmentation"])}}]
+    compiled, *_ = PlanCompiler(store, ladder).build(plan)
+    item = FilterItem(loot_policy.CURRENCY, "Orb of Augmentation", area_level=1)
+    drop = evaluate(compiled, item)
+    assert drop["visibility"] == "Show"
+    assert drop["style"]["SetTextColor"] == loot_policy_styles.CATEGORIES["currency"]["text"]
+    item.area_level = 2
+    assert not evaluate(compiled, item)["shown"]
 
 
 def test_state_responds_while_campaign_preview_runs(desk, monkeypatch):

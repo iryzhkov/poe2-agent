@@ -88,7 +88,7 @@ function createSetupDraft(wizard, flow) {
     draft.buildMode = info.build?.weapons.length || info.build?.offhand.length || info.build?.defences.length ?
       "loaded" : "manual";
     draft.document = setupCampaignDocument(wizard, null);
-    draft.playStyles = setupStylesForWeapons(draft.document.campaign.weapons);
+    draft.playStyles = setupStylesForWeapons(draft.document.campaign.weapons, wizard.info);
     draft.armourMixVersion = 1;
   } else {
     draft.baseShared = info.shared;
@@ -110,7 +110,7 @@ function restoreSetupDraft(wizard, saved) {
   }
   if (saved.flow === "campaign") {
     const campaign = saved.document.campaign;
-    saved.playStyles ??= setupStylesForWeapons(campaign.weapons);
+    saved.playStyles ??= setupStylesForWeapons(campaign.weapons, wizard.info);
     if (!saved.armourMixVersion) {
       for (const document of [saved.document, saved.initialDocument]) {
         if (!document?.campaign) continue;
@@ -410,7 +410,11 @@ function updateSetupDefenceButtons(wizard) {
   const defence = draft.document.campaign.defence;
   const note = wizard.root.querySelector("[data-armour-combination-note]");
   if (note) note.textContent = setupArmourCombinationNote(draft);
-  for (const hint of wizard.root.querySelectorAll("[data-combination-armour]")) hint.hidden = draft.armourEdited;
+  for (const hint of wizard.root.querySelectorAll("[data-combination-armour]:not([hidden])")) {
+    hint.hidden = true;
+    const button = hint.closest("[data-combination]");
+    button.setAttribute("aria-label", setupGearCombinations[button.dataset.combination][0]);
+  }
   for (const button of wizard.root.querySelectorAll("[data-defence-column]")) {
     button.setAttribute("aria-pressed", setupDefenceColumn(defence, button.dataset.defenceColumn));
   }
@@ -470,7 +474,7 @@ function changeSetupChoice(wizard, key, value) {
       draft.initialDocument = setupCampaignDocument({ ...wizard, draft: { ...draft, buildMode: "manual" } }, active);
       draft.document = setupCampaignDocument(wizard, active);
       draft.armourEdited = value === "active";
-      draft.playStyles = setupStylesForWeapons(draft.document.campaign.weapons);
+      draft.playStyles = setupStylesForWeapons(draft.document.campaign.weapons, wizard.info);
       break;
     case "baseFilter":
       draft.baseFilter = value;
