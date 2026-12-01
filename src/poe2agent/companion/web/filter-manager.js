@@ -7,7 +7,7 @@ let filterDesk;
 function filterButton(action, label, value, primary = false) {
   return '<button type="button" data-fm-action="' + action + '"' +
     (value === undefined ? "" : ' data-value="' + esc(value) + '"') +
-    (action === "delete" || action === "confirm-delete" ? ' class="fm-danger"' :
+    (["delete", "confirm-delete", "delete-filter", "confirm-delete-filter"].includes(action) ? ' class="fm-danger"' :
       primary ? ' class="fm-primary"' : "") + ">" + esc(label) + "</button>";
 }
 
@@ -32,6 +32,11 @@ function filterProfilePath(profile) {
   return "profiles/" + encodeURIComponent(profile);
 }
 
+async function loadLocalFilters(desk) {
+  try { desk.filters = await filterRequest("filters"); }
+  catch (_) { /* The list is optional; the next refresh tries again. */ }
+}
+
 async function refreshFilterDesk(desk, created = null) {
   if (!desk.list) return;
   const refresh = desk.refresh = (desk.refresh || 0) + 1;
@@ -41,12 +46,14 @@ async function refreshFilterDesk(desk, created = null) {
     if (desk.view === "list" && !desk.dialog && !desk.busy) drawFilterDesk(desk);
   }
   try {
-    const next = await filterRequest("profiles");
+    const [next, filters] = await Promise.all([filterRequest("profiles"), filterRequest("filters").catch(() => desk.filters)]);
     if (filterDesk !== desk || desk.refresh !== refresh) return;
     if (created && !next.profiles.some(row => row.name === created.name)) return;
     const changed = JSON.stringify(desk.list) !== JSON.stringify(next) ||
+      JSON.stringify(desk.filters) !== JSON.stringify(filters) ||
       desk.stage !== state?.filterStage || desk.warning !== state?.filterWarning;
     desk.list = next;
+    desk.filters = filters;
     if (desk.readyProfile === next.active || !next.profiles.some(row => row.name === desk.readyProfile)) {
       desk.readyProfile = null;
     }
@@ -72,15 +79,17 @@ async function mountFilterDesk(root) {
     event.preventDefault();
     if (event.target.matches(".fm-pin-form")) submitFilterPin(desk);
     if (event.target.matches(".fm-name-form")) submitFilterName(desk);
+    if (event.target.matches(".fm-rename-form")) submitFilterRename(desk);
   };
   root.innerHTML = "<p>Loading profiles…</p>";
   try {
     if (fixture) {
       desk.list = example?.list || { profiles: fixture.filterPlans || [], active: null };
+      desk.filters = example?.filters;
       desk.editorOpen = new Set((example?.fixtureOpen || []).map(key =>
         JSON.stringify(key.split(".").map(part => /^\d+$/.test(part) ? Number(part) : part))));
     } else {
-      const [list, metadata] = await Promise.all([filterRequest("profiles"), filterRequest("schema")]);
+      const [list, metadata] = await Promise.all([filterRequest("profiles"), filterRequest("schema"), loadLocalFilters(desk)]);
       desk.metadata = metadata;
       if (!desk.refresh) desk.list = list;
     }
@@ -123,11 +132,29 @@ function filterListMarkup(desk) {
     priceRefreshMarkup(plan.priceRefresh) +
     '<div class="fm-profile-actions"><div class="fm-controls">' + filterButton("edit", "Edit", plan.name) +
     filterButton("wanted", "Wanted list", plan.name) + filterButton("copy", "Copy", plan.name) +
+    filterButton("rename", "Rename", plan.name) +
     '</div><div class="fm-controls fm-delete-action">' + filterButton("delete", "Delete", plan.name) + "</div></div></li>");
   return '<div class="fm-controls">' + filterButton("new", "Advanced: preset profile") +
     filterButton("shared", "Shared settings") + "</div>" +
     (desk.list.snapshotError ? '<p class="warn">Price snapshot failed: ' + esc(desk.list.snapshotError) + '</p>' : "") +
-    (rows.length ? '<ul class="desk-list fm-profiles">' + rows.join("") + "</ul>" : "<p>No loot profiles yet.</p>");
+    (rows.length ? '<ul class="desk-list fm-profiles">' + rows.join("") + "</ul>" : "<p>No loot profiles yet.</p>") +
+    localFiltersMarkup(desk.filters);
+}
+
+function localFiltersMarkup(filters) {
+  if (!filters || (!filters.local.length && !filters.online.length)) return "";
+  const local = filters.local.map(item => "<li><strong>" + esc(item.name) + "</strong><span>" +
+    (item.selected ? "Selected in game · " : "") + "Modified " + esc(new Date(item.modified * 1000).toLocaleString()) +
+    '</span><div class="fm-controls fm-delete-action">' + filterButton("delete-filter", "Delete", item.name) + "</div></li>");
+  const online = filters.online.map(item => "<li><strong>" + esc(item.name) + "</strong><span>" +
+    (item.selected ? "Selected in game · " : "") + "Online subscription · managed on the website</span></li>");
+  return '<h4 class="fm-section">Local filters</h4><p class="fm-help">Filters in the game folder that no profile compiles.</p>' +
+    (local.length || online.length ? '<ul class="desk-list fm-local-filters">' + local.join("") + online.join("") + "</ul>" : "");
+}
+
+function filterProfileOutput(desk, name) {
+  const plan = desk.list.profiles.find(row => row.name === name);
+  return plan && plan.compiledAt != null ? plan.output : null;
 }
 
 function filterEditorMarkup(desk) {
@@ -202,10 +229,27 @@ function filterDialogMarkup(desk) {
       filterButton("cancel-dialog", "Cancel") + "</div></form>";
   }
   if (desk.dialog === "delete") {
+    const output = filterProfileOutput(desk, desk.dialogValue);
     return '<div class="fm-dialog"><h3>Delete ' + esc(desk.dialogValue) + '?</h3>' +
-      '<p>The compiled filter can still be selected in game.</p><div class="fm-controls">' +
+      (output ? '<label class="fm-check"><input type="checkbox" data-fm-delete-filter> Also delete the compiled filter ' +
+        esc(output) + ".filter</label><p class=\"fm-help\">A backup of the filter is kept. Otherwise it stays selectable in game.</p>" :
+        "<p>This profile has no compiled filter.</p>") +
+      '<div class="fm-controls">' +
       filterButton("confirm-delete", "Delete profile", undefined, true) + filterButton("cancel-dialog", "Cancel") +
       "</div></div>";
+  }
+  if (desk.dialog === "delete-filter") {
+    return '<div class="fm-dialog"><h3>Delete ' + esc(desk.dialogValue) + '.filter?</h3>' +
+      "<p>The file is removed from the game's filter folder. A backup is kept.</p><div class=\"fm-controls\">" +
+      filterButton("confirm-delete-filter", "Delete filter", undefined, true) + filterButton("cancel-dialog", "Cancel") +
+      "</div></div>";
+  }
+  if (desk.dialog === "rename") {
+    return '<form class="fm-dialog fm-rename-form"><h3>Rename ' + esc(desk.dialogValue) + '</h3>' +
+      '<label>New name<input name="name" maxlength="80" required value="' + esc(desk.dialogValue) + '"></label>' +
+      "<p class=\"fm-help\">The compiled filter is renamed too. Select it again in game afterwards.</p>" +
+      '<div class="fm-controls"><button type="submit" class="fm-primary">Rename profile</button>' +
+      filterButton("cancel-dialog", "Cancel") + "</div></form>";
   }
   if (desk.dialog === "new" || desk.dialog === "copy") {
     const presets = Object.entries(desk.metadata?.presets || {});
@@ -363,7 +407,7 @@ function writeFilterChange(desk, operation, pin = filterSavedPin()) {
     desk.pendingWrite = null;
     desk.view = "list";
     desk.message = result.inGame || operation.message;
-    try { desk.list = await filterRequest("profiles"); }
+    try { [desk.list] = await Promise.all([filterRequest("profiles"), loadLocalFilters(desk)]); }
     catch (_) { /* The Desk refreshes the list periodically. */ }
   }).then(() => desk.root.querySelector('input[name="pin"]')?.focus());
 }
@@ -379,6 +423,12 @@ function submitFilterName(desk) {
   if (desk.dialog === "copy") body.source = desk.dialogValue;
   else { body.preset = values.get("preset"); body.baseFilter = values.get("baseFilter"); }
   return writeFilterChange(desk, { path: "profiles", body, message: "Profile saved. Open it to preview and compile." });
+}
+
+function submitFilterRename(desk) {
+  const name = new FormData(desk.root.querySelector(".fm-rename-form")).get("name");
+  return writeFilterChange(desk, { path: filterProfilePath(desk.dialogValue) + "/rename", body: { newName: name },
+    message: "Profile renamed." });
 }
 
 function filterDeskDefaults(desk) {
@@ -556,7 +606,7 @@ function filterDeskClick(desk, event) {
   if (button.dataset.fmField) return changeFilterField(desk, button);
   const value = button.dataset.value;
   switch (button.dataset.fmAction) {
-    case "new": case "copy": case "delete":
+    case "new": case "copy": case "delete": case "rename": case "delete-filter":
       desk.dialog = button.dataset.fmAction;
       desk.dialogValue = value;
       drawFilterDesk(desk);
@@ -568,9 +618,14 @@ function filterDeskClick(desk, event) {
       desk.message = "";
       drawFilterDesk(desk);
       break;
-    case "confirm-delete":
+    case "confirm-delete": {
+      const deleteFilter = Boolean(desk.root.querySelector("[data-fm-delete-filter]")?.checked);
       return writeFilterChange(desk, { path: filterProfilePath(desk.dialogValue), method: "DELETE",
-        body: { confirm: true }, message: "Profile deleted." });
+        body: { confirm: true, deleteFilter }, message: deleteFilter ? "Profile and filter deleted." : "Profile deleted." });
+    }
+    case "confirm-delete-filter":
+      return writeFilterChange(desk, { path: "filters/" + encodeURIComponent(desk.dialogValue), method: "DELETE",
+        body: { confirm: true }, message: "Filter deleted. A backup is kept." });
     case "edit": return openFilterEditor(desk, value);
     case "shared": return openFilterEditor(desk, null);
     case "wanted": return openFilterWanted(desk, value);

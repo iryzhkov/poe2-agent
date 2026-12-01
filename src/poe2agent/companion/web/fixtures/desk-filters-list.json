@@ -56,6 +56,14 @@
       ],
       "active": "Campaign essentials"
     },
+    "filters": {
+      "local": [
+        {"name": "Old league", "modified": 1799000000, "selected": false}
+      ],
+      "online": [
+        {"name": "Example subscription", "id": "example", "readOnly": true, "selected": false}
+      ]
+    },
     "view": "list"
   }
 }

@@ -629,3 +629,123 @@ def test_reminder_follows_the_trackers_known_character(desk, monkeypatch):
     selected[0] = "Caster"
     reminder.observe(tracker)
     assert reminder.message(tracker) is None
+
+
+def _backups(name):
+    index = paths.filter_backups_dir() / name / "index.json"
+    return json.loads(index.read_text()) if index.exists() else []
+
+
+def test_profile_delete_can_remove_its_compiled_filter(desk):
+    client, _ = desk
+    assert paths.filter_backups_dir().is_relative_to(paths.home())
+    create(client)
+    create(client, "Other")
+    folder = paths.filter_dir()
+    folder.mkdir(exist_ok=True)
+    (folder / "Caster.filter").write_text("Show\n")
+    (folder / "Other.filter").write_text("Hide\n")
+    url = API + "profiles/Caster"
+    response = client.request("DELETE", url, json={"confirm": True, "deleteFilter": "yes"}, headers=PIN)
+    assert response.status_code == 422
+    response = client.request("DELETE", url, json={"confirm": True, "deleteFilter": True}, headers=PIN)
+    assert response.status_code == 200, response.text
+    assert response.json() == {"deleted": "Caster", "filterDeleted": "Caster"}
+    assert not (folder / "Caster.filter").exists()
+    backups = _backups("Caster")
+    assert [entry["reason"] for entry in backups] == ["before: delete"]
+    assert (paths.filter_backups_dir() / "Caster" / backups[0]["file"]).read_text() == "Show\n"
+    response = client.request("DELETE", API + "profiles/Other", json={"confirm": True}, headers=PIN)
+    assert response.json() == {"deleted": "Other"}
+    assert (folder / "Other.filter").read_text() == "Hide\n"
+
+
+def test_local_filters_list_and_delete(desk, monkeypatch):
+    client, companion = desk
+    create(client)
+    folder = paths.filter_dir()
+    online = folder / filter_store.ONLINE_DIR
+    online.mkdir(parents=True)
+    (folder / "Caster.filter").write_text("Show\n")
+    (folder / "Old league.filter").write_text("Show\n")
+    (folder / "Spare.filter").write_text("Hide\n")
+    (online / "subscription").write_text("#Online Item Filter\n#name: Subscription\nHide\n")
+    (folder.parent / "outside.filter").write_text("Show\n")
+    monkeypatch.setattr(companion.filter_stage, "loaded", lambda *_: {"filter": "Old league.filter", "time": 1})
+    listing = client.get(API + "filters").json()
+    assert [(item["name"], item["selected"]) for item in listing["local"]] == [("Old league", True), ("Spare", False)]
+    assert all(isinstance(item["modified"], float) for item in listing["local"])
+    assert listing["online"] == [{"name": "Subscription", "id": "subscription", "readOnly": True, "selected": False}]
+
+    url = API + "filters/Spare"
+    assert client.request("DELETE", url, json={"confirm": True}).status_code == 401
+    assert client.request("DELETE", url, json={}, headers=PIN).status_code == 422
+    response = client.request("DELETE", API + "filters/Caster", json={"confirm": True}, headers=PIN)
+    assert response.status_code == 409
+    assert (folder / "Caster.filter").exists()
+    for name in ("online%3Asubscription", "subscription", "%2e%2e", "..%2Foutside", "Missing"):
+        response = client.request("DELETE", API + "filters/" + name, json={"confirm": True}, headers=PIN)
+        assert response.status_code in (404, 405, 422), (name, response.status_code)
+    assert (online / "subscription").exists()
+    assert (folder.parent / "outside.filter").exists()
+    response = client.request("DELETE", API + "filters/spare.filter", json={"confirm": True}, headers=PIN)
+    assert response.status_code == 200, response.text
+    assert response.json()["deleted"] == "Spare"
+    assert not (folder / "Spare.filter").exists()
+    assert [entry["reason"] for entry in _backups("Spare")] == ["before: delete"]
+    assert [item["name"] for item in client.get(API + "filters").json()["local"]] == ["Old league"]
+
+
+def test_rename_profile_moves_plan_history_state_and_filter(desk):
+    from poe2agent.companion.filter_manager import _file_hash
+    from poe2agent.companion.price_refresh import read_state, state_path, write_state
+
+    client, _ = desk
+    policy = create(client)["policy"]
+    create(client, "Other")
+    folder = paths.filter_dir()
+    folder.mkdir(exist_ok=True)
+    (folder / "Unowned.filter").write_text("Show\n")
+    store = FilterStore()
+    store.write("Caster", "Show\n", "first")
+    store.write("Caster", "Hide\n", "second")
+    plans = PlanStore()
+    desk_manager = FilterManager(None)
+    desk_manager.record("Caster", policy, [])
+    output = folder / "Caster.filter"
+    write_state(plans, "Caster", {"lastRun": "2026-11-30T12:00:00Z", "filterHash": _file_hash(output)})
+    plan_mtime = plans._path("Caster").stat().st_mtime_ns
+
+    url = API + "profiles/Caster/rename"
+    assert post(client, "profiles/Caster/rename", {"newName": "Mapper"}, {}).status_code == 401
+    for name, status in (("other", 409), ("Unowned", 409), ("../outside", 422), (None, 422)):
+        assert client.post(url, json={"newName": name}, headers=PIN).status_code == status, name
+    assert post(client, "profiles/Missing/rename", {"newName": "Fresh"}).status_code == 404
+
+    _, _body = preview(client, {"profile": "Caster", "document": policy})
+    response = post(client, "profiles/Caster/rename", {"newName": "Mapper"})
+    assert response.status_code == 409
+    assert client.request("DELETE", API + "preview", json={"token": _body["token"]}).status_code == 200
+
+    response = post(client, "profiles/Caster/rename", {"newName": "Mapper"})
+    assert response.status_code == 200, response.text
+    assert response.json()["name"] == "Mapper"
+    assert "Mapper" in response.json()["inGame"]
+    renamed = plans.get("Mapper")
+    assert (renamed["name"], renamed["output"], renamed["policy"]) == ("Mapper", "Mapper", policy)
+    assert plans._path("Mapper").stat().st_mtime_ns == plan_mtime
+    assert not plans._path("Caster").exists()
+    assert client.get(API + "profiles/Caster").status_code == 404
+    assert (folder / "Mapper.filter").read_text() == "Hide\n"
+    assert not output.exists()
+    assert [entry["reason"] for entry in _backups("Mapper")] == ["before: second"]
+    assert not (paths.filter_backups_dir() / "Caster").exists()
+    assert desk_manager.history("Mapper")[0]["document"] == policy
+    assert desk_manager.history("Caster") == []
+    assert read_state(plans, "Mapper")["lastRun"] == "2026-11-30T12:00:00Z"
+    assert not state_path(plans, "Caster").exists()
+    profiles = {row["name"]: row for row in client.get(API + "profiles").json()["profiles"]}
+    assert set(profiles) == {"Mapper", "Other"}
+    assert profiles["Mapper"]["output"] == "Mapper"
+    assert profiles["Mapper"]["priceRefresh"]["lastRun"] == "2026-11-30T12:00:00Z"
+    assert "Mapper" not in [item["name"] for item in client.get(API + "filters").json()["local"]]

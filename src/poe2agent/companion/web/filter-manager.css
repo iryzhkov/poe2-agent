@@ -53,6 +53,9 @@
 .fm-stack .fm-error { color: #ffad9f; }
 .fm-stack .fm-notice { color: var(--ink); border-left: 2px solid var(--way); padding-left: 10px; }
 .fm-dialog { padding: 14px; border: 1px solid var(--way); border-radius: 8px; }
+.fm-stack label.fm-check { display: flex; align-items: center; gap: 10px; }
+.fm-stack .fm-check input[type="checkbox"] { width: 28px; height: 28px; min-height: 28px; flex: 0 0 auto; accent-color: var(--way); }
+.fm-stack h4.fm-section { margin-top: 8px; }
 .fm-preview-profile { display: grid; gap: 8px; min-width: 0; }
 .fm-preview-profile pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .fm-diff-row { padding: 10px 0; border-top: 1px solid var(--rule); }

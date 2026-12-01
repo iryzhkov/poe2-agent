@@ -245,21 +245,116 @@ class FilterManager:
                 counts[automatic] += 1
         _replace(self.history_path(profile), json.dumps(retained, indent=2).encode())
 
-    def delete(self, name, confirmed):
+    def local_filter(self, name):
+        """The .filter file directly inside the filter folder with this name, ignoring case."""
+        key = _check_name(name).casefold()
+        if not self.store.dir.is_dir():
+            return None
+        return next((path for path in self.store.dir.glob("*.filter")
+                     if path.stem.casefold() == key and path.is_file() and not path.is_symlink()), None)
+
+    def owned_outputs(self):
+        return {(plan.get("output") or plan["name"]).casefold(): plan["name"] for plan in self.plans.all()}
+
+    def local_filters(self, loaded):
+        """Local filters no profile compiles, and the read-only online subscriptions."""
+        owned = self.owned_outputs()
+        selected = (loaded or {}).get("filter") or ""
+        selected = selected.removesuffix(".filter").casefold()
+        local = []
+        if self.store.dir.is_dir():
+            for path in sorted(self.store.dir.glob("*.filter"), key=lambda item: item.stem.casefold()):
+                if path.stem.casefold() in owned or not path.is_file() or path.is_symlink():
+                    continue
+                local.append({"name": path.stem, "modified": path.stat().st_mtime,
+                              "selected": path.stem.casefold() == selected})
+        online = [{"name": info.get("name", path.name), "id": path.name, "readOnly": True,
+                   "selected": selected in (path.name.casefold(), info.get("name", "").casefold())}
+                  for path, info in self.store._online()]
+        return {"local": local, "online": online}
+
+    def delete_filter(self, name, confirmed):
         name = _check_name(name)
-        self.profile(name)
+        if confirmed is not True:
+            raise FilterError("Confirm filter deletion.")
+        path = self.local_filter(name)
+        if path is None:
+            raise FileNotFoundError(f"No local filter named {name!r}.")
+        if owner := self.owned_outputs().get(path.stem.casefold()):
+            raise HTTPException(409, f"Profile {owner} compiles this filter. Delete the profile instead.")
+        return self.store.delete(path.stem)
+
+    def delete(self, name, confirmed, delete_filter=False):
+        name = _check_name(name)
+        plan = self.profile(name)
         if confirmed is not True:
             raise FilterError("Confirm profile deletion.")
+        if not isinstance(delete_filter, bool):
+            raise FilterError("deleteFilter must be true or false.")
         history = self.history_path(name)
         archive = history.with_name(f"{history.stem}.deleted-{uuid4().hex}.json")
         from .price_refresh import state_path
 
         refresh = state_path(self.plans, name)
-        with _recover_files((self.plans._path(name), history, archive, refresh)):
+        output = plan.get("output") or plan["name"]
+        compiled = self.local_filter(output) if delete_filter else None
+        if compiled is not None and any((other.get("output") or other["name"]).casefold() == output.casefold()
+                                        for other in self.plans.all() if other["name"].casefold() != name.casefold()):
+            raise HTTPException(409, "Another profile compiles the same filter.")
+        files = [self.plans._path(name), history, archive, refresh, *([compiled] if compiled else [])]
+        backups = [self.store._backup_dir(compiled.stem)] if compiled else []
+        with _recover_files(files, backups):
             refresh.unlink(missing_ok=True)
             if history.exists():
                 history.rename(archive)
-            return self.plans.delete(name)
+            result = self.plans.delete(name)
+            if compiled is not None:
+                self.store.delete(compiled.stem)
+                result["filterDeleted"] = compiled.stem
+            return result
+
+    def rename(self, name, new_name):
+        """Rename a profile with its policy history, price-refresh state and compiled filter."""
+        name = _check_name(name)
+        plan = self.profile(name)
+        if not isinstance(new_name, str):
+            raise FilterError("A new profile name is required.")
+        new_name = self.available_name(new_name)
+        source = self.plans._path(name)
+        stored = json.loads(source.read_text(encoding="utf-8"))
+        output = plan.get("output") or plan["name"]
+        compiled = self.local_filter(output)
+        if compiled is not None and any((other.get("output") or other["name"]).casefold() == output.casefold()
+                                        for other in self.plans.all() if other["name"].casefold() != name.casefold()):
+            raise HTTPException(409, "Another profile compiles the same filter.")
+        from .price_refresh import state_path
+
+        moves = [(self.history_path(name), self.history_path(new_name)),
+                 (state_path(self.plans, name), state_path(self.plans, new_name))]
+        if compiled is not None:
+            moves.append((compiled, self.store._local(new_name)))
+        target = self.plans._path(new_name)
+        if any(new.exists() for _, new in moves):
+            raise HTTPException(409, "Saved history or price state already uses that name.")
+        files = [source, target, *(path for move in moves for path in move)]
+        stat = source.stat()
+        with _recover_files(files):
+            # Keep the plan's modification time so the compiled filter does not look stale.
+            _replace(target, json.dumps({**stored, "name": new_name, "output": new_name}, indent=2).encode())
+            os.utime(target, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+            for old, new in moves:
+                if old.exists():
+                    old.rename(new)
+            source.unlink()
+        backups = self.store._backup_dir(output)
+        if compiled is not None and backups.is_dir() and not backups.is_symlink():
+            with suppress(OSError):
+                if not self.store._backup_dir(new_name).exists():
+                    backups.rename(self.store._backup_dir(new_name))
+        result = {"renamed": name, "name": new_name}
+        if compiled is not None:
+            result["inGame"] = f"Select {new_name} in Options → Game → Item Filter."
+        return result
 
     def wanted_change(self, plan, current, body):
         entries = list(current.get("wanted", []))
@@ -548,6 +643,8 @@ def manager_routes(companion, write, read_body):
                     if error := companion.economy_snapshotter.last_error:
                         response["snapshotError"] = error
                     return JSONResponse(response)
+                if action == "filters":
+                    return JSONResponse(desk.local_filters(loaded()))
                 if action == "options":
                     item_class = request.query_params.get("class")
                     milestones = ["maps", *(f"waystone:{tier}" for tier in range(1, MAX_WAYSTONE_TIER + 1))]
@@ -576,7 +673,16 @@ def manager_routes(companion, write, read_body):
                 return write(lambda: desk.new(body))
             if action == "profile":
                 with companion.price_previews.lock:
-                    return write(lambda: desk.delete(params["name"], body.get("confirm")))
+                    return write(lambda: desk.delete(params["name"], body.get("confirm"),
+                                                     body.get("deleteFilter", False)))
+            if action == "filter":
+                with companion.price_previews.lock:
+                    return write(lambda: desk.delete_filter(params["name"], body.get("confirm")))
+            if action == "rename":
+                with companion.price_previews.lock:
+                    if companion.price_previews.editing(params["name"]):
+                        raise HTTPException(409, "Finish or cancel the open preview before renaming.")
+                    return write(lambda: desk.rename(params["name"], body.get("newName")))
             mode = action if action in ("undo", "wanted") else body.get("mode", "edit")
             if mode not in ("edit", "undo", "wanted", "campaign-setup", "mapping-setup"):
                 raise FilterError("Unknown change type.")
@@ -661,6 +767,9 @@ def manager_routes(companion, write, read_body):
         route("/profiles", "profiles", ["GET", "POST"]),
         route("/profiles/{name:str}", "profile", ["GET", "DELETE"]),
         route("/profiles/{name:str}/wanted", "wanted", ["GET", "POST"]),
+        route("/profiles/{name:str}/rename", "rename", ["POST"]),
+        route("/filters", "filters", ["GET"]),
+        route("/filters/{name:str}", "filter", ["DELETE"]),
         route("/shared", "shared", ["GET"]),
         route("/options", "options", ["GET"]),
         route("/preview", "preview", ["POST", "DELETE"]),
