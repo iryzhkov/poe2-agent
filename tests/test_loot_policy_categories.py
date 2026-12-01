@@ -6,10 +6,12 @@ from pathlib import Path
 import pytest
 
 from poe2agent import loot_policy
-from poe2agent.filter_store import GameItems, Milestones, PlanStore, plan_rules
+from poe2agent.filter_store import FilterStore, GameItems, Milestones, PlanCompiler, PlanStore, new_plan, plan_rules
 from poe2agent.filters import FilterError, FilterItem
 from poe2agent.loot_policy_schema import validate_document
+from poe2agent.loot_policy_search import compare_policy
 from test_filters import ladder  # noqa: F401
+from test_loot_policy import _sample
 
 MAPS = loot_policy.MAPS_AREA_LEVEL
 T16 = loot_policy.WAYSTONE_TIER_OFFSET + 16
@@ -71,7 +73,7 @@ def test_quality_currency_is_quiet_below_the_hide_floor(game):
     item = FilterItem("Stackable Currency", "Glassblower's Bauble", area_level=T16)
     cheap = {"exalted": 0.5, "source": "live"}
     decision = decide(shared(), game, item, cheap)
-    assert decision["tier"] == "quiet" and decision["name"].startswith("policy-currency-protected-quality-below")
+    assert decision["tier"] == "quiet" and decision["name"].startswith("policy-currency-protected-quality")
     # The same worth hides other drops under the Waystone Tier 16 floor of 3 Exalted Orbs.
     assert tier(decide(shared(), game, FilterItem("Rings", "Gold Ring", area_level=T16), cheap)) == "hidden"
 
@@ -108,6 +110,31 @@ def test_class_wide_always_show_does_not_pin_quality_currency(game):
     hidden = shared(mapping={"currency": {"always_show": {"classes": ["Stackable Currency"], "level": "top"},
                                           "hide": {"bases": ["Blacksmith's Whetstone"]}}})
     assert tier(decide(hidden, game, whetstone, {"exalted": 6, "source": "live"})) == "hidden"
+
+
+def test_quality_currency_settings_ignore_case(game):
+    whetstone = FilterItem("Stackable Currency", "Blacksmith's Whetstone", area_level=T16)
+    pinned = shared(mapping={"currency": {"always_show": {"bases": ["blacksmith's whetstone"], "level": "top"}}})
+    assert tier(decide(pinned, game, whetstone, {"exalted": 3, "source": "live"})) == "on_the_way"
+    hidden = shared(mapping={"currency": {"hide": {"bases": ["BLACKSMITH'S WHETSTONE"]}}})
+    assert tier(decide(hidden, game, whetstone, {"exalted": 0.5, "source": "live"})) == "hidden"
+
+
+def test_compiled_filter_agrees_with_policy_for_quality_currency(game, ladder, tmp_path):  # noqa: F811
+    settings = shared(mapping={"currency": {"always_show": {"classes": ["Stackable Currency"]},
+                                            "hide": {"classes": ["Stackable Currency"]}}})
+    prices = {"league": "Fixture", "fetched": "2026-01-01T00:00:00Z", "items": {
+        name: {"name": name, "category": "Currency", "exalted": value, "divine": value / 100, "volume": 10**6}
+        for name, value in (("Blacksmith's Whetstone", 6), ("Glassblower's Bauble", 0.5), ("Exalted Orb", 1))}}
+    compiler = PlanCompiler(FilterStore(tmp_path, game), ladder, lambda _: prices, settings,
+                            history_source=lambda *args, **kwargs: {}, unique_source=lambda: [],
+                            stash_price_source=lambda *args: {})
+    samples = [_sample(FilterItem("Stackable Currency", name, area_level=T16), value, "Currency")
+               for name, value in (("Blacksmith's Whetstone", 6), ("Glassblower's Bauble", 0.5))]
+    rows = compare_policy(new_plan("Maps", "storm-caster"), compiler, samples)
+    assert [row["tier"] for row in rows] == ["detour", "quiet"]
+    assert all(not row["disagreements"] for row in rows), rows
+    assert [row["filter"]["style"]["SetFontSize"] for row in rows] == ["42", "26"]
 
 
 def test_exalted_orbs_keep_their_protection(game):
@@ -195,6 +222,11 @@ def test_always_show_tablets_without_atlas_highlights(game):
     assert tier(decide(no_atlas, game, tablet)) == "on_the_way"
     both_off = shared(mapping={"collectables": {"atlas": False}, "always_show": {"tablets": False}})
     assert tier(decide(both_off, game, tablet)) == "quiet"
+    # The rarity selection still hides unselected tablets without atlas highlights.
+    magic_only = shared(mapping={"collectables": {"atlas": False}, "tablets": {"rarities": ["Magic"]}})
+    normal = FilterItem("Tablet", "Breach Tablet", rarity="Normal", area_level=T16)
+    assert tier(decide(magic_only, game, normal)) == "hidden"
+    assert tier(decide(magic_only, game, tablet)) == "on_the_way"
 
 
 def test_always_show_follows_mapping_bands(game):

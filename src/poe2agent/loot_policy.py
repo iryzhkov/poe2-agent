@@ -784,20 +784,23 @@ def currency_rules(currency: dict, start: int, end: int | None, stackable_bases:
         if fragments_have_floor:
             below["exclude_categories"] = ["Fragments"]
     if quality:
-        # Quality currency follows the ordinary worth ladder instead of a pinned level. Its explicit
-        # hides and its quiet floor come before every always_show rule, including class-wide ones.
-        always = {**always, "bases": [name for name in always.get("bases", []) if name not in QUALITY_CURRENCY]}
-        if hidden := [name for name in currency.get("hide", {}).get("bases", []) if name in QUALITY_CURRENCY]:
-            add((-1, 0), "hide-quality-bases", {**protected, "BaseType": exact(hidden), "Rarity": "<= Rare"},
+        # Quality currency is decided by its own rules ahead of every always_show and class rule:
+        # an explicit base hide, then the worth ladder, then quiet. Filters match names without
+        # regard to case, so settings are compared the same way.
+        canonical = {name.casefold(): name for name in QUALITY_CURRENCY}
+        always = {**always, "bases": [name for name in always.get("bases", []) if name.casefold() not in canonical]}
+        hidden = sorted({canonical[name.casefold()] for name in currency.get("hide", {}).get("bases", [])
+                         if name.casefold() in canonical})
+        if hidden:
+            add((-2, 0), "hide-quality-bases", {**protected, "BaseType": exact(hidden), "Rarity": "<= Rare"},
                 action="hide")
-        if below is not None:
-            add((-1, 1), "protected-quality-below", {"Rarity": "<= Rare"}, level="quiet",
-                price={**below, "only_bases": list(QUALITY_CURRENCY)})
+        for step, row in reversed(list(enumerate(ladder))):
+            add((-1, -step - 1), f"protected-quality-{step}", {"Rarity": "<= Rare"}, level=row["tier"],
+                price={**_price(row["at"], "min"), "only_bases": list(QUALITY_CURRENCY)})
+        add((-1, 0), "protected-quality", {"BaseType": exact(QUALITY_CURRENCY), "Rarity": "<= Rare"}, level="quiet")
     for group, (field, keyword) in enumerate((("bases", "BaseType"), ("classes", "Class"))):
         if names := always.get(field):
             match = {keyword: exact(names), "Rarity": "<= Rare"}
-            if quality and field == "classes":
-                match["BaseType"] = {"op": "!=", "values": list(QUALITY_CURRENCY)}
             if "level" not in always:
                 for step, row in reversed(list(enumerate(ladder))):
                     worth = _price(row["at"], "min")
@@ -888,10 +891,11 @@ def mapping_rules(mapping: dict, stackable_bases: list[str]) -> list[dict]:
             else:
                 add(0, "waystones-quiet", match, "waystones", level="quiet", kind="waystone")
         if "tablets" in settings or not atlas:
-            ranked = settings["tablets"]["rarities"] if atlas else []
+            # The rarity selection is an explicit choice and also applies without atlas highlights.
+            ranked = settings["tablets"]["rarities"] if "tablets" in settings else RARITIES
             for rarity in RARITIES[:-1]:
                 add(2, f"tablets-{rarity.lower()}", {"Class": ["Tablet"], "Rarity": rarity}, "tablets",
-                    action="show" if not atlas or rarity in ranked else "hide",
+                    action="show" if rarity in ranked else "hide",
                     level="detour" if atlas else "quiet", rarity=rarity)
         if (floor := settings.get("fragments", {}).get("hide_below")) and floor["value"]:
             price = {**_price(floor, "max"), "live_only": True, "categories": ["Fragments"]}

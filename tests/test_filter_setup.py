@@ -407,6 +407,10 @@ def test_mapping_atlas_off_shows_waystones_and_tablets_quietly():
     for item_class in ("Waystones", "Tablets"):
         for rarity in ("Normal", "Magic", "Rare"):
             drop = evaluate(compiled, FilterItem(item_class, item_class, rarity=rarity, area_level=80))
+            if item_class == "Tablets" and rarity == "Normal":
+                # The default tablet rarity selection, Magic and Rare, still applies.
+                assert not drop["shown"]
+                continue
             assert drop["shown"] and drop["style"]["SetFontSize"] == str(loot_policy_styles.LEVELS["quiet"]["font"])
 
 
