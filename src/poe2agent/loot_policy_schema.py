@@ -58,6 +58,7 @@ CURRENCY = obj({
     "always_show": obj({"bases": NAMES, "classes": NAMES, "level": LEVEL}),
     "hide": obj({"bases": NAMES, "classes": NAMES}),
     "quality_never_hide": BOOL,
+    "below_floor": choice(policy.BELOW_FLOOR_ACTIONS),
 })
 MAPPING_VALUES = {
     "waystones": {

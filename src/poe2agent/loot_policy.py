@@ -157,9 +157,11 @@ def _milestone(value: Any, path: str) -> None:
 
 
 def _currency(value: Any, path: str) -> None:
-    config = _object(value, path, {"ladder", "hide_below", "always_show", "hide", "quality_never_hide"})
+    config = _object(value, path, {"ladder", "hide_below", "always_show", "hide", "quality_never_hide", "below_floor"})
     if "quality_never_hide" in config and type(config["quality_never_hide"]) is not bool:
         raise FilterError(f"{path}.quality_never_hide must be true or false.")
+    if "below_floor" in config:
+        _choice(config["below_floor"], f"{path}.below_floor", BELOW_FLOOR_ACTIONS)
     if "hide_below" in config:
         _worth(config["hide_below"], f"{path}.hide_below")
     amounts = {}
@@ -243,6 +245,9 @@ MAPPING_FIELDS = {
 # What happens in maps to Normal, Magic and Rare gear that no other rule picked out. It is one
 # setting for every band, so bands cannot override it.
 OTHER_GEAR_ACTIONS = ("hide", "quiet")
+# What happens to currency with a live price below currency.hide_below. Explicit always_show
+# entries with a level, the mapping always_show categories and the one-Divine top rule still apply.
+BELOW_FLOOR_ACTIONS = ("hide", "quiet")
 
 
 def _mapping_settings(data: dict, path: str) -> None:
@@ -872,6 +877,8 @@ def currency_rules(currency: dict, start: int, end: int | None, stackable_bases:
         below = {**_price(floor, "max"), "live_only": True}
         if fragments_have_floor:
             below["exclude_categories"] = ["Fragments"]
+    # Path of Exile 2 has no Minimal blocks, so a quiet drop still takes a label on the ground.
+    hide_below = below is not None and currency.get("below_floor", "hide") == "hide"
     if quality:
         # Quality currency is decided by its own rules ahead of every always_show and class rule:
         # an explicit base hide, then the worth ladder, then quiet. Filters match names without
@@ -886,6 +893,9 @@ def currency_rules(currency: dict, start: int, end: int | None, stackable_bases:
         for step, row in reversed(list(enumerate(ladder))):
             add((-1, -rank(row) - 1), f"protected-quality-{row['tier']}", {"Rarity": "<= Rare"}, level=row["tier"],
                 price={**_price(row["at"], "min"), "only_bases": list(QUALITY_CURRENCY)})
+        if hide_below:
+            add((-1, 0), "protected-quality-below", {"Rarity": "<= Rare"}, action="hide",
+                price={**below, "only_bases": list(QUALITY_CURRENCY)})
         add((-1, 1), "protected-quality", {"BaseType": exact(QUALITY_CURRENCY), "Rarity": "<= Rare"}, level="quiet")
     for group, (field, keyword) in enumerate((("bases", "BaseType"), ("classes", "Class"))):
         if names := always.get(field):
@@ -899,6 +909,12 @@ def currency_rules(currency: dict, start: int, end: int | None, stackable_bases:
                     else:
                         add((group, -rank(row) - 1), f"protected-classes-{row['tier']}", match, level=row["tier"],
                             price=worth)
+                if hide_below:
+                    if field == "bases":
+                        add((group, 0), "protected-bases-below", {"Rarity": "<= Rare"}, action="hide",
+                            price={**below, "only_bases": names})
+                    else:
+                        add((group, 0), "protected-classes-below", match, action="hide", price=below)
             add((group, 1), f"protected-{field}", match, level=always.get("level", "quiet"))
     for field, keyword in (("bases", "BaseType"), ("classes", "Class")):
         names = currency.get("hide", {}).get(field, [])
@@ -909,10 +925,11 @@ def currency_rules(currency: dict, start: int, end: int | None, stackable_bases:
             add((2, 0), f"hide-{field}", match, action="hide")
     stackable = {"Class": exact([CURRENCY])}
     if below is not None:
-        add((3, 0), "class-quiet-below", stackable, level="quiet", price=below)
-        add((3, 1), "stack-quiet-below", {"StackSize": "> 1"}, level="quiet", price=below)
-        if stackable_bases:
-            add((3, 2), "base-quiet-below", {}, level="quiet", price={**below, "only_bases": stackable_bases})
+        if not hide_below:
+            add((3, 0), "class-quiet-below", stackable, level="quiet", price=below)
+            add((3, 1), "stack-quiet-below", {"StackSize": "> 1"}, level="quiet", price=below)
+            if stackable_bases:
+                add((3, 2), "base-quiet-below", {}, level="quiet", price={**below, "only_bases": stackable_bases})
         add((3, 3), "hide-below", {**protected, "Rarity": "<= Rare"}, action="hide", price=below)
     for step, row in reversed(list(enumerate(ladder))):
         add((4, -rank(row)), f"worth-{row['tier']}", {"Rarity": "<= Rare"}, level=row["tier"], price=_price(row["at"], "min"))

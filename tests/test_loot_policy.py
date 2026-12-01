@@ -282,7 +282,8 @@ def test_keep_search_validation_and_schema_allow_only_shared_mapping():
         assert not Draft202012Validator(schemas[name]).is_valid(value)
 
 
-def test_mapping_currency_stacks_and_single_currency_are_quiet(store, ladder, game):
+@pytest.mark.parametrize("below_floor, currency_tier", [("hide", "hidden"), ("quiet", "quiet")])
+def test_mapping_currency_below_the_floor(store, ladder, game, below_floor, currency_tier):
     plan = new_plan("Stack guard", "storm-caster")
     prices = _prices(None)
     prices["items"]["Orb of Transmutation"].update(exalted=0.01, divine=0.0001)
@@ -290,6 +291,7 @@ def test_mapping_currency_stacks_and_single_currency_are_quiet(store, ladder, ga
                                     "exalted": 0.01, "divine": 0.0001, "volume": 100}
     shared = loot_policy.default_shared_policy()
     shared["mapping"]["fragments"] = {"hide_below": {"value": 1, "unit": "exalted"}}
+    shared["mapping"]["currency"] = {"below_floor": below_floor}
     compiler = PlanCompiler(store, ladder, lambda _: prices, shared)
     for area in (70, 80):
         samples = [
@@ -298,7 +300,8 @@ def test_mapping_currency_stacks_and_single_currency_are_quiet(store, ladder, ga
                                 ("Iron Ring", 5), ("Iron Ring", 1))
         ]
         rows = compare_policy(plan, compiler, samples)
-        assert [row["tier"] for row in rows] == ["quiet", "quiet", "quiet", "hidden"]
+        # Fragments keep their own floor, which shows stacks quietly.
+        assert [row["tier"] for row in rows] == [currency_tier, currency_tier, "quiet", "hidden"]
         assert not any(row["disagreements"] for row in rows)
 
 
@@ -402,8 +405,10 @@ def test_confidence_map_bands_and_base_coverage(store, ladder, game):
     ]
     rows = compare_policy(plan, compiler, samples)
     # Area level 69 is Waystone Tier 5, the first tier of the second default band.
+    # A live price under each band's floor hides the drop. The Augmentation price is only a recent
+    # average, which never hides a drop, so it stays barely shown.
     assert [row["tier"] for row in rows] == [
-        "on_the_way", "quiet", "quiet", "quiet", "quiet", "quiet", "quiet", "quiet", "quiet", "top", "hidden",
+        "on_the_way", "hidden", "hidden", "hidden", "hidden", "hidden", "hidden", "hidden", "quiet", "top", "hidden",
     ]
     assert not rows[-1]["decidedByBase"] and rows[-1]["tier"] == "hidden"
     assert all(not row["disagreements"] for row in rows), rows

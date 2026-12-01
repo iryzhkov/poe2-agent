@@ -114,8 +114,11 @@ def test_compiled_filter_shows_type_by_hue_and_value_by_intensity(game, ladder, 
     plan = new_plan("Colours", "storm-caster")
     built = compiler.build(plan)
     compiled = built[0]
+    # Hiding cheap currency under the floor is intended, so the safety probe does not warn about it.
+    assert not evaluate(compiled, item(game, "Orb of Augmentation"))["shown"]
     report = compiler.compile_built(plan, built)
     assert not report["errors"]
+    assert not [warning for warning in report["warnings"] if "Orb of Augmentation" in warning], report["warnings"]
     expected = {
         # NeverSink's cutoffs: notable (D) at 0.2, detour (C) 1.5, valuable (B) 6 and wanted (A) 40
         # Exalted Orbs, top at a Divine Orb. The T15 floor of 2 Exalted Orbs hides cheaper drops.
@@ -135,8 +138,8 @@ def test_compiled_filter_shows_type_by_hue_and_value_by_intensity(game, ladder, 
     # The Saga is worth more than the Scrap, so it is louder as well as differently coloured.
     scrap = evaluate(compiled, item(game, "Armourer's Scrap"))["style"]
     assert saga["PlayAlertSound"] != scrap["PlayAlertSound"]
-    # Below the T15 floor of 2 Exalted Orbs stackable currency is barely shown.
-    assert evaluate(compiled, item(game, "Breach Splinter"))["style"]["SetFontSize"] == "26"
+    # Below the T15 floor of 2 Exalted Orbs a live price hides the drop.
+    assert not evaluate(compiled, item(game, "Breach Splinter"))["shown"]
     # At Waystone Tier 6 the floor is 0.05 Exalted Orbs and the same splinter is notable.
     splinter = evaluate(compiled, item(game, "Breach Splinter", loot_policy.WAYSTONE_TIER_OFFSET + 6))
     assert splinter["style"] == styles.filter_style("breach", "notable")

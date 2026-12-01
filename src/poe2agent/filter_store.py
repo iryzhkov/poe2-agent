@@ -1837,13 +1837,21 @@ class PlanCompiler:
         uncut = self.store.game.base("Uncut Skill Gem")
         if uncut:
             probes.append(FilterItem(uncut["itemClass"], "Uncut Skill Gem", label="Uncut Skill Gem"))
+        floors = {entry["rule"]["name"]: entry["rule"] for entry in ranges
+                  if entry["rule"].get("generated") and entry["rule"].get("action") == "hide"
+                  and entry["rule"].get("price", {}).get("live_only")}
         for entry in ranges:
             if entry["rule"].get("action", "show") != "hide":
                 continue
             level = entry["from"] or 1
             for probe in probes + [FilterItem("Rings", "Iron Ring", rarity="Unique", label="a unique")]:
                 probe.area_level = probe.item_level = level
-                if not evaluate(compiled, probe)["shown"]:
+                result = evaluate(compiled, probe)
+                hider = floors.get((result.get("comment") or "").removeprefix("poe2-agent rule: "))
+                # Hiding cheap currency under a price floor is what currency.below_floor asks for.
+                if hider and probe.base_type == "Orb of Augmentation":
+                    continue
+                if not result["shown"]:
                     warnings.append(
                         f"Rule {entry['rule']['name']!r} hides {probe.name} at area level {level}; add a show rule above it if that is not intended."
                     )

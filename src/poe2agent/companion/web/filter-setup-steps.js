@@ -838,7 +838,7 @@ function mappingCategorySummaries(wizard) {
     always: mappingAlwaysShow.filter(([key]) => always[key] !== false).length + " of " + mappingAlwaysShow.length +
       " never hidden",
     currency: "Floors " + floors.join(" · ") + (value(["mapping", "currency", "quality_never_hide"], true) ?
-      " · quality currency never hidden" : ""),
+      " · quality currency by worth" : ""),
     atlas: !on("atlas") ? "Waystones and tablets stay quiet" : "Tablets: " + mappingList(value(["mapping", "tablets", "rarities"], [])),
     jewels: !on("jewels") ? "Off in maps" : "Magic: " + mappingLevelLabel(wizard, value(["jewels", "levels", "Magic"], "on_the_way")) +
       " · Rare: " + mappingLevelLabel(wizard, value(["jewels", "levels", "Rare"], "detour")),
@@ -884,7 +884,7 @@ function mappingCategories(wizard, editor) {
           value(["mapping", "always_show", key], true) !== false, ["mapping", "always_show", key])}</div>`).join("")}</div>` },
     { key: "currency", icon: "currency", title: "Currency", errors: [["mapping", "currency"]], inline: true,
       bands: mapped("currency.quality_never_hide"),
-      body: `<div class="fm-switch-rows"><div class="fm-switch-row">${deskIcon("craft")}<span>Quality currency: never hidden, quiet below the floor</span>
+      body: `<div class="fm-switch-rows"><div class="fm-switch-row">${deskIcon("craft")}<span>Quality currency: priced only by the worth ladder</span>
         ${mappingSwitch("Quality currency never hidden", value(["mapping", "currency", "quality_never_hide"], true) !== false,
           ["mapping", "currency", "quality_never_hide"])}</div></div>
         <button type="button" data-setup="back" class="fm-link-button">Change currency floors</button>` },

@@ -84,13 +84,19 @@ def test_small_gold_can_be_hidden_in_maps(game):
 
 # 1. Quality currency
 
-def test_quality_currency_is_quiet_below_the_hide_floor(game):
+def test_quality_currency_is_hidden_below_the_hide_floor(game):
     item = FilterItem("Stackable Currency", "Glassblower's Bauble", area_level=T16)
     cheap = {"exalted": 0.5, "source": "live"}
     decision = decide(shared(), game, item, cheap)
-    assert decision["tier"] == "quiet" and decision["name"].startswith("policy-currency-protected-quality")
+    assert decision["tier"] == "hidden" and decision["name"].startswith("policy-currency-protected-quality-below")
     # The same worth hides other drops under the Waystone Tier 16 floor of 3 Exalted Orbs.
     assert tier(decide(shared(), game, FilterItem("Rings", "Gold Ring", area_level=T16), cheap)) == "hidden"
+    # Without a live price the floor cannot tell, so the drop stays barely shown.
+    assert tier(decide(shared(), game, item, {"exalted": 0.5, "source": "last-good"})) == "quiet"
+    # below_floor: quiet restores the earlier behaviour.
+    quiet = shared(mapping={"currency": {"below_floor": "quiet"}})
+    decision = decide(quiet, game, item, cheap)
+    assert decision["tier"] == "quiet" and decision["name"].startswith("policy-currency-protected-quality")
 
 
 def test_quality_currency_follows_the_worth_ladder(game):
@@ -118,7 +124,7 @@ def test_quality_currency_switch_restores_previous_behaviour(game):
 def test_class_wide_always_show_does_not_pin_quality_currency(game):
     pinned = shared(mapping={"currency": {"always_show": {"classes": ["Stackable Currency"], "level": "top"}}})
     whetstone = FilterItem("Stackable Currency", "Blacksmith's Whetstone", area_level=T16)
-    assert tier(decide(pinned, game, whetstone, {"exalted": 0.5, "source": "live"})) == "quiet"
+    assert tier(decide(pinned, game, whetstone, {"exalted": 0.5, "source": "live"})) == "hidden"
     assert tier(decide(pinned, game, whetstone, {"exalted": 3, "source": "live"})) == "detour"
     other = FilterItem("Stackable Currency", "Orb of Transmutation", area_level=T16)
     assert tier(decide(pinned, game, other, {"exalted": 0.5, "source": "live"})) == "top"
@@ -148,14 +154,36 @@ def test_compiled_filter_agrees_with_policy_for_quality_currency(game, ladder, t
                for name, value in (("Blacksmith's Whetstone", 6), ("Glassblower's Bauble", 0.5))]
     rows = compare_policy(new_plan("Maps", "storm-caster"), compiler, samples)
     # NeverSink's B tier starts at 6 Exalted Orbs.
-    assert [row["tier"] for row in rows] == ["valuable", "quiet"]
+    assert [row["tier"] for row in rows] == ["valuable", "hidden"]
     assert all(not row["disagreements"] for row in rows), rows
-    assert [row["filter"]["style"]["SetFontSize"] for row in rows] == ["42", "26"]
+    assert rows[0]["filter"]["style"]["SetFontSize"] == "42" and rows[1]["filter"]["visibility"] == "Hide"
 
 
-def test_exalted_orbs_keep_their_protection(game):
+def test_exalted_orbs_follow_the_floor_unless_pinned_with_a_level(game):
     item = FilterItem("Stackable Currency", "Exalted Orb", area_level=T16)
-    assert tier(decide(shared(), game, item, {"exalted": 1, "source": "live"})) == "quiet"
+    cheap = {"exalted": 1, "source": "live"}
+    assert tier(decide(shared(), game, item, cheap)) == "hidden"
+    assert tier(decide(shared(mapping={"currency": {"below_floor": "quiet"}}), game, item, cheap)) == "quiet"
+    pinned = shared(mapping={"currency": {"always_show": {"bases": ["Exalted Orb"], "level": "on_the_way"}}})
+    assert tier(decide(pinned, game, item, cheap)) == "on_the_way"
+    # The campaign has no floor, so nothing there is hidden for its price.
+    assert tier(decide(shared(), game, FilterItem("Stackable Currency", "Exalted Orb", area_level=40), cheap)) != "hidden"
+
+
+def test_socketables_stay_shown_below_the_floor(game):
+    rune = FilterItem("Augment", "Iron Rune", area_level=T16)
+    assert tier(decide(shared(), game, rune, {"exalted": 0.1, "source": "live"})) == "on_the_way"
+    # A Divine Orb's worth is still top.
+    whetstone = FilterItem("Stackable Currency", "Blacksmith's Whetstone", area_level=T16)
+    assert tier(decide(shared(), game, whetstone, {"exalted": 500, "divine": 1.2, "source": "live"})) == "top"
+
+
+def test_below_floor_validation():
+    with pytest.raises(FilterError, match="below_floor"):
+        loot_policy.validate_shared_policy(shared(mapping={"currency": {"below_floor": "minimal"}}))
+    validate_document("shared", {"mapping": {"currency": {"below_floor": "quiet"}}})
+    with pytest.raises(FilterError):
+        validate_document("shared", {"mapping": {"currency": {"below_floor": "show"}}})
 
 
 def test_quality_switch_validation():

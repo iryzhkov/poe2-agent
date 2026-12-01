@@ -46,7 +46,7 @@ def test_real_exchange_confidence(store, ladder):
     for area in (75, 80):
         item = FilterItem("Stackable Currency", "Orb of Augmentation", area_level=area)
         decision = loot_policy.policy_decision(rules, item, readings[item.base_type])
-        assert decision["tier"] == "quiet"
+        assert decision["tier"] == "hidden"
     print(f"Live fraction: {fraction:.1%}")
 
 
@@ -130,7 +130,7 @@ def test_currency_floor_sides(store, ladder):
         built = compiler.build(plan)
         rows = compare_policy(plan, compiler, [_sample(FilterItem("Stackable Currency", name, area_level=area))
                                                for name in names], built=built)
-        assert [row["tier"] for row in rows] == ["quiet", above]
+        assert [row["tier"] for row in rows] == ["hidden", above]
         assert not any(row["disagreements"] for row in rows)
 
 
