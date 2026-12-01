@@ -251,33 +251,52 @@ class FilterManager:
         return sorted((path for path in self.store.dir.glob("*.filter") if path.is_file() and not path.is_symlink()),
                       key=lambda path: (path.stem.casefold(), path.stem))
 
-    def _case_twins(self, stem):
-        """Local filters whose names differ from this one only in letter case."""
-        return [path for path in self._local_files() if path.stem.casefold() == stem.casefold() and path.stem != stem]
+    def _entries(self, stem):
+        """Every directory entry FilterStore.resolve could pick for this stem, symbolic links included."""
+        if not self.store.dir.is_dir():
+            return []
+        key = stem.casefold()
+        return [path for path in self.store.dir.glob("*.filter") if path.stem.casefold() == key]
+
+    def resolve_local(self, stem, *, exact=False):
+        """The one regular file for this stem, or None. Several entries that differ only in
+        letter case are refused, so later steps act on the returned path and never re-resolve."""
+        found = self._entries(stem)
+        if len(found) > 1:
+            raise HTTPException(409, "Several filters differ only in letter case. Remove the extra files in the filter folder.")
+        if not found or (exact and found[0].stem != stem):
+            return None
+        if found[0].is_symlink() or not found[0].is_file():
+            raise FilterError("The filter is a symbolic link or not a regular file.")
+        return found[0]
 
     @staticmethod
-    def _output_key(plan):
-        # Compiling writes _check_name(output) + ".filter"; compare that stem without case,
-        # because the game folder ignores case on Windows.
-        return _name_stem(plan.get("output") or plan["name"]).casefold()
+    def _output_stem(plan):
+        # Compiling writes _check_name(output) + ".filter".
+        return _name_stem(plan.get("output") or plan["name"])
+
+    @staticmethod
+    def _base_stem(base):
+        # The stem FilterStore.resolve looks for: one .filter suffix removed, online names excluded.
+        if not isinstance(base, str) or not base.strip() or base.strip().lower().startswith("online:"):
+            return None
+        wanted = base.strip()
+        return wanted[: -len(".filter")] if wanted.lower().endswith(".filter") else wanted
 
     def compiled_filter(self, plan):
-        """The plan's compiled output, resolved the way compiling writes it, if it exists."""
-        path = checked_output(self.store, plan)
-        return path if path.is_file() else None
+        """The plan's compiled output file, matched without case like the game folder, if it exists."""
+        return self.resolve_local(self._output_stem(plan))
 
-    def filter_users(self, stem, *, ignore=None):
-        """Profiles that compile this local filter, and profiles that use it as their base filter."""
-        key = stem.casefold()
+    def filter_users(self, path, *, ignore=None):
+        """Profiles that compile this resolved filter file, and profiles whose base filter resolves to it."""
         compiles, bases = [], []
         for plan in self.plans.all():
             if ignore is not None and plan["name"].casefold() == ignore.casefold():
                 continue
-            if self._output_key(plan) == key:
+            if path in self._entries(self._output_stem(plan)):
                 compiles.append(plan["name"])
-            base = plan.get("base")
-            if (isinstance(base, str) and not base.strip().lower().startswith("online:")
-                    and _name_stem(base).casefold() == key):
+            stem = self._base_stem(plan.get("base"))
+            if stem is not None and path in self._entries(stem):
                 bases.append(plan["name"])
         return compiles, bases
 
@@ -290,16 +309,15 @@ class FilterManager:
 
     def local_filters(self, loaded):
         """Local filters no profile compiles, and the read-only online subscriptions."""
-        owned = {self._output_key(plan) for plan in self.plans.all()}
         selected = (loaded or {}).get("filter") or ""
         selected = selected.removesuffix(".filter").casefold()
         files = self._local_files()
         local = []
         for path in files:
-            if path.stem.casefold() in owned:
+            compiles, bases = self.filter_users(path)
+            if compiles:
                 continue
-            _, bases = self.filter_users(path.stem)
-            twins = sum(other.stem.casefold() == path.stem.casefold() for other in files) > 1
+            twins = len(self._entries(path.stem)) > 1
             local.append({"name": path.stem, "modified": path.stat().st_mtime,
                           "selected": path.stem.casefold() == selected,
                           "deletable": self._manageable(path.stem) and not twins and not bases,
@@ -317,21 +335,16 @@ class FilterManager:
             raise FilterError("Use the filter name shown in the list, without .filter.")
         if confirmed is not True:
             raise FilterError("Confirm filter deletion.")
-        if (self.store.dir / f"{name}.filter").is_symlink():
-            raise FilterError("The filter is a symbolic link.")
-        # Compare the listed names exactly: Windows paths compare without case.
-        path = next((path for path in self._local_files() if path.stem == name), None)
+        path = self.resolve_local(name, exact=True)
         if path is None:
             raise FileNotFoundError(f"No local filter named {name!r}.")
-        if self._case_twins(name):
-            raise HTTPException(409, "Several filters differ only in letter case. Remove the extra files in the filter folder.")
-        compiles, bases = self.filter_users(name)
+        compiles, bases = self.filter_users(path)
         if compiles:
             raise HTTPException(409, f"Profile {compiles[0]} compiles this filter. Delete the profile instead.")
         if bases:
             raise HTTPException(409, f"Profile {bases[0]} uses this filter as its base filter. Change that profile's base first.")
-        with _recover_files([path], [self.store._backup_dir(name)]):
-            return self.store.delete(name)
+        with _recover_files([path], [self.store._backup_dir(path.stem)]):
+            return self.store.delete(path.stem, path=path)
 
     def delete(self, name, confirmed, delete_filter=False):
         name = _check_name(name)
@@ -348,14 +361,12 @@ class FilterManager:
         output = plan.get("output") or plan["name"]
         compiled = self.compiled_filter(plan) if delete_filter else None
         if compiled is not None:
-            compiles, bases = self.filter_users(compiled.stem, ignore=plan["name"])
+            compiles, bases = self.filter_users(compiled, ignore=plan["name"])
             if compiles:
                 raise HTTPException(409, "Another profile compiles the same filter.")
             if bases:
                 raise HTTPException(409, f"Profile {bases[0]} uses this filter as its base filter. "
                                          "Keep the filter or change that profile's base first.")
-            if self._case_twins(compiled.stem):
-                raise HTTPException(409, "Several filters differ only in letter case. Remove the extra files in the filter folder.")
         files = [self.plans._path(name), history, archive, refresh, *([compiled] if compiled else [])]
         backups = [self.store._backup_dir(compiled.stem)] if compiled else []
         with _recover_files(files, backups):
@@ -364,7 +375,7 @@ class FilterManager:
                 history.rename(archive)
             result = self.plans.delete(name)
             if compiled is not None:
-                self.store.delete(compiled.stem)
+                self.store.delete(compiled.stem, path=compiled)
                 result["filterDeleted"] = compiled.stem
             return result
 
@@ -381,11 +392,9 @@ class FilterManager:
         compiled = self.compiled_filter(plan)
         dependents = []
         if compiled is not None:
-            compiles, dependents = self.filter_users(compiled.stem, ignore=plan["name"])
+            compiles, dependents = self.filter_users(compiled, ignore=plan["name"])
             if compiles:
                 raise HTTPException(409, "Another profile compiles the same filter.")
-            if self._case_twins(compiled.stem):
-                raise HTTPException(409, "Several filters differ only in letter case. Remove the extra files in the filter folder.")
         from .price_refresh import read_state, state_path
 
         history, state = self.history_path(name), state_path(self.plans, name)

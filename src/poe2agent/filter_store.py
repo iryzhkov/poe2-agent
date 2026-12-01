@@ -354,8 +354,8 @@ class FilterStore:
             store = FilterStore(self.dir, self.game)
             store._save_history(name, history)
 
-    def _backup(self, name: str, reason: str) -> None:
-        path = self._local(name)
+    def _backup(self, name: str, reason: str, path: Path | None = None) -> None:
+        path = path or self._local(name)
         if not path.exists():
             return
         folder = self._backup_dir(name)
@@ -433,11 +433,16 @@ class FilterStore:
             raise FilterError(f"Unknown template {template!r}; use one of {', '.join(templates)}.")
         return self.write(target.stem, templates[template], f"create from template {template}")
 
-    def delete(self, name: str) -> dict[str, Any]:
-        path, kind = self.resolve(name)
-        if kind != "local":
-            raise FilterError("Online filters are managed on the website; only local filters can be deleted.")
-        self._backup(path.stem, "before: delete")
+    def delete(self, name: str, path: Path | None = None) -> dict[str, Any]:
+        """Delete a local filter after backing it up. A caller that already resolved the file
+        passes its path, so the backup and the deletion act on that exact entry."""
+        if path is None:
+            path, kind = self.resolve(name)
+            if kind != "local":
+                raise FilterError("Online filters are managed on the website; only local filters can be deleted.")
+        if path.parent != self.dir or path.suffix.lower() != ".filter" or path.is_symlink() or not path.is_file():
+            raise FilterError("Only a regular filter file in the filter folder can be deleted.")
+        self._backup(path.stem, "before: delete", path)
         path.unlink()
         return {"deleted": path.stem, "undo": "undo restores it from the backup"}
 

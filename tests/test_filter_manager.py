@@ -746,6 +746,56 @@ def test_local_filters_use_exact_names_ownership_and_bases(desk):
     assert not list(outside.iterdir())
 
 
+def _case_sensitive(folder):
+    probe = folder / "Case-probe.tmp"
+    probe.write_text("")
+    try:
+        return not (folder / "case-probe.tmp").exists()
+    finally:
+        probe.unlink()
+
+
+def test_delete_refuses_a_case_twin_symlink(desk):
+    client, _ = desk
+    folder = paths.filter_dir()
+    folder.mkdir()
+    if not _case_sensitive(folder):
+        pytest.skip("The filter folder ignores letter case")
+    (folder / "Spare.filter").write_text("Show\n")
+    try:
+        (folder / "spare.filter").symlink_to(folder / "missing-target")
+    except OSError:
+        pytest.skip("Symbolic links are unavailable")
+    response = client.request("DELETE", API + "filters/Spare", json={"confirm": True}, headers=PIN)
+    assert response.status_code == 409
+    assert (folder / "Spare.filter").read_text() == "Show\n"
+    assert (folder / "spare.filter").is_symlink()
+    assert _backups("Spare") == []
+    with pytest.raises(filter_store.FilterError):
+        FilterStore().delete("spare", path=folder / "spare.filter")
+    assert (folder / "spare.filter").is_symlink()
+
+
+def test_rename_follows_compiler_resolution_for_output_and_bases(desk):
+    client, _ = desk
+    create(client, "Spare")
+    plans = PlanStore()
+    plans.save(filter_store.new_plan("Exact", "empty", base="Spare.filter.filter"))
+    plans.save(filter_store.new_plan("Suffixed", "empty", base="Spare.filter"))
+    folder = paths.filter_dir()
+    folder.mkdir()
+    lower = _case_sensitive(folder)
+    (folder / ("spare.filter" if lower else "Spare.filter")).write_text("Hide\n")
+    (folder / "Spare.filter.filter").write_text("Show\n")
+    response = post(client, "profiles/Spare/rename", {"newName": "Renamed"})
+    assert response.status_code == 200, response.text
+    assert response.json()["rebased"] == ["Suffixed"]
+    assert plans.get("Exact")["base"] == "Spare.filter.filter"
+    assert plans.get("Suffixed")["base"] == "Renamed"
+    assert (folder / "Renamed.filter").read_text() == "Hide\n"
+    assert sorted(path.name for path in folder.glob("*.filter")) == ["Renamed.filter", "Spare.filter.filter"]
+
+
 def test_rename_profile_moves_plan_history_state_and_filter(desk):
     from poe2agent.companion.filter_manager import _file_hash
     from poe2agent.companion.price_refresh import read_state, state_path, write_state
