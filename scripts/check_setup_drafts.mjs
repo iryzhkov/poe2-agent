@@ -11,9 +11,14 @@ for (const name of ["waystones", "tablets", "currency", "keep", "review"]) {
   assert.ok(mapping.step >= 0 && mapping.step <= 2, name + " must use a quick mapping step");
 }
 const mappingExample = JSON.parse(read("fixtures/desk-setup-mapping-keep.json")).filterSetup;
+const stored = new Map();
 const sandbox = vm.createContext({
   assert, structuredClone, example: fixture, mappingExample, fixture: true,
   esc: String, fetch: async () => sandbox.response, CSS: { escape: String },
+  AbortController, setInterval, clearInterval, logged: [],
+  console: { error: error => sandbox.logged.push(error) },
+  localStorage: { getItem: key => stored.get(key) ?? null, setItem: (key, value) => stored.set(key, value),
+    removeItem: key => stored.delete(key) },
 });
 for (const file of ["filter-fields", "filter-manager", "filter-setup-steps", "filter-setup"]) {
   vm.runInContext(read(file + ".js"), sandbox, { filename: file + ".js" });
@@ -407,6 +412,66 @@ async function failPreview(wizard, status, payload) {
   drawSetup(mapWizard);
   assert.match(mapRoot.innerHTML, /Rare unidentified tiers/);
   assert.match(mapRoot.innerHTML, /Jewellery modifiers/);
+
+  // Drafts saved before the category cards (main 2f47d53 and earlier) hold chance bases as a
+  // base-to-Unique object and lack always_show, relic sizes and magic tiers. They resume at every step.
+  const oldShared = structuredClone(mappingExample.info.shared);
+  oldShared.chance_bases = { always_include: { "Heavy Belt": "Headhunter", "stellar amulet": "Astramentis" },
+    detour_at: { value: 1, unit: "divine" } };
+  delete oldShared.mapping.always_show;
+  delete oldShared.mapping.magic_tiers;
+  delete oldShared.relics?.hide_non_unique_sizes;
+  const oldDraft = { flow: "mapping", step: 1, quickMapping: true, profile: "", baseFilter: "",
+    baseShared: oldShared, document: structuredClone(oldShared), initialDocument: structuredClone(oldShared) };
+  for (const step of [0, 1, 2]) {
+    localStorage.setItem(setupDraftKey("mapping"), JSON.stringify({ ...oldDraft, step }));
+    const saved = readSetupDraft("mapping");
+    for (const key of ["baseShared", "document", "initialDocument"]) {
+      assert.equal(JSON.stringify(saved[key].chance_bases.always_include), JSON.stringify([{ base: "Heavy Belt", unique: "Headhunter" },
+        { base: "Utility Belt", unique: "Mageblood" }, { base: "stellar amulet", unique: "Astramentis" }]),
+        "the old chance base object migrates like loot_policy.migrate_settings");
+    }
+    const oldWizard = { root: mapRoot, metadata, info: structuredClone(mappingExample.info), errors: [] };
+    restoreSetupDraft(oldWizard, saved);
+    drawSetup(oldWizard);
+    assert.equal(oldWizard.draftFailure, undefined, "step " + step + " draws: " + oldWizard.draftFailure?.message);
+    assert.match(mapRoot.innerHTML, step === 2 ? /Review and apply/ : /data-setup="next"/);
+    if (step === 1) assert.match(mapRoot.innerHTML, /data-category="chance"/);
+    assert.ok(setupEqual(setupBody(oldWizard).document.chance_bases, saved.document.chance_bases));
+  }
+
+  // A draft that cannot be drawn shows an error with Discard instead of leaving setup busy.
+  const damaged = { root: mapRoot, metadata, info: structuredClone(mappingExample.info), errors: [], busy: true };
+  const broken = structuredClone(oldDraft);
+  broken.document.jewellery = { wanted_mods: "broken" };
+  restoreSetupDraft(damaged, broken);
+  drawSetup(damaged);
+  assert.equal(damaged.busy, false);
+  assert.ok(damaged.draftFailure);
+  assert.equal(logged.length, 1);
+  assert.match(mapRoot.innerHTML, /This saved draft could not be opened/);
+  assert.match(mapRoot.innerHTML, /data-setup="discard-draft"/);
+  assert.throws(() => restoreSetupDraft(damaged, { flow: "mapping", step: 0, quickMapping: true }), /no mapping settings/);
+
+  // A slow preview shows elapsed time and a Stop button; Stop returns to the last step and keeps the draft.
+  const slow = { root: mapRoot, metadata, info: structuredClone(mappingExample.info), errors: [] };
+  createSetupDraft(slow, "mapping");
+  slow.draft.step = setupSteps.mapping.length;
+  const quick = fetch;
+  globalThis.fetch = (_, options) => new Promise((_, reject) =>
+    options.signal.addEventListener("abort", () => reject(new Error("Aborted"))));
+  slow.busy = true;
+  const pending = previewSetup(slow);
+  drawSetup(slow);
+  assert.match(mapRoot.innerHTML, /Building your preview.*data-setup="stop-preview"/);
+  slow.previewAbort.abort();
+  await pending;
+  globalThis.fetch = quick;
+  slow.busy = false;
+  assert.equal(slow.draft.step, setupSteps.mapping.length - 1);
+  assert.equal(slow.preview, undefined);
+  drawSetup(slow);
+  assert.match(mapRoot.innerHTML, /Preview stopped/);
 })()
 `, sandbox);
 console.log("Setup draft error handling, merge and legacy exact floors passed.");

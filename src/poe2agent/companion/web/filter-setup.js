@@ -15,7 +15,10 @@ function readSetupDraft(flow) {
     if (flow === "campaign" && !draft.quickSetup) {
       draft.step = draft.step === 7 ? 1 : 0;
     }
-    if (flow === "mapping" && !draft.quickMapping) draft.step = 0;
+    if (flow === "mapping") {
+      if (!draft.quickMapping) draft.step = 0;
+      migrateSetupMappingDraft(draft);
+    }
     return draft.step <= setupSteps[flow].length ? draft : null;
   } catch (_) { return null; }
 }
@@ -73,6 +76,35 @@ function setupMappingDocument(shared) {
   mapping.tablets ??= { rarities: ["Magic", "Rare", "Unique"] };
   mapping.keep_search = { exact_floors: false, ...mapping.keep_search };
   return document;
+}
+
+// Before the list form, saved settings merged a base-to-Unique object over these defaults
+// (LEGACY_CHANCE_BASES in loot_policy.py). Drafts saved by that wizard still hold the object.
+const legacySetupChanceBases = { "Heavy Belt": "Headhunter", "Utility Belt": "Mageblood" };
+
+function migrateSetupShared(shared) {
+  // Mirrors loot_policy.migrate_settings, so a draft compares equal to the settings the server reads.
+  const section = shared?.chance_bases;
+  const pairs = section?.always_include;
+  if (!pairs || typeof pairs !== "object" || Array.isArray(pairs)) return shared;
+  const merged = new Map();
+  for (const [base, unique] of [...Object.entries(legacySetupChanceBases), ...Object.entries(pairs)]) {
+    const key = base.toLowerCase();
+    if (!merged.has(key)) merged.set(key, { base });
+    merged.get(key).unique = unique;
+  }
+  section.always_include = [...merged.values()];
+  return shared;
+}
+
+function migrateSetupMappingDraft(draft) {
+  for (const key of ["baseShared", "document", "initialDocument"]) {
+    if (draft[key] && typeof draft[key] === "object") migrateSetupShared(draft[key]);
+  }
+  // Fill the quick-setup fields a draft from an older wizard may lack, as a new draft would have them.
+  for (const key of ["document", "initialDocument"]) {
+    if (draft[key]?.mapping && typeof draft[key].mapping === "object") draft[key] = setupMappingDocument(draft[key]);
+  }
 }
 
 function createSetupDraft(wizard, flow) {
@@ -160,6 +192,10 @@ function resolveLegacyMapping(wizard, keep) {
 }
 
 function restoreSetupDraft(wizard, saved) {
+  const section = saved.flow === "campaign" ? "campaign" : "mapping";
+  if (!saved.document?.[section] || typeof saved.document[section] !== "object") {
+    throw new Error("The draft has no " + section + " settings.");
+  }
   wizard.draft = saved;
   if (saved.flow === "mapping" && !saved.quickMapping) {
     saved.step = 0;
@@ -378,21 +414,32 @@ async function openSetup(wizard, flow) {
   wizard.searchError = "";
   wizard.stale = false;
   wizard.rebase = null;
+  wizard.notice = "";
+  wizard.draftFailure = null;
   drawSetup(wizard);
   try {
     const saved = readSetupDraft(flow);
     [wizard.metadata, wizard.info] = await Promise.all([filterRequest("schema"), filterRequest(setupOptionsPath(flow, saved))]);
     SETUP_PROFILE_WAYSTONE_OVERRIDES = Boolean(wizard.metadata.profileWaystoneOverrides);
-    if (saved?.flow === "mapping" && !saved.quickMapping) {
-      wizard.legacyMapping = saved;
-      if (legacyMappingChanges(saved, wizard.info).length) return;
-      resolveLegacyMapping(wizard, false);
-    } else if (saved) {
-      restoreSetupDraft(wizard, saved);
-      if (setupProfileEdits(saved) && saved.profile !== wizard.info.profile) wizard.stale = true;
-    } else {
-      createSetupDraft(wizard, flow);
-      if (flow === "campaign" && wizard.info.buildPending) prefillDraft = wizard.draft;
+    try {
+      if (saved?.flow === "mapping" && !saved.quickMapping) {
+        wizard.legacyMapping = saved;
+        if (legacyMappingChanges(saved, wizard.info).length) return;
+        resolveLegacyMapping(wizard, false);
+      } else if (saved) {
+        restoreSetupDraft(wizard, saved);
+        if (setupProfileEdits(saved) && saved.profile !== wizard.info.profile) wizard.stale = true;
+      } else {
+        createSetupDraft(wizard, flow);
+        if (flow === "campaign" && wizard.info.buildPending) prefillDraft = wizard.draft;
+      }
+    } catch (error) {
+      if (!saved) throw error;
+      // A saved draft this version cannot restore offers Discard instead of a stuck panel.
+      wizard.legacyMapping = null;
+      wizard.draft = saved;
+      wizard.draftFailure = error;
+      return;
     }
     wizard.info.acts = wizard.draft.flow === "campaign" ?
       (wizard.draft.acts ?? wizard.info.acts) : undefined;
@@ -429,6 +476,37 @@ function setupEditor(wizard, profile = false) {
 }
 
 function drawSetup(wizard, focus = false) {
+  if (wizard.draftFailure) return drawSetupFailure(wizard);
+  try {
+    renderSetup(wizard, focus);
+  } catch (error) {
+    if (!wizard.draft && !wizard.legacyMapping) throw error;
+    // A draft the wizard cannot draw, such as one saved by an older version, must not leave setup stuck.
+    console.error(error);
+    wizard.busy = false;
+    wizard.draftFailure = error;
+    drawSetupFailure(wizard);
+  }
+}
+
+function drawSetupFailure(wizard) {
+  const { root } = wizard;
+  const flow = wizard.draft?.flow ?? "mapping";
+  root.dataset.setupOpen = "yes";
+  delete root.dataset.setupStep;
+  root.innerHTML = '<div class="fm-stack"><h3>' + esc(setupTitle(flow)) + "</h3>" +
+    '<p class="fm-error" role="alert">This saved draft could not be opened: ' + esc(wizard.draftFailure.message) + "</p>" +
+    "<p>It was probably saved by an older version of setup. Discard it to start again from your saved settings, " +
+    "or close setup and keep the draft for now.</p>" +
+    '<div class="fm-controls"><button type="button" class="fm-primary" data-setup="discard-draft">Discard draft</button>' +
+    '<button type="button" data-setup="close-draft">Close</button></div></div>';
+}
+
+function setupElapsed(wizard) {
+  return Math.round((Date.now() - wizard.previewStarted) / 1000) + " s";
+}
+
+function renderSetup(wizard, focus) {
   const { root, draft } = wizard;
   root.dataset.setupOpen = draft ? "yes" : "no";
   if (wizard.legacyMapping) {
@@ -500,11 +578,14 @@ function drawSetup(wizard, focus = false) {
     '<h4 tabindex="-1" data-setup-heading>' + deskIcon(icon) + esc(title) + '</h4>' +
     (reason ? '<p class="fm-help">' + esc(reason) + "</p>" : "") +
     (wizard.mappingNotice && draft.flow === "mapping" ? '<p class="fm-notice" role="status">' + esc(wizard.mappingNotice) + "</p>" : "") +
+    (wizard.notice ? '<p class="fm-notice" role="status">' + esc(wizard.notice) + "</p>" : "") +
     (wizard.message && !wizard.errors.some(issue => issue.path[0] === "newName") ?
       '<p class="fm-error" role="alert">' + esc(wizard.message) + "</p>" : "") +
     (wizard.storageError ? '<p class="fm-error">This browser could not save the draft for later.</p>' : "") +
     (wizard.busy ? '<p class="fm-setup-busy" role="status">' +
-      (review ? (preview ? "Compiling and saving your filter…" : "Building your preview…") : "Working…") + "</p>" : "") +
+      (review ? (preview ? "Compiling and saving your filter…" : "Building your preview… <span data-setup-elapsed>" +
+        (wizard.previewAbort ? setupElapsed(wizard) : "") + '</span> <button type="button" data-setup="stop-preview">Stop</button>') :
+        "Working…") + "</p>" : "") +
     (wizard.stale && !wizard.rebase ? '<button type="button" data-setup="rebase"' +
       (wizard.busy ? ' disabled' : '') + '>Update draft to current settings</button>' : "") +
     (wizard.pin ? filterDialogMarkup({ dialog: "pin" }) : "") +
@@ -596,7 +677,7 @@ async function loadSetupUniques(wizard) {
   if (list) list.innerHTML = mappingChanceOptions(wizard);
   // A unique typed before the list arrived still gets its base, without redrawing under the cursor.
   const rows = wizard.draft?.flow === "mapping" ? filterGet(wizard.draft.document, ["chance_bases", "always_include"]) ?? [] : [];
-  rows.forEach((row, index) => {
+  (Array.isArray(rows) ? rows : []).forEach((row, index) => {
     if (row.base?.trim() || !fillChanceBase(wizard, index)) return;
     const base = wizard.root.querySelector('[data-chance-field="base"][data-chance-index="' + index + '"]');
     if (base) base.value = row.base;
@@ -905,7 +986,29 @@ function setupError(wizard, error) {
 
 async function previewSetup(wizard) {
   wizard.previewBody = setupBody(wizard);
-  wizard.preview = await filterRequest("preview", wizard.previewBody, "POST");
+  const controller = wizard.previewAbort = new AbortController();
+  wizard.previewStarted = Date.now();
+  // A slow preview shows how long it has run, and Stop returns to the last step with the draft kept.
+  const timer = setInterval(() => {
+    const elapsed = wizard.root.querySelector("[data-setup-elapsed]");
+    if (elapsed) elapsed.textContent = setupElapsed(wizard);
+  }, 1000);
+  try {
+    wizard.preview = await filterRequest("preview", wizard.previewBody, "POST", null, controller.signal);
+  } catch (error) {
+    if (!controller.signal.aborted) throw error;
+    const { draft } = wizard;
+    draft.step = Math.max(0, draft.step - 1);
+    wizard.notice = "Preview stopped. Your draft is kept; review again when you are ready.";
+    saveSetupDraft(wizard);
+    if (draft.flow === "mapping" && draft.step === 1) {
+      void loadSetupUniques(wizard);
+      void updateSetupSearch(wizard);
+    }
+  } finally {
+    clearInterval(timer);
+    wizard.previewAbort = null;
+  }
 }
 
 function releaseSetupPreview(wizard) {
@@ -960,9 +1063,23 @@ async function setupClick(wizard, event) {
     return;
   }
   const button = event.target.closest("button");
+  if (button?.dataset.setup === "stop-preview") {
+    wizard.previewAbort?.abort();
+    return;
+  }
   if (!button || wizard.busy || fixture) return;
   const action = button.dataset.setup;
   if (action === "campaign" || action === "mapping") return openSetup(wizard, action);
+  if (wizard.draftFailure) {
+    if (action !== "discard-draft" && action !== "close-draft") return;
+    const flow = wizard.draft?.flow ?? "mapping";
+    releaseSetupPreview(wizard);
+    wizard.draftFailure = null;
+    wizard.draft = wizard.legacyMapping = null;
+    if (action === "close-draft") return drawSetup(wizard);
+    removeSetupDraft(flow);
+    return openSetup(wizard, flow);
+  }
   if (wizard.legacyMapping && ["legacy-keep", "legacy-discard"].includes(action)) {
     resolveLegacyMapping(wizard, action === "legacy-keep");
     saveSetupDraft(wizard);
@@ -1090,6 +1207,7 @@ async function setupClick(wizard, event) {
   if (wizard.rebase && !["cancel", "later"].includes(action)) return;
   if (!action) return;
   wizard.message = "";
+  wizard.notice = "";
   wizard.errors = [];
   if (action === "cancel" || action === "later") {
     releaseSetupPreview(wizard);
