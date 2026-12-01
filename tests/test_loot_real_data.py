@@ -232,6 +232,12 @@ def test_thin_shard_quotes_are_capped_by_their_orb(tmp_path, ladder):
     assert shard["exalted"] == 0.0 and shard["chaos"] == 0.0 and shard["divine"] == 0.01
     items["Regal Orb"].update(exalted=20.0)
     items["Regal Shard"] = {"name": "Regal Shard", "category": "Currency", "divine": 0.25, "exalted": 0.25 * rate, "volume": 0.1667}
+    # A cap built from two live quotes stays live, so live-only floors still apply to it.
+    items["Regal Shard"].update(volume=1000)
+    readings = compiler._policy_prices({"league": "Forbidden Rites", "items": items}, Filter(), loot_policy.PRICE_CONFIDENCE)
+    assert readings["Regal Shard"]["source"] == "live" and readings["Regal Shard"]["cappedBy"] == "Regal Orb"
+    assert loot_policy.price_matches({"max": 5, "unit": "exalted", "live_only": True}, readings["Regal Shard"], "Regal Shard")
+    items["Regal Shard"].update(volume=0.1667)
     # A thin quote for an item that is not a shard still promotes it.
     items["Omen of Chance"]["volume"] = 1
     readings = compiler._policy_prices({"league": "Forbidden Rites", "items": items}, Filter(), loot_policy.PRICE_CONFIDENCE)

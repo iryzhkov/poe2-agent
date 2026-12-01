@@ -1239,8 +1239,9 @@ class PlanCompiler:
         # A full stack of shards becomes one orb, so a shard is never worth more than its share of
         # that orb. Thin quotes have priced Regal Shard and Chance Shard at 100 exalted or more.
         # Each unit the shard quotes is capped by the orb's share in that unit; a unit the orb lacks
-        # is scaled by the strongest cap. The source becomes "capped", which a scheduled refresh
-        # judges by price instead of keeping the tier the inflated quote won.
+        # is scaled by the strongest cap. A cap built from two live quotes stays live, so floors that
+        # need live prices still apply. Otherwise the source becomes "capped", which a scheduled
+        # refresh judges by price instead of keeping the tier the inflated quote won.
         for name, (orb, size) in self.store.game.shard_orbs.items():
             shard, whole = current.get(name), current.get(orb)
             if not shard or not whole:
@@ -1253,7 +1254,8 @@ class PlanCompiler:
                 continue
             current[name] = {**shard, **{unit: min(shard[unit], share[unit]) if unit in share else shard[unit] * factor
                                          for unit in quoted},
-                             "source": "capped", "quotedSource": shard["source"], "cappedBy": orb}
+                             "source": "live" if shard["source"] == whole["source"] == "live" else "capped",
+                             "quotedSource": shard["source"], "cappedBy": orb}
         bases = {item["name"]: item for item in self.store.game.bases}
         managed = set(observed) | {name for name, item in bases.items() if item["itemClass"] == loot_policy.CURRENCY}
         for name in sorted(managed - current.keys()):
