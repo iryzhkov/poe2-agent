@@ -901,8 +901,16 @@ class PlanStore:
         source = self._path(name)
         stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
         backup = self.dir / ".deleted" / f"{source.stem}.{stamp}.json"
+        copy = 1
+        while backup.exists():
+            copy += 1
+            backup = backup.with_name(f"{source.stem}.{stamp}.{copy}.json")
         backup.parent.mkdir(parents=True, exist_ok=True)
-        source.rename(backup)
+        try:
+            source.rename(backup)
+        except FileNotFoundError:
+            # The message must not carry file paths, because the desk shows errors in the browser.
+            raise FilterError(f"No plan named {name!r}.") from None
         return {"deleted": name, "backup": str(backup)}
 
 

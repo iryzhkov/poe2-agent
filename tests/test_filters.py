@@ -442,6 +442,13 @@ def test_deleting_a_plan_keeps_a_backup(tmp_path):
     assert [plan["name"] for plan in plans.all()] == [], "the backup is not listed as a plan"
     backup = Path(result["backup"])
     assert backup.parent == tmp_path / "plans" / ".deleted" and backup.read_text(encoding="utf-8") == saved
+    # A second deletion in the same instant gets its own backup.
+    plans.save(campaign_rush_plan("Gone", classes=["Bows"]))
+    second = Path(plans.delete("Gone")["backup"])
+    assert second != backup and backup.read_text(encoding="utf-8") == saved and second.exists()
+    with pytest.raises(FilterError, match="No plan named") as missing:
+        plans.delete("Gone")
+    assert str(tmp_path) not in str(missing.value)
 
 
 def fake_prices(league):
