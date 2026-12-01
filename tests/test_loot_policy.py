@@ -394,8 +394,9 @@ def test_confidence_map_bands_and_base_coverage(store, ladder, game):
         _sample(make_item({"base_type": "Iron Ring", "area_level": 80}, game=game)),
     ]
     rows = compare_policy(plan, compiler, samples)
+    # Area level 69 is Waystone Tier 5, the first tier of the second default band.
     assert [row["tier"] for row in rows] == [
-        "on_the_way", "on_the_way", "quiet", "quiet", "quiet", "quiet", "quiet", "quiet", "quiet", "top", "quiet",
+        "on_the_way", "quiet", "quiet", "quiet", "quiet", "quiet", "quiet", "quiet", "quiet", "top", "quiet",
     ]
     assert not rows[-1]["decidedByBase"] and rows[-1]["tier"] == "quiet"
     assert all(not row["disagreements"] for row in rows), rows

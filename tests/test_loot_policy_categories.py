@@ -231,8 +231,8 @@ def test_always_show_tablets_without_atlas_highlights(game):
 
 def test_always_show_follows_mapping_bands(game):
     banded = shared(mapping={"bands": [
-        *loot_policy.default_shared_policy()["mapping"]["bands"][:2],
-        {"from": 16, "overrides": {**loot_policy.default_shared_policy()["mapping"]["bands"][2]["overrides"],
+        *loot_policy.default_shared_policy()["mapping"]["bands"][:-1],
+        {"from": 16, "overrides": {**loot_policy.default_shared_policy()["mapping"]["bands"][-1]["overrides"],
                                    "always_show": {"socketables": False}}},
     ]})
     cheap = {"exalted": 0.1, "source": "live"}

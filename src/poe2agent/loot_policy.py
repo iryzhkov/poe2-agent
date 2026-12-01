@@ -333,8 +333,11 @@ def default_shared_policy() -> dict:
                     "always_show": dict.fromkeys(MAPPING_ALWAYS_SHOW, True),
                     "tablets": {"rarities": ["Magic", "Rare"]}, "rares_by_class": {},
                     "uniques": {"detour_at": dict(UNIQUE_DETOUR)}, "bands": [
-            {"from": 6, "to": 11, "overrides": {"currency": currency(0.15, 0.05)}},
-            {"from": 11, "to": 16, "overrides": {"currency": currency(2, 1)}},
+            # T1-4 entering the atlas, T5-10 ramping up, T11-14 early endgame, then T15 and T16
+            # on their own because most endgame drops come from them.
+            {"from": 5, "to": 11, "overrides": {"currency": currency(0.15, 0.05)}},
+            {"from": 11, "to": 15, "overrides": {"currency": currency(2, 1)}},
+            {"from": 15, "to": 16, "overrides": {"currency": currency(3, 2)}},
             {"from": 16, "overrides": {"currency": currency(5, 3)}},
         ]},
         "relics": {"rarities": list(RARITIES), "levels": {}, "hide_non_unique_sizes": [3]},

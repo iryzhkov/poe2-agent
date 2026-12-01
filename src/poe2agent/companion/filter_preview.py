@@ -38,7 +38,7 @@ def _sample_bands(before, after, old_shared, new_shared, game, ladder=None, *, q
                  for p, s in ((before, old_shared), (after, new_shared))]
     boundaries = {1, MAX_WAYSTONE_TIER + 1}
     if not quick_mapping:
-        boundaries.update((6, 11, 16))
+        boundaries.update((5, 11, 15, 16))
     for rules in (new_shared,) if quick_mapping else effective:
         for band in rules.get("mapping", {}).get("bands", []):
             boundaries.update((band["from"], band.get("to", MAX_WAYSTONE_TIER + 1)))

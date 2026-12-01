@@ -532,7 +532,7 @@ warns about unmatched map samples, with a target of zero.
 
 Mapping setup saves account-wide settings. Set the currency floor and lowest
 Waystone Tier for each band; **Change band edges** moves band edges or splits a band. The default bands
-are T1–5, T6–10, T11–15 and T16. **All** sets a zero price floor, **Default** restores
+are T1–4, T5–10, T11–14, T15 and T16. **All** sets a zero price floor, **Default** restores
 the shipped floor at the band's first tier, and **Strict** uses that tier's shipped
 detour threshold as the floor. The existing currency ladder still assigns the
 display tiers. Currency worth one Divine Orb or more stays in the top tier.
