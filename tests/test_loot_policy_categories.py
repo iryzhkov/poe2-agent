@@ -182,6 +182,14 @@ def test_campaign_floor_never_hides_crafting_currency(game):
     for name in ("Exalted Orb", "Blacksmith's Whetstone", "Orb of Transmutation"):
         item = FilterItem("Stackable Currency", name, area_level=40)
         assert tier(decide(floored, game, item, {"exalted": 1, "source": "live"})) != "hidden", name
+    # Other priced drops under a campaign floor are not decided by a floor rule either; the
+    # campaign's own rules decide them.
+    fragment = FilterItem("Map Fragments", "Crisis Fragment", area_level=40)
+    decision = decide(floored, game, fragment, {"exalted": 0.5, "source": "live"})
+    assert "below" not in decision["name"], decision["name"]
+    assert not [rule for rule in loot_policy.rules_for(loot_policy.effective_policy(loot_policy.storm_caster_policy(), floored),
+                                                       LEVEL, catalogue=lambda: [], game=game)
+                if rule["action"] == "hide" and rule.get("price", {}).get("live_only") and rule["from"] < MAPS]
 
 
 def test_socketables_stay_shown_below_the_floor(game):

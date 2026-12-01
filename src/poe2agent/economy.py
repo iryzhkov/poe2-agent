@@ -231,6 +231,9 @@ def prices(league: str | None = None, types: list[str] | None = None, max_age: i
                 continue
         else:
             data = overview(league, kind, max_age, stale_ok)
+            # A failed request falls back to an expired cached copy; mark it so it never counts as live.
+            if not is_fresh(overview_cache_name(league, kind), max_age):
+                cache_status[kind] = "stale"
         observed[kind] = utc_stamp(fetched_at(overview_cache_name(league, kind)) or time.time())
         core = data.get("core", {})
         if not rates and core.get("rates"):
@@ -265,9 +268,9 @@ def prices(league: str | None = None, types: list[str] | None = None, max_age: i
         "ratesObserved": rates_observed,
         "items": items,
     }
-    if cache_only:
+    if cache_only or cache_status:
         snapshot["cacheStatus"] = cache_status
-    else:
+    if not cache_only:
         try:  # keep a daily point in the league archive; never let that break a price lookup
             from . import economy_history
 

@@ -936,7 +936,8 @@ def currency_rules(currency: dict, start: int, end: int | None, stackable_bases:
             add((3, 1), "stack-quiet-below", {"StackSize": "> 1"}, level="quiet", price=below)
             if stackable_bases:
                 add((3, 2), "base-quiet-below", {}, level="quiet", price={**below, "only_bases": stackable_bases})
-        add((3, 3), "hide-below", {**protected, "Rarity": "<= Rare"}, action="hide", price=below)
+        if start >= MAPS_AREA_LEVEL:
+            add((3, 3), "hide-below", {**protected, "Rarity": "<= Rare"}, action="hide", price=below)
     for step, row in reversed(list(enumerate(ladder))):
         add((4, -rank(row)), f"worth-{row['tier']}", {"Rarity": "<= Rare"}, level=row["tier"], price=_price(row["at"], "min"))
     for level in ("top", "detour", "on_the_way", "quiet"):

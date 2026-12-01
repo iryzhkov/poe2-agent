@@ -2,11 +2,13 @@
 
 import copy
 import json
+import os
+import time
 from pathlib import Path
 
 import pytest
 
-from poe2agent import loot_policy, loot_policy_styles as styles
+from poe2agent import economy, loot_policy, loot_policy_styles as styles
 from poe2agent.filter_store import FilterStore, GameItems, Milestones, PlanCompiler, new_plan
 from poe2agent.filters import ACTIONS, Filter, FilterItem, evaluate
 from poe2agent.loot_policy_search import compare_policy
@@ -173,6 +175,30 @@ def test_stale_quotes_set_levels_but_never_hide(game, ladder, tmp_path):  # noqa
     assert not evaluate(compiled, item(game, "Breach Splinter"))["shown"]
     rows = compare_policy(plan, compiler, [_sample(item(game, name)) for name in PRICES])
     assert not [row for row in rows if "filter" in row["disagreements"]], rows
+
+
+def test_network_failure_fallback_quotes_are_stale(monkeypatch, game, ladder, tmp_path):  # noqa: F811
+    cache = economy._cache_dir()
+    cache.mkdir(parents=True, exist_ok=True)
+    path = cache / economy.overview_cache_name("Fixture", "Currency")
+    path.write_text(json.dumps({"core": {"rates": {"exalted": 530}},
+                                "items": [{"id": "a", "name": "Orb of Augmentation"}],
+                                "lines": [{"id": "a", "primaryValue": 0.0004, "volumePrimaryValue": 10}]}))
+    expired = time.time() - 10 * economy.CACHE_SECONDS
+    os.utime(path, (expired, expired))
+
+    def unreachable(*args, **kwargs):
+        raise OSError("network is unreachable")
+
+    monkeypatch.setattr(economy.urllib.request, "urlopen", unreachable)
+    # A refreshing compile asks poe.ninja, fails and falls back to the expired copy.
+    snapshot = economy.prices("Fixture", types=["Currency"])
+    assert snapshot["cacheStatus"] == {"Currency": "stale"}
+    compiler = PlanCompiler(FilterStore(tmp_path, game), ladder, history_source=lambda *args, **kwargs: {})
+    readings = compiler._policy_prices(snapshot, Filter(), loot_policy.PRICE_CONFIDENCE)
+    assert readings["Orb of Augmentation"]["source"] == "stale"
+    below = {"max": 2, "unit": "exalted", "live_only": True}
+    assert not loot_policy.price_matches(below, readings["Orb of Augmentation"], "Orb of Augmentation")
 
 
 def test_campaign_sagas_and_omens_have_their_own_colours(game, ladder, tmp_path):  # noqa: F811
