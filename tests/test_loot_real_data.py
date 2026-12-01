@@ -215,7 +215,7 @@ def test_thin_shard_quotes_are_capped_by_their_orb(tmp_path, ladder):
                                           ("Omen of Chance", 26.63, 190.8))}
     readings = compiler._policy_prices({"league": "Forbidden Rites", "items": items}, Filter(), loot_policy.PRICE_CONFIDENCE)
     shard = readings["Regal Shard"]
-    assert shard["source"] == "live" and shard["quotedSource"] == "thin" and shard["cappedBy"] == "Regal Orb"
+    assert shard["source"] == "capped" and shard["quotedSource"] == "thin" and shard["cappedBy"] == "Regal Orb"
     assert abs(shard["exalted"] - 0.006213 * rate / 10) < 1e-9
     assert abs(shard["divine"] - 0.0006213) < 1e-12
     # Each unit is capped by the orb's own value in that unit, whatever exchange rate the shard's quote used.
@@ -225,12 +225,29 @@ def test_thin_shard_quotes_are_capped_by_their_orb(tmp_path, ladder):
     del items["Regal Shard"]
     shard = stale._policy_prices({"league": "Forbidden Rites", "items": items}, Filter(), loot_policy.PRICE_CONFIDENCE)["Regal Shard"]
     assert shard["quotedSource"] == "last-good" and shard["exalted"] == 2.0 and shard["divine"] == 0.01
+    # An orb unit rounded to zero still caps that unit, and a unit the orb lacks is scaled down.
+    items["Regal Orb"].update(exalted=0.0)
+    shard = stale._policy_prices({"league": "Forbidden Rites", "items": items, "rates": {"chaos per divine": 13}},
+                                 Filter(), loot_policy.PRICE_CONFIDENCE)["Regal Shard"]
+    assert shard["exalted"] == 0.0 and shard["chaos"] == 0.0 and shard["divine"] == 0.01
+    items["Regal Orb"].update(exalted=20.0)
     items["Regal Shard"] = {"name": "Regal Shard", "category": "Currency", "divine": 0.25, "exalted": 0.25 * rate, "volume": 0.1667}
     # A thin quote for an item that is not a shard still promotes it.
     items["Omen of Chance"]["volume"] = 1
     readings = compiler._policy_prices({"league": "Forbidden Rites", "items": items}, Filter(), loot_policy.PRICE_CONFIDENCE)
     assert readings["Omen of Chance"]["source"] == "thin" and "cappedBy" not in readings["Omen of Chance"]
     assert readings["Omen of Chance"]["exalted"] == 26.63 * rate
+
+
+def test_scheduled_refresh_demotes_a_capped_shard():
+    from poe2agent.companion.price_refresh import Hysteresis
+
+    rule = {"name": "value-currency-a", "tier": "top", "price": {"min": 100, "unit": "exalted"}}
+    refresh = Hysteresis({"value-currency-a": {"Regal Shard": ["top", None]}}, 0.1)
+    reading = {"name": "Regal Shard", "exalted": 0.25, "divine": 0.0006, "source": "capped"}
+    assert not refresh.matches(rule, "Regal Shard", reading, True)
+    # A thin reading keeps its previous membership, which is why capped shards need their own source.
+    assert refresh.matches(rule, "Regal Shard", {**reading, "source": "thin"}, True)
 
 
 def test_exchange_count():

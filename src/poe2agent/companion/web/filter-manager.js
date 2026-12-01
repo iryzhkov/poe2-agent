@@ -105,7 +105,7 @@ function priceRefreshMarkup(refresh) {
     const oldTier = move.old.map(label).join(", ") || "Default";
     const newTier = move.new.map(label).join(", ") || "Default";
     const price = move.price == null ? "" : " · " + move.price.toLocaleString() + " " + move.unit;
-    const source = " · Price: " + ({ live: "current market", "last-good": "recent average", thin: "thin market", fixed: "no reliable price" }[move.source] || "no reliable price");
+    const source = " · Price: " + ({ live: "current market", "last-good": "recent average", thin: "thin market", capped: "capped at its orb's share", fixed: "no reliable price" }[move.source] || "no reliable price");
     return esc(move.item + " · " + oldTier + " → " + newTier + price + source);
   });
   const count = refresh.count + (refresh.count === 1 ? " item changed tier" : " items changed tier");

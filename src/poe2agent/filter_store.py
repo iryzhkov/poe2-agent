@@ -1238,16 +1238,22 @@ class PlanCompiler:
                 current[name] = {**item, "source": "thin"}
         # A full stack of shards becomes one orb, so a shard is never worth more than its share of
         # that orb. Thin quotes have priced Regal Shard and Chance Shard at 100 exalted or more.
-        # A capped shard takes the orb's share in every unit and the orb's source, so a scheduled
-        # refresh judges it by that price instead of keeping the tier the inflated quote won.
+        # Each unit the shard quotes is capped by the orb's share in that unit; a unit the orb lacks
+        # is scaled by the strongest cap. The source becomes "capped", which a scheduled refresh
+        # judges by price instead of keeping the tier the inflated quote won.
         for name, (orb, size) in self.store.game.shard_orbs.items():
             shard, whole = current.get(name), current.get(orb)
             if not shard or not whole:
                 continue
-            share = {unit: whole[unit] / size for unit in economy.UNITS if whole.get(unit)}
-            if any(shard.get(unit) and shard[unit] > value for unit, value in share.items()):
-                current[name] = {**shard, **share, "source": whole["source"],
-                                 "quotedSource": shard["source"], "cappedBy": orb}
+            share = {unit: whole[unit] / size for unit in economy.UNITS if whole.get(unit) is not None}
+            quoted = [unit for unit in economy.UNITS if shard.get(unit) is not None]
+            ratios = [share[unit] / shard[unit] for unit in quoted if unit in share and shard[unit] > 0]
+            factor = min(ratios, default=1)
+            if factor >= 1:
+                continue
+            current[name] = {**shard, **{unit: min(shard[unit], share[unit]) if unit in share else shard[unit] * factor
+                                         for unit in quoted},
+                             "source": "capped", "quotedSource": shard["source"], "cappedBy": orb}
         bases = {item["name"]: item for item in self.store.game.bases}
         managed = set(observed) | {name for name, item in bases.items() if item["itemClass"] == loot_policy.CURRENCY}
         for name in sorted(managed - current.keys()):
@@ -1571,7 +1577,7 @@ class PlanCompiler:
             report["chanceBases"] = self.chance_prices
         if self.policy_prices:
             report["priceSources"] = {
-                name: {key: value for key, value in item.items() if key in {"source", "level", *economy.UNITS}}
+                name: {key: value for key, value in item.items() if key in {"source", "level", "cappedBy", *economy.UNITS}}
                 for name, item in sorted(self.policy_prices.items())
             }
         if self.price_notes:

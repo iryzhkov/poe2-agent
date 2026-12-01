@@ -149,7 +149,8 @@ class Hysteresis:
     def matches(self, rule, item, reading, previous):
         worth = rule["price"]
         source = reading.get("source")
-        if source != "live":
+        # A shard capped by its orb's price is judged by that price, like a live reading.
+        if source not in ("live", "capped"):
             if rule["tier"] == "hidden":
                 return False
             if previous:
