@@ -267,7 +267,7 @@ def _compile_searches(compiled: Filter | None, ranges: list[dict], game: GameIte
                 for name in line.values:
                     key = name.lower()
                     item_classes = base_classes.get(key, set())
-                    if not item_classes and (name in policy.CRAFTING_CURRENCY or name == "Gold"):
+                    if not item_classes and (name in policy.CRAFTING_CURRENCY or name in policy.QUALITY_CURRENCY or name == "Gold"):
                         item_classes = {policy.CURRENCY.lower()}
                     for item_class in item_classes:
                         base_types[item_class].add(name)

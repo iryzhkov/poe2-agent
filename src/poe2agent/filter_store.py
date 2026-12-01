@@ -750,6 +750,8 @@ class PlanStore:
     @staticmethod
     def _loaded(plan):
         """Migrate disabled profile mapping overrides in memory, preserving a visible receipt."""
+        if isinstance(plan, dict) and isinstance(plan.get("policy"), dict):
+            loot_policy.migrate_settings(plan["policy"].get("overrides"))
         if loot_policy.SETUP_PROFILE_WAYSTONE_OVERRIDES or not isinstance(plan, dict):
             return plan
         mapping = plan.get("policy", {}).get("overrides", {}).get("mapping", {})
@@ -811,7 +813,7 @@ class PlanStore:
             raise FilterError(f"Invalid shared loot policy in {path.name}: expected UTF-8.") from exc
         if not isinstance(policy, dict):
             raise FilterError("Saved shared settings must be an object.")
-        return policy
+        return loot_policy.migrate_settings(policy)
 
     def shared_policy(self) -> dict:
         effective = loot_policy.merge_shared(loot_policy.default_shared_policy(), self._shared_overrides())
@@ -1052,9 +1054,11 @@ def plan_rules(plan: dict, milestones: Milestones, shared: dict | None = None, *
             plan["policy"], PlanStore().shared_policy() if shared is None else shared
         )
         generated = loot_policy.rules_for(effective, milestones.level, catalogue, game)
-        protected_names = {"policy-quest", "policy-campaign-uncut-gems"}
-        rules = ([rule for rule in generated if rule["name"] in protected_names] + rules +
-                 [rule for rule in generated if rule["name"] not in protected_names])
+        def protected(rule: dict) -> bool:
+            return rule["name"] == "policy-campaign-uncut-gems" or rule["name"].startswith("policy-quest")
+
+        rules = ([rule for rule in generated if protected(rule)] + rules +
+                 [rule for rule in generated if not protected(rule)])
         level_one = [area for area in milestones.ladder.campaign if area.level == 1]
         if ("campaign" in effective and len(level_one) == 1 and level_one[0].key == "G1_1"
                 and "Riverbank" in level_one[0].name):
@@ -1374,14 +1378,14 @@ class PlanCompiler:
         if not config:
             return {}
         chosen = {}
-        curated = config.get("always_include", {})
+        curated = loot_policy.chance_includes(config)
         for base_name in sorted(set(groups) | set(curated)):
             base = self.store.game.base(base_name)
             if base is None:
                 continue
             eligible = [item for item in groups.get(base_name, []) if item["chanceable"]]
             if base_name in curated:
-                name = curated[base_name]
+                name = curated[base_name]["unique"]
                 candidate = next((item for item in eligible if item["name"] == name), {"name": name})
                 tier = "detour"
             else:

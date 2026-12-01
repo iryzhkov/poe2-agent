@@ -44,6 +44,28 @@ CRAFTING_CURRENCY = (
     "Blacksmith's Whetstone", "Armourer's Scrap", "Exalted Orb", "Lesser Exalted Orb",
     "Greater Exalted Orb", "Perfect Exalted Orb", "Vaal Orb",
 )
+# Quality currency is priced like other currency, but a hide floor only makes it quiet.
+QUALITY_CURRENCY = (
+    "Blacksmith's Whetstone", "Armourer's Scrap", "Glassblower's Bauble", "Arcanist's Etcher",
+    "Gemcutter's Prism",
+)
+# RePoE's SoulCore class, shown as Augment, holds Runes, Soul Cores, Talismans and Idols.
+SOCKETABLE_CLASSES = ("Augment",)
+# Mapping categories that price floors and fallbacks never hide or quiet: (item classes, style).
+MAPPING_ALWAYS_SHOW = {
+    "quest": (QUEST_CLASSES, "quest"),
+    "jewels": (("Jewels",), "jewels"),
+    "tablets": (("Tablet",), "tablets"),
+    "socketables": (SOCKETABLE_CLASSES, "currency"),
+    "uncut_gems": (UNCUT_GEM_CLASSES, "gems"),
+}
+RELIC_MAX_CELLS = 8
+CHANCE_BASES = (
+    {"base": "Heavy Belt", "unique": "Headhunter"},
+    {"base": "Utility Belt", "unique": "Mageblood"},
+    {"base": "Stellar Amulet", "unique": "Astramentis"},
+    {"base": "Gold Ring", "unique": "Andvarius"},
+)
 GEAR_CLASSES = SALVAGE_CLASSES | {"Amulets", "Rings", "Belts", "Jewels"}
 SHOW_LEVELS = tuple(level for level in styles.LEVELS if level != "hidden")
 SETUP_PROFILE_WAYSTONE_OVERRIDES = False
@@ -132,7 +154,9 @@ def _milestone(value: Any, path: str) -> None:
 
 
 def _currency(value: Any, path: str) -> None:
-    config = _object(value, path, {"ladder", "hide_below", "always_show", "hide"})
+    config = _object(value, path, {"ladder", "hide_below", "always_show", "hide", "quality_never_hide"})
+    if "quality_never_hide" in config and type(config["quality_never_hide"]) is not bool:
+        raise FilterError(f"{path}.quality_never_hide must be true or false.")
     if "hide_below" in config:
         _worth(config["hide_below"], f"{path}.hide_below")
     amounts = {}
@@ -211,6 +235,7 @@ MAPPING_COLLECTABLES = ("breach", "jewels", "crafting", "reroll", "atlas", "reli
 MAPPING_FIELDS = {
     "waystones", "tablets", "fragments", "uniques", "currency", "magic_tiers",
     "exceptional", "magic_classes", "keep_search", "rares_by_class", "collectables", "spell_levels",
+    "magic_level", "rare_tiers", "rare_level", "always_show",
 }
 
 
@@ -218,6 +243,9 @@ def _mapping_settings(data: dict, path: str) -> None:
     for key, enabled in _object(data.get("collectables", {}), f"{path}.collectables", set(MAPPING_COLLECTABLES)).items():
         if type(enabled) is not bool:
             raise FilterError(f"{path}.collectables.{key} must be true or false.")
+    for key, enabled in _object(data.get("always_show", {}), f"{path}.always_show", set(MAPPING_ALWAYS_SHOW)).items():
+        if type(enabled) is not bool:
+            raise FilterError(f"{path}.always_show.{key} must be true or false.")
     if "spell_levels" in data:
         _integer(data["spell_levels"], f"{path}.spell_levels", 0, 10)
     if "waystones" in data:
@@ -240,9 +268,12 @@ def _mapping_settings(data: dict, path: str) -> None:
             key = "detour_at" if field == "uniques" else "hide_below"
             worth = _object(data[field], f"{path}.{field}", {key})
             _worth(worth.get(key), f"{path}.{field}.{key}")
-    if "magic_tiers" in data:
-        for tier in _list(data["magic_tiers"], f"{path}.magic_tiers"):
-            _integer(tier, f"{path}.magic_tiers", 1, 5)
+    for field in ("magic_tiers", "rare_tiers"):
+        for tier in _list(data.get(field, []), f"{path}.{field}"):
+            _integer(tier, f"{path}.{field}", 1, 5)
+    for field in ("magic_level", "rare_level"):
+        if field in data:
+            _choice(data[field], f"{path}.{field}", SHOW_LEVELS)
     if "rares_by_class" in data:
         for name, level in _object(data["rares_by_class"], f"{path}.rares_by_class", set(GEAR_CLASSES)).items():
             _choice(level, f"{path}.rares_by_class.{name}", SHOW_LEVELS)
@@ -299,13 +330,14 @@ def default_shared_policy() -> dict:
         "campaign": {"currency": currency(0.05, 0),
                      "jewellery": {"Rare": "detour", "Magic": "on_the_way"}},
         "mapping": {"waystones": {"relative_to_current": -1},
+                    "always_show": dict.fromkeys(MAPPING_ALWAYS_SHOW, True),
                     "tablets": {"rarities": ["Magic", "Rare"]}, "rares_by_class": {},
                     "uniques": {"detour_at": dict(UNIQUE_DETOUR)}, "bands": [
             {"from": 6, "to": 11, "overrides": {"currency": currency(0.15, 0.05)}},
             {"from": 11, "to": 16, "overrides": {"currency": currency(2, 1)}},
             {"from": 16, "overrides": {"currency": currency(5, 3)}},
         ]},
-        "relics": {"rarities": list(RARITIES), "levels": {}},
+        "relics": {"rarities": list(RARITIES), "levels": {}, "hide_non_unique_sizes": [3]},
         "jewels": {"levels": {"Magic": "on_the_way", "Rare": "detour"}},
         "unidentified": {"rules": [
             {"item_tier": 4, "tier": "on_the_way"}, {"item_tier": 5, "tier": "detour"},
@@ -324,7 +356,7 @@ def default_shared_policy() -> dict:
              "hide_lower_item_levels": True},
         ]}],
         "chance_bases": {
-            "always_include": {"Heavy Belt": "Headhunter", "Utility Belt": "Mageblood"},
+            "always_include": [dict(entry) for entry in CHANCE_BASES],
             "detour_at": {"value": 1, "unit": "divine"},
             "on_the_way_at": {"value": 0.25, "unit": "divine"},
         },
@@ -358,7 +390,9 @@ def default_shared_policy() -> dict:
 
 def _relics(value: Any) -> None:
     path = "policy.relics"
-    relics = _object(value, path, {"rarities", "unique_detour_at", "levels"})
+    relics = _object(value, path, {"rarities", "unique_detour_at", "levels", "hide_non_unique_sizes"})
+    for cells in _list(relics.get("hide_non_unique_sizes", []), f"{path}.hide_non_unique_sizes"):
+        _integer(cells, f"{path}.hide_non_unique_sizes", 1, RELIC_MAX_CELLS)
     for rarity in _list(relics.get("rarities", []), f"{path}.rarities"):
         _choice(rarity, f"{path}.rarities", RARITIES)
     if "unique_detour_at" in relics:
@@ -433,10 +467,15 @@ def _validate_extras(policy: dict) -> None:
     if "chance_bases" in policy:
         config = _object(policy["chance_bases"], "policy.chance_bases", {"always_include", "detour_at", "on_the_way_at"})
         if "always_include" in config:
-            pairs = config["always_include"]
-            if not isinstance(pairs, dict):
-                raise FilterError("policy.chance_bases.always_include must map bases to Unique names.")
-            _names([*pairs, *pairs.values()], "policy.chance_bases.always_include")
+            path = "policy.chance_bases.always_include"
+            pairs = _list(config["always_include"], path)
+            for index, value in enumerate(pairs):
+                entry = _object(value, f"{path}[{index}]", {"base", "unique", "note"})
+                _names([entry.get("base"), entry.get("unique")], f"{path}[{index}]")
+                if "note" in entry and (not isinstance(entry["note"], str) or any(c in entry["note"] for c in "\r\n")):
+                    raise FilterError(f"{path}[{index}].note must be single-line text.")
+            if len({entry["base"].casefold() for entry in pairs}) != len(pairs):
+                raise FilterError(f"{path} lists a base more than once.")
         for field in ("detour_at", "on_the_way_at"):
             if field in config:
                 _worth(config[field], f"policy.chance_bases.{field}")
@@ -470,6 +509,25 @@ def _validate_extras(policy: dict) -> None:
             _worth(section["lineage_wanted_at"], "policy.gems.lineage_wanted_at")
         if "bases" in section:
             _names(section["bases"], "policy.flasks_and_charms.bases")
+
+
+def chance_includes(config: dict) -> dict[str, dict]:
+    """The curated Orb of Chance bases by base name."""
+    return {entry["base"]: entry for entry in config.get("always_include", [])}
+
+
+# Before the list form, saved settings merged a base-to-Unique object over these defaults.
+LEGACY_CHANCE_BASES = {"Heavy Belt": "Headhunter", "Utility Belt": "Mageblood"}
+
+
+def migrate_settings(policy: Any) -> Any:
+    """Convert an older saved base-to-Unique always_include object to the list form, in memory."""
+    section = policy.get("chance_bases") if isinstance(policy, dict) else None
+    pairs = section.get("always_include") if isinstance(section, dict) else None
+    if isinstance(pairs, dict):
+        section["always_include"] = [{"base": base, "unique": unique}
+                                     for base, unique in {**LEGACY_CHANCE_BASES, **pairs}.items()]
+    return policy
 
 
 def _wanted(value: Any) -> None:
@@ -528,8 +586,9 @@ def _overlay(defaults: dict, overrides: dict) -> dict:
     merged = {**defaults, **overrides}
     if "currency" in defaults and "currency" in overrides:
         merged["currency"] = {**defaults["currency"], **overrides["currency"]}
-    if "collectables" in defaults and "collectables" in overrides:
-        merged["collectables"] = {**defaults["collectables"], **overrides["collectables"]}
+    for key in ("collectables", "always_show"):
+        if key in defaults and key in overrides:
+            merged[key] = {**defaults[key], **overrides[key]}
     if "keep_search" in defaults and "keep_search" in overrides:
         merged["keep_search"] = {
             **defaults["keep_search"], **overrides["keep_search"],
@@ -644,7 +703,8 @@ def display_label(name: str) -> str:
                           ("unique", "Unique"), ("jewellery", "Jewellery"), ("unidentified", "Unidentified gear"),
                           ("flasks", "Flasks and Charms"), ("campaign-flask", "Flasks and Charms"),
                           ("all-gems", "Gems"), ("uncut-gems", "Uncut gems"), ("lineage", "Lineage gems"),
-                          ("jewels", "Jewels"), ("relics", "Relics"), ("gold", "Gold"), ("quest", "Quest items")):
+                          ("jewels", "Jewels"), ("relics", "Relics"), ("gold", "Gold"), ("quest", "Quest items"),
+                          ("always", "Always shown in maps")):
         if name.startswith(prefix):
             return label
     return re.sub(r"[-_]", " ", re.sub(r"[-_]\d+.*$", "", name)).capitalize()
@@ -710,7 +770,11 @@ def currency_rules(currency: dict, start: int, end: int | None, stackable_bases:
 
     ladder = currency.get("ladder", [])
     floor = currency.get("hide_below")
+    quality = currency.get("quality_never_hide", True)
     always = currency.get("always_show", {"bases": list(CRAFTING_CURRENCY)})
+    if quality:
+        # Quality currency follows the ordinary worth ladder instead of a pinned level.
+        always = {**always, "bases": [name for name in always.get("bases", []) if name not in QUALITY_CURRENCY]}
     for group, (field, keyword) in enumerate((("bases", "BaseType"), ("classes", "Class"))):
         if names := always.get(field):
             match = {keyword: exact(names), "Rarity": "<= Rare"}
@@ -735,6 +799,9 @@ def currency_rules(currency: dict, start: int, end: int | None, stackable_bases:
         below = {**_price(floor, "max"), "live_only": True}
         if fragments_have_floor:
             below["exclude_categories"] = ["Fragments"]
+        if quality:
+            add((2, 1), "protected-quality-below", {"Rarity": "<= Rare"}, level="quiet",
+                price={**below, "only_bases": list(QUALITY_CURRENCY)})
         add((3, 0), "class-quiet-below", stackable, level="quiet", price=below)
         add((3, 1), "stack-quiet-below", {"StackSize": "> 1"}, level="quiet", price=below)
         if stackable_bases:
@@ -829,20 +896,37 @@ def mapping_rules(mapping: dict, stackable_bases: list[str]) -> list[dict]:
                 for label, group, sockets in (("light", SALVAGE_CLASSES - heavy, 2), ("heavy", heavy, 3)):
                     add(6, f"exceptional-{label}-{rarity.lower()}", {**match, "Class": exact(sorted(group)), "Sockets": f">= {sockets}"},
                         "high_tier_or_exceptional", rarity=rarity, kind="exceptional")
-        for rank in settings.get("magic_tiers", []) if collectables.get("high_tier", True) else ():
-            add(7, f"lucky-magic-{rank}", {"Class": exact(settings.get("magic_classes", sorted(GEAR_CLASSES))), "Rarity": "Magic",
-                                       "UnidentifiedItemTier": rank}, "high_tier_or_exceptional",
-                rarity="Magic", kind="unidentified")
+        for rarity, label, classes in (("Magic", "lucky-magic", settings.get("magic_classes", sorted(GEAR_CLASSES))),
+                                       ("Rare", "high-tier-rare", sorted(GEAR_CLASSES))):
+            key = rarity.lower()
+            for rank in settings.get(f"{key}_tiers", []) if collectables.get("high_tier", True) else ():
+                add(7, f"{label}-{rank}", {"Class": exact(classes), "Rarity": rarity, "UnidentifiedItemTier": rank},
+                    "high_tier_or_exceptional", level=settings.get(f"{key}_level", "detour"),
+                    rarity=rarity, kind="unidentified")
         for item_class, level in settings.get("rares_by_class", {}).items() if collectables.get("high_tier", True) else ():
             add(8, f"rare-{item_class}", {"Class": exact([item_class]), "Rarity": "Rare"},
                 "wanted_gear", level=level, rarity="Rare")
     return [rule for key in sorted(slots) for rule in slots[key]]
 
 
-def relic_rules(relics: dict) -> list[dict]:
+def relic_size_rules(relics: dict, game) -> list[dict]:
+    """Hide Normal, Magic and Rare relics that take the configured number of cells, in maps only."""
+    sizes = set(relics.get("hide_non_unique_sizes", []))
+    if not sizes or game is None:
+        return []
+    found = [base for base in game.bases if (base["itemClass"] in RELIC_CLASSES or "Relic" in base["itemClass"])
+             and base["width"] * base["height"] in sizes]
+    if not found:
+        return []
+    match = {"Class": exact(sorted({base["itemClass"] for base in found})),
+             "BaseType": exact(sorted({base["name"] for base in found})), "Rarity": "<= Rare"}
+    return [make_rule("relics-size-hide", match, MAPS_AREA_LEVEL, None, action="hide", category="relics")]
+
+
+def relic_rules(relics: dict, game=None) -> list[dict]:
     if not relics:
         return []
-    rules = []
+    rules = relic_size_rules(relics, game)
     for rarity in RARITIES[:-1]:
         match = {"Class": exact(RELIC_CLASSES), "Rarity": rarity}
         level = relics.get("levels", {}).get(rarity, "on_the_way")
@@ -1318,6 +1402,70 @@ def mapping_spell_rules(mapping: dict, game) -> list[dict]:
     return [rule for series in slots.values() for rule in series]
 
 
+def always_show_windows(mapping: dict) -> dict[str, list[tuple[int, int | None]]]:
+    """Area Level windows where each mapping always-show category is switched on."""
+    windows: dict[str, list[tuple[int, int | None]]] = {}
+    if not mapping:
+        return windows
+    for tier in range(1, MAX_WAYSTONE_TIER + 1):
+        start = WAYSTONE_TIER_OFFSET + tier
+        end = start + 1 if tier < MAX_WAYSTONE_TIER else None
+        enabled = mapping_settings_at(mapping, tier).get("always_show", {})
+        for key in MAPPING_ALWAYS_SHOW:
+            if not enabled.get(key, True):
+                continue
+            spans = windows.setdefault(key, [])
+            if spans and spans[-1][1] == start:
+                spans[-1] = (spans[-1][0], end)
+            else:
+                spans.append((start, end))
+    return windows
+
+
+def _overlap(start: int, end: int | None, other_start: int, other_end: int | None) -> tuple[int, int | None] | None:
+    low = max(start, other_start)
+    high = other_end if end is None else end if other_end is None else min(end, other_end)
+    return None if high is not None and high <= low else (low, high)
+
+
+def always_show_rules(rules: list[dict], windows: dict, game) -> list[dict]:
+    """Keep the mapping always-show categories at least on the way.
+
+    Worth floors and quiet fallbacks are preceded by an on-the-way copy limited to the
+    category's item classes, and a final rule catches what the base filter would decide.
+    Explicit choices, such as tablet rarities or a currency hide list, still apply.
+    """
+    from .filter_store import rule_block
+    from .filters import condition_holds
+
+    known = game.class_names if game is not None else set()
+    classes = {key: [name for name in MAPPING_ALWAYS_SHOW[key][0] if not known or name in known]
+               for key in windows if key != "quest"}
+    out = []
+    for rule in rules:
+        if rule["tier"] in ("hidden", "quiet") and (rule.get("price") or rule.get("kind") in ("mapping_fallback", "currency")):
+            gates = [line for line in rule_block(rule, None, None).conditions if line.keyword == "Class"]
+            rarity = rule["match"].get("Rarity")
+            rarity = rarity if rarity in RARITIES else "Normal"
+            for key, names in classes.items():
+                covered = [name for name in names if all(condition_holds(line, FilterItem(name, "")) for line in gates)]
+                for start, end in windows[key] if covered else ():
+                    span = _overlap(rule["from"], rule["to"], start, end)
+                    if span is None:
+                        continue
+                    fields = {"price": rule["price"]} if rule.get("price") else {}
+                    out.append(make_rule(
+                        f"always-{key}-{rule['name'].removeprefix('policy-')}-{span[0]}",
+                        {**rule["match"], "Class": exact(covered)}, *span, category=MAPPING_ALWAYS_SHOW[key][1],
+                        rarity=rarity, kind="always_show", **fields))
+        out.append(rule)
+    for key, names in classes.items():
+        for start, end in windows[key] if names else ():
+            out.append(make_rule(f"always-{key}-{start}", {"Class": exact(names)}, start, end,
+                                 category=MAPPING_ALWAYS_SHOW[key][1], kind="always_show"))
+    return out
+
+
 def rules_for(effective: dict, resolve: Callable, catalogue=None, game=None) -> list[dict]:
     from .loot_policy_bases import crafting_rules, reroll_rules
 
@@ -1336,9 +1484,15 @@ def rules_for(effective: dict, resolve: Callable, catalogue=None, game=None) -> 
     wanted = wanted_rules(effective["wanted"], resolve, catalogue or _unique_catalogue, game)
     campaign_settings = effective.get("campaign")
     campaign = campaign_rules(campaign_settings, resolve) if campaign_settings is not None else []
-    quests = [] if campaign_settings is None else [
-        make_rule("quest", {"Class": exact(QUEST_CLASSES)}, 1, MAPS_AREA_LEVEL, category="quest", level="detour")
-    ]
+    mapping = effective.get("mapping", {})
+    always = always_show_windows(mapping)
+    quest_slots: dict = {}
+    quest_windows = [(1, MAPS_AREA_LEVEL)] if campaign_settings is not None else []
+    for start, end in [*quest_windows, *always.get("quest", [])]:
+        append_window_rule(quest_slots, ("quest",), make_rule(
+            "quest" if start == 1 else f"quest-mapping-{start}", {"Class": exact(QUEST_CLASSES)}, start, end,
+            category="quest", level="detour"))
+    quests = quest_slots.get(("quest",), [])
     essentials = [] if campaign_settings is None else [
         make_rule("campaign-uncut-gems", {"Class": exact(UNCUT_GEM_CLASSES)}, 1, MAPS_AREA_LEVEL,
                   category="gems", level="detour"),
@@ -1356,9 +1510,8 @@ def rules_for(effective: dict, resolve: Callable, catalogue=None, game=None) -> 
                                  category="crafting_bases", level=level, kind="chance", price={"chance": level}))
     rerolls, reroll_hides = reroll_rules(effective["reroll_bases"], resolve, game)
     crafts = crafting_rules(effective["crafting_bases"], effective.get("campaign", {}), game, resolve)
-    mapping = effective.get("mapping", {})
     disabled = mapping_disabled_tiers(mapping)
-    relics = mapping_collectable_rules(relic_rules(effective["relics"]), disabled["relics"])
+    relics = mapping_collectable_rules(relic_rules(effective["relics"], game), disabled["relics"])
     jewellery = jewellery_rules(effective["jewellery"], game)
     # Breach selectors use distinct rule names and do not affect ordinary amulet or ring affixes.
     jewellery = [piece for rule in jewellery for piece in (
@@ -1388,7 +1541,7 @@ def rules_for(effective: dict, resolve: Callable, catalogue=None, game=None) -> 
                         MAPS_AREA_LEVEL, None, level="quiet", kind="mapping_fallback",
                         style={**styles.filter_style("currency", "quiet", rarity),
                                "SetTextColor": styles.RARITY_COLOURS[rarity]}) for rarity in RARITIES[:-1])]
-    return rules
+    return always_show_rules(rules, always, game)
 
 
 def decision_blocks(rules: list[dict]) -> list[tuple[dict, Block]]:

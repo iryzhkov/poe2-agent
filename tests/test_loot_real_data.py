@@ -155,23 +155,25 @@ def test_missing_prices_retain_shown_tiers(stash_repoe, tmp_path, ladder, monkey
     assert font("Omen of Chance") == "45"
     assert font("Chaos Orb") == "42"
     # Without a previous membership, omitted and zero-volume non-currency stackables stay quiet.
-    for name in ("Guatelitzi's Thesis", "Omen of Chance"):
+    # Socketables such as Soul Cores are always shown in maps, at least on the way.
+    expected = {"Guatelitzi's Thesis": "34", "Omen of Chance": "26"}
+    for name in expected:
         data["items"].pop(name, None)
     built = PlanCompiler(desk.store, ladder, shared_policy=shared, **options).build(plan)[0]
-    for name in ("Guatelitzi's Thesis", "Omen of Chance"):
+    for name, size in expected.items():
         base = game.base(name)
         result = evaluate(built, FilterItem(base["itemClass"], name, area_level=80))
-        assert result["block"] is not None and result["style"]["SetFontSize"] == "26"
+        assert result["block"] is not None and result["style"]["SetFontSize"] == size
 
 
     for name in ("Guatelitzi\'s Thesis", "Omen of Chance"):
         data["items"][name] = {"name": name, "category": "Ritual" if name.startswith("Omen") else "SoulCores",
                                "divine": 0.00001, "exalted": 0.001, "volume": 0}
     thin = PlanCompiler(desk.store, ladder, shared_policy=shared, **options).build(plan)[0]
-    for name in ("Guatelitzi\'s Thesis", "Omen of Chance"):
+    for name, size in expected.items():
         base = game.base(name)
         result = evaluate(thin, FilterItem(base["itemClass"], name, area_level=80))
-        assert result["block"] is not None and result["style"]["SetFontSize"] == "26"
+        assert result["block"] is not None and result["style"]["SetFontSize"] == size
 
 
 def test_labels_hide_generated_suffixes(stash_repoe, tmp_path, ladder):

@@ -57,6 +57,7 @@ CURRENCY = obj({
     "hide_below": WORTH,
     "always_show": obj({"bases": NAMES, "classes": NAMES, "level": LEVEL}),
     "hide": obj({"bases": NAMES, "classes": NAMES}),
+    "quality_never_hide": BOOL,
 })
 MAPPING_VALUES = {
     "waystones": {
@@ -69,7 +70,11 @@ MAPPING_VALUES = {
     "uniques": obj({"detour_at": WORTH}, "detour_at"),
     "currency": CURRENCY,
     "magic_tiers": array(integer(1, 5)),
+    "magic_level": LEVEL,
+    "rare_tiers": array(integer(1, 5)),
+    "rare_level": LEVEL,
     "magic_classes": NAMES,
+    "always_show": obj(dict.fromkeys(policy.MAPPING_ALWAYS_SHOW, BOOL)),
     "rares_by_class": obj(dict.fromkeys(sorted(policy.GEAR_CLASSES), LEVEL)),
     "exceptional": BOOL,
     "collectables": obj(dict.fromkeys(policy.MAPPING_COLLECTABLES, BOOL)),
@@ -90,7 +95,8 @@ SHARED_FIELDS = {
     }),
     "confidence": obj({"min_volume": integer(0, 10**9), "min_listings": integer(0, 10**9),
                        "history_hours": integer(1, 720)}),
-    "relics": obj({"rarities": array(RARITY), "unique_detour_at": WORTH, "levels": obj({**dict.fromkeys(RARITIES, LEVEL), "Unique": UNIQUE_LEVEL})}),
+    "relics": obj({"rarities": array(RARITY), "unique_detour_at": WORTH, "levels": obj({**dict.fromkeys(RARITIES, LEVEL), "Unique": UNIQUE_LEVEL}),
+                   "hide_non_unique_sizes": array(integer(1, policy.RELIC_MAX_CELLS))}),
     "jewels": obj({"levels": obj({"Magic": LEVEL, "Rare": LEVEL})}),
     "unidentified": obj({"rules": array(obj({
         "item_tier": integer(1, 5), "tier": LEVEL, "classes": NAMES, "rarities": array(choice(["Magic", "Rare"])),
@@ -98,7 +104,10 @@ SHARED_FIELDS = {
     "gems": obj({"min_gem_level": ITEM_LEVEL, "lineage_wanted_at": WORTH}),
     "gold": obj({"large_stack": integer(1, 1000000), "quiet_from": MILESTONE}),
     "flasks_and_charms": obj({"quality": ITEM_LEVEL, "hide_from": MILESTONE, "bases": NAMES}),
-    "chance_bases": obj({"always_include": record(TEXT), "detour_at": WORTH, "on_the_way_at": WORTH}),
+    "chance_bases": obj({
+        "always_include": array(obj({"base": TEXT, "unique": TEXT, "note": {"type": "string"}}, "base", "unique")),
+        "detour_at": WORTH, "on_the_way_at": WORTH,
+    }),
     "crafting_bases": obj({"min_item_level": ITEM_LEVEL, "add": NAMES, "remove": NAMES,
                            "armour_implicits": NAMES, **WINDOW}),
     "reroll_bases": array(obj({"class": TEXT, "target_mod": TEXT, "bands": array(obj({
