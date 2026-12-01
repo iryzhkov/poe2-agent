@@ -89,7 +89,8 @@ function migrateSetupShared(shared) {
   if (!pairs || typeof pairs !== "object" || Array.isArray(pairs)) return shared;
   const merged = new Map();
   for (const [base, unique] of [...Object.entries(legacySetupChanceBases), ...Object.entries(pairs)]) {
-    const key = base.toLowerCase();
+    // Upper then lower case matches Python's str.casefold for base names (ß, final sigma, ligatures).
+    const key = base.toUpperCase().toLowerCase();
     if (!merged.has(key)) merged.set(key, { base });
     merged.get(key).unique = unique;
   }
@@ -406,6 +407,7 @@ async function fetchSetupBuild(wizard, draft) {
 
 async function openSetup(wizard, flow) {
   let prefillDraft;
+  let abandoned = false;
   wizard.busy = true;
   wizard.message = "";
   wizard.mappingNotice = "";
@@ -445,17 +447,23 @@ async function openSetup(wizard, flow) {
       (wizard.draft.acts ?? wizard.info.acts) : undefined;
     wizard.draft.acts = wizard.info.acts;
     saveSetupDraft(wizard);
-    if (wizard.draft.step === setupSteps[flow].length && !wizard.stale) await previewSetup(wizard);
-    else if (wizard.draft.flow === "mapping" && wizard.draft.step === 1) {
+    if (wizard.draft.step === setupSteps[flow].length && !wizard.stale) {
+      // Show the review step with its progress and Stop while the preview builds.
+      drawSetup(wizard, true);
+      abandoned = !await previewSetup(wizard);
+    } else if (wizard.draft.flow === "mapping" && wizard.draft.step === 1) {
       void loadSetupUniques(wizard);
       await updateSetupSearch(wizard);
     }
   } catch (error) { setupError(wizard, error); }
   finally {
-    wizard.busy = false;
-    drawSetup(wizard, true);
-    refreshSetupPrices(wizard);
-    if (prefillDraft) void fetchSetupBuild(wizard, prefillDraft);
+    // A stopped preview already returned the wizard to the last step; a late answer changes nothing.
+    if (!abandoned) {
+      wizard.busy = false;
+      drawSetup(wizard, true);
+      refreshSetupPrices(wizard);
+      if (prefillDraft) void fetchSetupBuild(wizard, prefillDraft);
+    }
   }
 }
 
@@ -503,7 +511,7 @@ function drawSetupFailure(wizard) {
 }
 
 function setupElapsed(wizard) {
-  return Math.round((Date.now() - wizard.previewStarted) / 1000) + " s";
+  return Math.round((Date.now() - wizard.previewRequest.started) / 1000) + " s";
 }
 
 function renderSetup(wizard, focus) {
@@ -584,7 +592,7 @@ function renderSetup(wizard, focus) {
     (wizard.storageError ? '<p class="fm-error">This browser could not save the draft for later.</p>' : "") +
     (wizard.busy ? '<p class="fm-setup-busy" role="status">' +
       (review ? (preview ? "Compiling and saving your filter…" : "Building your preview… <span data-setup-elapsed>" +
-        (wizard.previewAbort ? setupElapsed(wizard) : "") + '</span> <button type="button" data-setup="stop-preview">Stop</button>') :
+        (wizard.previewRequest ? setupElapsed(wizard) : "") + '</span> <button type="button" data-setup="stop-preview">Stop</button>') :
         "Working…") + "</p>" : "") +
     (wizard.stale && !wizard.rebase ? '<button type="button" data-setup="rebase"' +
       (wizard.busy ? ' disabled' : '') + '>Update draft to current settings</button>' : "") +
@@ -985,29 +993,45 @@ function setupError(wizard, error) {
 }
 
 async function previewSetup(wizard) {
+  // Resolves true with wizard.preview set, or false when Stop abandoned this request first.
   wizard.previewBody = setupBody(wizard);
-  const controller = wizard.previewAbort = new AbortController();
-  wizard.previewStarted = Date.now();
-  // A slow preview shows how long it has run, and Stop returns to the last step with the draft kept.
+  const request = wizard.previewRequest = { started: Date.now() };
+  // A slow preview shows how long it has run; Stop returns to the last step with the draft kept.
   const timer = setInterval(() => {
-    const elapsed = wizard.root.querySelector("[data-setup-elapsed]");
+    const elapsed = wizard.previewRequest === request && wizard.root.querySelector("[data-setup-elapsed]");
     if (elapsed) elapsed.textContent = setupElapsed(wizard);
   }, 1000);
   try {
-    wizard.preview = await filterRequest("preview", wizard.previewBody, "POST", null, controller.signal);
-  } catch (error) {
-    if (!controller.signal.aborted) throw error;
-    const { draft } = wizard;
-    draft.step = Math.max(0, draft.step - 1);
-    wizard.notice = "Preview stopped. Your draft is kept; review again when you are ready.";
-    saveSetupDraft(wizard);
-    if (draft.flow === "mapping" && draft.step === 1) {
-      void loadSetupUniques(wizard);
-      void updateSetupSearch(wizard);
+    const preview = await filterRequest("preview", wizard.previewBody, "POST");
+    if (wizard.previewRequest !== request) {
+      // The request is not aborted, so the server may still hand out a token; release it.
+      if (preview?.token) filterRequest("preview", { token: preview.token }, "DELETE").catch(() => {});
+      return false;
     }
+    wizard.preview = preview;
+    return true;
+  } catch (error) {
+    if (wizard.previewRequest !== request) return false;
+    throw error;
   } finally {
     clearInterval(timer);
-    wizard.previewAbort = null;
+    if (wizard.previewRequest === request) wizard.previewRequest = null;
+  }
+}
+
+function stopSetupPreview(wizard) {
+  const { draft } = wizard;
+  if (!wizard.previewRequest || !draft) return;
+  wizard.previewRequest = null;
+  wizard.busy = false;
+  draft.step = Math.max(0, draft.step - 1);
+  wizard.notice = "Preview stopped. Your draft is kept; review again when you are ready.";
+  saveSetupDraft(wizard);
+  drawSetup(wizard, true);
+  refreshSetupPrices(wizard);
+  if (draft.flow === "mapping" && draft.step === 1) {
+    void loadSetupUniques(wizard);
+    void updateSetupSearch(wizard);
   }
 }
 
@@ -1063,10 +1087,7 @@ async function setupClick(wizard, event) {
     return;
   }
   const button = event.target.closest("button");
-  if (button?.dataset.setup === "stop-preview") {
-    wizard.previewAbort?.abort();
-    return;
-  }
+  if (button?.dataset.setup === "stop-preview") return stopSetupPreview(wizard);
   if (!button || wizard.busy || fixture) return;
   const action = button.dataset.setup;
   if (action === "campaign" || action === "mapping") return openSetup(wizard, action);
@@ -1233,15 +1254,18 @@ async function setupClick(wizard, event) {
   const review = draft.step === setupSteps[draft.flow].length;
   wizard.busy = review;
   drawSetup(wizard, true);
+  let abandoned = false;
   try {
-    if (review) await previewSetup(wizard);
+    if (review) abandoned = !await previewSetup(wizard);
     else if (draft.flow === "mapping" && draft.step === 1) {
       void loadSetupUniques(wizard);
       await updateSetupSearch(wizard);
     }
   } catch (error) { setupError(wizard, error); }
   finally {
-    if (review) {
+    // A stopped preview already redrew the last step; a late answer changes nothing.
+    if (abandoned) { /* stopSetupPreview owns the wizard state now. */ }
+    else if (review) {
       wizard.busy = false;
       drawSetup(wizard, true);
     } else refreshSetupPrices(wizard);

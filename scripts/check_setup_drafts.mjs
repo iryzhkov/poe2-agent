@@ -15,7 +15,8 @@ const stored = new Map();
 const sandbox = vm.createContext({
   assert, structuredClone, example: fixture, mappingExample, fixture: true,
   esc: String, fetch: async () => sandbox.response, CSS: { escape: String },
-  AbortController, setInterval, clearInterval, logged: [],
+  setInterval, clearInterval, setTimeout, logged: [],
+  $: () => ({ scrollTop: 0, getBoundingClientRect: () => ({ top: 0 }) }), getComputedStyle: () => ({ overflowY: "auto" }),
   console: { error: error => sandbox.logged.push(error) },
   localStorage: { getItem: key => stored.get(key) ?? null, setItem: (key, value) => stored.set(key, value),
     removeItem: key => stored.delete(key) },
@@ -453,25 +454,59 @@ async function failPreview(wizard, status, payload) {
   assert.match(mapRoot.innerHTML, /data-setup="discard-draft"/);
   assert.throws(() => restoreSetupDraft(damaged, { flow: "mapping", step: 0, quickMapping: true }), /no mapping settings/);
 
-  // A slow preview shows elapsed time and a Stop button; Stop returns to the last step and keeps the draft.
-  const slow = { root: mapRoot, metadata, info: structuredClone(mappingExample.info), errors: [] };
+  // A slow preview shows elapsed time and Stop. Stop returns to the last step at once and keeps the draft;
+  // the request is not aborted, and a token it returns later is released instead of shown.
+  const focusRoot = { dataset: {}, querySelectorAll: () => [], closest: () => ({ getBoundingClientRect: () => ({ top: 0 }) }),
+    querySelector: selector => selector === "[data-setup-heading]" ? { focus() {} } : null };
+  const quick = fetch;
+  const calls = [];
+  let answer;
+  const reply = data => ({ ok: true, json: async () => structuredClone(data) });
+  globalThis.fetch = async (url, options) => {
+    calls.push({ url, method: options.method, body: options.body });
+    if (url === "/api/filter/preview" && options.method === "POST") return new Promise(resolve => { answer = resolve; });
+    if (url === "/api/filter/schema") return reply(metadata);
+    if (url.startsWith("/api/filter/setup/mapping")) return reply(mappingExample.info);
+    return reply({});
+  };
+  const slow = { root: focusRoot, metadata, info: structuredClone(mappingExample.info), errors: [] };
   createSetupDraft(slow, "mapping");
   slow.draft.step = setupSteps.mapping.length;
-  const quick = fetch;
-  globalThis.fetch = (_, options) => new Promise((_, reject) =>
-    options.signal.addEventListener("abort", () => reject(new Error("Aborted"))));
   slow.busy = true;
   const pending = previewSetup(slow);
   drawSetup(slow);
-  assert.match(mapRoot.innerHTML, /Building your preview.*data-setup="stop-preview"/);
-  slow.previewAbort.abort();
-  await pending;
-  globalThis.fetch = quick;
-  slow.busy = false;
+  assert.match(focusRoot.innerHTML, /Building your preview.*data-setup="stop-preview"/);
+  stopSetupPreview(slow);
+  assert.equal(slow.busy, false);
   assert.equal(slow.draft.step, setupSteps.mapping.length - 1);
-  assert.equal(slow.preview, undefined);
-  drawSetup(slow);
-  assert.match(mapRoot.innerHTML, /Preview stopped/);
+  assert.match(focusRoot.innerHTML, /Preview stopped/);
+  assert.doesNotMatch(focusRoot.innerHTML, /stop-preview/);
+  answer(reply({ token: "late" }));
+  assert.equal(await pending, false);
+  assert.equal(slow.preview, undefined, "a late preview is not shown");
+  assert.ok(calls.some(call => call.method === "DELETE" && JSON.parse(call.body).token === "late"), "a late token is released");
+
+  // Resuming a draft saved at Review draws the review step with progress and Stop before the preview answers.
+  localStorage.setItem(setupDraftKey("mapping"), JSON.stringify({ ...slow.draft, step: setupSteps.mapping.length }));
+  const resumed = { root: focusRoot, errors: [] };
+  answer = null;
+  const opening = openSetup(resumed, "mapping");
+  while (!answer) await new Promise(resolve => setTimeout(resolve));
+  assert.equal(resumed.busy, true);
+  assert.match(focusRoot.innerHTML, /Review and apply/);
+  assert.match(focusRoot.innerHTML, /Building your preview.*data-setup="stop-preview"/);
+  stopSetupPreview(resumed);
+  answer(reply({ token: "after-resume" }));
+  await opening;
+  assert.equal(resumed.busy, false);
+  assert.match(focusRoot.innerHTML, /Preview stopped/, "a late answer does not redraw over the stopped wizard");
+  assert.ok(calls.some(call => call.method === "DELETE" && JSON.parse(call.body).token === "after-resume"));
+  globalThis.fetch = quick;
+
+  // Base names merge case-insensitively, as loot_policy.migrate_settings does with str.casefold.
+  const folded = migrateSetupShared({ chance_bases: { always_include: { "HEAVY BELT": "Other", "Straße": "A", "STRASSE": "B" } } });
+  assert.equal(JSON.stringify(folded.chance_bases.always_include), JSON.stringify([
+    { base: "Heavy Belt", unique: "Other" }, { base: "Utility Belt", unique: "Mageblood" }, { base: "Straße", unique: "B" }]));
 })()
 `, sandbox);
 console.log("Setup draft error handling, merge and legacy exact floors passed.");

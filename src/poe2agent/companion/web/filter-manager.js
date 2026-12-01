@@ -11,11 +11,11 @@ function filterButton(action, label, value, primary = false) {
       primary ? ' class="fm-primary"' : "") + ">" + esc(label) + "</button>";
 }
 
-async function filterRequest(path, body, method = "GET", pin = null, signal = undefined) {
+async function filterRequest(path, body, method = "GET", pin = null) {
   const headers = body ? { "Content-Type": "application/json" } : {};
   if (pin !== null) headers["X-Edit-Pin"] = pin;
   const response = await fetch("/api/filter/" + path, {
-    method, headers, body: body ? JSON.stringify(body) : undefined, cache: "no-store", signal,
+    method, headers, body: body ? JSON.stringify(body) : undefined, cache: "no-store",
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
