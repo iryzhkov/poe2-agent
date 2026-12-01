@@ -255,8 +255,8 @@ class FilterManager:
         """Every directory entry FilterStore.resolve could pick for this stem, symbolic links included."""
         if not self.store.dir.is_dir():
             return []
-        key = stem.casefold()
-        return [path for path in self.store.dir.glob("*.filter") if path.stem.casefold() == key]
+        key = stem.lower()
+        return [path for path in self.store.dir.glob("*.filter") if path.stem.lower() == key]
 
     def resolve_local(self, stem, *, exact=False):
         """The one regular file for this stem, or None. Several entries that differ only in
@@ -284,8 +284,17 @@ class FilterManager:
         return wanted[: -len(".filter")] if wanted.lower().endswith(".filter") else wanted
 
     def compiled_filter(self, plan):
-        """The plan's compiled output file, matched without case like the game folder, if it exists."""
-        return self.resolve_local(self._output_stem(plan))
+        """The file the compiler writes for this plan, if it exists. On a case-sensitive file system
+        a file whose name differs only in letter case belongs to no profile."""
+        exact = checked_output(self.store, plan)
+        return self.resolve_local(exact.stem) if exact.is_file() else None
+
+    def _compiles(self, plan, path):
+        exact = self.store.dir / f"{self._output_stem(plan)}.filter"
+        try:
+            return exact.exists() and os.path.samefile(exact, path)
+        except OSError:
+            return False
 
     def filter_users(self, path, *, ignore=None):
         """Profiles that compile this resolved filter file, and profiles whose base filter resolves to it."""
@@ -293,7 +302,7 @@ class FilterManager:
         for plan in self.plans.all():
             if ignore is not None and plan["name"].casefold() == ignore.casefold():
                 continue
-            if path in self._entries(self._output_stem(plan)):
+            if self._compiles(plan, path):
                 compiles.append(plan["name"])
             stem = self._base_stem(plan.get("base"))
             if stem is not None and path in self._entries(stem):

@@ -784,8 +784,7 @@ def test_rename_follows_compiler_resolution_for_output_and_bases(desk):
     plans.save(filter_store.new_plan("Suffixed", "empty", base="Spare.filter"))
     folder = paths.filter_dir()
     folder.mkdir()
-    lower = _case_sensitive(folder)
-    (folder / ("spare.filter" if lower else "Spare.filter")).write_text("Hide\n")
+    (folder / "Spare.filter").write_text("Hide\n")
     (folder / "Spare.filter.filter").write_text("Show\n")
     response = post(client, "profiles/Spare/rename", {"newName": "Renamed"})
     assert response.status_code == 200, response.text
@@ -794,6 +793,26 @@ def test_rename_follows_compiler_resolution_for_output_and_bases(desk):
     assert plans.get("Suffixed")["base"] == "Renamed"
     assert (folder / "Renamed.filter").read_text() == "Hide\n"
     assert sorted(path.name for path in folder.glob("*.filter")) == ["Renamed.filter", "Spare.filter.filter"]
+
+
+def test_profile_does_not_claim_a_filter_differing_in_case(desk):
+    client, _ = desk
+    create(client, "Spare")
+    PlanStore().save({**filter_store.new_plan("Other", "storm-caster"), "output": "Spare"})
+    folder = paths.filter_dir()
+    folder.mkdir()
+    if not _case_sensitive(folder):
+        pytest.skip("The filter folder ignores letter case")
+    standalone = folder / "spare.filter"
+    standalone.write_text("Show\n")
+    assert [item["name"] for item in client.get(API + "filters").json()["local"]] == ["spare"]
+    response = client.request("DELETE", API + "profiles/Other", json={"confirm": True, "deleteFilter": True}, headers=PIN)
+    assert response.json() == {"deleted": "Other"}
+    response = post(client, "profiles/Spare/rename", {"newName": "Renamed"})
+    assert response.status_code == 200, response.text
+    assert "inGame" not in response.json()
+    assert standalone.read_text() == "Show\n"
+    assert [path.name for path in folder.glob("*.filter")] == ["spare.filter"]
 
 
 def test_rename_profile_moves_plan_history_state_and_filter(desk):
