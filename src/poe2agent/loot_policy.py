@@ -525,8 +525,12 @@ def migrate_settings(policy: Any) -> Any:
     section = policy.get("chance_bases") if isinstance(policy, dict) else None
     pairs = section.get("always_include") if isinstance(section, dict) else None
     if isinstance(pairs, dict):
-        section["always_include"] = [{"base": base, "unique": unique}
-                                     for base, unique in {**LEGACY_CHANCE_BASES, **pairs}.items()]
+        # Base names match case-insensitively. An earlier spelling of the same base keeps its place.
+        merged: dict[str, dict] = {}
+        for base, unique in (*LEGACY_CHANCE_BASES.items(), *pairs.items()):
+            entry = merged.setdefault(base.casefold(), {"base": base})
+            entry["unique"] = unique
+        section["always_include"] = list(merged.values())
     return policy
 
 
@@ -763,7 +767,7 @@ def append_window_rule(slots: dict, key: tuple, rule: dict) -> None:
 def currency_rules(currency: dict, start: int, end: int | None, stackable_bases: list[str],
                    slots: dict, fragments_have_floor: bool) -> None:
     def add(priority: tuple, label: str, match: dict, *, stop=end, **fields: Any) -> None:
-        kind = ("currency_hide" if label in ("hide-bases", "hide-classes") else
+        kind = ("currency_hide" if label in ("hide-bases", "hide-classes", "hide-quality-bases") else
                 "currency_protected" if label.startswith("protected-") else "currency")
         append_window_rule(slots, (*priority, label),
                            make_rule(f"currency-{label}-{start}", match, start, stop, kind=kind, **fields))
@@ -772,12 +776,28 @@ def currency_rules(currency: dict, start: int, end: int | None, stackable_bases:
     floor = currency.get("hide_below")
     quality = currency.get("quality_never_hide", True)
     always = currency.get("always_show", {"bases": list(CRAFTING_CURRENCY)})
+    # The campaign never hides crafting materials by an explicit hide list.
+    protected = {"Class": {"op": "!=", "values": list(CRAFTING_MATERIAL_CLASSES)}} if start == 1 else {}
+    below = None
+    if floor is not None and floor["value"] > 0:
+        below = {**_price(floor, "max"), "live_only": True}
+        if fragments_have_floor:
+            below["exclude_categories"] = ["Fragments"]
     if quality:
-        # Quality currency follows the ordinary worth ladder instead of a pinned level.
+        # Quality currency follows the ordinary worth ladder instead of a pinned level. Its explicit
+        # hides and its quiet floor come before every always_show rule, including class-wide ones.
         always = {**always, "bases": [name for name in always.get("bases", []) if name not in QUALITY_CURRENCY]}
+        if hidden := [name for name in currency.get("hide", {}).get("bases", []) if name in QUALITY_CURRENCY]:
+            add((-1, 0), "hide-quality-bases", {**protected, "BaseType": exact(hidden), "Rarity": "<= Rare"},
+                action="hide")
+        if below is not None:
+            add((-1, 1), "protected-quality-below", {"Rarity": "<= Rare"}, level="quiet",
+                price={**below, "only_bases": list(QUALITY_CURRENCY)})
     for group, (field, keyword) in enumerate((("bases", "BaseType"), ("classes", "Class"))):
         if names := always.get(field):
             match = {keyword: exact(names), "Rarity": "<= Rare"}
+            if quality and field == "classes":
+                match["BaseType"] = {"op": "!=", "values": list(QUALITY_CURRENCY)}
             if "level" not in always:
                 for step, row in reversed(list(enumerate(ladder))):
                     worth = _price(row["at"], "min")
@@ -786,7 +806,6 @@ def currency_rules(currency: dict, start: int, end: int | None, stackable_bases:
                     else:
                         add((group, -step - 1), f"protected-classes-{step}", match, level=row["tier"], price=worth)
             add((group, 0), f"protected-{field}", match, level=always.get("level", "quiet"))
-    protected = {"Class": {"op": "!=", "values": list(CRAFTING_MATERIAL_CLASSES)}} if start == 1 else {}
     for field, keyword in (("bases", "BaseType"), ("classes", "Class")):
         names = currency.get("hide", {}).get(field, [])
         if start == 1 and field == "classes":
@@ -795,13 +814,7 @@ def currency_rules(currency: dict, start: int, end: int | None, stackable_bases:
             match = {**(protected if field == "bases" else {}), keyword: exact(names), "Rarity": "<= Rare"}
             add((2, 0), f"hide-{field}", match, action="hide")
     stackable = {"Class": exact([CURRENCY])}
-    if floor is not None and floor["value"] > 0:
-        below = {**_price(floor, "max"), "live_only": True}
-        if fragments_have_floor:
-            below["exclude_categories"] = ["Fragments"]
-        if quality:
-            add((2, 1), "protected-quality-below", {"Rarity": "<= Rare"}, level="quiet",
-                price={**below, "only_bases": list(QUALITY_CURRENCY)})
+    if below is not None:
         add((3, 0), "class-quiet-below", stackable, level="quiet", price=below)
         add((3, 1), "stack-quiet-below", {"StackSize": "> 1"}, level="quiet", price=below)
         if stackable_bases:
@@ -1431,9 +1444,9 @@ def _overlap(start: int, end: int | None, other_start: int, other_end: int | Non
 def always_show_rules(rules: list[dict], windows: dict, game) -> list[dict]:
     """Keep the mapping always-show categories at least on the way.
 
-    Worth floors and quiet fallbacks are preceded by an on-the-way copy limited to the
-    category's item classes, and a final rule catches what the base filter would decide.
-    Explicit choices, such as tablet rarities or a currency hide list, still apply.
+    Quiet rules, worth floors and hiding fallbacks are preceded by an on-the-way copy limited
+    to the category's item classes, and a final rule catches what the base filter would decide.
+    Explicit hides, such as tablet rarities or a currency hide list, still apply.
     """
     from .filter_store import rule_block
     from .filters import condition_holds
@@ -1443,7 +1456,8 @@ def always_show_rules(rules: list[dict], windows: dict, game) -> list[dict]:
                for key in windows if key != "quest"}
     out = []
     for rule in rules:
-        if rule["tier"] in ("hidden", "quiet") and (rule.get("price") or rule.get("kind") in ("mapping_fallback", "currency")):
+        if rule["tier"] == "quiet" or (rule["tier"] == "hidden" and (
+                rule.get("price") or rule.get("kind") in ("mapping_fallback", "currency"))):
             gates = [line for line in rule_block(rule, None, None).conditions if line.keyword == "Class"]
             rarity = rule["match"].get("Rarity")
             rarity = rarity if rarity in RARITIES else "Normal"
@@ -1504,10 +1518,12 @@ def rules_for(effective: dict, resolve: Callable, catalogue=None, game=None) -> 
     weapon_highlights = campaign_weapon_rules(campaign_settings, game) if campaign_settings is not None else []
     unique_top, unique_detour = unique_rules(effective)
     extras = _extra_rules(effective, resolve, game)
-    chances = []
-    for level in ("detour", "on_the_way"):
-        chances.append(make_rule(f"chance-{level}", {"Rarity": "Normal", "Corrupted": False}, 1, None,
-                                 category="crafting_bases", level=level, kind="chance", price={"chance": level}))
+    # Curated and valuable chance bases (detour) come before reroll bases, which use on_the_way.
+    chance_detour, chance_on_the_way = [
+        make_rule(f"chance-{level}", {"Rarity": "Normal", "Corrupted": False}, 1, None,
+                  category="crafting_bases", level=level, kind="chance", price={"chance": level})
+        for level in ("detour", "on_the_way")
+    ]
     rerolls, reroll_hides = reroll_rules(effective["reroll_bases"], resolve, game)
     crafts = crafting_rules(effective["crafting_bases"], effective.get("campaign", {}), game, resolve)
     disabled = mapping_disabled_tiers(mapping)
@@ -1528,7 +1544,7 @@ def rules_for(effective: dict, resolve: Callable, catalogue=None, game=None) -> 
     currency_overrides = [rule for rule in ordinary if rule["kind"] in {"currency_protected", "currency_hide"}]
     currency_worth = [rule for rule in ordinary if rule["kind"] == "currency"]
     rules = [*quests, *essentials, *unique_top, *top, *wanted, *unique_detour, *relics,
-            *mapping_spell_rules(mapping, game), *jewellery, *crafts, *rerolls, *chances,
+            *mapping_spell_rules(mapping, game), *jewellery, *crafts, chance_detour, *rerolls, chance_on_the_way,
             *weapon_highlights, *currency_overrides, *mapping_rules(effective.get("mapping", {}), stackable_bases),
             *extras, *currency_worth, *materials,
             *campaign, *reroll_hides,

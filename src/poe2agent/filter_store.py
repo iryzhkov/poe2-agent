@@ -1378,14 +1378,16 @@ class PlanCompiler:
         if not config:
             return {}
         chosen = {}
-        curated = loot_policy.chance_includes(config)
-        for base_name in sorted(set(groups) | set(curated)):
+        curated = {name.casefold(): entry for name, entry in loot_policy.chance_includes(config).items()}
+        for base_name in sorted(set(groups) | {entry["base"] for entry in curated.values()}):
             base = self.store.game.base(base_name)
-            if base is None:
+            if base is None or base["name"] in chosen:
                 continue
+            # Settings may spell a base in another case. The filter uses the game's name.
+            base_name = base["name"]
             eligible = [item for item in groups.get(base_name, []) if item["chanceable"]]
-            if base_name in curated:
-                name = curated[base_name]["unique"]
+            if base_name.casefold() in curated:
+                name = curated[base_name.casefold()]["unique"]
                 candidate = next((item for item in eligible if item["name"] == name), {"name": name})
                 tier = "detour"
             else:

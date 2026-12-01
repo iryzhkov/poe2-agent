@@ -22,7 +22,7 @@ def game(tmp_path: Path) -> GameItems:
     classes = {"StackableCurrency": {"name": "Stackable Currency"}, "Relic": {"name": "Relics"},
                "SoulCore": {"name": "Augment"}, "Jewel": {"name": "Jewels"}, "TowerAugmentation": {"name": "Tablet"},
                "QuestItem": {"name": "Quest Items"}, "UncutSkillGemStackable": {"name": "Uncut Skill Gems"},
-               "Ring": {"name": "Rings"}, "Belt": {"name": "Belts"}}
+               "Ring": {"name": "Rings"}, "Belt": {"name": "Belts"}, "Boots": {"name": "Boots"}}
     bases = {}
     for name, item_class, width, height in (
         ("Blacksmith's Whetstone", "StackableCurrency", 1, 1), ("Glassblower's Bauble", "StackableCurrency", 1, 1),
@@ -31,7 +31,7 @@ def game(tmp_path: Path) -> GameItems:
         ("Coffer Relic", "Relic", 2, 2), ("Iron Rune", "SoulCore", 1, 1), ("Emerald", "Jewel", 1, 1),
         ("Breach Tablet", "TowerAugmentation", 1, 1), ("Quest token", "QuestItem", 1, 1),
         ("Uncut Skill Gem", "UncutSkillGemStackable", 1, 1), ("Gold Ring", "Ring", 1, 1),
-        ("Heavy Belt", "Belt", 2, 1),
+        ("Heavy Belt", "Belt", 2, 1), ("Rattling Sabatons", "Boots", 2, 2),
     ):
         bases[name] = {"name": name, "item_class": item_class, "drop_level": 1, "release_state": "released",
                        "inventory_width": width, "inventory_height": height}
@@ -96,6 +96,18 @@ def test_quality_currency_switch_restores_previous_behaviour(game):
         "always_show": {"bases": ["Blacksmith's Whetstone"], "level": "top"}}}}]})
     whetstone = FilterItem("Stackable Currency", "Blacksmith's Whetstone", area_level=T16)
     assert tier(decide(pinned, game, whetstone, {"exalted": 0.5, "source": "live"})) == "top"
+
+
+def test_class_wide_always_show_does_not_pin_quality_currency(game):
+    pinned = shared(mapping={"currency": {"always_show": {"classes": ["Stackable Currency"], "level": "top"}}})
+    whetstone = FilterItem("Stackable Currency", "Blacksmith's Whetstone", area_level=T16)
+    assert tier(decide(pinned, game, whetstone, {"exalted": 0.5, "source": "live"})) == "quiet"
+    assert tier(decide(pinned, game, whetstone, {"exalted": 3, "source": "live"})) == "on_the_way"
+    other = FilterItem("Stackable Currency", "Orb of Transmutation", area_level=T16)
+    assert tier(decide(pinned, game, other, {"exalted": 0.5, "source": "live"})) == "top"
+    hidden = shared(mapping={"currency": {"always_show": {"classes": ["Stackable Currency"], "level": "top"},
+                                          "hide": {"bases": ["Blacksmith's Whetstone"]}}})
+    assert tier(decide(hidden, game, whetstone, {"exalted": 6, "source": "live"})) == "hidden"
 
 
 def test_exalted_orbs_keep_their_protection(game):
@@ -177,6 +189,14 @@ def test_always_show_keeps_higher_tiers_and_explicit_choices(game):
     assert tier(decide(shared(), game, FilterItem("Tablet", "Breach Tablet", rarity="Magic", area_level=T16))) == "detour"
 
 
+def test_always_show_tablets_without_atlas_highlights(game):
+    no_atlas = shared(mapping={"collectables": {"atlas": False}})
+    tablet = FilterItem("Tablet", "Breach Tablet", rarity="Magic", area_level=T16)
+    assert tier(decide(no_atlas, game, tablet)) == "on_the_way"
+    both_off = shared(mapping={"collectables": {"atlas": False}, "always_show": {"tablets": False}})
+    assert tier(decide(both_off, game, tablet)) == "quiet"
+
+
 def test_always_show_follows_mapping_bands(game):
     banded = shared(mapping={"bands": [
         *loot_policy.default_shared_policy()["mapping"]["bands"][:2],
@@ -228,6 +248,21 @@ def test_chance_base_list_defaults_and_validation():
                 {"Heavy Belt": "Headhunter"}):
         with pytest.raises(FilterError):
             loot_policy.validate_shared_policy(shared(chance_bases={"always_include": bad}))
+
+
+def test_curated_chance_base_beats_reroll_base(game):
+    settings = shared(chance_bases={"always_include": [{"base": "Rattling Sabatons", "unique": "Example"}]})
+    boots = FilterItem("Boots", "Rattling Sabatons", area_level=T16 - 6, item_level=70)
+    assert tier(decide(settings, game, boots, {"chance": "detour"})) == "detour"
+    assert tier(decide(settings, game, boots, {})) == "on_the_way"  # the reroll base still applies
+
+
+def test_legacy_chance_object_dedupes_base_names_by_case(tmp_path):
+    store = PlanStore(tmp_path)
+    (store.dir / store.SHARED_FILE).write_text(json.dumps(
+        {"chance_bases": {"always_include": {"heavy belt": "Example"}}}))
+    entries = store.shared_policy()["chance_bases"]["always_include"]
+    assert entries == [{"base": "Heavy Belt", "unique": "Example"}, {"base": "Utility Belt", "unique": "Mageblood"}]
 
 
 def test_saved_chance_object_is_migrated(tmp_path):
