@@ -296,6 +296,8 @@ function setupCampaignMarkup(wizard, editor) {
         <div data-setup-prices>${setupPriceMarkup(info)}</div>
         ${setupField(editor, ["overrides", "campaign", "currency", "ladder"], "Currency worth ladder")}
         ${setupField(editor, ["wanted"])}
+        <p class="fm-help">Orb of Chance bases, such as Siphoning Wand for Adonia's Ego, are shared settings and also
+          apply in the campaign. <button type="button" class="fm-link-button" data-setup="mapping">Edit them in Mapping setup</button></p>
       </div>
     </details></div>`;
 }
@@ -517,7 +519,7 @@ function setupProfileMappingMarkup(wizard, key, rarities) {
 }
 
 const mappingCollectables = [
-  ["breach", "Breach jewellery", "jewellery"], ["jewels", "Jewels", "gems"],
+  ["breach", "Breach ring bases", "jewellery"], ["jewels", "Jewels", "gems"],
   ["crafting", "Exceptional and ilvl 82 bases", "craft"], ["reroll", "Boot reroll bases", "armour"],
   ["atlas", "Tablets and waystones", "waystones"], ["relics", "Sekhema relics", "quest"],
   ["high_tier", "High-tier magic and rares", "weapon"],
@@ -715,36 +717,65 @@ function mappingModKey(mod) {
 }
 
 function mappingPresetState(wizard, key) {
-  const present = new Set((mappingValue(wizard, ["jewellery", "wanted_mods"], [])).map(mappingModKey));
-  const mods = mappingPresetMods(wizard, key);
-  const count = mods.filter(mod => present.has(mappingModKey(mod))).length;
-  return count === 0 ? "false" : count === mods.length ? "true" : "mixed";
+  // "true": this draft added the preset and can take it out again. "saved": the list already
+  // holds every entry, so there is nothing the preset could remove without deleting saved work.
+  if (wizard.draft.presetMods?.[key]) return "true";
+  const keys = path => new Set((filterGet(path === "saved" ? wizard.draft.initialDocument : wizard.draft.document,
+    ["jewellery", "wanted_mods"]) ?? filterGet(wizard.metadata.defaults, ["jewellery", "wanted_mods"]) ?? []).map(mappingModKey));
+  const present = keys("current"), saved = keys("saved");
+  const mods = mappingPresetMods(wizard, key).map(mappingModKey);
+  if (mods.length && mods.every(modKey => saved.has(modKey) && present.has(modKey))) return "saved";
+  return mods.some(modKey => present.has(modKey)) ? "mixed" : "false";
 }
 
 function mappingValue(wizard, path, fallback) {
   return filterGet(wizard.draft.document, path) ?? filterGet(wizard.metadata.defaults, path) ?? fallback;
 }
 
-function mappingSetValue(wizard, path, value) {
-  const document = wizard.draft.document;
+function mappingSetValue(wizard, path, value, fallback) {
+  // Cards change the shared value only. Band overrides stay as saved and the card summary names them.
+  const { document, initialDocument } = wizard.draft;
+  const initial = filterGet(initialDocument, path);
+  const sameMembers = Array.isArray(value) && Array.isArray(initial) && value.length === initial.length &&
+    value.every(item => initial.some(other => setupEqual(item, other)));
+  if (initial !== undefined && (sameMembers || setupEqual(value, initial))) value = structuredClone(initial);
+  if (initial === undefined && setupEqual(value, filterGet(wizard.metadata.defaults, path) ?? fallback)) {
+    // Back to the starting value: drop the key and any parent this draft created, so the document matches again.
+    const parents = [];
+    let node = document;
+    for (const key of path.slice(0, -1)) {
+      if (!node?.[key] || typeof node[key] !== "object") return;
+      parents.push([node, key]);
+      node = node[key];
+    }
+    delete node[path.at(-1)];
+    for (let index = parents.length - 1; index >= 0; index--) {
+      const [parent, key] = parents[index];
+      if (Object.keys(parent[key]).length || filterGet(initialDocument, path.slice(0, index + 1)) !== undefined) break;
+      delete parent[key];
+    }
+    return;
+  }
   const parent = path.slice(0, -1).reduce((node, key) => node[key] ??= {}, document);
   parent[path.at(-1)] = value;
-  // A quick switch applies to every band, like the collectable switches before it.
-  if (path[0] !== "mapping" || path.length !== 3) return;
-  for (const band of document.mapping.bands ?? []) {
-    const section = band.overrides?.[path[1]];
-    if (!section || typeof section !== "object") continue;
-    delete section[path[2]];
-    if (!Object.keys(section).length) delete band.overrides[path[1]];
-  }
+}
+
+function mappingBandsDiffering(wizard, paths) {
+  const document = wizard.draft.document;
+  const max = mappingSetupMax(wizard);
+  const labels = (document.mapping.bands ?? []).filter(band => paths.some(path => {
+    const override = filterGet(band.overrides, path.slice(1));
+    return override !== undefined && !setupEqual(override, mappingValue(wizard, path));
+  })).map(band => mappingSetupTierLabel(band.from, band.to ?? max + 1));
+  return labels.length ? labels.join(", ") + (labels.length === 1 ? " differs" : " differ") : "";
 }
 
 function mappingErrors(editor, prefix) {
   return editor.context.errors.filter(({ path }) => prefix.every((key, index) => String(path[index]) === String(key)));
 }
 
-function mappingSwitch(label, on, path) {
-  return `<button type="button" role="switch" class="fm-switch" data-setup="mapping-switch"
+function mappingSwitch(label, on, path, fallback = true) {
+  return `<button type="button" role="switch" class="fm-switch" data-setup="mapping-switch" data-fallback="${fallback}"
     data-path="${esc(JSON.stringify(path))}" aria-checked="${on}" aria-label="${esc(label)}"><span></span></button>`;
 }
 
@@ -797,7 +828,7 @@ function mappingCategorySummaries(wizard) {
       [magic.length ? "Magic tier " + magic.join(", ") : "", rare.length ? "Rare tier " + rare.join(", ") : "",
         spell ? "+" + spell + " spell levels" : ""].filter(Boolean).join(" · ") || "No unidentified tiers picked",
     jewellery: mappingJewelleryClasses.map(name => name + " " + mods.filter(mod => mod.class === name).length)
-      .join(" · ") + " modifiers" + (on("breach") ? " · Breach rings shown" : " · Breach rings off"),
+      .join(" · ") + " modifiers" + (on("breach") ? " · Breach ring bases shown" : " · Breach ring bases off"),
     relics: !on("relics") ? "Off in maps" : mappingList(value(["relics", "rarities"], mappingRarities)) +
       (sizes.length ? " · hides non-unique " + sizes.join(", ") + "-cell relics" : ""),
     chance: chance.length ? chance.length + " bases: " + chance.slice(0, 2).map(row => row.base + " → " + row.unique).join(", ") +
@@ -818,11 +849,13 @@ function mappingCategorySummaries(wizard) {
 function mappingCategories(wizard, editor) {
   const value = (path, fallback) => mappingValue(wizard, path, fallback);
   const collectable = (key, label) => ({ label, path: ["mapping", "collectables", key] });
+  const mapped = (...keys) => keys.map(key => ["mapping", ...key.split(".")]);
   const relicMax = filterSchemaAt(wizard.metadata.schemas.shared, ["relics", "hide_non_unique_sizes"])?.maximum ?? 8;
   const spell = wizard.draft.document.mapping.spell_levels ?? 0;
   return [
     { key: "gear", icon: "weapon", title: "Magic and rare gear", toggle: collectable("high_tier", "Gear highlights"),
       errors: [["mapping", "magic_tiers"], ["mapping", "rare_tiers"], ["mapping", "magic_level"], ["mapping", "rare_level"]],
+      bands: mapped("collectables.high_tier", "magic_tiers", "rare_tiers", "magic_level", "rare_level", "spell_levels"),
       body: `<p class="fm-help">Unidentified items show an Item Tier from 1 to 5. Higher tiers roll better modifiers.</p>
         ${["magic", "rare"].map(key => `<div class="fm-tier-picker"><h6>${key === "magic" ? "Magic" : "Rare"}</h6>
           ${mappingChoiceTiles(wizard, ["mapping", key + "_tiers"], (key === "magic" ? "Magic" : "Rare") + " unidentified tiers",
@@ -831,10 +864,10 @@ function mappingCategories(wizard, editor) {
         <label class="fm-number-field">Spell skill levels<input type="number" min="0" max="10" step="1" value="${spell}"
           data-mapping="spell" aria-label="Minimum spell skill levels"></label>
         <p class="fm-help">Wands, staves, sceptres and amulets with at least this many spell levels. Zero keeps the existing highlights.</p>` },
-    { key: "jewellery", icon: "jewellery", title: "Rings, amulets and belts", toggle: collectable("breach", "Breach ring highlights"),
-      errors: [["jewellery"]], body: mappingJewelleryMarkup(wizard) },
+    { key: "jewellery", icon: "jewellery", title: "Rings, amulets and belts",
+      errors: [["jewellery"]], bands: mapped("collectables.breach"), body: mappingJewelleryMarkup(wizard) },
     { key: "relics", icon: "relic", title: "Sekhema relics", toggle: collectable("relics", "Relic highlights"),
-      errors: [["relics"]],
+      errors: [["relics"]], bands: mapped("collectables.relics"),
       body: `${mappingChoiceTiles(wizard, ["relics", "rarities"], "Relic rarities shown", mappingRarities, {}, mappingRarities)}
         <h6>Hide non-unique relics of this size</h6>
         ${mappingChoiceTiles(wizard, ["relics", "hide_non_unique_sizes"], "Hide non-unique relics by cells",
@@ -843,32 +876,41 @@ function mappingCategories(wizard, editor) {
         <p class="fm-help">3 cells covers Amphora and Tapestry relics. Unique relics and valuable relics always show.</p>` },
     { key: "chance", icon: "unique", title: "Valuable bases", errors: [["chance_bases"]], body: mappingChanceMarkup(wizard) },
     { key: "always", icon: "ready", title: "Always visible", errors: [["mapping", "always_show"]], inline: true,
+      bands: mappingAlwaysShow.map(([key]) => ["mapping", "always_show", key]),
       body: `<div class="fm-switch-rows">${mappingAlwaysShow.map(([key, label, icon]) => `<div class="fm-switch-row">
         ${deskIcon(icon)}<span>${esc(label)}</span>${mappingSwitch(label + " always visible",
           value(["mapping", "always_show", key], true) !== false, ["mapping", "always_show", key])}</div>`).join("")}</div>` },
     { key: "currency", icon: "currency", title: "Currency", errors: [["mapping", "currency"]], inline: true,
+      bands: mapped("currency.quality_never_hide"),
       body: `<div class="fm-switch-rows"><div class="fm-switch-row">${deskIcon("craft")}<span>Quality currency: never hidden, quiet below the floor</span>
         ${mappingSwitch("Quality currency never hidden", value(["mapping", "currency", "quality_never_hide"], true) !== false,
           ["mapping", "currency", "quality_never_hide"])}</div></div>
         <button type="button" data-setup="back" class="fm-link-button">Change currency floors</button>` },
     { key: "atlas", icon: "waystones", title: "Waystones and tablets", toggle: collectable("atlas", "Waystone and tablet highlights"),
-      errors: [["mapping", "tablets"]],
-      body: `${mappingChoiceTiles(wizard, ["mapping", "tablets", "rarities"], "Tablet rarities shown", mappingRarities)}
+      errors: [["mapping", "tablets"]], bands: mapped("collectables.atlas", "tablets.rarities"),
+      body: `${mappingChoiceTiles(wizard, ["mapping", "tablets", "rarities"], "Tablet rarities shown", mappingRarities.slice(0, -1))}
         <p class="fm-help">The lowest waystone is set per band on the previous step.</p>` },
     { key: "jewels", icon: "gems", title: "Jewels", toggle: collectable("jewels", "Jewel highlights"), errors: [["jewels"]],
+      bands: mapped("collectables.jewels"),
       body: mappingLevelSelect(wizard, ["jewels", "levels", "Magic"], "Magic jewels", "on_the_way") +
         mappingLevelSelect(wizard, ["jewels", "levels", "Rare"], "Rare jewels", "detour") },
     { key: "crafting", icon: "craft", title: "Crafting bases", toggle: collectable("crafting", "Crafting base highlights"),
-      errors: [["crafting_bases"], ["mapping", "exceptional"]],
+      errors: [["crafting_bases"], ["mapping", "exceptional"]], bands: mapped("collectables.crafting", "exceptional"),
       body: `<div class="fm-switch-rows"><div class="fm-switch-row">${deskIcon("armour")}<span>Exceptional gear</span>
-        ${mappingSwitch("Exceptional gear", Boolean(wizard.draft.document.mapping.exceptional), ["mapping", "exceptional"])}</div></div>
+        ${mappingSwitch("Exceptional gear", Boolean(wizard.draft.document.mapping.exceptional), ["mapping", "exceptional"], false)}</div></div>
         ${mappingNumber(wizard, ["crafting_bases", "min_item_level"], "Minimum item level", 1, 100, 82)}` },
-    { key: "reroll", icon: "armour", title: "Boot reroll bases", toggle: collectable("reroll", "Boot reroll bases") },
+    { key: "reroll", icon: "armour", title: "Boot reroll bases", toggle: collectable("reroll", "Boot reroll bases"),
+      bands: mapped("collectables.reroll") },
   ];
 }
 
+function mappingCardSummary(wizard, card, summaries) {
+  const differs = mappingBandsDiffering(wizard, card.bands ?? []);
+  return summaries[card.key] + (differs ? " · " + differs : "");
+}
+
 function mappingCard(wizard, editor, card) {
-  const summary = mappingCategorySummaries(wizard)[card.key];
+  const summary = mappingCardSummary(wizard, card, mappingCategorySummaries(wizard));
   const errors = (card.errors ?? []).flatMap(path => mappingErrors(editor, path));
   const on = card.toggle ? mappingValue(wizard, card.toggle.path, true) !== false : true;
   const id = "cat-" + card.key;
@@ -889,10 +931,18 @@ function mappingJewelleryMarkup(wizard) {
   const bases = mappingValue(wizard, ["jewellery", "bases"], {});
   const classes = [...new Set([...mappingJewelleryClasses, ...mods.map(mod => mod.class)])];
   const counts = [["on_the_way", "Pick up"], ["detour", "Detour"], ["wanted", "Wanted"]];
-  return `<h6>Presets</h6><div class="fm-preset-tiles" role="group" aria-label="Modifier presets">${mappingModPresets.map(([key, label, icon]) =>
-    setupToggleTile({ label, icons: [icon], pressed: mappingPresetState(wizard, key), action: "mod-preset",
-      attributes: `data-preset="${key}"` })).join("")}</div>
-    <h6>Breach ring bases</h6><div class="fm-level-grid">${Object.keys(bases).map(name =>
+  return `<h6>Presets</h6><div class="fm-preset-tiles" role="group" aria-label="Modifier presets">${mappingModPresets.map(([key, label, icon]) => {
+    const state = mappingPresetState(wizard, key);
+    return setupToggleTile({ label, name: label + (state === "saved" ? ": already in your list" : ""), icons: [icon],
+      pressed: state === "saved" ? "true" : state, action: "mod-preset",
+      attributes: `data-preset="${key}"${state === "saved" ? " disabled" : ""}` });
+  }).join("")}</div>
+    <p class="fm-help">A preset adds its modifiers. Switching it off removes only what it added. Presets your saved list already holds are marked as included.</p>
+    <h6>Breach ring bases</h6>
+    <div class="fm-switch-rows"><div class="fm-switch-row">${deskIcon("jewellery")}<span>Show Breach Ring, Refined Breach Ring and Mnemonic Ring drops</span>
+      ${mappingSwitch("Breach ring bases", mappingValue(wizard, ["mapping", "collectables", "breach"], true) !== false,
+        ["mapping", "collectables", "breach"])}</div></div>
+    <div class="fm-level-grid">${Object.keys(bases).map(name =>
       mappingLevelSelect(wizard, ["jewellery", "bases", name], name, "on_the_way")).join("")}</div>
     <h6>Matching modifiers needed</h6><div class="fm-count-grid">${counts.map(([level, label]) =>
       mappingNumber(wizard, ["jewellery", "counts", level], label, 1, 6, { on_the_way: 1, detour: 2, wanted: 3 }[level])).join("")}</div>
@@ -903,8 +953,8 @@ function mappingJewelleryMarkup(wizard) {
         <summary>${esc(name)} · ${rows.length} ${rows.length === 1 ? "modifier" : "modifiers"}</summary>
         <div class="fm-mod-rows">${rows.length ? `<div class="fm-mod-row fm-mod-head" aria-hidden="true"><span>Modifier</span>
           <span>Best tiers</span><span>Flags</span></div>` : ""}${rows.map(([mod, index]) => `<div class="fm-mod-row">
-          <input type="text" required value="${esc(mod.text)}" data-mod-index="${index}" data-mod-field="text"
-            aria-label="${esc(name)} modifier text" placeholder="e.g. +#% to Fire Resistance">
+          <textarea rows="1" required data-mod-index="${index}" data-mod-field="text" title="${esc(mod.text)}"
+            aria-label="${esc(name)} modifier text" placeholder="e.g. +#% to Fire Resistance">${esc(mod.text)}</textarea>
           <input type="number" min="1" max="20" step="1" required value="${mod.min_tier ?? 1}"
             data-mod-index="${index}" data-mod-field="min_tier" aria-label="${esc(mod.text || name + " modifier")} best tiers">
           <div class="fm-mod-flags">
@@ -918,23 +968,57 @@ function mappingJewelleryMarkup(wizard) {
     <p class="fm-help">Use # for numbers and * for any text. Best tiers 1 means only the top tier. Chase modifiers are wanted on their own. Breach modifiers are looked for on Breach rings.</p>`;
 }
 
+function mappingChanceUnique(wizard, name) {
+  const wanted = String(name ?? "").trim().toLowerCase();
+  return wanted ? (wizard.uniques ?? []).find(unique => unique.name.toLowerCase() === wanted) : undefined;
+}
+
+function mappingChanceTitle(row) {
+  return (row.base || "Base") + " → " + (row.unique || "Target unique");
+}
+
+function mappingChanceOptions(wizard) {
+  return (wizard.uniques ?? []).filter(unique => unique.chanceable).map(unique =>
+    `<option value="${esc(unique.name)}">${esc(unique.base)}</option>`).join("");
+}
+
+function mappingChanceStatus(wizard) {
+  return !wizard.uniques ? "Loading the unique list…" : wizard.uniques.length ? "" :
+    "The unique list is unavailable. Type the base and unique yourself.";
+}
+
 function mappingChanceMarkup(wizard) {
   const rows = mappingValue(wizard, ["chance_bases", "always_include"], []);
-  return `<p class="fm-help">Normal bases shown for an Orb of Chance or unique generation, with the unique you hope for.</p>
-    <div class="fm-chance-rows">${rows.map((row, index) => `<div class="fm-chance-row">
-      ${[["base", "Base"], ["unique", "Target unique"], ["note", "Note"]].map(([field, label]) =>
+  return `<p class="fm-help">Type the unique you want and its base fills in, or type a base yourself. The filter shows
+    Normal, uncorrupted items of each base at the item level the unique needs, in the campaign and in maps alike.
+    Uniques that drop only from a boss or encounter cannot be made with an Orb of Chance and are not suggested.</p>
+    <p class="fm-help" data-chance-status>${esc(mappingChanceStatus(wizard))}</p>
+    <datalist id="setup-chance-uniques">${mappingChanceOptions(wizard)}</datalist>
+    <div class="fm-chance-rows">${rows.map((row, index) => {
+      const match = mappingChanceUnique(wizard, row.unique);
+      const note = !match ? "" : !match.chanceable ?
+        `<p class="fm-error">${esc(match.name)} drops only from ${esc(match.restrictedSource)}, so chancing its base cannot make it.</p>` :
+        row.base?.trim().toLowerCase() !== match.base.toLowerCase() ?
+          `<p class="fm-help">${esc(match.name)} uses ${esc(match.base)}.
+            <button type="button" class="fm-link-button" data-setup="chance-fill" data-chance-index="${index}">Use ${esc(match.base)}</button></p>` : "";
+      return `<div class="fm-chance-row"><p class="fm-chance-title" data-chance-title="${index}">${esc(mappingChanceTitle(row))}</p>
+      ${[["unique", "Target unique"], ["base", "Base"], ["note", "Note"]].map(([field, label]) =>
         `<label>${label}<input type="text"${field === "note" ? "" : " required"} value="${esc(row[field] ?? "")}"
-          data-chance-index="${index}" data-chance-field="${field}"></label>`).join("")}
+          data-chance-index="${index}" data-chance-field="${field}"${field === "unique" ?
+            ' list="setup-chance-uniques" autocomplete="off" placeholder="Search uniques"' : ""}></label>`).join("")}
       <button type="button" data-setup="chance-remove" data-chance-index="${index}" aria-label="Remove ${esc(row.base || "base")}">×</button>
-    </div>`).join("")}</div>
+      ${note}</div>`;
+    }).join("")}</div>
     <div class="fm-controls"><button type="button" data-setup="chance-add">Add base</button>
       <button type="button" data-setup="chance-reset">Restore defaults</button></div>`;
 }
 
 function mappingRefreshSummaries(wizard) {
   const summaries = mappingCategorySummaries(wizard);
+  const cards = Object.fromEntries(mappingCategories(wizard, wizard.editor).map(card => [card.key, card]));
   for (const node of wizard.root.querySelectorAll("[data-category-summary]")) {
-    node.textContent = summaries[node.dataset.categorySummary] ?? "";
+    const card = cards[node.dataset.categorySummary];
+    node.textContent = card ? mappingCardSummary(wizard, card, summaries) : "";
   }
 }
 
@@ -946,15 +1030,31 @@ function mappingToggleList(wizard, path, value) {
 }
 
 function mappingApplyPreset(wizard, key) {
-  const jewellery = wizard.draft.document.jewellery ??= {};
-  const mods = jewellery.wanted_mods ?? structuredClone(mappingValue(wizard, ["jewellery", "wanted_mods"], []));
-  const preset = mappingPresetMods(wizard, key);
-  const keys = new Set(preset.map(mappingModKey));
-  if (mappingPresetState(wizard, key) === "true") {
-    jewellery.wanted_mods = mods.filter(mod => !keys.has(mappingModKey(mod)));
+  // Each active preset owns the entries it appended. Saved entries are never owned, so never removed.
+  const { draft } = wizard;
+  const state = mappingPresetState(wizard, key);
+  if (state === "saved") return;
+  const owners = draft.presetMods ??= {};
+  const jewellery = draft.document.jewellery ??= {};
+  const mods = jewellery.wanted_mods ??= structuredClone(mappingValue(wizard, ["jewellery", "wanted_mods"], []));
+  if (state === "true") {
+    const owned = owners[key];
+    delete owners[key];
+    const removing = new Set();
+    for (const modKey of owned) {
+      const heir = Object.keys(owners).find(other => mappingPresetMods(wizard, other).some(mod => mappingModKey(mod) === modKey));
+      if (heir) owners[heir].push(modKey);
+      else removing.add(modKey);
+    }
+    jewellery.wanted_mods = mods.filter(mod => !removing.has(mappingModKey(mod)));
   } else {
     const present = new Set(mods.map(mappingModKey));
-    jewellery.wanted_mods = [...mods, ...structuredClone(preset.filter(mod => !present.has(mappingModKey(mod))))];
+    const added = mappingPresetMods(wizard, key).filter(mod => !present.has(mappingModKey(mod)));
+    mods.push(...structuredClone(added));
+    owners[key] = added.map(mappingModKey);
+  }
+  if (setupEqual(jewellery.wanted_mods, filterGet(draft.initialDocument, ["jewellery", "wanted_mods"]))) {
+    jewellery.wanted_mods = structuredClone(filterGet(draft.initialDocument, ["jewellery", "wanted_mods"]));
   }
 }
 

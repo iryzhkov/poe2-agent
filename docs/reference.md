@@ -544,18 +544,29 @@ policy has one (the mapping collectables), a one-line summary, and settings:
   display tiers (`mapping.magic_tiers`, `magic_level`, `rare_tiers`, `rare_level`), and
   the spell skill level minimum. A zero spell minimum keeps the existing rules.
 - **Rings, amulets and belts**: modifier presets (caster, attack, minion, spirit,
-  life and mana, and life and resistances), Breach ring base display tiers, the
+  life and mana, and life and resistances), the Breach ring bases switch and display tiers, the
   matching modifier counts, and an editable `jewellery.wanted_mods` list per class
   with best tiers, chase and Breach flags.
 - **Sekhema relics**: shown rarities and `relics.hide_non_unique_sizes`.
 - **Valuable bases**: the editable `chance_bases.always_include` list, with a button
-  to restore the shipped entries.
+  to restore the shipped entries. Typing a target unique suggests names from the
+  unique library (`GET /api/filter/setup/uniques`); picking one fills its base, for
+  example Adonia's Ego fills Siphoning Wand. Uniques with a restricted source (a boss
+  or encounter) are not suggested and are flagged when typed, because chancing the
+  base cannot make them. A base can still be typed by hand. The chance rules show
+  Normal, uncorrupted items of each base at the unique's item level, from the first
+  campaign area through maps; the campaign wizard's More options links to this list.
 - **Always visible**: the `mapping.always_show` switches.
 - **Currency**: `quality_never_hide`; the floors stay on the first screen.
 - **Waystones and tablets**, **Jewels**, **Crafting bases** and **Boot reroll bases**.
 
-A switch set here applies to every band and removes that key from band overrides.
-Blank modifier and base rows are dropped before preview. The shared wanted list and
+A card changes the shared value only. Band overrides stay as saved, and the card
+summary names the bands that differ, for example "T16 differs". A preset adds the
+modifiers missing from the list and, when switched off, removes only the entries it
+added that no other active preset includes. Presets the saved list already holds are
+marked as included. The jewellery card's Breach switch covers only the Breach ring
+bases (`mapping.collectables.breach`). Blank modifier and base rows are dropped before
+preview. The shared wanted list and
 keep search settings are under **More options**. The ground filter uses the minimum possible roll of each identified affix
 tier, while searches can inspect the actual roll. Keep search settings retain
 their existing exact-floor choice. Fixed band waystone cutoffs get labelled stash

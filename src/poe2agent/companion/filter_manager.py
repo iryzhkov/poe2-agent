@@ -26,6 +26,7 @@ from ..library import MAX_WAYSTONE_TIER
 from ..mapping_mods import CompileError
 from .filter_auth import FilterWriteAuth
 from .filter_preview import checked_output, compile_change
+from . import filter_setup
 from .filter_setup import BuildPrefill, keep_preview, price_examples, setup_options
 
 HISTORY_LIMIT = 10
@@ -709,6 +710,9 @@ def manager_routes(companion, write, read_body):
             if method in {"GET", "HEAD"}:
                 if action == "setup-build":
                     return JSONResponse({"build": await asyncio.to_thread(prefill.load, desk.store.game)})
+                if action == "setup-uniques":
+                    rows = await asyncio.to_thread(filter_setup.unique_catalogue)
+                    return JSONResponse({"uniques": filter_setup.chance_uniques(rows, desk.store.game)})
                 if action in ("setup", "setup-prices"):
                     flow = params["flow"]
                     if flow not in ("campaign", "mapping"):
@@ -866,6 +870,7 @@ def manager_routes(companion, write, read_body):
     return [
         route("/schema", "schema", ["GET"]),
         route("/setup/campaign/build", "setup-build", ["GET"]),
+        route("/setup/uniques", "setup-uniques", ["GET"]),
         route("/setup/{flow:str}", "setup", ["GET"]),
         route("/setup/{flow:str}/prices", "setup-prices", ["GET"]),
         route("/keep-preview", "keep-preview", ["POST"]),

@@ -207,7 +207,11 @@ async function failPreview(wizard, status, payload) {
   const mapRoot = { dataset: {}, querySelectorAll: () => [], querySelector: () => null };
   const caster = { class: "Rings", text: "+# to Level of all Spell Skills", min_tier: 1, chase: true, source: "breach", archetype: "caster" };
   const metadata = structuredClone(mappingExample.metadata);
-  metadata.defaults.jewellery = { bases: { "Breach Ring": "on_the_way" }, wanted_mods: [caster], counts: { on_the_way: 1, detour: 2, wanted: 3 } };
+  const beltLife = { class: "Belts", text: "+# to maximum Life", min_tier: 1, archetype: "defence" };
+  metadata.defaults.jewellery = { bases: { "Breach Ring": "on_the_way" }, counts: { on_the_way: 1, detour: 2, wanted: 3 }, wanted_mods: [
+    caster, beltLife, { class: "Rings", text: "+# to maximum Mana", min_tier: 1, archetype: "defence" },
+    { class: "Rings", text: "+# to maximum Mana", min_tier: 1, archetype: "minion" },
+  ] };
   metadata.defaults.chance_bases = { always_include: [{ base: "Heavy Belt", unique: "Headhunter" }, { base: "Utility Belt", unique: "Mageblood" }] };
   const shared = structuredClone(mappingExample.info.shared);
   Object.assign(shared, {
@@ -218,10 +222,12 @@ async function failPreview(wizard, status, payload) {
     jewels: { levels: { Magic: "quiet", Rare: "wanted" } },
   });
   shared.mapping = { ...shared.mapping, magic_tiers: [5], rare_level: "wanted", exceptional: true,
-    always_show: { quest: true, jewels: false }, currency: { quality_never_hide: false },
+    always_show: { quest: true, jewels: false }, tablets: { rarities: ["Rare", "Magic", "Unique"] },
     collectables: { relics: false } };
-  shared.mapping.bands = [{ from: 6, to: 11, overrides: { currency: { hide_below: { value: 1, unit: "exalted" }, quality_never_hide: false },
-    always_show: { jewels: true } } }];
+  shared.mapping.bands = [
+    { from: 6, to: 11, overrides: { currency: { hide_below: { value: 1, unit: "exalted" } }, always_show: { jewels: true } } },
+    { from: 16, overrides: { currency: { quality_never_hide: false } } },
+  ];
   const mapWizard = { root: mapRoot, metadata, info: { ...structuredClone(mappingExample.info), shared }, errors: [] };
   createSetupDraft(mapWizard, "mapping");
   mapWizard.draft.step = 1;
@@ -246,24 +252,59 @@ async function failPreview(wizard, status, payload) {
   assert.equal(doc.mapping.rare_tiers.join(), "3,5");
   act("mapping-list", { path: '["relics","hide_non_unique_sizes"]', value: "2" });
   assert.equal(doc.relics.hide_non_unique_sizes.join(), "3");
-  act("mapping-list", { path: '["mapping","tablets","rarities"]', value: '"Normal"' });
-  assert.equal(doc.mapping.tablets.rarities[0], "Normal");
-  act("mapping-switch", { path: '["mapping","currency","quality_never_hide"]' }, { "aria-checked": "false" });
-  assert.equal(doc.mapping.currency.quality_never_hide, true);
-  assert.ok(!Object.hasOwn(doc.mapping.bands[0].overrides.currency, "quality_never_hide"));
-  assert.ok(setupEqual(doc.mapping.bands[0].overrides.currency.hide_below, { value: 1, unit: "exalted" }));
-  act("mapping-switch", { path: '["mapping","always_show","jewels"]' }, { "aria-checked": "false" });
-  assert.equal(doc.mapping.always_show.jewels, true);
-  assert.ok(!Object.hasOwn(doc.mapping.bands[0].overrides, "always_show"));
+  assert.doesNotMatch(mapRoot.innerHTML, /Tablet rarities shown: Unique/, "tablet rules have no Unique choice");
+  // Card switches change the shared value only; band overrides survive, and off then on restores the document.
+  const roundTrip = (label, flip) => {
+    const before = structuredClone(doc);
+    flip();
+    assert.ok(!setupEqual(doc, before), label + " must change the draft");
+    flip();
+    assert.ok(setupEqual(doc, before), label + " off then on must restore the draft: " + JSON.stringify(doc.mapping));
+  };
+  const flipSwitch = path => () => act("mapping-switch", { path: JSON.stringify(path) },
+    { "aria-checked": String(mappingValue(mapWizard, path, true) !== false) });
+  assert.match(mappingCardSummary(mapWizard, { key: "currency", bands: [["mapping", "currency", "quality_never_hide"]] },
+    mappingCategorySummaries(mapWizard)), /T16 differs/);
+  roundTrip("Quality currency", flipSwitch(["mapping", "currency", "quality_never_hide"]));
+  roundTrip("Jewels always visible", flipSwitch(["mapping", "always_show", "jewels"]));
+  roundTrip("Tablets always visible", flipSwitch(["mapping", "always_show", "tablets"]));
+  roundTrip("Breach ring bases", flipSwitch(["mapping", "collectables", "breach"]));
+  roundTrip("Tablet rarity", () => act("mapping-list", { path: '["mapping","tablets","rarities"]', value: '"Normal"' }));
+  roundTrip("Unidentified tier", () => act("mapping-list", { path: '["mapping","magic_tiers"]', value: "2" }));
+  flipSwitch(["mapping", "currency", "quality_never_hide"])();
+  assert.equal(doc.mapping.currency.quality_never_hide, false);
+  flipSwitch(["mapping", "currency", "quality_never_hide"])();
+  assert.equal(doc.mapping.bands[1].overrides.currency.quality_never_hide, false, "band override is kept");
+  assert.ok(setupEqual(doc.mapping.bands, shared.mapping.bands), "switches never touch band overrides");
   act("mapping-switch", { path: '["mapping","collectables","relics"]' }, { "aria-checked": "false" });
   assert.equal(doc.mapping.collectables.relics, true);
+  const jewelleryCard = mappingCategories(mapWizard, mapWizard.editor).find(card => card.key === "jewellery");
+  assert.equal(jewelleryCard.toggle, undefined, "the jewellery card has no category-wide switch");
+  assert.match(jewelleryCard.body, /aria-label="Breach ring bases"/);
 
-  assert.equal(mappingPresetState(mapWizard, "resists"), "false");
+  // Presets own only what they added; shared entries pass to another active preset, saved entries stay.
+  const savedMods = structuredClone(doc.jewellery.wanted_mods);
+  assert.equal(mappingPresetState(mapWizard, "minion"), "saved");
+  mappingApplyPreset(mapWizard, "minion");
+  assert.ok(setupEqual(doc.jewellery.wanted_mods, savedMods), "a saved preset changes nothing");
+  const beltLifeCount = () => doc.jewellery.wanted_mods.filter(mod => mod.class === "Belts" && mod.text === beltLife.text).length;
+  mappingApplyPreset(mapWizard, "defence");
+  assert.equal(beltLifeCount(), 1);
+  assert.equal(doc.jewellery.wanted_mods.filter(mod => mod.text === "+# to maximum Mana").length, 1, "saved Mana entry is not duplicated");
   mappingApplyPreset(mapWizard, "resists");
-  assert.equal(mappingPresetState(mapWizard, "resists"), "true");
+  assert.equal(beltLifeCount(), 1);
   assert.ok(doc.jewellery.wanted_mods.some(mod => mod.class === "Belts" && mod.text === "+#% to Fire Resistance"));
+  mappingApplyPreset(mapWizard, "defence");
+  assert.equal(beltLifeCount(), 1, "an entry shared with an active preset stays");
+  assert.ok(doc.jewellery.wanted_mods.some(mod => mod.text === "+# to maximum Mana"), "a saved entry stays");
   mappingApplyPreset(mapWizard, "resists");
-  assert.ok(setupEqual(doc.jewellery.wanted_mods, shared.jewellery.wanted_mods), "removing a preset keeps other modifiers");
+  assert.equal(beltLifeCount(), 0);
+  assert.ok(setupEqual(doc.jewellery.wanted_mods, savedMods), "presets on and off restore the list");
+  mappingApplyPreset(mapWizard, "resists");
+  mappingApplyPreset(mapWizard, "defence");
+  mappingApplyPreset(mapWizard, "resists");
+  mappingApplyPreset(mapWizard, "defence");
+  assert.ok(setupEqual(doc.jewellery.wanted_mods, savedMods), "any order restores the list");
   mappingApplyPreset(mapWizard, "caster");
   assert.ok(setupEqual(doc.jewellery.wanted_mods.at(-1), caster));
   act("mod-add", { modClass: "Amulets" });
@@ -283,6 +324,32 @@ async function failPreview(wizard, status, payload) {
   }
   assert.equal(doc.mapping.exceptional, true);
   assert.equal(doc.mapping.magic_tiers.join(), "5");
+  // Chance-base picker: a unique fills its base; a boss-only unique is not suggested and is flagged.
+  mapWizard.uniques = [
+    { name: "Adonia's Ego", base: "Siphoning Wand", itemClass: "Wands", chanceable: true },
+    { name: "Boss Ring", base: "Gold Ring", itemClass: "Rings", chanceable: false, restrictedSource: "Some Boss" },
+  ];
+  act("chance-add", {});
+  const pick = doc.chance_bases.always_include.length - 1;
+  const typed = (field, value, type = "input") => setupMappingCardInput(mapWizard, {
+    dataset: { chanceIndex: String(pick), chanceField: field }, type: "text", value, tagName: "INPUT", validity: { valid: true },
+  }, { type });
+  typed("unique", "adonia's");
+  assert.equal(doc.chance_bases.always_include[pick].base, "", "a partial name fills nothing");
+  typed("unique", "adonia's ego");
+  assert.ok(setupEqual(doc.chance_bases.always_include[pick], { base: "Siphoning Wand", unique: "Adonia's Ego" }));
+  assert.match(mapRoot.innerHTML, /Siphoning Wand → Adonia&#39;s Ego|Siphoning Wand → Adonia's Ego/);
+  assert.match(mapRoot.innerHTML, /<option value="Adonia's Ego">Siphoning Wand<.option>/);
+  assert.doesNotMatch(mapRoot.innerHTML, /<option value="Boss Ring"/, "boss-only uniques are not suggested");
+  typed("base", "Rattling Sceptre");
+  drawSetup(mapWizard);
+  assert.match(mapRoot.innerHTML, /Adonia's Ego uses Siphoning Wand/, "a manual base that differs is pointed out");
+  act("chance-fill", { chanceIndex: String(pick) });
+  assert.equal(doc.chance_bases.always_include[pick].base, "Siphoning Wand");
+  typed("unique", "Boss Ring", "change");
+  assert.equal(doc.chance_bases.always_include[pick].base, "Siphoning Wand", "a boss-only unique fills nothing");
+  assert.match(mapRoot.innerHTML, /Boss Ring drops only from Some Boss/);
+  act("chance-remove", { chanceIndex: String(pick) });
   mapWizard.draft.step = 2;
   mapWizard.preview = null;
   drawSetup(mapWizard);

@@ -309,7 +309,7 @@ function mountFilterSetup(root) {
   root.onclick = event => setupClick(wizard, event);
   root.onchange = event => setupInput(wizard, event);
   root.oninput = event => {
-    if (!event.target.matches("input:not([type=checkbox])")) return;
+    if (!event.target.matches("input:not([type=checkbox]), textarea")) return;
     setupInput(wizard, event);
   };
   root.onsubmit = event => {
@@ -396,7 +396,10 @@ async function openSetup(wizard, flow) {
     wizard.draft.acts = wizard.info.acts;
     saveSetupDraft(wizard);
     if (wizard.draft.step === setupSteps[flow].length && !wizard.stale) await previewSetup(wizard);
-    else if (wizard.draft.flow === "mapping" && wizard.draft.step === 1) await updateSetupSearch(wizard);
+    else if (wizard.draft.flow === "mapping" && wizard.draft.step === 1) {
+      void loadSetupUniques(wizard);
+      await updateSetupSearch(wizard);
+    }
   } catch (error) { setupError(wizard, error); }
   finally {
     wizard.busy = false;
@@ -571,7 +574,43 @@ function updateMappingBand(wizard, action, index, value) {
 }
 
 const mappingCardActions = ["mapping-switch", "mapping-list", "mod-preset", "mod-add", "mod-remove",
-  "chance-add", "chance-remove", "chance-reset"];
+  "chance-add", "chance-remove", "chance-reset", "chance-fill"];
+
+async function loadSetupUniques(wizard) {
+  // The unique names for the chance-base picker load once, after the wizard is drawn.
+  if (fixture || wizard.uniques || wizard.uniquesLoading) return;
+  wizard.uniquesLoading = true;
+  try {
+    wizard.uniques = (await filterRequest("setup/uniques")).uniques;
+  } catch (_) {
+    wizard.uniques = [];
+  } finally {
+    wizard.uniquesLoading = false;
+  }
+  const list = wizard.root.querySelector("#setup-chance-uniques");
+  if (list) list.innerHTML = mappingChanceOptions(wizard);
+  // A unique typed before the list arrived still gets its base, without redrawing under the cursor.
+  const rows = wizard.draft?.flow === "mapping" ? filterGet(wizard.draft.document, ["chance_bases", "always_include"]) ?? [] : [];
+  rows.forEach((row, index) => {
+    if (row.base?.trim() || !fillChanceBase(wizard, index)) return;
+    const base = wizard.root.querySelector('[data-chance-field="base"][data-chance-index="' + index + '"]');
+    if (base) base.value = row.base;
+    const title = wizard.root.querySelector('[data-chance-title="' + index + '"]');
+    if (title) title.textContent = mappingChanceTitle(row);
+    saveSetupDraft(wizard);
+  });
+  const status = wizard.root.querySelector("[data-chance-status]");
+  if (status) status.textContent = mappingChanceStatus(wizard);
+}
+
+function fillChanceBase(wizard, index) {
+  const row = mappingEditableList(wizard, ["chance_bases", "always_include"])[index];
+  const match = mappingChanceUnique(wizard, row?.unique);
+  if (!match?.chanceable) return false;
+  row.unique = match.name;
+  row.base = match.base;
+  return true;
+}
 
 function mappingEditableList(wizard, path) {
   // Copy the effective list into the draft before the first edit, so later edits stay in place.
@@ -586,7 +625,7 @@ function changeMappingCard(wizard, action, button, path) {
   const chancePath = ["chance_bases", "always_include"];
   switch (action) {
     case "mapping-switch":
-      mappingSetValue(wizard, path, button.getAttribute("aria-checked") !== "true");
+      mappingSetValue(wizard, path, button.getAttribute("aria-checked") !== "true", button.dataset.fallback !== "false");
       return '[data-setup="mapping-switch"]' + attribute("data-path", button.dataset.path);
     case "mapping-list":
       mappingToggleList(wizard, path, JSON.parse(button.dataset.value));
@@ -614,6 +653,9 @@ function changeMappingCard(wizard, action, button, path) {
     case "chance-remove":
       mappingEditableList(wizard, chancePath).splice(Number(button.dataset.chanceIndex), 1);
       return '[data-setup="chance-add"]';
+    case "chance-fill":
+      fillChanceBase(wizard, Number(button.dataset.chanceIndex));
+      return '[data-chance-field="note"]' + attribute("data-chance-index", button.dataset.chanceIndex);
     case "chance-reset":
       mappingSetValue(wizard, chancePath, structuredClone(filterGet(wizard.metadata.defaults, chancePath) ?? []));
       return '[data-setup="chance-reset"]';
@@ -625,7 +667,8 @@ function setupMappingCardInput(wizard, input, event) {
   const { modIndex, modField, chanceIndex, chanceField, mappingSet } = input.dataset;
   const number = input.type === "number";
   if (number && (!input.value || !input.validity.valid)) return;
-  const value = number ? input.valueAsNumber : input.value;
+  // Modifier text wraps in a textarea, but a modifier is one line.
+  const value = number ? input.valueAsNumber : input.value.replace(/[\r\n]+/g, " ");
   if (mappingSet) {
     mappingSetValue(wizard, JSON.parse(mappingSet), value);
   } else if (modField) {
@@ -643,6 +686,18 @@ function setupMappingCardInput(wizard, input, event) {
     const row = mappingEditableList(wizard, ["chance_bases", "always_include"])[Number(chanceIndex)];
     if (chanceField === "note" && !value) delete row.note;
     else row[chanceField] = value;
+    const match = chanceField === "unique" ? mappingChanceUnique(wizard, value) : undefined;
+    // Picking a known unique fills its base; a boss-only unique stays as typed and gets a warning.
+    if (match && (match.chanceable ? row.base !== match.base || row.unique !== match.name : event.type === "change")) {
+      fillChanceBase(wizard, Number(chanceIndex));
+      saveSetupDraft(wizard);
+      drawSetup(wizard);
+      wizard.root.querySelector('[data-chance-field="' + (match.chanceable ? "note" : "unique") + '"][data-chance-index="' +
+        CSS.escape(chanceIndex) + '"]')?.focus({ preventScroll: true });
+      return;
+    }
+    const title = wizard.root.querySelector('[data-chance-title="' + CSS.escape(chanceIndex) + '"]');
+    if (title) title.textContent = mappingChanceTitle(row);
   }
   saveSetupDraft(wizard);
   if (input.tagName === "SELECT" && event.type === "change") {
@@ -1052,7 +1107,10 @@ async function setupClick(wizard, event) {
   drawSetup(wizard, true);
   try {
     if (review) await previewSetup(wizard);
-    else if (draft.flow === "mapping" && draft.step === 1) await updateSetupSearch(wizard);
+    else if (draft.flow === "mapping" && draft.step === 1) {
+      void loadSetupUniques(wizard);
+      await updateSetupSearch(wizard);
+    }
   } catch (error) { setupError(wizard, error); }
   finally {
     if (review) {

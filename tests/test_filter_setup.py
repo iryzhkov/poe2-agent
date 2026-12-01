@@ -591,3 +591,35 @@ def test_mapping_setup_keep_search_and_atomic_profile_override(desk, monkeypatch
     assert PlanStore().get("Second mapper")["policy"] == original
     with companion.price_previews.lock:
         assert not companion.price_previews.editing("Second mapper")
+
+
+def test_setup_uniques_lists_chance_targets_with_their_base(desk, monkeypatch):
+    client, _ = desk
+    rows = [
+        {"name": "Wand Ego", "base": "bone wand"},
+        {"name": "Boss Wand", "base": "Bone Wand", "source": "Drops from {Some Boss}"},
+        {"name": "Ghost", "base": "Base That Does Not Exist"},
+        {"name": "Wand Ego", "base": "Bone Wand", "variant": 2},
+    ]
+    monkeypatch.setattr(filter_setup, "unique_catalogue", lambda: rows)
+    response = client.get(API + "setup/uniques")
+    assert response.status_code == 200
+    uniques = {entry["name"]: entry for entry in response.json()["uniques"]}
+    assert set(uniques) == {"Boss Wand", "Wand Ego"}, "unknown bases and repeated variants are left out"
+    assert uniques["Wand Ego"]["base"] == "Bone Wand", "the base uses the game's spelling"
+    assert uniques["Wand Ego"]["chanceable"] is True and "restrictedSource" not in uniques["Wand Ego"]
+    assert uniques["Boss Wand"]["chanceable"] is False
+    assert uniques["Boss Wand"]["restrictedSource"]
+    # The flow name route must not swallow the new path.
+    assert client.get(API + "setup/uniques").json() == response.json()
+
+
+def test_chance_bases_target_normal_uncorrupted_items_everywhere(game):
+    shared = loot_policy.default_shared_policy()
+    shared["chance_bases"]["always_include"] = [{"base": "Siphoning Wand", "unique": "Adonia's Ego"}]
+    effective = loot_policy.effective_policy({"overrides": {"mapping": {}}}, shared)
+    rules = loot_policy.rules_for(effective, lambda _milestone: 66, catalogue=lambda: [], game=game)
+    chance = [rule for rule in rules if rule["kind"] == "chance"]
+    assert chance and all(rule["match"] == {"Rarity": "Normal", "Corrupted": False} for rule in chance)
+    # From the first area with no end: the campaign and maps alike.
+    assert all(rule["from"] == 1 and rule["to"] is None for rule in chance)

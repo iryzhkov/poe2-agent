@@ -445,6 +445,22 @@
 .fm-category:is([data-category="jewellery"], [data-category="chance"]):has(> .fm-category-more[open]) { grid-column: 1 / -1; }
 .fm-mod-row { display: grid; grid-template-columns: minmax(0, 1fr) 4.5rem 10.5rem 36px; gap: 6px; align-items: center; }
 .fm-mod-head { font-size: 12px; color: var(--soft); }
+.fm-stack .fm-mod-row textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 36px;
+  padding: 7px 8px;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.3;
+  color: var(--ink);
+  background: var(--bg);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  resize: none;
+  field-sizing: content;
+}
+.fm-stack .fm-mod-row textarea:focus-visible { outline: 2px solid var(--way); outline-offset: 2px; }
 .fm-mod-flags { display: flex; gap: 10px; }
 .fm-stack .fm-mod-flag { display: flex; flex: none; align-items: center; gap: 4px; min-height: 36px; font-size: 13px; white-space: nowrap; }
 .fm-count-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 8rem)); gap: 6px; }
@@ -453,6 +469,9 @@
 .fm-chance-rows { display: grid; gap: 6px; }
 .fm-chance-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) 36px; gap: 6px; align-items: end; }
 .fm-stack .fm-chance-row label { font-size: 12px; color: var(--soft); gap: 1px; }
+.fm-stack .fm-chance-row > p { grid-column: 1 / -1; margin: 0; }
+.fm-stack .fm-chance-title { font-weight: 600; color: var(--ink); font-size: 14px; }
+.fm-chance-row { padding-block: 6px; border-top: 1px solid var(--rule); }
 .fm-stack .fm-link-button { justify-self: start; min-height: 32px; border: 0; padding: 0; background: none; color: var(--way); text-decoration: underline; }
 @media (max-width: 520px) {
   .fm-tier-picker { grid-template-columns: minmax(0, 1fr); }
@@ -460,7 +479,7 @@
   .fm-mod-flags { gap: 8px; }
   .fm-stack .fm-mod-flag { gap: 3px; }
   .fm-mod-group { padding-inline: 6px; }
-  .fm-mod-row > input[type="text"] { grid-column: 1 / -1; }
+  .fm-mod-row > textarea { grid-column: 1 / -1; }
   .fm-mod-head { display: none; }
   .fm-chance-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 36px; }
   .fm-chance-row > label:nth-of-type(3) { grid-column: 1 / -1; grid-row: 2; }

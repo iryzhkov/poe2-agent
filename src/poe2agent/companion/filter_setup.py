@@ -1,5 +1,6 @@
 """Read the build and game choices used by the Desk setup wizards."""
 
+import json
 import logging
 from threading import Lock
 
@@ -9,6 +10,7 @@ from ..search_goals import game_data
 from ..filter_store import Milestones, build_item_classes, defence_mix
 from ..gamedata import GameData, game_data_revision
 from ..filters import FilterError
+from ..library import clean_source
 from ..service import Session
 
 logger = logging.getLogger(__name__)
@@ -147,6 +149,37 @@ def setup_options(desk, flow, active, prefill):
                            "enabled": entry.enabled, "minimum": entry.minimum}
                           for entry in mapping_mods.entries(enabled_only=False)]
     return result
+
+
+def unique_catalogue():
+    """The unique library the filter compiler caches, or PoB's own list when no cache exists yet."""
+    cache = paths.home() / "loot-unique-catalogue.json"
+    try:
+        return json.loads(cache.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        pass
+    try:
+        return loot_policy._unique_catalogue()
+    except Exception:  # A missing PoB install leaves the picker to manual entry.
+        logger.warning("Could not read the unique library for chance bases.", exc_info=True)
+        return []
+
+
+def chance_uniques(rows, game):
+    """Uniques with a base in the game data, for the Orb of Chance picker. A Unique with a
+    restricted source (a boss or encounter) cannot be made by chancing its base, so it is flagged."""
+    found = {}
+    for row in rows:
+        name, base_name = row.get("name"), row.get("base")
+        base = game.base(base_name) if name and base_name else None
+        if base is None:
+            continue
+        restricted = clean_source(row.get("source"))
+        found.setdefault(name.casefold(), {
+            "name": name, "base": base["name"], "itemClass": base["itemClass"],
+            "chanceable": not restricted, **({"restrictedSource": restricted} if restricted else {}),
+        })
+    return sorted(found.values(), key=lambda entry: entry["name"].casefold())
 
 
 def keep_preview(shared):
