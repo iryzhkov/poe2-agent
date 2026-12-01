@@ -570,9 +570,96 @@ function updateMappingBand(wizard, action, index, value) {
   document.mapping.bands = rows;
 }
 
+const mappingCardActions = ["mapping-switch", "mapping-list", "mod-preset", "mod-add", "mod-remove",
+  "chance-add", "chance-remove", "chance-reset"];
+
+function mappingEditableList(wizard, path) {
+  // Copy the effective list into the draft before the first edit, so later edits stay in place.
+  const parent = path.slice(0, -1).reduce((node, key) => node[key] ??= {}, wizard.draft.document);
+  parent[path.at(-1)] ??= structuredClone(mappingValue(wizard, path, []));
+  return parent[path.at(-1)];
+}
+
+function changeMappingCard(wizard, action, button, path) {
+  const attribute = (name, value) => "[" + name + '="' + CSS.escape(value) + '"]';
+  const modsPath = ["jewellery", "wanted_mods"];
+  const chancePath = ["chance_bases", "always_include"];
+  switch (action) {
+    case "mapping-switch":
+      mappingSetValue(wizard, path, button.getAttribute("aria-checked") !== "true");
+      return '[data-setup="mapping-switch"]' + attribute("data-path", button.dataset.path);
+    case "mapping-list":
+      mappingToggleList(wizard, path, JSON.parse(button.dataset.value));
+      return attribute("data-path", button.dataset.path) + attribute("data-value", button.dataset.value);
+    case "mod-preset":
+      mappingApplyPreset(wizard, button.dataset.preset);
+      return attribute("data-preset", button.dataset.preset);
+    case "mod-add": {
+      const mods = mappingEditableList(wizard, modsPath);
+      mods.push({ class: button.dataset.modClass, text: "", min_tier: 1 });
+      return '[data-mod-field="text"]' + attribute("data-mod-index", String(mods.length - 1));
+    }
+    case "mod-remove": {
+      const mods = mappingEditableList(wizard, modsPath);
+      const index = Number(button.dataset.modIndex);
+      const name = mods[index].class;
+      mods.splice(index, 1);
+      return '[data-setup="mod-add"]' + attribute("data-mod-class", name);
+    }
+    case "chance-add": {
+      const rows = mappingEditableList(wizard, chancePath);
+      rows.push({ base: "", unique: "" });
+      return '[data-chance-field="base"]' + attribute("data-chance-index", String(rows.length - 1));
+    }
+    case "chance-remove":
+      mappingEditableList(wizard, chancePath).splice(Number(button.dataset.chanceIndex), 1);
+      return '[data-setup="chance-add"]';
+    case "chance-reset":
+      mappingSetValue(wizard, chancePath, structuredClone(filterGet(wizard.metadata.defaults, chancePath) ?? []));
+      return '[data-setup="chance-reset"]';
+  }
+  return null;
+}
+
+function setupMappingCardInput(wizard, input, event) {
+  const { modIndex, modField, chanceIndex, chanceField, mappingSet } = input.dataset;
+  const number = input.type === "number";
+  if (number && (!input.value || !input.validity.valid)) return;
+  const value = number ? input.valueAsNumber : input.value;
+  if (mappingSet) {
+    mappingSetValue(wizard, JSON.parse(mappingSet), value);
+  } else if (modField) {
+    const mod = mappingEditableList(wizard, ["jewellery", "wanted_mods"])[Number(modIndex)];
+    if (modField === "chase") {
+      if (input.checked) mod.chase = true;
+      else delete mod.chase;
+    } else if (modField === "breach") {
+      if (input.checked) mod.source = "breach";
+      else delete mod.source;
+    } else {
+      mod[modField] = value;
+    }
+  } else {
+    const row = mappingEditableList(wizard, ["chance_bases", "always_include"])[Number(chanceIndex)];
+    if (chanceField === "note" && !value) delete row.note;
+    else row[chanceField] = value;
+  }
+  saveSetupDraft(wizard);
+  if (input.tagName === "SELECT" && event.type === "change") {
+    drawSetup(wizard);
+    wizard.root.querySelector('select[data-mapping-set="' + CSS.escape(mappingSet) + '"]')?.focus({ preventScroll: true });
+  } else {
+    mappingRefreshSummaries(wizard);
+  }
+}
+
 function setupInput(wizard, event) {
   const input = event.target;
   if (!wizard.draft || wizard.busy || wizard.rebase) return;
+  if (input.dataset.mappingSet || input.dataset.modField || input.dataset.chanceField) {
+    setupMappingCardInput(wizard, input, event);
+    return;
+  }
   const editor = input.closest("[data-setup-profile-override]") ? wizard.profileEditor : wizard.editor;
   if (input.dataset.mapping) {
     const action = input.dataset.mapping;
@@ -601,6 +688,7 @@ function setupInput(wizard, event) {
     if (action === "spell") {
       wizard.draft.document.mapping.spell_levels = Number(input.value);
       saveSetupDraft(wizard);
+      mappingRefreshSummaries(wizard);
       return;
     }
     if (action === "split" && !input.value) return;
@@ -719,6 +807,7 @@ function setupBody(wizard) {
   const { draft, metadata } = wizard;
   const campaign = draft.flow === "campaign";
   sortFilterLadders(metadata.schemas[campaign ? "policy" : "shared"], draft.document);
+  if (!campaign) mappingPruneBlankRows(draft.document);
   return campaign ? {
     mode: "campaign-setup", document: draft.document,
     ...(draft.target === "active" ? { profile: draft.profile, baseDocument: draft.baseProfile } : { newName: draft.newName }),
@@ -840,18 +929,15 @@ async function setupClick(wizard, event) {
       .focus({ preventScroll: true });
     return;
   }
-  if (action === "mapping-toggle") {
-    const mapping = draft.document.mapping;
-    const key = button.dataset.collectable;
-    mapping.collectables ??= {};
-    const enabled = mapping.collectables[key] === false;
-    mapping.collectables[key] = enabled;
-    for (const band of mapping.bands ?? []) {
-      if (band.overrides.collectables) delete band.overrides.collectables[key];
-    }
-    button.setAttribute("aria-pressed", enabled);
+  if (mappingCardActions.includes(action)) {
+    const path = button.dataset.path ? JSON.parse(button.dataset.path) : null;
+    const selector = changeMappingCard(wizard, action, button, path);
     saveSetupDraft(wizard);
-    if (key === "atlas") updateSetupSearch(wizard);
+    drawSetup(wizard);
+    root.querySelector(selector)?.focus({ preventScroll: true });
+    if (path && ["atlas", "tablets"].includes(path[path.length === 3 && path[1] === "collectables" ? 2 : 1])) {
+      updateSetupSearch(wizard);
+    }
     return;
   }
   if (action === "mapping-suggestion") {

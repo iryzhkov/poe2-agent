@@ -105,6 +105,8 @@ def mapping(page, expect):
     setup = page.locator("#desk-setup")
     setup.get_by_role("button", name="Mapping setup", exact=True).click()
     expect(setup.get_by_text("T1–5 · Area 65–69")).to_be_visible()
+    expect(setup.get_by_label("T1–5 end tier")).to_be_hidden()
+    setup.get_by_text("Change band edges", exact=True).click()
     setup.get_by_label("T1–5 end tier").select_option("5")
     expect(setup.get_by_text("T1–4 · Area 65–68")).to_be_visible()
     setup.get_by_role("button", name="Start new band at T14", exact=True).click()
@@ -123,23 +125,44 @@ def mapping(page, expect):
     expect(band.get_by_label("T14–15 currency floor")).to_have_value("1")
     band.get_by_label("T14–15 lowest waystone").select_option("11")
     setup.get_by_role("button", name="Next").click()
+    gear = setup.locator('[data-category="gear"]')
+    gear.get_by_text("Settings", exact=True).click()
     spell = setup.get_by_label("Minimum spell skill levels")
     spell.fill("3")
     spell.blur()
-    for tile in setup.locator('[data-setup="mapping-toggle"]').all():
-        expect(tile).to_have_attribute("aria-pressed", "true")
-        tile.click()
-        expect(tile).to_have_attribute("aria-pressed", "false")
-        tile.click()
-    setup.get_by_role("button", name="Breach jewellery").click()
+    expect(gear.locator("[data-category-summary]")).to_contain_text("+3 spell levels")
+    rare_five = setup.get_by_role("button", name="Rare unidentified tiers: T5", exact=True)
+    rare_five.click()
+    expect(rare_five).to_have_attribute("aria-pressed", "true")
+    expect(rare_five).to_be_focused()
+    switches = setup.locator('.fm-category-head [role="switch"]')
+    for index in range(switches.count()):
+        switch = switches.nth(index)
+        expect(switch).to_have_attribute("aria-checked", "true")
+        switch.click()
+        expect(switch).to_have_attribute("aria-checked", "false")
+        switch.click()
+    setup.get_by_role("switch", name="Breach ring highlights").click()
+    relics = setup.locator('[data-category="relics"]')
+    relics.get_by_text("Settings", exact=True).click()
+    three = setup.get_by_role("button", name="Hide non-unique relics by cells: 3 cells", exact=True)
+    expect(three).to_have_attribute("aria-pressed", "true")
+    three.click()
+    expect(relics.locator("[data-category-summary]")).not_to_contain_text("hides")
+    setup.get_by_role("switch", name="Tablets always visible").click()
     page.reload()
     setup.get_by_role("button", name="Resume mapping setup").click()
+    expect(gear.locator("[data-category-summary]")).to_contain_text("Rare tier 5")
+    gear.get_by_text("Settings", exact=True).click()
     expect(setup.get_by_label("Minimum spell skill levels")).to_have_value("3")
-    expect(setup.get_by_role("button", name="Breach jewellery")).to_have_attribute("aria-pressed", "false")
+    expect(setup.get_by_role("switch", name="Breach ring highlights")).to_have_attribute("aria-checked", "false")
+    expect(setup.get_by_role("switch", name="Tablets always visible")).to_have_attribute("aria-checked", "false")
     setup.get_by_role("button", name="Review changes").click()
     expect(setup.get_by_role("cell", name="T11+", exact=True)).to_be_visible()
     expect(setup.get_by_role("columnheader", name="Tablets and waystones", exact=True)).to_be_visible()
     expect(setup.locator(".fm-mapping-changes")).to_contain_text("Breach jewellery on → off")
+    expect(setup.locator(".fm-mapping-changes")).to_contain_text("Rare unidentified tiers none → 5")
+    expect(setup.locator(".fm-mapping-changes")).to_contain_text("Hidden non-unique relic sizes 3 → none")
     setup.get_by_role("button", name="Apply and compile").click()
     expect(setup.get_by_role("heading", name="Unlock filter editing")).to_be_visible()
     setup.get_by_label("PIN", exact=True).fill("0042")
@@ -183,6 +206,16 @@ def main():
                         assert "baseFilter" not in route.request.post_data_json
                         assert document["wanted"] == [{"class": "Wands", "to": "act:3"}]
                         route.fulfill(json={**fixture("campaign-review")["preview"], "token": "example"})
+                    elif route.request.method == "POST" and route.request.post_data_json["mode"] == "mapping-setup":
+                        document = route.request.post_data_json["document"]
+                        assert document["mapping"]["rare_tiers"] == [5]
+                        assert document["mapping"]["collectables"]["breach"] is False
+                        assert document["mapping"]["always_show"]["tablets"] is False
+                        assert document["relics"]["hide_non_unique_sizes"] == []
+                        base = route.request.post_data_json["baseDocument"]
+                        assert document["chance_bases"] == base["chance_bases"]
+                        assert document["jewellery"] == base["jewellery"]
+                        route.continue_()
                     else:
                         route.continue_()
 

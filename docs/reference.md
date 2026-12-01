@@ -530,16 +530,33 @@ and Rare Tablets. Other map gear is quiet after collection rules.
 `mapping.rares_by_class` maps item classes to display tiers. Mapping compilation
 warns about unmatched map samples, with a target of zero.
 
-Mapping setup saves account-wide settings. Move band edges or split a band, then
-set the currency floor and lowest Waystone Tier for each band. The default bands
+Mapping setup saves account-wide settings. Set the currency floor and lowest
+Waystone Tier for each band; **Change band edges** moves band edges or splits a band. The default bands
 are T1–5, T6–10, T11–15 and T16. **All** sets a zero price floor, **Default** restores
 the shipped floor at the band's first tier, and **Strict** uses that tier's shipped
 detour threshold as the floor. The existing currency ladder still assigns the
 display tiers. Currency worth one Divine Orb or more stays in the top tier.
 
-The second screen sets a spell skill level minimum, the mapping collectables to
-highlight, and the shared wanted list. A zero spell minimum keeps the existing
-rules. The ground filter uses the minimum possible roll of each identified affix
+The second screen shows one card per category. Each card has a switch where the
+policy has one (the mapping collectables), a one-line summary, and settings:
+
+- **Magic and rare gear**: Unidentified Item Tiers for Magic and Rare gear with their
+  display tiers (`mapping.magic_tiers`, `magic_level`, `rare_tiers`, `rare_level`), and
+  the spell skill level minimum. A zero spell minimum keeps the existing rules.
+- **Rings, amulets and belts**: modifier presets (caster, attack, minion, spirit,
+  life and mana, and life and resistances), Breach ring base display tiers, the
+  matching modifier counts, and an editable `jewellery.wanted_mods` list per class
+  with best tiers, chase and Breach flags.
+- **Sekhema relics**: shown rarities and `relics.hide_non_unique_sizes`.
+- **Valuable bases**: the editable `chance_bases.always_include` list, with a button
+  to restore the shipped entries.
+- **Always visible**: the `mapping.always_show` switches.
+- **Currency**: `quality_never_hide`; the floors stay on the first screen.
+- **Waystones and tablets**, **Jewels**, **Crafting bases** and **Boot reroll bases**.
+
+A switch set here applies to every band and removes that key from band overrides.
+Blank modifier and base rows are dropped before preview. The shared wanted list and
+keep search settings are under **More options**. The ground filter uses the minimum possible roll of each identified affix
 tier, while searches can inspect the actual roll. Keep search settings retain
 their existing exact-floor choice. Fixed band waystone cutoffs get labelled stash
 searches with their own tier guards, each within 250 characters. The default

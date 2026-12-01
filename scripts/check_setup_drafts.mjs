@@ -10,9 +10,10 @@ for (const name of ["waystones", "tablets", "currency", "keep", "review"]) {
   const mapping = JSON.parse(read("fixtures/desk-setup-mapping-" + name + ".json")).filterSetup;
   assert.ok(mapping.step >= 0 && mapping.step <= 2, name + " must use a quick mapping step");
 }
+const mappingExample = JSON.parse(read("fixtures/desk-setup-mapping-keep.json")).filterSetup;
 const sandbox = vm.createContext({
-  assert, structuredClone, example: fixture, fixture: true,
-  esc: String, fetch: async () => sandbox.response,
+  assert, structuredClone, example: fixture, mappingExample, fixture: true,
+  esc: String, fetch: async () => sandbox.response, CSS: { escape: String },
 });
 for (const file of ["filter-fields", "filter-manager", "filter-setup-steps", "filter-setup"]) {
   vm.runInContext(read(file + ".js"), sandbox, { filename: file + ".js" });
@@ -201,6 +202,92 @@ async function failPreview(wizard, status, payload) {
   assert.deepEqual(mappingConvertFloor({ value: 40, unit: "exalted" }, "divine",
     { prices: [{ worth: { exalted: 400, divine: 1 } }] }), { value: 0.1, unit: "divine" });
   assert.equal(mappingConvertFloor({ value: 40, unit: "exalted" }, "divine", {}), null);
+
+  // Mapping category cards: a saved profile with non-default settings opens, renders and round-trips.
+  const mapRoot = { dataset: {}, querySelectorAll: () => [], querySelector: () => null };
+  const caster = { class: "Rings", text: "+# to Level of all Spell Skills", min_tier: 1, chase: true, source: "breach", archetype: "caster" };
+  const metadata = structuredClone(mappingExample.metadata);
+  metadata.defaults.jewellery = { bases: { "Breach Ring": "on_the_way" }, wanted_mods: [caster], counts: { on_the_way: 1, detour: 2, wanted: 3 } };
+  metadata.defaults.chance_bases = { always_include: [{ base: "Heavy Belt", unique: "Headhunter" }, { base: "Utility Belt", unique: "Mageblood" }] };
+  const shared = structuredClone(mappingExample.info.shared);
+  Object.assign(shared, {
+    relics: { rarities: ["Unique"], hide_non_unique_sizes: [2, 3], levels: {} },
+    chance_bases: { always_include: [{ base: "Heavy Belt", unique: "Headhunter", note: "Keep" }], detour_at: { value: 1, unit: "divine" } },
+    jewellery: { bases: { "Breach Ring": "detour" }, counts: { on_the_way: 1, detour: 2, wanted: 4 },
+      wanted_mods: [{ class: "Rings", text: "+# to maximum Mana", min_tier: 2, include_second_above: 80 }] },
+    jewels: { levels: { Magic: "quiet", Rare: "wanted" } },
+  });
+  shared.mapping = { ...shared.mapping, magic_tiers: [5], rare_level: "wanted", exceptional: true,
+    always_show: { quest: true, jewels: false }, currency: { quality_never_hide: false },
+    collectables: { relics: false } };
+  shared.mapping.bands = [{ from: 6, to: 11, overrides: { currency: { hide_below: { value: 1, unit: "exalted" }, quality_never_hide: false },
+    always_show: { jewels: true } } }];
+  const mapWizard = { root: mapRoot, metadata, info: { ...structuredClone(mappingExample.info), shared }, errors: [] };
+  createSetupDraft(mapWizard, "mapping");
+  mapWizard.draft.step = 1;
+  drawSetup(mapWizard);
+  for (const key of ["gear", "jewellery", "relics", "chance", "always", "currency", "atlas", "jewels", "crafting", "reroll"]) {
+    assert.match(mapRoot.innerHTML, new RegExp('data-category="' + key + '"'), key + " card must render");
+  }
+  const untouched = setupBody(mapWizard);
+  assert.ok(setupEqual(untouched.document, setupMappingDocument(shared)), "an untouched draft must round-trip");
+  assert.ok(setupEqual(untouched.baseDocument, shared));
+  const summaries = mappingCategorySummaries(mapWizard);
+  assert.match(summaries.relics, /Off in maps/);
+  assert.match(summaries.gear, /Magic tier 5/);
+  assert.match(summaries.always, /4 of 5/);
+
+  const doc = mapWizard.draft.document;
+  const button = (dataset, attributes = {}) => ({ dataset, getAttribute: name => attributes[name] ?? null });
+  const act = (action, dataset, attributes) => changeMappingCard(mapWizard, action, button(dataset, attributes),
+    dataset.path ? JSON.parse(dataset.path) : null);
+  act("mapping-list", { path: '["mapping","rare_tiers"]', value: "5" });
+  act("mapping-list", { path: '["mapping","rare_tiers"]', value: "3" });
+  assert.equal(doc.mapping.rare_tiers.join(), "3,5");
+  act("mapping-list", { path: '["relics","hide_non_unique_sizes"]', value: "2" });
+  assert.equal(doc.relics.hide_non_unique_sizes.join(), "3");
+  act("mapping-list", { path: '["mapping","tablets","rarities"]', value: '"Normal"' });
+  assert.equal(doc.mapping.tablets.rarities[0], "Normal");
+  act("mapping-switch", { path: '["mapping","currency","quality_never_hide"]' }, { "aria-checked": "false" });
+  assert.equal(doc.mapping.currency.quality_never_hide, true);
+  assert.ok(!Object.hasOwn(doc.mapping.bands[0].overrides.currency, "quality_never_hide"));
+  assert.ok(setupEqual(doc.mapping.bands[0].overrides.currency.hide_below, { value: 1, unit: "exalted" }));
+  act("mapping-switch", { path: '["mapping","always_show","jewels"]' }, { "aria-checked": "false" });
+  assert.equal(doc.mapping.always_show.jewels, true);
+  assert.ok(!Object.hasOwn(doc.mapping.bands[0].overrides, "always_show"));
+  act("mapping-switch", { path: '["mapping","collectables","relics"]' }, { "aria-checked": "false" });
+  assert.equal(doc.mapping.collectables.relics, true);
+
+  assert.equal(mappingPresetState(mapWizard, "resists"), "false");
+  mappingApplyPreset(mapWizard, "resists");
+  assert.equal(mappingPresetState(mapWizard, "resists"), "true");
+  assert.ok(doc.jewellery.wanted_mods.some(mod => mod.class === "Belts" && mod.text === "+#% to Fire Resistance"));
+  mappingApplyPreset(mapWizard, "resists");
+  assert.ok(setupEqual(doc.jewellery.wanted_mods, shared.jewellery.wanted_mods), "removing a preset keeps other modifiers");
+  mappingApplyPreset(mapWizard, "caster");
+  assert.ok(setupEqual(doc.jewellery.wanted_mods.at(-1), caster));
+  act("mod-add", { modClass: "Amulets" });
+  assert.equal(doc.jewellery.wanted_mods.at(-1).class, "Amulets");
+  act("chance-add", {});
+  act("chance-remove", { chanceIndex: "0" });
+  assert.equal(doc.chance_bases.always_include.length, 1);
+  const body = setupBody(mapWizard);
+  assert.equal(body.mode, "mapping-setup");
+  assert.ok(!body.document.jewellery.wanted_mods.some(mod => !mod.text), "blank modifier rows are dropped");
+  assert.equal(body.document.chance_bases.always_include.length, 0, "blank base rows are dropped");
+  act("chance-reset", {});
+  for (const [after, before] of [[doc.chance_bases.always_include, metadata.defaults.chance_bases.always_include],
+    [doc.chance_bases.detour_at, shared.chance_bases.detour_at], [doc.jewellery.bases, shared.jewellery.bases],
+    [doc.jewellery.counts, shared.jewellery.counts], [doc.jewels, shared.jewels], [doc.relics.rarities, ["Unique"]]]) {
+    assert.ok(setupEqual(after, before), JSON.stringify(after) + " must equal " + JSON.stringify(before));
+  }
+  assert.equal(doc.mapping.exceptional, true);
+  assert.equal(doc.mapping.magic_tiers.join(), "5");
+  mapWizard.draft.step = 2;
+  mapWizard.preview = null;
+  drawSetup(mapWizard);
+  assert.match(mapRoot.innerHTML, /Rare unidentified tiers/);
+  assert.match(mapRoot.innerHTML, /Jewellery modifiers/);
 })()
 `, sandbox);
 console.log("Setup draft error handling, merge and legacy exact floors passed.");
