@@ -56,7 +56,7 @@ MAPPING_ALWAYS_SHOW = {
     "quest": (QUEST_CLASSES, "quest"),
     "jewels": (("Jewels",), "jewels"),
     "tablets": (("Tablet",), "tablets"),
-    "socketables": (SOCKETABLE_CLASSES, "currency"),
+    "socketables": (SOCKETABLE_CLASSES, "socketables"),
     "uncut_gems": (UNCUT_GEM_CLASSES, "gems"),
 }
 RELIC_MAX_CELLS = 8
@@ -323,31 +323,42 @@ def _mapping(value: Any) -> None:
                           f"{band_path}.overrides")
 
 
+# The worth ladder follows NeverSink's economy tiers E, D, C, B and A, in Exalted Orbs. NeverSink
+# and FilterBlade publish per-item tier lists, not price cutoffs, so these cutoffs separate
+# FilterBlade's Path of Exile 2 currency, Omen, emotion, essence, catalyst and fragment tiers by
+# their prices (Runes of Aldur, filter 0.10.4a.2026.335, 1 Divine Orb = 488 Exalted Orbs).
+# NeverSink's S tier starts near 0.8 Divine Orb; here a Divine Orb's worth is top.
+NEVERSINK_LADDER = ((0, "on_the_way"), (0.2, "notable"), (1.5, "detour"), (6, "valuable"), (40, "wanted"))
+# The hide floor in Exalted Orbs by Waystone Tier band: T1-4 entering the atlas (the campaign
+# floor), T5-10 ramping up, T11-14 early endgame, then T15 and T16 on their own because most
+# endgame drops come from them.
+BAND_FLOORS = (((5, 11), 0.05), ((11, 15), 1), ((15, 16), 2), ((16, None), 3))
+
+
+def worth_ladder() -> dict:
+    """The shipped currency setting: NeverSink's value levels with no hide floor."""
+    return {"ladder": [{"at": {"value": value, "unit": "exalted"}, "tier": level} for value, level in NEVERSINK_LADDER],
+            "hide_below": {"value": 0, "unit": "exalted"}}
+
+
+def _bands() -> list[dict]:
+    """The shipped bands, which only raise the hide floor and keep the worth ladder."""
+    return [{"from": start, **({"to": end} if end else {}),
+             "overrides": {"currency": {"hide_below": {"value": floor, "unit": "exalted"}}}}
+            for (start, end), floor in BAND_FLOORS]
+
+
 def default_shared_policy() -> dict:
     """The shared defaults used until the account saves its own settings."""
-    def currency(highlight: float, hide: float) -> dict:
-        return {
-            "ladder": [{"at": {"value": hide, "unit": "exalted"}, "tier": "on_the_way"},
-                       {"at": {"value": highlight, "unit": "exalted"}, "tier": "detour"}],
-            "hide_below": {"value": hide, "unit": "exalted"},
-        }
-
     return {
         "confidence": dict(PRICE_CONFIDENCE),
         "price_refresh": {"margin_percent": 10, "repeat_prompt_items": 10},
-        "campaign": {"currency": currency(0.05, 0),
+        "campaign": {"currency": worth_ladder(),
                      "jewellery": {"Rare": "detour", "Magic": "on_the_way"}},
         "mapping": {"waystones": {"relative_to_current": -1}, "other_gear": "hide",
                     "always_show": dict.fromkeys(MAPPING_ALWAYS_SHOW, True),
                     "tablets": {"rarities": ["Magic", "Rare"]}, "rares_by_class": {},
-                    "uniques": {"detour_at": dict(UNIQUE_DETOUR)}, "bands": [
-            # T1-4 entering the atlas, T5-10 ramping up, T11-14 early endgame, then T15 and T16
-            # on their own because most endgame drops come from them.
-            {"from": 5, "to": 11, "overrides": {"currency": currency(0.15, 0.05)}},
-            {"from": 11, "to": 15, "overrides": {"currency": currency(2, 1)}},
-            {"from": 15, "to": 16, "overrides": {"currency": currency(3, 2)}},
-            {"from": 16, "overrides": {"currency": currency(5, 3)}},
-        ]},
+                    "uniques": {"detour_at": dict(UNIQUE_DETOUR)}, "bands": _bands()},
         "relics": {"rarities": list(RARITIES), "levels": {}, "hide_non_unique_sizes": [3]},
         "jewels": {"levels": {"Magic": "on_the_way", "Rare": "detour"}},
         "unidentified": {"rules": [
@@ -533,8 +544,42 @@ def chance_includes(config: dict) -> dict[str, dict]:
 LEGACY_CHANCE_BASES = {"Heavy Belt": "Headhunter", "Utility Belt": "Mageblood"}
 
 
+def _legacy_ladder(steps) -> dict:
+    hide, highlight = steps[0], steps[1]
+    return {"ladder": [{"at": {"value": hide, "unit": "exalted"}, "tier": "on_the_way"},
+                       {"at": {"value": highlight, "unit": "exalted"}, "tier": "detour"}],
+            "hide_below": {"value": hide, "unit": "exalted"}}
+
+
+# The two-step worth ladders shipped before the value levels, as (hide floor, detour) in Exalted Orbs.
+LEGACY_CAMPAIGN_CURRENCY = _legacy_ladder((0, 0.05))
+LEGACY_BAND_WORTH = {(5, 11): (0.05, 0.15), (11, 15): (1, 2), (15, 16): (2, 3), (16, None): (3, 5)}
+
+
+def _migrate_ladders(policy: dict) -> None:
+    """Replace saved copies of the old two-step default ladders with the current defaults.
+
+    Saving settings stores the whole document, so an account that never changed its currency
+    floors holds the old defaults. Settings that differ from them are left alone.
+    """
+    campaign = policy.get("campaign")
+    if isinstance(campaign, dict) and campaign.get("currency") == LEGACY_CAMPAIGN_CURRENCY:
+        campaign["currency"] = worth_ladder()
+    mapping = policy.get("mapping")
+    legacy = [{"from": start, **({"to": end} if end else {}), "overrides": {"currency": _legacy_ladder(steps)}}
+              for (start, end), steps in LEGACY_BAND_WORTH.items()]
+    if isinstance(mapping, dict) and mapping.get("bands") == legacy:
+        mapping["bands"] = _bands()
+
+
 def migrate_settings(policy: Any) -> Any:
-    """Convert an older saved base-to-Unique always_include object to the list form, in memory."""
+    """Bring older saved settings to the current form, in memory.
+
+    A base-to-Unique always_include object becomes the list form, and saved copies of the old
+    two-step default worth ladders become the current default ladders.
+    """
+    if isinstance(policy, dict):
+        _migrate_ladders(policy)
     section = policy.get("chance_bases") if isinstance(policy, dict) else None
     pairs = section.get("always_include") if isinstance(section, dict) else None
     if isinstance(pairs, dict):
@@ -735,12 +780,22 @@ def make_rule(name: str, match: dict, start: int, end: int | None, *, action: st
               verdict: Verdict = "keep", category: str = "currency", level: str = "on_the_way",
               rarity: str = "Normal", kind: str = "policy", **fields: Any) -> dict:
     tier = "hidden" if action == "hide" else "quiet" if action == "minimal" else level
+    # The compiler restyles a priced currency rule by the type of each base it selects.
     return {
         "name": f"policy-{name}", "generated": True, "tier": tier, "kind": kind,
         "verdict": "ignore" if action == "hide" else verdict,
-        "action": action, "match": match, "from": start, "to": end,
+        "action": action, "match": match, "from": start, "to": end, "category": category, "rarity": rarity,
         "style": styles.filter_style(category, tier, rarity), **fields,
     }
+
+
+def rule_style(rule: dict, item_class: str | None, base_type: str, economy_category: str | None = None) -> dict:
+    """The style a rule gives one base. A priced currency rule takes the colours of the base's type."""
+    if rule.get("generated") and rule.get("price") and rule.get("category") == "currency" and rule.get("action") != "hide":
+        category = styles.item_category(item_class, base_type, economy_category)
+        if category != "currency":
+            return styles.filter_style(category, rule["tier"], rule.get("rarity", "Normal"))
+    return rule["style"]
 
 
 def _price(worth: dict, bound: str) -> dict:
@@ -777,6 +832,22 @@ def append_window_rule(slots: dict, key: tuple, rule: dict) -> None:
         series.append(rule)
 
 
+def floored_ladder(ladder: list[dict], floor: dict | None) -> list[dict]:
+    """The worth ladder above a hide floor.
+
+    The highest step at or below the floor starts at the floor and lower steps in the same unit
+    drop out, so a drop under the floor never reaches a ladder level. With the shipped ladder a
+    Waystone Tier 15 floor of 2 Exalted Orbs makes 2 to 6 Exalted Orbs `detour`.
+    """
+    if not floor or not floor["value"]:
+        return ladder
+    covered = [index for index, row in enumerate(ladder)
+               if row["at"]["unit"] == floor["unit"] and row["at"]["value"] <= floor["value"]]
+    start = covered[-1] if covered else None
+    return [{**row, "at": dict(floor)} if index == start else row
+            for index, row in enumerate(ladder) if index == start or index not in covered]
+
+
 def currency_rules(currency: dict, start: int, end: int | None, stackable_bases: list[str],
                    slots: dict, fragments_have_floor: bool) -> None:
     def add(priority: tuple, label: str, match: dict, *, stop=end, **fields: Any) -> None:
@@ -785,8 +856,13 @@ def currency_rules(currency: dict, start: int, end: int | None, stackable_bases:
         append_window_rule(slots, (*priority, label),
                            make_rule(f"currency-{label}-{start}", match, start, stop, kind=kind, **fields))
 
-    ladder = currency.get("ladder", [])
     floor = currency.get("hide_below")
+    ladder = floored_ladder(currency.get("ladder", []), floor)
+
+    def rank(row: dict) -> int:
+        # Steps are named and ordered by level, so windows whose floors drop different steps
+        # still merge when the remaining steps agree.
+        return SHOW_LEVELS.index(row["tier"])
     quality = currency.get("quality_never_hide", True)
     always = currency.get("always_show", {"bases": list(CRAFTING_CURRENCY)})
     # The campaign never hides crafting materials by an explicit hide list.
@@ -808,9 +884,9 @@ def currency_rules(currency: dict, start: int, end: int | None, stackable_bases:
             add((-2, 0), "hide-quality-bases", {**protected, "BaseType": exact(hidden), "Rarity": "<= Rare"},
                 action="hide")
         for step, row in reversed(list(enumerate(ladder))):
-            add((-1, -step - 1), f"protected-quality-{step}", {"Rarity": "<= Rare"}, level=row["tier"],
+            add((-1, -rank(row) - 1), f"protected-quality-{row['tier']}", {"Rarity": "<= Rare"}, level=row["tier"],
                 price={**_price(row["at"], "min"), "only_bases": list(QUALITY_CURRENCY)})
-        add((-1, 0), "protected-quality", {"BaseType": exact(QUALITY_CURRENCY), "Rarity": "<= Rare"}, level="quiet")
+        add((-1, 1), "protected-quality", {"BaseType": exact(QUALITY_CURRENCY), "Rarity": "<= Rare"}, level="quiet")
     for group, (field, keyword) in enumerate((("bases", "BaseType"), ("classes", "Class"))):
         if names := always.get(field):
             match = {keyword: exact(names), "Rarity": "<= Rare"}
@@ -818,10 +894,12 @@ def currency_rules(currency: dict, start: int, end: int | None, stackable_bases:
                 for step, row in reversed(list(enumerate(ladder))):
                     worth = _price(row["at"], "min")
                     if field == "bases":
-                        add((group, -step - 1), f"protected-bases-{step}", {"Rarity": "<= Rare"}, level=row["tier"], price={**worth, "only_bases": names})
+                        add((group, -rank(row) - 1), f"protected-bases-{row['tier']}", {"Rarity": "<= Rare"},
+                            level=row["tier"], price={**worth, "only_bases": names})
                     else:
-                        add((group, -step - 1), f"protected-classes-{step}", match, level=row["tier"], price=worth)
-            add((group, 0), f"protected-{field}", match, level=always.get("level", "quiet"))
+                        add((group, -rank(row) - 1), f"protected-classes-{row['tier']}", match, level=row["tier"],
+                            price=worth)
+            add((group, 1), f"protected-{field}", match, level=always.get("level", "quiet"))
     for field, keyword in (("bases", "BaseType"), ("classes", "Class")):
         names = currency.get("hide", {}).get(field, [])
         if start == 1 and field == "classes":
@@ -837,7 +915,7 @@ def currency_rules(currency: dict, start: int, end: int | None, stackable_bases:
             add((3, 2), "base-quiet-below", {}, level="quiet", price={**below, "only_bases": stackable_bases})
         add((3, 3), "hide-below", {**protected, "Rarity": "<= Rare"}, action="hide", price=below)
     for step, row in reversed(list(enumerate(ladder))):
-        add((4, -step), f"worth-{step}", {"Rarity": "<= Rare"}, level=row["tier"], price=_price(row["at"], "min"))
+        add((4, -rank(row)), f"worth-{row['tier']}", {"Rarity": "<= Rare"}, level=row["tier"], price=_price(row["at"], "min"))
     for level in ("top", "detour", "on_the_way", "quiet"):
         add((5, 0), f"fixed-{level}", {"Rarity": "<= Rare"}, level=level, price={"fixed": level})
     add((6, 0), "economy-below-highlight", {"Rarity": "<= Rare"}, level="quiet",
@@ -1025,7 +1103,7 @@ def wanted_rules(entries: list[dict], resolve: Callable, catalogue: Callable = _
         for rank in (rarity,) if rarity else RARITIES:
             category = ("relics" if item_class in RELIC_CLASSES else "unique") if rank == "Unique" else _category(item_class)
             if selector == "currency":
-                category = "currency"
+                category = styles.item_category(item_class, name)
             rules.append(make_rule(f"wanted-{index}-{rank.lower()}", {**match, "Rarity": rank}, start, end, category=category,
                                    level="wanted", rarity=rank, kind="wanted", wanted=metadata, note=entry.get("note")))
     return rules
@@ -1264,11 +1342,12 @@ def unique_rules(effective: dict) -> tuple[list[dict], list[dict]]:
     for category, match in (("relics", {"Class": exact(RELIC_CLASSES)}), ("unique", {})):
         match = {**match, "Rarity": "Unique"}
         top.append(make_rule(f"unique-top-{category}", match, 1, None, category=category, level="top",
-                             price={"unique_tier": "top", "unique_base": True,
-                                    "floor": unique_floor(effective, category == "relics")}))
+                             rarity="Unique", price={"unique_tier": "top", "unique_base": True,
+                                                     "floor": unique_floor(effective, category == "relics")}))
         for start, end, floor in unique_floor_windows(effective, category == "relics"):
             detour.append(make_rule(f"unique-detour-{category}-{start}", match, start, end, category=category,
-                                    level="detour", price={"unique_tier": "detour", "unique_base": True, "floor": floor}))
+                                    level="detour", rarity="Unique",
+                                    price={"unique_tier": "detour", "unique_base": True, "floor": floor}))
         if category == "relics" and effective["relics"]:
             level = effective["relics"].get("levels", {}).get("Unique", "on_the_way")
             # The generic Unique floor must not promote a relic that misses its own floor.
@@ -1537,9 +1616,18 @@ def rules_for(effective: dict, resolve: Callable, catalogue=None, game=None) -> 
         make_rule("campaign-uncut-gems", {"Class": exact(UNCUT_GEM_CLASSES)}, 1, MAPS_AREA_LEVEL,
                   category="gems", level="detour"),
     ]
+    # Crafting materials by type: Sagas are Omens to the game, so they come before other Omens.
     materials = [] if campaign_settings is None else [
-        make_rule("campaign-materials", {"Class": exact(CRAFTING_MATERIAL_CLASSES), "Rarity": "<= Rare"},
-                  1, MAPS_AREA_LEVEL, level="on_the_way"),
+        make_rule(f"campaign-materials-{category}", {**match, "Rarity": "<= Rare"}, 1, MAPS_AREA_LEVEL,
+                  level="on_the_way", category=category)
+        for category, match in (
+            ("sagas", {"Class": exact(["Omen"]), "BaseType": ["Saga"]}),
+            ("ritual", {"Class": exact(["Omen"])}),
+            ("socketables", {"Class": exact([name for name in CRAFTING_MATERIAL_CLASSES
+                                             if name in styles.SOCKETABLE_CLASSES])}),
+            ("currency", {"Class": exact([name for name in CRAFTING_MATERIAL_CLASSES
+                                          if name not in styles.SOCKETABLE_CLASSES and name != "Omen"])}),
+        )
     ]
     weapon_highlights = campaign_weapon_rules(campaign_settings, game) if campaign_settings is not None else []
     unique_top, unique_detour = unique_rules(effective)
@@ -1583,9 +1671,8 @@ def rules_for(effective: dict, resolve: Callable, catalogue=None, game=None) -> 
                         MAPS_AREA_LEVEL, None, action="hide", kind="mapping_fallback")
               if effective.get("mapping", {}).get("other_gear", "hide") == "hide" else
               make_rule(f"mapping-other-gear-{rarity.lower()}", {"Class": exact(sorted(GEAR_CLASSES)), "Rarity": rarity},
-                        MAPS_AREA_LEVEL, None, level="quiet", kind="mapping_fallback",
-                        style={**styles.filter_style("currency", "quiet", rarity),
-                               "SetTextColor": styles.RARITY_COLOURS[rarity]}) for rarity in RARITIES[:-1])]
+                        MAPS_AREA_LEVEL, None, level="quiet", kind="mapping_fallback", category="wanted_gear",
+                        rarity=rarity) for rarity in RARITIES[:-1])]
     return always_show_rules(rules, always, game)
 
 

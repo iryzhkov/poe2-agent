@@ -728,8 +728,7 @@ def manager_routes(companion, write, read_body):
                 if action == "schema":
                     return JSONResponse({
                         "schemas": loot_policy_schema.export_schemas(), "defaults": loot_policy.default_shared_policy(),
-                        "signal": {"levels": loot_policy_styles.LEVELS, "categories": loot_policy_styles.CATEGORIES,
-                                   "rarities": loot_policy_styles.RARITY_COLOURS},
+                        "signal": loot_policy_styles.style_ladder(),
                         "presets": PRESETS, "baseFilters": desk.base_options,
                         "profileWaystoneOverrides": loot_policy.SETUP_PROFILE_WAYSTONE_OVERRIDES,
                     })

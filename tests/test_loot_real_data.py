@@ -117,7 +117,8 @@ def test_default_profile_probe(stash_repoe, tmp_path, ladder):
 
 
 def test_currency_floor_sides(store, ladder):
-    for area, floor in ((70, 0.05), (75, 1), (80, 3)):
+    # Just above the floor, a drop takes the NeverSink level of the ladder step under the floor.
+    for area, floor, above in ((70, 0.05, "on_the_way"), (75, 1, "notable"), (80, 3, "detour")):
         data = snapshot()
         names = ("Orb of Transmutation", "Orb of Augmentation")
         for name, value in zip(names, (floor * 0.99, floor * 1.01)):
@@ -129,7 +130,7 @@ def test_currency_floor_sides(store, ladder):
         built = compiler.build(plan)
         rows = compare_policy(plan, compiler, [_sample(FilterItem("Stackable Currency", name, area_level=area))
                                                for name in names], built=built)
-        assert [row["tier"] for row in rows] == ["quiet", "on_the_way"]
+        assert [row["tier"] for row in rows] == ["quiet", above]
         assert not any(row["disagreements"] for row in rows)
 
 
@@ -153,13 +154,14 @@ def test_missing_prices_retain_shown_tiers(stash_repoe, tmp_path, ladder, monkey
         result = evaluate(desk.store.load(plan["name"]), FilterItem(base["itemClass"], name, area_level=80))
         assert result["block"] is not None and result["shown"], (name, result)
         return result["style"]["SetFontSize"]
+    # A Chaos Orb at about 77 Exalted Orbs is in NeverSink's A tier, shown as wanted.
     assert font("Omen of Chance") == "45"
-    assert font("Chaos Orb") == "42"
+    assert font("Chaos Orb") == "44"
     del data["items"]["Omen of Chance"]
     del data["items"]["Chaos Orb"]
     refresh_profile(desk, plan, shared, PreviewTokens(), compiler_options=options)
     assert font("Omen of Chance") == "45"
-    assert font("Chaos Orb") == "42"
+    assert font("Chaos Orb") == "44"
     # Without a previous membership, omitted and zero-volume non-currency stackables stay quiet.
     # Socketables such as Soul Cores are always shown in maps, at least on the way.
     expected = {"Guatelitzi's Thesis": "34", "Omen of Chance": "26"}

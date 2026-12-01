@@ -1,0 +1,190 @@
+"""The colour language of generated rules: type by hue, value by intensity, valid Path of Exile 2 values."""
+
+import copy
+import json
+from pathlib import Path
+
+import pytest
+
+from poe2agent import loot_policy, loot_policy_styles as styles
+from poe2agent.filter_store import FilterStore, GameItems, Milestones, PlanCompiler, new_plan
+from poe2agent.filters import ACTIONS, Filter, FilterItem, evaluate
+from poe2agent.loot_policy_search import compare_policy
+from test_filters import ladder  # noqa: F401
+from test_loot_policy import _sample
+
+T15 = loot_policy.WAYSTONE_TIER_OFFSET + 15
+EXALTED_PER_DIVINE = 530
+# Exchange category and worth in Exalted Orbs, close to Runes of Aldur prices.
+PRICES = {
+    "Armourer's Scrap": ("Currency", 4), "Chaos Orb": ("Currency", 67), "Medved's Saga": ("Expedition", 31),
+    "Aldur's Saga": ("Expedition", 26000), "Omen of Light": ("Ritual", 3900), "Breach Splinter": ("Breach", 0.5),
+    "Distilled Isolation": ("Delirium", 2.5), "Gnawed Jawbone": ("Abyss", 12), "Iron Rune": ("Runes", 1),
+    "Orb of Augmentation": ("Currency", 0.19),
+}
+CLASSES = {"Medved's Saga": "Omen", "Aldur's Saga": "Omen", "Omen of Light": "Omen", "Iron Rune": "SoulCore"}
+CLASS_NAMES = {"StackableCurrency": "Stackable Currency", "Omen": "Omen", "SoulCore": "Augment"}
+
+
+@pytest.fixture
+def game(tmp_path: Path) -> GameItems:
+    repoe = tmp_path / "repoe"
+    repoe.mkdir()
+    bases = {name: {"name": name, "item_class": CLASSES.get(name, "StackableCurrency"), "drop_level": 1,
+                    "release_state": "released", "inventory_width": 1, "inventory_height": 1}
+             for name in [*PRICES, "Divine Orb"]}
+    (repoe / "base_items.json").write_text(json.dumps(bases))
+    (repoe / "item_classes.json").write_text(json.dumps({key: {"name": name} for key, name in CLASS_NAMES.items()}))
+    return GameItems(repoe)
+
+
+def snapshot() -> dict:
+    items = {name: {"name": name, "category": category, "exalted": value, "divine": value / EXALTED_PER_DIVINE,
+                    "volume": 1000} for name, (category, value) in PRICES.items()}
+    return {"league": "Fixture", "fetched": "2026-12-01T00:00:00Z", "items": items}
+
+
+def compiler_for(game, ladder, tmp_path, shared=None):  # noqa: F811
+    return PlanCompiler(FilterStore(tmp_path, game), ladder, lambda _: snapshot(),
+                        shared or loot_policy.default_shared_policy(), history_source=lambda *args, **kwargs: {},
+                        unique_source=lambda: [], stash_price_source=lambda *args: {})
+
+
+def item(game, name, area=T15) -> FilterItem:
+    return FilterItem(game.base(name)["itemClass"], name, area_level=area)
+
+
+def test_every_generated_style_is_valid_path_of_exile_2_syntax():
+    styles_seen = [styles.TOP_STYLE, *styles.style_ladder()["samples"].values()]
+    for category in styles.CATEGORIES:
+        for level in styles.LEVELS:
+            for rarity in styles.RARITY_COLOURS:
+                styles_seen.append(styles.filter_style(category, level, rarity))
+    for style in styles_seen:
+        assert not styles.style_problems(style), style
+        assert set(style) <= ACTIONS | {"DisableDropSound"}
+    for bad in ({"PlayEffect": "Gold"}, {"PlayEffect": "Red Short"}, {"MinimapIcon": "3 Red Star"},
+                {"MinimapIcon": "0 Gold Star"}, {"MinimapIcon": "0 Red Heart"}, {"SetTextColor": "256 0 0"},
+                {"SetBorderColor": "1 2"}, {"PlayAlertSound": "17 300"}, {"PlayAlertSound": "6 301"},
+                {"SetFontSize": "46"}, {"SetFontSize": "0"}, {"Minimal": ""}):
+        assert styles.style_problems(bad), bad
+
+
+def test_value_levels_look_different_and_only_route_levels_carry_markers():
+    shown = [level for level in styles.LEVELS if level != "hidden"]
+    for category, palette in styles.CATEGORIES.items():
+        if category == "quest":
+            continue
+        looks = [styles.filter_style(category, level) for level in shown]
+        assert len({json.dumps(look, sort_keys=True) for look in looks}) == len(shown), category
+        for level, look in zip(shown, looks):
+            route = level in ("detour", "valuable", "wanted", "top")
+            assert ("MinimapIcon" in look) == (route and ("colour" in palette or level == "top")), (category, level)
+            assert ("PlayAlertSound" in look) == (level != "quiet"), (category, level)
+    currency = {level: styles.filter_style("currency", level) for level in shown}
+    # Like NeverSink's currency tiers: the background grows stronger with value.
+    assert "SetBackgroundColor" not in currency["on_the_way"]
+    assert [currency[level]["SetBackgroundColor"] for level in ("notable", "detour", "valuable", "wanted")] == [
+        "250 180 172 255", "248 142 131 255", "245 105 90 255", "245 105 90 255"]
+    assert currency["wanted"]["SetTextColor"] == "255 255 255 255"
+    assert currency["valuable"]["SetTextColor"] == "0 0 0 255"
+    assert currency["top"] == styles.TOP_STYLE
+
+
+@pytest.mark.parametrize("item_class, name, category, expected", [
+    ("Omen", "Medved's Saga", "Expedition", "sagas"),
+    ("Omen", "Uhtred's Saga", None, "sagas"),
+    ("Omen", "Omen of Light", "Ritual", "ritual"),
+    ("Stackable Currency", "Distilled Isolation", None, "delirium"),
+    ("Stackable Currency", "Breach Splinter", None, "breach"),
+    ("Stackable Currency", "Gnawed Jawbone", None, "abyss"),
+    ("Stackable Currency", "Broken Circle Artifact", None, "expedition"),
+    ("Stackable Currency", "Simulacrum Splinter", None, "delirium"),
+    ("Stackable Currency", "Crescent Splinter", None, "fragments"),
+    ("Augment", "Iron Rune", None, "socketables"),
+    ("Stackable Currency", "Chaos Orb", "Currency", "currency"),
+    ("Stackable Currency", "Essence of Ice", "Essences", "currency"),
+])
+def test_item_types(item_class, name, category, expected):
+    assert styles.item_category(item_class, name, category) == expected
+
+
+def test_compiled_filter_shows_type_by_hue_and_value_by_intensity(game, ladder, tmp_path):  # noqa: F811
+    compiler = compiler_for(game, ladder, tmp_path)
+    plan = new_plan("Colours", "storm-caster")
+    built = compiler.build(plan)
+    compiled = built[0]
+    report = compiler.compile_built(plan, built)
+    assert not report["errors"]
+    expected = {
+        # NeverSink's cutoffs: notable (D) at 0.2, detour (C) 1.5, valuable (B) 6 and wanted (A) 40
+        # Exalted Orbs, top at a Divine Orb. The T15 floor of 2 Exalted Orbs hides cheaper drops.
+        "Armourer's Scrap": ("currency", "detour"), "Medved's Saga": ("sagas", "valuable"),
+        "Chaos Orb": ("currency", "wanted"), "Distilled Isolation": ("delirium", "detour"),
+        "Gnawed Jawbone": ("abyss", "valuable"), "Aldur's Saga": (None, "top"), "Omen of Light": (None, "top"),
+    }
+    for name, (category, level) in expected.items():
+        result = evaluate(compiled, item(game, name))
+        assert result["shown"], name
+        want = styles.TOP_STYLE if level == "top" else styles.filter_style(category, level)
+        assert result["style"] == want, name
+    # A Saga no longer looks like currency of the same worth.
+    saga = evaluate(compiled, item(game, "Medved's Saga"))["style"]
+    orb = styles.filter_style("currency", "valuable")
+    assert saga["SetBackgroundColor"] != orb["SetBackgroundColor"] and saga["MinimapIcon"] != orb["MinimapIcon"]
+    # The Saga is worth more than the Scrap, so it is louder as well as differently coloured.
+    scrap = evaluate(compiled, item(game, "Armourer's Scrap"))["style"]
+    assert saga["PlayAlertSound"] != scrap["PlayAlertSound"]
+    # Below the T15 floor of 2 Exalted Orbs stackable currency is barely shown.
+    assert evaluate(compiled, item(game, "Breach Splinter"))["style"]["SetFontSize"] == "26"
+    # At Waystone Tier 6 the floor is 0.05 Exalted Orbs and the same splinter is notable.
+    splinter = evaluate(compiled, item(game, "Breach Splinter", loot_policy.WAYSTONE_TIER_OFFSET + 6))
+    assert splinter["style"] == styles.filter_style("breach", "notable")
+    # Socketables stay at least on the way in maps.
+    assert evaluate(compiled, item(game, "Iron Rune"))["shown"]
+    for block in Filter.parse(compiled.render()).blocks:
+        if (block.comment or "").startswith("poe2-agent rule:"):
+            style = {keyword: " ".join(values) for keyword, values in block.style().items()}
+            assert not styles.style_problems(style), (block.comment, style)
+    samples = [_sample(item(game, name)) for name in PRICES]
+    rows = compare_policy(plan, compiler, samples)
+    assert not [row for row in rows if "filter" in row["disagreements"]], rows
+
+
+def test_campaign_sagas_and_omens_have_their_own_colours(game, ladder, tmp_path):  # noqa: F811
+    rules = loot_policy.rules_for(loot_policy.effective_policy(loot_policy.storm_caster_policy(),
+                                                               loot_policy.default_shared_policy()),
+                                  Milestones(ladder).level, catalogue=lambda: [], game=game)
+    materials = {rule["name"]: rule for rule in rules if rule["name"].startswith("policy-campaign-materials-")}
+    assert list(materials) == [f"policy-campaign-materials-{name}" for name in
+                               ("sagas", "ritual", "socketables", "currency")]
+    decisions = loot_policy.decision_blocks(list(materials.values()))
+    saga = loot_policy.policy_decision(decisions, FilterItem("Omen", "Medved's Saga", area_level=30))
+    omen = loot_policy.policy_decision(decisions, FilterItem("Omen", "Omen of Light", area_level=30))
+    assert saga["category"] == "sagas" and omen["category"] == "ritual"
+    assert saga["style"] != omen["style"]
+
+
+def test_old_default_ladders_migrate_to_the_value_levels():
+    def legacy(steps):
+        return loot_policy._legacy_ladder(steps)
+
+    saved = {"campaign": {"currency": legacy((0, 0.05))}, "mapping": {"bands": [
+        {"from": 5, "to": 11, "overrides": {"currency": legacy((0.05, 0.15))}},
+        {"from": 11, "to": 15, "overrides": {"currency": legacy((1, 2))}},
+        {"from": 15, "to": 16, "overrides": {"currency": legacy((2, 3))}},
+        {"from": 16, "overrides": {"currency": legacy((3, 5))}},
+    ]}}
+    changed = copy.deepcopy(saved)
+    changed["mapping"]["bands"][2]["overrides"]["currency"] = legacy((2, 4))
+    defaults = loot_policy.default_shared_policy()
+    migrated = loot_policy.migrate_settings(copy.deepcopy(saved))
+    assert migrated["campaign"]["currency"] == defaults["campaign"]["currency"]
+    assert migrated["mapping"]["bands"] == defaults["mapping"]["bands"]
+    kept = loot_policy.migrate_settings(copy.deepcopy(changed))
+    assert kept["mapping"]["bands"] == changed["mapping"]["bands"]
+    assert [row["tier"] for row in defaults["campaign"]["currency"]["ladder"]] == [
+        "on_the_way", "notable", "detour", "valuable", "wanted"]
+    # Bands keep the ladder and only raise the hide floor.
+    assert defaults["mapping"]["bands"][2]["overrides"] == {"currency": {"hide_below": {"value": 2, "unit": "exalted"}}}
+    loot_policy.validate_shared_policy(loot_policy.merge_shared(defaults, migrated))

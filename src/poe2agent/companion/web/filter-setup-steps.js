@@ -553,7 +553,9 @@ function mappingSetupPreset(defaults, tier, preset) {
   const currency = mappingSetupSettings(defaults, band ?? { overrides: {} }).currency;
   const floor = currency.hide_below ?? { value: 0, unit: "exalted" };
   if (preset === "all") return { ...floor, value: 0 };
-  if (preset === "strict") return currency.ladder?.at(-1)?.at ?? { ...floor, value: Math.max(1, floor.value) };
+  // The strict floor is the detour step, the second step of the old two-step ladders.
+  const detour = currency.ladder?.find(row => row.tier === "detour") ?? currency.ladder?.at(-1);
+  if (preset === "strict") return detour?.at ?? { ...floor, value: Math.max(1, floor.value) };
   return floor;
 }
 
@@ -679,7 +681,7 @@ function setupMappingMarkup(wizard, editor) {
   </div>`;
 }
 
-const mappingLevels = ["quiet", "on_the_way", "detour", "wanted", "top"];
+const mappingLevels = ["quiet", "on_the_way", "notable", "detour", "valuable", "wanted", "top"];
 const mappingRarities = ["Normal", "Magic", "Rare", "Unique"];
 const mappingJewelleryClasses = ["Rings", "Amulets", "Belts"];
 const mappingAlwaysShow = [

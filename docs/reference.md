@@ -601,7 +601,7 @@ Unique display tiers start at on-the-way.
 | `campaign.defence` | Base Armour, Base Evasion, Base Energy Shield | Exclusive `from`/`to` windows. A mix is written in Armour, Evasion, Energy Shield order |
 | `campaign.rares`, `crafting` | Other Rare items, Quality and Sockets for salvage | `show`, `minimal` or `hide` in the configured windows |
 | `campaign.levels` | Display tier by group | Weapon, off-hand and defence matches default to `detour` |
-| `currency.ladder`, `hide_below` | Worth ladder and hide floor | Ascending `{at: {value, unit}, tier}` steps. Values increase within each currency unit and the highest matching tier wins. Below the floor, stackable bases show at `quiet` and a live observation can hide other drops |
+| `currency.ladder`, `hide_below` | Worth ladder and hide floor | Ascending `{at: {value, unit}, tier}` steps. Values increase within each currency unit and the highest matching tier wins. The shipped ladder follows NeverSink's economy tiers E to A: `on_the_way` from 0, `notable` (D) from 0.2, `detour` (C) from 1.5, `valuable` (B) from 6 and `wanted` (A) from 40 Exalted Orbs; a Divine Orb's worth is `top` (S). NeverSink and FilterBlade publish per-item tier lists rather than price cutoffs, so these cutoffs are derived from FilterBlade's Path of Exile 2 economy tiers and prices for Runes of Aldur (filter 0.10.4a.2026.335). Above a hide floor, the highest step at or below the floor starts at the floor and lower steps drop out, so each band only raises `hide_below` (T1-4 0, T5-10 0.05, T11-14 1, T15 2, T16 3 Exalted Orbs) and keeps NeverSink's levels above it. The ladder prices every exchange item alike: currency, Omens, Sagas, emotions, splinters, catalysts, bones, runes and fragments. Saved settings that still hold the earlier two-step default ladders read as the current defaults |
 | `currency.always_show`, `hide` | Always show, explicitly hide | Each accepts `bases` and `classes`. `always_show` also accepts a `level` and defaults to Exalted Orb tiers and Vaal Orbs, plus Whetstones and Scraps when `quality_never_hide` is off |
 | `currency.quality_never_hide` | Quality currency | On by default. Blacksmith's Whetstone, Armourer's Scrap, Glassblower's Bauble, Arcanist's Etcher and Gemcutter's Prism are priced through the worth ladder, are never pinned by `always_show` bases or classes, and show at `quiet` instead of hiding below the floor. Their own rules come before other currency rules: an explicit `hide.bases` entry still hides them in maps (except a reading worth a Divine Orb or more, which shows at `top` like any other item), while class-wide `hide` and `always_show` entries do not apply to them. Names compare without regard to case. Off restores the earlier behaviour |
 | `confidence.min_volume`, `min_listings`, `history_hours` | Price confidence | 1 estimated traded item, stash listings 10, history 48 hours |
@@ -623,34 +623,57 @@ Unique display tiers start at on-the-way.
 | `reroll_bases` | Reroll bases, Item Level | Boots with Item Level 65+ start at `on_the_way`, or `detour` for Rare. From Waystone Tier 16 only Item Level 82+ qualifies, at `detour` or `wanted` for Rare |
 | `crafting_bases` | Crafting bases, Item Level | From the first Area Level where Item Level 82 can drop, show uncorrupted Normal and Magic selected bases at `detour`. `add` and `remove` adjust the computed list. `from` and `to` can select a campaign window |
 
-Appropriate Normal drops use the game's light text, Magic uses blue, Rare uses yellow and
-Unique uses orange-brown. The category border separates items that share a text colour. The
-palette and tier actions are exported as data in `loot_policy_styles`.
+Generated rules follow the colour language of NeverSink's Path of Exile 2 filter: the hue tells
+the type of item and the intensity tells its worth. The display levels match NeverSink's
+currency tiers S to E. Plain types (currency, Omens, Sagas, fragments and so on) are coloured
+through the background. Gear, and any item with a Magic, Rare or Unique rarity, keeps the
+game's rarity colour as text (Normal light grey, Magic blue, Rare yellow, Unique orange-brown)
+and shows its type through the border and a dark background. The palette and level actions are
+exported as data in `loot_policy_styles`, and every generated value is one that the Path of
+Exile 2 filter documentation lists, because the game refuses a whole filter for one invalid
+line.
 
-| Tier | Display label | Font | Icon | Beam | Built-in sound and volume |
-| --- | --- | ---: | --- | --- | --- |
-| `hidden` | Hidden | | | | |
-| `quiet` | Barely shown | 26 | | | none |
-| `on_the_way` | Pick up if on the way | 34 | white, size 2 | | 3 at 60 |
-| `detour` | Go out of the way | 42 | yellow, size 2 | yellow | 2 at 180 |
-| `wanted` | Go out of the way for a wanted item | 44 | purple, size 1 | purple | 5 at 240 |
-| `top` | Top | 45 | red, size 0 | red | 6 at 300 |
+| Level | NeverSink tier | Display label | Font | Text and background of a plain type | Beam and minimap icon | Sound and volume |
+| --- | --- | --- | ---: | --- | --- | --- |
+| `hidden` | | Hidden | | | | |
+| `quiet` | | Barely shown | 26 | type colour, no background | none | none |
+| `on_the_way` | E | Pick up if on the way | 34 | type colour and border, no background | none | 3 at 60 |
+| `notable` | D | Worth a look | 38 | black on a pale shade, type border | none | 2 at 120 |
+| `detour` | C | Go out of the way | 42 | black on a light shade | type colour, size 1 | 2 at 180 |
+| `valuable` | B | Valuable: go out of the way | 42 | black on the full colour | type colour, size 1 | 2 at 220 |
+| `wanted` | A | Go out of the way for a wanted item | 44 | white on the full colour, white border | type colour, size 0 | 5 at 240 |
+| `top` | S | Top | 45 | red on white, red border (gear: rarity colour on dark red) | red beam, red star, size 0 | 6 at 300 |
 
-| Category | Shape |
-| --- | --- |
-| Stackable Currency and Gold | Circle |
-| Uniques | Star |
-| Gems | Triangle |
-| Waystones and Trial of the Sekhemas Relics | Square, with separate accents. Waystones do not drop in the Trial |
-| Tablets | Diamond |
-| Fragments and Splinters | Hexagon |
-| Wanted gear | Kite |
-| Crafting bases | Pentagon |
-| High-tier and Exceptional equipment | UpsideDownHouse |
-| Jewels | Moon |
-| Flasks and Charms | Raindrop |
-| Quest items | Cross |
-| Salvage | Border accent and no minimap icon |
+Only `detour` and higher carry a beam and a minimap icon, because those drops are worth changing
+the route for. Lower levels stay readable on the ground without pulling the route.
+
+| Type | Text | Background | Beam and icon |
+| --- | --- | --- | --- |
+| Currency (also Essences and Gold) | 240 207 132 | 245 105 90 | Yellow Circle |
+| Sagas (Expedition logbooks of Runes of Aldur, Omens to the game) | 130 205 255 | 60 145 255 | Blue Cross |
+| Omens (Ritual) | 255 125 125 | 225 60 75 | Orange Moon |
+| Delirium (distilled emotions, Simulacrum) | 225 225 240 | 160 160 195 | Grey Raindrop |
+| Breach (splinters, catalysts, wombgifts) | 195 145 255 | 165 85 255 | Purple Kite |
+| Expedition (artifacts, coinage, logbooks) | 230 190 130 | 205 140 65 | Brown Kite |
+| Abyss (bones) | 140 235 140 | 80 195 100 | Green Moon |
+| Fragments and splinters | 240 130 255 | 220 0 255 | Pink Hexagon |
+| Runes, Soul Cores and Idols | 110 230 210 | 45 190 170 | Cyan Hexagon |
+| Gems | 20 240 240 | 20 190 225 | Cyan Triangle |
+| Uniques | 175 96 37 | 188 96 37 | Brown Star |
+| Trial of the Sekhemas Relics | 210 188 237 | 165 115 230 | Purple Square |
+| Waystones | 200 200 200 | 215 215 215, black text when wanted | White Square |
+| Tablets | 255 145 60 | 240 125 40 | Orange Diamond |
+| Jewels | 100 150 255 | 90 125 255 | Blue Diamond |
+| Flasks and Charms | 225 75 135 | 220 80 150 | Pink Raindrop |
+| Wanted gear | rarity colour, border 0 200 150 | 0 70 55 | Green Kite |
+| Crafting and chance bases | rarity colour, border 145 215 40 | 45 70 0 | Yellow Pentagon |
+| High-tier and Exceptional gear | rarity colour, border 255 50 180 | 80 0 55 | Pink UpsideDownHouse |
+| Salvage | rarity colour, border 105 135 100 | 30 40 30 | none |
+| Quest items | 74 230 58, game border and background | | Green Pentagon |
+
+A priced worth rule selects bases of many types at once, so the compiler writes one block per
+type, each with that type's colours at the rule's level. The type comes from the item class,
+the base name and the poe.ninja exchange category.
 
 The exchange snapshot's `volume` is poe.ninja's `volumePrimaryValue`, measured in the primary
 reference currency. Confidence divides this turnover by the item price in the same currency

@@ -1528,6 +1528,7 @@ class PlanCompiler:
         if self.track_prices and priced_rules:
             self.price_check = self._price_check(plan, base, shared, generated, custom, snapshots)
         policy_snapshot, custom_snapshot = snapshots
+        base_classes = {base["name"]: base["itemClass"] for base in self.store.game.bases} if generated else {}
         for entry in ranges:
             if entry["rule"].get("price"):
                 priced = self._priced(entry["rule"], policy_snapshot if entry["rule"].get("generated") else custom_snapshot)
@@ -1535,7 +1536,7 @@ class PlanCompiler:
                     continue
                 entry = {**entry, "rule": priced}
             rule = entry["rule"]
-            expanded = [rule]
+            expanded = self._by_type(rule, base_classes)
             if "chance" in rule.get("price", {}):
                 by_level: dict[int, list[str]] = {}
                 for name in rule["match"]["BaseType"]["values"]:
@@ -1567,6 +1568,28 @@ class PlanCompiler:
         self.policy_block_count = len(blocks)
         compiled = Filter(blocks=blocks + base_blocks, trailer=trailer)
         return compiled, ranges, base_info
+
+    def _by_type(self, rule: dict[str, Any], base_classes: dict[str, str]) -> list[dict[str, Any]]:
+        """Split a priced currency rule by the palette type of each base it selected.
+
+        A worth rule selects Omens, Sagas, splinters, emotions and runes alike. Each type keeps
+        the rule's display level but takes its own colours, so the type shows at a glance.
+        """
+        names = (rule.get("match") or {}).get("BaseType")
+        if (not rule.get("generated") or not rule.get("price") or rule.get("category") != "currency"
+                or rule.get("action") == "hide" or not isinstance(names, dict)):
+            return [rule]
+        groups: dict[str, list[str]] = {}
+        for name in names["values"]:
+            reading = self.policy_prices.get(name, {})
+            category = loot_policy_styles.item_category(base_classes.get(name), name, reading.get("category"))
+            groups.setdefault(category, []).append(name)
+        if list(groups) == ["currency"]:
+            return [rule]
+        # loot_policy.rule_style gives the policy simulation the same per-type style.
+        return [{**rule, "category": category, "match": {**rule["match"], "BaseType": loot_policy.exact(selected)},
+                 "style": loot_policy_styles.filter_style(category, rule["tier"], rule.get("rarity", "Normal"))}
+                for category, selected in sorted(groups.items())]
 
     def _known_names_only(self, block: Block) -> Block | None:
         """Drop exact BaseType and Class values the game data does not know.
@@ -1636,10 +1659,7 @@ class PlanCompiler:
 
             effective = loot_policy.effective_policy(plan["policy"], self._compiled_shared or {})
             report["generatedRuleCount"] = sum(bool(entry["rule"].get("generated")) for entry in ranges)
-            report["styleLadder"] = {
-                "levels": loot_policy_styles.LEVELS, "categories": loot_policy_styles.CATEGORIES,
-                "rarities": loot_policy_styles.RARITY_COLOURS,
-            }
+            report["styleLadder"] = loot_policy_styles.style_ladder()
             report["wantedEntries"] = self._resolved_entries(
                 effective["wanted"], (rule["wanted"] for entry in ranges
                                       if "wanted" in (rule := entry["rule"])), "resolved", report["warnings"], "wanted"

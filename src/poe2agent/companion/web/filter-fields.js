@@ -141,15 +141,9 @@ function filterWorthInputs(schema, value, path, context, label) {
 
 function filterTierSample(tier, signal, unit) {
   const appearance = signal.levels[tier];
-  const currency = signal.categories?.currency || {};
   if (!appearance || tier === "hidden") return '<small class="fm-tier-hidden">Hidden</small>';
-  const style = {
-    SetFontSize: appearance.font,
-    SetTextColor: currency.text,
-    SetBorderColor: currency.border,
-    MinimapIcon: appearance.colour && currency.shape ? [appearance.size, appearance.colour, currency.shape].join(" ") : "",
-    PlayEffect: appearance.beam,
-  };
+  // The server sends the generated currency style for each level.
+  const style = signal.samples?.[tier] || { SetFontSize: appearance.font };
   const name = (filterUnitLabels[unit] || "Exalted Orbs").slice(0, -1);
   return filterDrop(name, { visibility: "Show", tier, style }, signal, false);
 }

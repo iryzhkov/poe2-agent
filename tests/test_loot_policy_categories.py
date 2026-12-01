@@ -95,11 +95,11 @@ def test_quality_currency_is_quiet_below_the_hide_floor(game):
 
 def test_quality_currency_follows_the_worth_ladder(game):
     item = FilterItem("Stackable Currency", "Blacksmith's Whetstone", area_level=T16)
-    assert tier(decide(shared(), game, item, {"exalted": 3, "source": "live"})) == "on_the_way"
-    assert tier(decide(shared(), game, item, {"exalted": 6, "source": "live"})) == "detour"
+    assert tier(decide(shared(), game, item, {"exalted": 3, "source": "live"})) == "detour"
+    assert tier(decide(shared(), game, item, {"exalted": 6, "source": "live"})) == "valuable"
     # An always_show level no longer pins quality currency.
     pinned = shared(mapping={"currency": {"always_show": {"bases": ["Blacksmith's Whetstone"], "level": "top"}}})
-    assert tier(decide(pinned, game, item, {"exalted": 3, "source": "live"})) == "on_the_way"
+    assert tier(decide(pinned, game, item, {"exalted": 3, "source": "live"})) == "detour"
 
 
 def test_quality_currency_switch_restores_previous_behaviour(game):
@@ -119,7 +119,7 @@ def test_class_wide_always_show_does_not_pin_quality_currency(game):
     pinned = shared(mapping={"currency": {"always_show": {"classes": ["Stackable Currency"], "level": "top"}}})
     whetstone = FilterItem("Stackable Currency", "Blacksmith's Whetstone", area_level=T16)
     assert tier(decide(pinned, game, whetstone, {"exalted": 0.5, "source": "live"})) == "quiet"
-    assert tier(decide(pinned, game, whetstone, {"exalted": 3, "source": "live"})) == "on_the_way"
+    assert tier(decide(pinned, game, whetstone, {"exalted": 3, "source": "live"})) == "detour"
     other = FilterItem("Stackable Currency", "Orb of Transmutation", area_level=T16)
     assert tier(decide(pinned, game, other, {"exalted": 0.5, "source": "live"})) == "top"
     hidden = shared(mapping={"currency": {"always_show": {"classes": ["Stackable Currency"], "level": "top"},
@@ -130,7 +130,7 @@ def test_class_wide_always_show_does_not_pin_quality_currency(game):
 def test_quality_currency_settings_ignore_case(game):
     whetstone = FilterItem("Stackable Currency", "Blacksmith's Whetstone", area_level=T16)
     pinned = shared(mapping={"currency": {"always_show": {"bases": ["blacksmith's whetstone"], "level": "top"}}})
-    assert tier(decide(pinned, game, whetstone, {"exalted": 3, "source": "live"})) == "on_the_way"
+    assert tier(decide(pinned, game, whetstone, {"exalted": 3, "source": "live"})) == "detour"
     hidden = shared(mapping={"currency": {"hide": {"bases": ["BLACKSMITH'S WHETSTONE"]}}})
     assert tier(decide(hidden, game, whetstone, {"exalted": 0.5, "source": "live"})) == "hidden"
 
@@ -147,7 +147,8 @@ def test_compiled_filter_agrees_with_policy_for_quality_currency(game, ladder, t
     samples = [_sample(FilterItem("Stackable Currency", name, area_level=T16), value, "Currency")
                for name, value in (("Blacksmith's Whetstone", 6), ("Glassblower's Bauble", 0.5))]
     rows = compare_policy(new_plan("Maps", "storm-caster"), compiler, samples)
-    assert [row["tier"] for row in rows] == ["detour", "quiet"]
+    # NeverSink's B tier starts at 6 Exalted Orbs.
+    assert [row["tier"] for row in rows] == ["valuable", "quiet"]
     assert all(not row["disagreements"] for row in rows), rows
     assert [row["filter"]["style"]["SetFontSize"] for row in rows] == ["42", "26"]
 
@@ -217,7 +218,7 @@ def test_price_floors_do_not_hide_always_shown_categories(game):
 
 def test_always_show_keeps_higher_tiers_and_explicit_choices(game):
     rune = FilterItem("Augment", "Iron Rune", area_level=T16)
-    assert tier(decide(shared(), game, rune, {"exalted": 6, "source": "live"})) == "detour"
+    assert tier(decide(shared(), game, rune, {"exalted": 6, "source": "live"})) == "valuable"
     jewel = FilterItem("Jewels", "Emerald", rarity="Rare", area_level=T16)
     assert tier(decide(shared(), game, jewel)) == "detour"
     # A disabled jewel highlight falls back to the hidden gear rule, which always-show lifts.

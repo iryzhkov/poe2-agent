@@ -382,8 +382,9 @@ def test_default_mapping_rules_match_main_golden():
     mapping = loot_policy.effective_policy({"overrides": {"mapping": {}}}, shared)["mapping"]
     rules = loot_policy.mapping_rules(mapping, [])
     rendered = Filter(blocks=[block for _, block in loot_policy.decision_blocks(rules)]).render()
-    # Rendered on main at bbf1ec2 using the same shipped policy.
-    assert sha256(rendered.encode()).hexdigest() == "3c622ba262d26b4ec87119df01a0ddf5d8b5d6b405c9e407f40163554dcf5c25"
+    # Rendered with the NeverSink-like colour language from the same shipped policy. The rules
+    # themselves are unchanged from main at bbf1ec2; only their styles differ.
+    assert sha256(rendered.encode()).hexdigest() == "33f4984277526eccd42f95f7ff0e7925c111c3f99492131e6dae536f08b2df93"
 
 
 def test_untouched_mapping_setup_keeps_compiled_filter_bytes(desk):

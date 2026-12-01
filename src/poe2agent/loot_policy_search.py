@@ -432,10 +432,15 @@ def compare_policy(plan: dict, compiler: PlanCompiler, samples: Iterable[PolicyS
         visibility = "Show" if expected["action"] == "minimal" else expected["action"].capitalize()
         disagreements = ["mapping-keep"] if keep_conflict else []
         custom_override = actual_name in custom
+        reading = compiler.reading_for(expected["price"], item.base_type) if expected.get("price") else {}
+        # The compiler reads each base's class from the game data, so the comparison does too.
+        base = compiler.store.game.base(item.base_type)
+        expected_style = policy.rule_style(expected, base["itemClass"] if base else item.item_class, item.base_type,
+                                           reading.get("category"))
         if not custom_override and (
             actual is None or actual["verdict"] != expected["verdict"] or actual["tier"] != expected["tier"]
             or simulation["visibility"] != visibility
-            or any(simulation["style"].get(key) != value for key, value in expected["style"].items())
+            or any(simulation["style"].get(key) != value for key, value in expected_style.items())
         ):
             disagreements.append("filter")
         # For mapping items, the keep cards compare rolled rewards with filter visibility.

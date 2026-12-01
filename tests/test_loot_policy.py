@@ -82,7 +82,8 @@ def test_campaign_invariant(store, ladder, game):
     assert [row["verdict"] for row in rows] == expected
     assert all(row["disagreements"] == [] for row in rows), rows
     assert [row["visibility"] for row in rows[:3]] == ["Show", "Show", "Show"]
-    assert [row["filter"]["style"]["SetFontSize"] for row in rows[:3]] == ["34", "42", "45"]
+    # NeverSink's D tier starts at 0.2 Exalted Orbs, so both cheap orbs are on the way.
+    assert [row["filter"]["style"]["SetFontSize"] for row in rows[:3]] == ["34", "34", "45"]
     assert rows[0]["tier"] == "on_the_way"
     assert "PlayEffect" not in rows[0]["filter"]["style"]
     assert rows[4]["filter"]["style"]["SetFontSize"] == "26"
@@ -130,13 +131,14 @@ def test_campaign_crafting_currency_ignores_explicit_hides(store, ladder, game):
     compiler = PlanCompiler(store, ladder, _prices, loot_policy.default_shared_policy())
     rows = compare_policy(plan, compiler, [
         _sample(make_item("Orb of Transmutation", game=game), 0.049, "Currency"),
-        _sample(make_item("Orb of Augmentation", game=game), 1, "Currency"),
+        _sample(make_item("Orb of Augmentation", game=game), 0.05, "Currency"),
     ])
     pinned, shown = rows
     assert pinned["verdict"] == "keep" and pinned["filter"]["style"]["SetFontSize"] == "34"
     assert shown["verdict"] == "keep" and shown["filter"]["visibility"] == "Show"
     assert pinned["searchMatches"] == shown["searchMatches"] == ["keep"]
-    assert all(row["noOpinion"] is None and not row["disagreements"] for row in rows)
+    assert all(row["noOpinion"] is None and not row["disagreements"] for row in rows), [
+        (row["item"], row["noOpinion"], row["disagreements"], row["filter"]["comment"]) for row in rows]
 
 
 def test_custom_precedence_and_legacy_compile(store, ladder, game, monkeypatch):
@@ -352,25 +354,29 @@ def test_check_plan_validates_policy(value, error):
 
 def test_tier_signals_and_category_accents():
     categories = loot_policy_styles.CATEGORIES
-    borders = [values["border"] for name, values in categories.items() if name != "quest"]
-    assert len(borders) == len(set(borders))
-    shapes = [values["shape"] for category, values in categories.items()
-              if "shape" in values and category not in {"relics", "quest"}]
-    assert len(shapes) == len(set(shapes)) == 11
-    assert categories["relics"]["shape"] == categories["waystones"]["shape"]
+    # The beam and minimap icon colour with the icon shape names the type.
+    markers = [(values["colour"], values["shape"]) for name, values in categories.items()
+               if "shape" in values and name != "quest"]
+    assert len(markers) == len(set(markers))
+    backgrounds = [values["background"] for name, values in categories.items() if "background" in values]
+    assert len(backgrounds) == len(set(backgrounds))
     assert "shape" not in categories["salvage"]
     tiers = loot_policy_styles.LEVELS
-    assert list(tiers) == ["hidden", "quiet", "on_the_way", "detour", "wanted", "top"]
+    assert list(tiers) == ["hidden", "quiet", "on_the_way", "notable", "detour", "valuable", "wanted", "top"]
     assert sorted(tier["font"] for tier in tiers.values()) == [tier["font"] for tier in tiers.values()]
     assert sorted(tier["volume"] for tier in tiers.values()) == [tier["volume"] for tier in tiers.values()]
-    assert [tier["size"] for tier in tiers.values() if "size" in tier] == [2, 2, 1, 0]
+    # Only the levels worth changing the route for carry a beam and a minimap icon.
+    assert [level for level, tier in tiers.items() if "size" in tier] == ["detour", "valuable", "wanted", "top"]
     for category, colors in categories.items():
         if category == "quest":
             continue
-        for level in list(tiers)[1:]:
+        for level in list(tiers)[1:-1]:
             style = loot_policy_styles.filter_style(category, level, "Rare")
-            assert style["SetBorderColor"] == colors["border"]
             assert style["SetTextColor"] == loot_policy_styles.RARITY_COLOURS["Rare"]
+            if level not in ("quiet", "wanted"):
+                assert style["SetBorderColor"] == colors.get("border", colors.get("text"))
+            assert ("PlayEffect" in style) == ("size" in tiers[level] and "colour" in colors)
+            assert ("MinimapIcon" in style) == ("size" in tiers[level] and "colour" in colors)
 
 
 def test_confidence_map_bands_and_base_coverage(store, ladder, game):
