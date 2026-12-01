@@ -9,7 +9,7 @@ from poe2agent.filter_store import Milestones, PlanCompiler, FilterStore, GameIt
 from poe2agent.loot_policy_samples import generated_samples
 from poe2agent.companion.filter_preview import _sample
 from poe2agent.loot_policy_search import compare_policy
-from poe2agent.filters import Filter, FilterItem, evaluate
+from poe2agent.filters import Filter, FilterItem, evaluate, validate
 from test_filters import game, ladder, store  # noqa: F401
 
 
@@ -72,6 +72,12 @@ def test_default_profile_probe(stash_repoe, tmp_path, ladder):
                             stash_price_source=lambda *args: {})
     plan = new_plan("Real data probe", "storm-caster")
     built = compiler.build(plan)
+    # The game refuses a filter whose Class line names a class that does not exist. The fixture
+    # game data is partial, so the check uses every item class name from a full RePoE export.
+    class_names = set(json.loads((Path(__file__).parent / "fixtures/item_class_names.json").read_text()))
+    unknown_classes = [problem for problem in validate(built[0], None, class_names)
+                       if problem["message"].startswith("Class ")]
+    assert not unknown_classes, unknown_classes
     for name in ("Guatelitzi\'s Thesis", "Omen of Chance"):
         base = game.base(name)
         assert base is not None, name

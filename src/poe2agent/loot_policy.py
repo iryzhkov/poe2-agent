@@ -72,7 +72,10 @@ SETUP_PROFILE_WAYSTONE_OVERRIDES = False
 PRICE_CONFIDENCE = {"min_volume": 1, "min_listings": 10, "history_hours": 48}
 UNIQUE_DETOUR = {"value": 1, "unit": "exalted"}
 EXTRA_SECTIONS = {"jewels", "unidentified", "gems", "gold", "flasks_and_charms", "chance_bases", "crafting_bases"}
-RELIC_CLASSES = ("Relics", "Sanctum Relics")
+# Item class names as the game spells them. The game refuses to load a filter whose
+# Class line names a class that does not exist. "Sanctum Relics" broke a filter this way;
+# Sekhema relics are all "Relics", so only that class is named.
+RELIC_CLASSES = ("Relics",)
 JEWELLERY_CLASSES = ("Amulets", "Rings", "Belts")
 BREACH_RINGS = ("Breach Ring", "Refined Breach Ring", "Mnemonic Ring")
 JEWELLERY_COUNTS = {"on_the_way": 1, "detour": 2, "wanted": 3}
@@ -744,7 +747,7 @@ def top_worth_rules(start: int, end: int | None) -> list[dict]:
         ("gems", {"Class": ["Gem"]}),
         ("waystones", {"Class": exact(["Waystones"])}),
         ("tablets", {"Class": ["Tablet"]}),
-        ("fragments", {"Class": ["Fragment", "Splinter", "Logbook"]}),
+        ("fragments", {"Class": ["Fragment", "Logbook"]}),
         ("jewels", {"Class": ["Jewel"]}),
         ("flasks_and_charms", {"Class": ["Flask", "Charm"]}),
         ("currency", {}),
