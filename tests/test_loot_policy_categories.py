@@ -67,6 +67,21 @@ def tier(decision) -> str | None:
     return None if decision is None else decision["tier"]
 
 
+def test_small_gold_can_be_hidden_in_maps(game):
+    def gold(stack, area, settings):
+        item = FilterItem("Stackable Currency", "Gold", stack_size=stack, area_level=area)
+        return tier(decide(shared(gold=settings), game, item, {"fixed": True}))
+
+    default = {"large_stack": 500, "quiet_from": "waystone:11"}
+    assert gold(100, T16, default) == "quiet"
+    hiding = {**default, "hide_small_from": "waystone:11"}
+    assert gold(100, T16, hiding) == "hidden"
+    assert gold(500, T16, hiding) == "on_the_way"
+    # Earlier in maps small gold still shows; the campaign is untouched.
+    assert gold(100, loot_policy.WAYSTONE_TIER_OFFSET + 5, hiding) == "on_the_way"
+    assert gold(100, 30, hiding) == "on_the_way"
+
+
 # 1. Quality currency
 
 def test_quality_currency_is_quiet_below_the_hide_floor(game):

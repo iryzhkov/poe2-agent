@@ -102,7 +102,7 @@ SHARED_FIELDS = {
         "item_tier": integer(1, 5), "tier": LEVEL, "classes": NAMES, "rarities": array(choice(["Magic", "Rare"])),
     }, "item_tier", "tier"))}),
     "gems": obj({"min_gem_level": ITEM_LEVEL, "lineage_wanted_at": WORTH}),
-    "gold": obj({"large_stack": integer(1, 1000000), "quiet_from": MILESTONE}),
+    "gold": obj({"large_stack": integer(1, 1000000), "quiet_from": MILESTONE, "hide_small_from": MILESTONE}),
     "flasks_and_charms": obj({"quality": ITEM_LEVEL, "hide_from": MILESTONE, "bases": NAMES}),
     "chance_bases": obj({
         "always_include": array(obj({"base": TEXT, "unique": TEXT, "note": {"type": "string"}}, "base", "unique")),

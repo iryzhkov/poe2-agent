@@ -506,7 +506,7 @@ def _validate_extras(policy: dict) -> None:
                 _choice(rarity, f"{path}.rarities", ("Magic", "Rare"))
     for key, allowed, number, maximum, milestone in (
         ("gems", {"min_gem_level", "lineage_wanted_at"}, "min_gem_level", 100, None),
-        ("gold", {"large_stack", "quiet_from"}, "large_stack", 1000000, "quiet_from"),
+        ("gold", {"large_stack", "quiet_from", "hide_small_from"}, "large_stack", 1000000, "quiet_from"),
         ("flasks_and_charms", {"quality", "hide_from", "bases"}, "quality", 100, "hide_from"),
     ):
         if key not in policy:
@@ -516,6 +516,8 @@ def _validate_extras(policy: dict) -> None:
             _integer(section[number], f"policy.{key}.{number}", 1, maximum)
         if milestone in section:
             _milestone(section[milestone], f"policy.{key}.{milestone}")
+        if "hide_small_from" in section:
+            _milestone(section["hide_small_from"], f"policy.{key}.hide_small_from")
         if "lineage_wanted_at" in section:
             _worth(section["lineage_wanted_at"], "policy.gems.lineage_wanted_at")
         if "bases" in section:
@@ -1308,13 +1310,22 @@ def _extra_rules(effective: dict, resolve: Callable, game) -> list[dict]:
         add("all-gems-mapping", {"Class": ["Gem"]}, "gems", "on_the_way", MAPS_AREA_LEVEL)
     if gold := effective["gold"]:
         quiet_from = resolve(gold["quiet_from"]) if "quiet_from" in gold else None
-        parts = [(1, quiet_from, "on_the_way", "detour")]
-        if quiet_from:
-            parts.append((quiet_from, None, "quiet", "on_the_way"))
+        # From hide_small_from on, stacks below large_stack are hidden: the game has no Minimal blocks.
+        hide_from = resolve(gold["hide_small_from"]) if "hide_small_from" in gold else None
+        edges = sorted({1, *(edge for edge in (quiet_from, hide_from) if edge)})
+        parts = []
+        for index, start in enumerate(edges):
+            end = edges[index + 1] if index + 1 < len(edges) else None
+            late = quiet_from is not None and start >= quiet_from
+            small = "hidden" if hide_from is not None and start >= hide_from else "quiet" if late else "on_the_way"
+            parts.append((start, end, small, "on_the_way" if late else "detour"))
         for start, end, small, large in parts:
             match = {"BaseType": exact(["Gold"])}
             add(f"gold-large-{start}", {**match, "StackSize": f">= {gold.get('large_stack', 500)}"}, "currency", large, start, end, kind="gold")
-            add(f"gold-small-{start}", match, "currency", small, start, end, kind="gold")
+            if small == "hidden":
+                add(f"gold-small-{start}", match, "currency", "hidden", start, end, kind="gold", action="hide")
+            else:
+                add(f"gold-small-{start}", match, "currency", small, start, end, kind="gold")
     else:
         add("gold", {"BaseType": exact(["Gold"])}, "currency", "quiet", kind="gold")
     if "campaign" in effective:
