@@ -550,11 +550,12 @@ policy has one (the mapping collectables), a one-line summary, and settings:
 - **Sekhema relics**: shown rarities and `relics.hide_non_unique_sizes`.
 - **Valuable bases**: the editable `chance_bases.always_include` list, with a button
   to restore the shipped entries. Typing a target unique suggests names from the
-  unique library (`GET /api/filter/setup/uniques`); picking one fills its base, for
+  unique library the filter compiler caches (`GET /api/filter/setup/uniques`; before the
+  first compile builds that cache the list is empty and says so); picking one fills its base, for
   example Adonia's Ego fills Siphoning Wand. Uniques with a restricted source (a boss
   or encounter) are not suggested and are flagged when typed, because chancing the
   base cannot make them. A base can still be typed by hand. The chance rules show
-  Normal, uncorrupted items of each base at the unique's item level, from the first
+  Normal, uncorrupted items of each base from the base's drop level, from the first
   campaign area through maps; the campaign wizard's More options links to this list.
 - **Always visible**: the `mapping.always_show` switches.
 - **Currency**: `quality_never_hide`; the floors stay on the first screen.

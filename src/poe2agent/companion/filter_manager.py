@@ -712,7 +712,8 @@ def manager_routes(companion, write, read_body):
                     return JSONResponse({"build": await asyncio.to_thread(prefill.load, desk.store.game)})
                 if action == "setup-uniques":
                     rows = await asyncio.to_thread(filter_setup.unique_catalogue)
-                    return JSONResponse({"uniques": filter_setup.chance_uniques(rows, desk.store.game)})
+                    return JSONResponse({"ready": rows is not None,
+                                         "uniques": filter_setup.chance_uniques(rows or [], desk.store.game)})
                 if action in ("setup", "setup-prices"):
                     flow = params["flow"]
                     if flow not in ("campaign", "mapping"):

@@ -983,31 +983,39 @@ function mappingChanceOptions(wizard) {
 }
 
 function mappingChanceStatus(wizard) {
-  return !wizard.uniques ? "Loading the unique list…" : wizard.uniques.length ? "" :
-    "The unique list is unavailable. Type the base and unique yourself.";
+  if (!wizard.uniques) return "Loading the unique list…";
+  if (wizard.uniquesReady === false) {
+    return "The unique list is not ready yet. It is built the first time a filter compiles. Manual base entry still works.";
+  }
+  return wizard.uniques.length ? "" : "The unique list is unavailable. Type the base and unique yourself.";
+}
+
+function mappingChanceNote(wizard, row, index) {
+  const match = mappingChanceUnique(wizard, row.unique);
+  if (!match) return "";
+  if (!match.chanceable) {
+    return `<p class="fm-error">${esc(match.name)} drops only from ${esc(match.restrictedSource)}, so chancing its base cannot make it.</p>`;
+  }
+  return row.base?.trim().toLowerCase() === match.base.toLowerCase() ? "" :
+    `<p class="fm-help">${esc(match.name)} uses ${esc(match.base)}.
+      <button type="button" class="fm-link-button" data-setup="chance-fill" data-chance-index="${index}">Use ${esc(match.base)}</button></p>`;
 }
 
 function mappingChanceMarkup(wizard) {
   const rows = mappingValue(wizard, ["chance_bases", "always_include"], []);
   return `<p class="fm-help">Type the unique you want and its base fills in, or type a base yourself. The filter shows
-    Normal, uncorrupted items of each base at the item level the unique needs, in the campaign and in maps alike.
+    Normal, uncorrupted items of each base, in the campaign and in maps alike.
     Uniques that drop only from a boss or encounter cannot be made with an Orb of Chance and are not suggested.</p>
     <p class="fm-help" data-chance-status>${esc(mappingChanceStatus(wizard))}</p>
     <datalist id="setup-chance-uniques">${mappingChanceOptions(wizard)}</datalist>
     <div class="fm-chance-rows">${rows.map((row, index) => {
-      const match = mappingChanceUnique(wizard, row.unique);
-      const note = !match ? "" : !match.chanceable ?
-        `<p class="fm-error">${esc(match.name)} drops only from ${esc(match.restrictedSource)}, so chancing its base cannot make it.</p>` :
-        row.base?.trim().toLowerCase() !== match.base.toLowerCase() ?
-          `<p class="fm-help">${esc(match.name)} uses ${esc(match.base)}.
-            <button type="button" class="fm-link-button" data-setup="chance-fill" data-chance-index="${index}">Use ${esc(match.base)}</button></p>` : "";
       return `<div class="fm-chance-row"><p class="fm-chance-title" data-chance-title="${index}">${esc(mappingChanceTitle(row))}</p>
       ${[["unique", "Target unique"], ["base", "Base"], ["note", "Note"]].map(([field, label]) =>
         `<label>${label}<input type="text"${field === "note" ? "" : " required"} value="${esc(row[field] ?? "")}"
           data-chance-index="${index}" data-chance-field="${field}"${field === "unique" ?
             ' list="setup-chance-uniques" autocomplete="off" placeholder="Search uniques"' : ""}></label>`).join("")}
       <button type="button" data-setup="chance-remove" data-chance-index="${index}" aria-label="Remove ${esc(row.base || "base")}">×</button>
-      ${note}</div>`;
+      <div class="fm-chance-note" data-chance-note="${index}">${mappingChanceNote(wizard, row, index)}</div></div>`;
     }).join("")}</div>
     <div class="fm-controls"><button type="button" data-setup="chance-add">Add base</button>
       <button type="button" data-setup="chance-reset">Restore defaults</button></div>`;
@@ -1029,6 +1037,15 @@ function mappingToggleList(wizard, path, value) {
   mappingSetValue(wizard, path, next.sort(order));
 }
 
+function mappingDisownMod(wizard, mod) {
+  // A row edited or removed by hand is no longer the preset's, so switching the preset off leaves it alone.
+  const modKey = mappingModKey(mod);
+  for (const owned of Object.values(wizard.draft.presetMods ?? {})) {
+    const index = owned.indexOf(modKey);
+    if (index >= 0) owned.splice(index, 1);
+  }
+}
+
 function mappingApplyPreset(wizard, key) {
   // Each active preset owns the entries it appended. Saved entries are never owned, so never removed.
   const { draft } = wizard;
@@ -1046,7 +1063,12 @@ function mappingApplyPreset(wizard, key) {
       if (heir) owners[heir].push(modKey);
       else removing.add(modKey);
     }
-    jewellery.wanted_mods = mods.filter(mod => !removing.has(mappingModKey(mod)));
+    // Remove the one row each owned key stands for: the last match, since presets append.
+    for (const modKey of removing) {
+      const index = mods.findLastIndex(mod => mappingModKey(mod) === modKey);
+      if (index >= 0) mods.splice(index, 1);
+    }
+    jewellery.wanted_mods = mods;
   } else {
     const present = new Set(mods.map(mappingModKey));
     const added = mappingPresetMods(wizard, key).filter(mod => !present.has(mappingModKey(mod)));

@@ -523,6 +523,8 @@ def test_breach_caster_jewellery_uses_top_two_drop_tiers_on_breach_bases(tmp_pat
 def test_shared_base_uniques_and_chance_search(store, ladder, game):
     plan = new_plan("Chance bases", "storm-caster")
     shared = loot_policy.default_shared_policy()
+    # dropLevel is the optional path: the PoB unique catalogue has no unique drop level, so in
+    # production the chance floor is the base's own drop level.
     uniques = [
         {"name": "Cheap Ring", "base": "Iron Ring"},
         {"name": "Rare Ring", "base": "Iron Ring", "dropLevel": 40},

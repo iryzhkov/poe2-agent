@@ -305,6 +305,25 @@ async function failPreview(wizard, status, payload) {
   mappingApplyPreset(mapWizard, "resists");
   mappingApplyPreset(mapWizard, "defence");
   assert.ok(setupEqual(doc.jewellery.wanted_mods, savedMods), "any order restores the list");
+  // Ownership belongs to the row the preset added: a removed and re-added or hand-edited row stays.
+  const editMod = (index, field, value) => setupMappingCardInput(mapWizard, {
+    dataset: { modIndex: String(index), modField: field }, type: field === "min_tier" ? "number" : "text",
+    value: String(value), valueAsNumber: Number(value), checked: false, tagName: "INPUT", validity: { valid: true },
+  }, { type: "input" });
+  const fireBelt = () => doc.jewellery.wanted_mods.findIndex(mod => mod.class === "Belts" && mod.text === "+#% to Fire Resistance");
+  mappingApplyPreset(mapWizard, "resists");
+  act("mod-remove", { modIndex: String(fireBelt()) });
+  act("mod-add", { modClass: "Belts" });
+  editMod(doc.jewellery.wanted_mods.length - 1, "text", "+#% to Fire Resistance");
+  const coldBelt = doc.jewellery.wanted_mods.findIndex(mod => mod.class === "Belts" && mod.text === "+#% to Cold Resistance");
+  editMod(coldBelt, "min_tier", 3);
+  mappingApplyPreset(mapWizard, "resists");
+  assert.ok(fireBelt() >= 0, "a hand-made row with the same text survives the preset switching off");
+  assert.ok(doc.jewellery.wanted_mods.some(mod => mod.class === "Belts" && mod.text === "+#% to Cold Resistance" && mod.min_tier === 3),
+    "a hand-edited preset row survives the preset switching off");
+  assert.ok(!doc.jewellery.wanted_mods.some(mod => mod.class === "Belts" && mod.text === "+#% to Lightning Resistance"),
+    "untouched preset rows are still removed");
+  doc.jewellery.wanted_mods = structuredClone(savedMods);
   mappingApplyPreset(mapWizard, "caster");
   assert.ok(setupEqual(doc.jewellery.wanted_mods.at(-1), caster));
   act("mod-add", { modClass: "Amulets" });
@@ -341,15 +360,24 @@ async function failPreview(wizard, status, payload) {
   assert.match(mapRoot.innerHTML, /Siphoning Wand → Adonia&#39;s Ego|Siphoning Wand → Adonia's Ego/);
   assert.match(mapRoot.innerHTML, /<option value="Adonia's Ego">Siphoning Wand<.option>/);
   assert.doesNotMatch(mapRoot.innerHTML, /<option value="Boss Ring"/, "boss-only uniques are not suggested");
+  const chanceNote = { innerHTML: "" };
+  mapRoot.querySelector = selector => selector.includes("data-chance-note") ? chanceNote : null;
   typed("base", "Rattling Sceptre");
+  assert.match(chanceNote.innerHTML, /Adonia's Ego uses Siphoning Wand/, "a manual base that differs is pointed out");
+  typed("base", "siphoning wand");
+  assert.equal(chanceNote.innerHTML, "", "the hint clears once the base matches");
+  typed("base", "Rattling Sceptre");
+  mapRoot.querySelector = () => null;
   drawSetup(mapWizard);
-  assert.match(mapRoot.innerHTML, /Adonia's Ego uses Siphoning Wand/, "a manual base that differs is pointed out");
+  assert.match(mapRoot.innerHTML, /Adonia's Ego uses Siphoning Wand/);
   act("chance-fill", { chanceIndex: String(pick) });
   assert.equal(doc.chance_bases.always_include[pick].base, "Siphoning Wand");
   typed("unique", "Boss Ring", "change");
   assert.equal(doc.chance_bases.always_include[pick].base, "Siphoning Wand", "a boss-only unique fills nothing");
   assert.match(mapRoot.innerHTML, /Boss Ring drops only from Some Boss/);
   act("chance-remove", { chanceIndex: String(pick) });
+  mapWizard.uniquesReady = false;
+  assert.match(mappingChanceStatus(mapWizard), /not ready yet.*Manual base entry still works/);
   mapWizard.draft.step = 2;
   mapWizard.preview = null;
   drawSetup(mapWizard);

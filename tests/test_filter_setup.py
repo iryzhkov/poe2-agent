@@ -610,8 +610,23 @@ def test_setup_uniques_lists_chance_targets_with_their_base(desk, monkeypatch):
     assert uniques["Wand Ego"]["chanceable"] is True and "restrictedSource" not in uniques["Wand Ego"]
     assert uniques["Boss Wand"]["chanceable"] is False
     assert uniques["Boss Wand"]["restrictedSource"]
-    # The flow name route must not swallow the new path.
-    assert client.get(API + "setup/uniques").json() == response.json()
+    assert response.json()["ready"] is True
+
+
+def test_setup_uniques_never_starts_path_of_building(desk, monkeypatch):
+    client, _ = desk
+
+    def no_pob():
+        raise AssertionError("the picker must not start Path of Building")
+
+    monkeypatch.setattr(loot_policy, "_unique_catalogue", no_pob)
+    # No compile has cached the catalogue in this scratch home yet.
+    assert client.get(API + "setup/uniques").json() == {"ready": False, "uniques": []}
+    cache = paths.home() / "loot-unique-catalogue.json"
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    cache.write_text('[{"name": "Wand Ego", "base": "Bone Wand"}]', encoding="utf-8")
+    listed = client.get(API + "setup/uniques").json()
+    assert listed["ready"] is True and [entry["name"] for entry in listed["uniques"]] == ["Wand Ego"]
 
 
 def test_chance_bases_target_normal_uncorrupted_items_everywhere(game):

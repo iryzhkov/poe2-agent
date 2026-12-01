@@ -581,7 +581,9 @@ async function loadSetupUniques(wizard) {
   if (fixture || wizard.uniques || wizard.uniquesLoading) return;
   wizard.uniquesLoading = true;
   try {
-    wizard.uniques = (await filterRequest("setup/uniques")).uniques;
+    const result = await filterRequest("setup/uniques");
+    wizard.uniques = result.uniques;
+    wizard.uniquesReady = result.ready !== false;
   } catch (_) {
     wizard.uniques = [];
   } finally {
@@ -642,6 +644,7 @@ function changeMappingCard(wizard, action, button, path) {
       const mods = mappingEditableList(wizard, modsPath);
       const index = Number(button.dataset.modIndex);
       const name = mods[index].class;
+      mappingDisownMod(wizard, mods[index]);
       mods.splice(index, 1);
       return '[data-setup="mod-add"]' + attribute("data-mod-class", name);
     }
@@ -673,6 +676,7 @@ function setupMappingCardInput(wizard, input, event) {
     mappingSetValue(wizard, JSON.parse(mappingSet), value);
   } else if (modField) {
     const mod = mappingEditableList(wizard, ["jewellery", "wanted_mods"])[Number(modIndex)];
+    mappingDisownMod(wizard, mod);
     if (modField === "chase") {
       if (input.checked) mod.chase = true;
       else delete mod.chase;
@@ -698,6 +702,8 @@ function setupMappingCardInput(wizard, input, event) {
     }
     const title = wizard.root.querySelector('[data-chance-title="' + CSS.escape(chanceIndex) + '"]');
     if (title) title.textContent = mappingChanceTitle(row);
+    const note = wizard.root.querySelector('[data-chance-note="' + CSS.escape(chanceIndex) + '"]');
+    if (note) note.innerHTML = mappingChanceNote(wizard, row, Number(chanceIndex));
   }
   saveSetupDraft(wizard);
   if (input.tagName === "SELECT" && event.type === "change") {

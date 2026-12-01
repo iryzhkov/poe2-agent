@@ -152,17 +152,14 @@ def setup_options(desk, flow, active, prefill):
 
 
 def unique_catalogue():
-    """The unique library the filter compiler caches, or PoB's own list when no cache exists yet."""
+    """The unique library the filter compiler caches, or None before a compile has built it.
+    This never starts Path of Building: the picker waits for the cache instead."""
     cache = paths.home() / "loot-unique-catalogue.json"
     try:
-        return json.loads(cache.read_text(encoding="utf-8"))
+        rows = json.loads(cache.read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        pass
-    try:
-        return loot_policy._unique_catalogue()
-    except Exception:  # A missing PoB install leaves the picker to manual entry.
-        logger.warning("Could not read the unique library for chance bases.", exc_info=True)
-        return []
+        return None
+    return rows if isinstance(rows, list) else None
 
 
 def chance_uniques(rows, game):
