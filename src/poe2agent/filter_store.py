@@ -135,6 +135,13 @@ class GameItems:
         return len(self.base_names) >= 2000
 
     @cached_property
+    def any_base_names(self) -> set[str]:
+        """Every named base in the export, whatever its release state. Filters may name bases that
+        only exist as a unique's base, such as Timeless Jewel, so this is the list a name is checked
+        against before it is left out of a filter."""
+        return {base["name"] for base in self._data[0].values() if base.get("name")}
+
+    @cached_property
     def class_names(self) -> set[str]:
         return {info["name"] for info in self._data[1].values() if info.get("name")}
 
@@ -1568,7 +1575,7 @@ class PlanCompiler:
         """
         if not self.store.game.complete:
             return block
-        known = {"BaseType": {name.lower() for name in self.store.game.base_names},
+        known = {"BaseType": {name.lower() for name in self.store.game.any_base_names},
                  "Class": {name.lower() for name in self.store.game.class_names}}
         lines = []
         for line in block.lines:
