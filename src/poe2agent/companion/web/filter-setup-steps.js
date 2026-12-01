@@ -719,7 +719,7 @@ function mappingModKey(mod) {
 function mappingPresetState(wizard, key) {
   // "true": this draft added the preset and can take it out again. "saved": the list already
   // holds every entry, so there is nothing the preset could remove without deleting saved work.
-  if (wizard.draft.presetMods?.[key]) return "true";
+  if (wizard.draft.presetActive?.includes(key)) return "true";
   const keys = path => new Set((filterGet(path === "saved" ? wizard.draft.initialDocument : wizard.draft.document,
     ["jewellery", "wanted_mods"]) ?? filterGet(wizard.metadata.defaults, ["jewellery", "wanted_mods"]) ?? []).map(mappingModKey));
   const present = keys("current"), saved = keys("saved");
@@ -1037,53 +1037,61 @@ function mappingToggleList(wizard, path, value) {
   mappingSetValue(wizard, path, next.sort(order));
 }
 
-function mappingDisownMod(wizard, mod) {
+function mappingPresetRows(wizard) {
+  // Draft-only ownership: presetRows[i] names the preset that added wanted_mods[i], or null.
+  // It lives beside the document, so it never reaches preview, apply or the saved settings.
+  const { draft } = wizard;
+  const mods = filterGet(draft.document, ["jewellery", "wanted_mods"]) ?? [];
+  const rows = draft.presetRows ?? [];
+  draft.presetRows = mods.map((_, index) => rows[index] ?? null);
+  return draft.presetRows;
+}
+
+function mappingDisownMod(wizard, index) {
   // A row edited or removed by hand is no longer the preset's, so switching the preset off leaves it alone.
-  const modKey = mappingModKey(mod);
-  for (const owned of Object.values(wizard.draft.presetMods ?? {})) {
-    const index = owned.indexOf(modKey);
-    if (index >= 0) owned.splice(index, 1);
-  }
+  mappingPresetRows(wizard)[index] = null;
 }
 
 function mappingApplyPreset(wizard, key) {
-  // Each active preset owns the entries it appended. Saved entries are never owned, so never removed.
+  // Each active preset owns the rows it appended. Saved rows are never owned, so never removed.
   const { draft } = wizard;
   const state = mappingPresetState(wizard, key);
   if (state === "saved") return;
-  const owners = draft.presetMods ??= {};
   const jewellery = draft.document.jewellery ??= {};
   const mods = jewellery.wanted_mods ??= structuredClone(mappingValue(wizard, ["jewellery", "wanted_mods"], []));
+  const owners = mappingPresetRows(wizard);
   if (state === "true") {
-    const owned = owners[key];
-    delete owners[key];
-    const removing = new Set();
-    for (const modKey of owned) {
-      const heir = Object.keys(owners).find(other => mappingPresetMods(wizard, other).some(mod => mappingModKey(mod) === modKey));
-      if (heir) owners[heir].push(modKey);
-      else removing.add(modKey);
+    draft.presetActive = draft.presetActive.filter(other => other !== key);
+    for (let index = mods.length - 1; index >= 0; index--) {
+      if (owners[index] !== key) continue;
+      // A row another active preset also lists passes to it; otherwise the row goes.
+      const heir = draft.presetActive.find(other =>
+        mappingPresetMods(wizard, other).some(mod => mappingModKey(mod) === mappingModKey(mods[index])));
+      if (heir) owners[index] = heir;
+      else {
+        mods.splice(index, 1);
+        owners.splice(index, 1);
+      }
     }
-    // Remove the one row each owned key stands for: the last match, since presets append.
-    for (const modKey of removing) {
-      const index = mods.findLastIndex(mod => mappingModKey(mod) === modKey);
-      if (index >= 0) mods.splice(index, 1);
-    }
-    jewellery.wanted_mods = mods;
   } else {
+    draft.presetActive = [...draft.presetActive ?? [], key];
     const present = new Set(mods.map(mappingModKey));
-    const added = mappingPresetMods(wizard, key).filter(mod => !present.has(mappingModKey(mod)));
-    mods.push(...structuredClone(added));
-    owners[key] = added.map(mappingModKey);
+    for (const mod of mappingPresetMods(wizard, key).filter(mod => !present.has(mappingModKey(mod)))) {
+      mods.push(structuredClone(mod));
+      owners.push(key);
+    }
   }
   if (setupEqual(jewellery.wanted_mods, filterGet(draft.initialDocument, ["jewellery", "wanted_mods"]))) {
     jewellery.wanted_mods = structuredClone(filterGet(draft.initialDocument, ["jewellery", "wanted_mods"]));
   }
 }
 
-function mappingPruneBlankRows(document) {
+function mappingPruneBlankRows(document, draft) {
   // Blank rows are drafts of an entry, so they are left out instead of failing validation.
   if (Array.isArray(document.jewellery?.wanted_mods)) {
-    document.jewellery.wanted_mods = document.jewellery.wanted_mods.filter(mod => mod.text?.trim());
+    const keep = document.jewellery.wanted_mods.map(mod => Boolean(mod.text?.trim()));
+    document.jewellery.wanted_mods = document.jewellery.wanted_mods.filter((_, index) => keep[index]);
+    if (draft?.presetRows) draft.presetRows = draft.presetRows.filter((_, index) => keep[index]);
   }
   if (Array.isArray(document.chance_bases?.always_include)) {
     document.chance_bases.always_include = document.chance_bases.always_include.filter(row => row.base?.trim() || row.unique?.trim());
@@ -1092,7 +1100,7 @@ function mappingPruneBlankRows(document) {
 
 function setupMappingReview(wizard) {
   const { draft, preview } = wizard;
-  mappingPruneBlankRows(draft.document);
+  mappingPruneBlankRows(draft.document, draft);
   const max = mappingSetupMax(wizard);
   const previous = draft.baseShared;
   const current = draft.document;

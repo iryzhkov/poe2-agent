@@ -323,7 +323,31 @@ async function failPreview(wizard, status, payload) {
     "a hand-edited preset row survives the preset switching off");
   assert.ok(!doc.jewellery.wanted_mods.some(mod => mod.class === "Belts" && mod.text === "+#% to Lightning Resistance"),
     "untouched preset rows are still removed");
+  // Reviewer scenario: a hand-made row whose flags are edited until it matches a preset row by
+  // content is still not the preset's, so switching the preset off removes only the preset's own row.
   doc.jewellery.wanted_mods = structuredClone(savedMods);
+  mapWizard.draft.presetRows = [];
+  mapWizard.draft.presetActive = [];
+  const coldRings = () => doc.jewellery.wanted_mods.filter(mod => mod.class === "Rings" && mod.text === "+#% to Cold Resistance");
+  mappingApplyPreset(mapWizard, "resists");
+  act("mod-add", { modClass: "Rings" });
+  const manual = doc.jewellery.wanted_mods.length - 1;
+  editMod(manual, "text", "+#% to Cold Resistance");
+  editMod(manual, "min_tier", 3);
+  for (const checked of [true, false]) {
+    setupMappingCardInput(mapWizard, { dataset: { modIndex: String(manual), modField: "breach" }, type: "checkbox",
+      checked, value: "on", tagName: "INPUT", validity: { valid: true } }, { type: "change" });
+  }
+  assert.equal(coldRings().length, 2, "the manual row now matches the preset row by content");
+  mappingApplyPreset(mapWizard, "resists");
+  assert.equal(coldRings().length, 1, "only the preset's own row is removed");
+  assert.equal(coldRings()[0].min_tier, 3, "the manual row, not the preset's, is the one kept");
+  assert.equal(doc.jewellery.wanted_mods.length, savedMods.length + 1);
+  assert.equal(mapWizard.draft.presetRows.length, doc.jewellery.wanted_mods.length);
+  assert.ok(mapWizard.draft.presetRows.every(owner => owner === null));
+  assert.ok(!JSON.stringify(setupBody(mapWizard)).includes("presetRows"), "ownership never leaves the draft");
+  doc.jewellery.wanted_mods = structuredClone(savedMods);
+  mapWizard.draft.presetRows = [];
   mappingApplyPreset(mapWizard, "caster");
   assert.ok(setupEqual(doc.jewellery.wanted_mods.at(-1), caster));
   act("mod-add", { modClass: "Amulets" });

@@ -284,6 +284,9 @@ function finishSetupRebase(wizard) {
   draft.baseShared = info.shared;
   draft.acts = info.acts;
   draft.document = document;
+  // Rebased rows are no longer the ones a preset added in this draft.
+  draft.presetRows = [];
+  draft.presetActive = [];
   if (profileDocument) draft.profileDocument = profileDocument;
   wizard.search = null;
   wizard.rebase = null;
@@ -638,13 +641,14 @@ function changeMappingCard(wizard, action, button, path) {
     case "mod-add": {
       const mods = mappingEditableList(wizard, modsPath);
       mods.push({ class: button.dataset.modClass, text: "", min_tier: 1 });
+      mappingPresetRows(wizard);
       return '[data-mod-field="text"]' + attribute("data-mod-index", String(mods.length - 1));
     }
     case "mod-remove": {
       const mods = mappingEditableList(wizard, modsPath);
       const index = Number(button.dataset.modIndex);
       const name = mods[index].class;
-      mappingDisownMod(wizard, mods[index]);
+      mappingPresetRows(wizard).splice(index, 1);
       mods.splice(index, 1);
       return '[data-setup="mod-add"]' + attribute("data-mod-class", name);
     }
@@ -676,7 +680,7 @@ function setupMappingCardInput(wizard, input, event) {
     mappingSetValue(wizard, JSON.parse(mappingSet), value);
   } else if (modField) {
     const mod = mappingEditableList(wizard, ["jewellery", "wanted_mods"])[Number(modIndex)];
-    mappingDisownMod(wizard, mod);
+    mappingDisownMod(wizard, Number(modIndex));
     if (modField === "chase") {
       if (input.checked) mod.chase = true;
       else delete mod.chase;
@@ -868,7 +872,7 @@ function setupBody(wizard) {
   const { draft, metadata } = wizard;
   const campaign = draft.flow === "campaign";
   sortFilterLadders(metadata.schemas[campaign ? "policy" : "shared"], draft.document);
-  if (!campaign) mappingPruneBlankRows(draft.document);
+  if (!campaign) mappingPruneBlankRows(draft.document, draft);
   return campaign ? {
     mode: "campaign-setup", document: draft.document,
     ...(draft.target === "active" ? { profile: draft.profile, baseDocument: draft.baseProfile } : { newName: draft.newName }),
