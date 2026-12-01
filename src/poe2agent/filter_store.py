@@ -1073,7 +1073,8 @@ def rule_block(rule: dict[str, Any], start: int | None, end: int | None) -> Bloc
         block.lines.append(Line("AreaLevel", "<=", [str(end - 1)]))
     for keyword, spec in (rule.get("match") or {}).items():
         block.lines.append(_match_line(keyword, spec))
-    default_style = "none" if action == "hide" else None
+    # A minimal rule is written as Show, so without its own style it takes the quiet preset.
+    default_style = {"hide": "none", "minimal": "quiet"}.get(action)
     block.lines.extend(_style_lines(rule.get("style", default_style)))
     if rule.get("continue"):
         block.lines.append(Line("Continue"))

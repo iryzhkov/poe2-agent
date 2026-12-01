@@ -428,6 +428,14 @@ def test_plan_rules_leave_out_names_the_game_does_not_know(store, ladder, monkey
     assert any("Lesser Exalted Orb" in warning and "Sanctum Relics" in warning for warning in report["warnings"])
 
 
+def test_minimal_rule_without_style_is_quiet(store, ladder):
+    plan = {"name": "Quiet", "rules": [{"name": "quiet-rares", "action": "minimal", "match": {"Rarity": "Rare"}}]}
+    built = PlanCompiler(store, ladder).build(plan)
+    block = next(block for block in built[0].blocks if block.comment == "poe2-agent rule: quiet-rares")
+    assert block.visibility == "Show"
+    assert block.get("SetFontSize").values == ["26"] and block.get("DisableDropSound") is not None
+
+
 def test_plan_checks_and_edits(ladder, store):
     plan = campaign_rush_plan("Edit Me", classes=["Wands"])
     edit_plan(
