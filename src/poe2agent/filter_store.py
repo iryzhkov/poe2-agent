@@ -1184,7 +1184,11 @@ class PlanCompiler:
             confidence = loot_policy.effective_policy(plan["policy"], shared)["confidence"]
             self.policy_prices = self._policy_prices(policy_snapshot, base, confidence)
             self._prepare_uniques(policy_snapshot, base, shared, plan)
-        return policy_snapshot, self._snapshot(league, policy=False) if custom else None
+        custom_snapshot = self._snapshot(league, policy=False) if custom else None
+        if custom_snapshot is not None:
+            # Hand-written price rules read raw quotes, so shards are capped here as well.
+            custom_snapshot = {**custom_snapshot, "items": self._cap_shards(custom_snapshot["items"])}
+        return policy_snapshot, custom_snapshot
 
     def _price_digest(self, snapshots):
         # Fetch timestamps are report metadata. The filter uses values and classifications.
@@ -1215,6 +1219,36 @@ class PlanCompiler:
                     warnings.append(f"{feed.capitalize()} price cache is {state} for {', '.join(affected)}.")
         return {"priceCache": self._price_cache, "warnings": warnings}
 
+    def _cap_shards(self, readings: dict[str, dict]) -> dict[str, dict]:
+        """Price readings by item name, with each currency shard capped at its share of its orb.
+
+        A full stack of shards becomes one orb, so a shard is never worth more than its share of
+        that orb. Thin quotes have priced Regal Shard and Chance Shard at 100 exalted or more.
+        Each unit the shard quotes is capped by the orb's share in that unit; a unit the orb lacks
+        is scaled by the strongest cap. For policy readings, a cap built from two live quotes stays
+        live, so floors that need live prices still apply. Otherwise the source becomes "capped",
+        which a scheduled refresh judges by price instead of keeping the tier the inflated quote
+        won. Raw snapshot items have no source and keep none.
+        """
+        out = dict(readings)
+        for name, (orb, size) in self.store.game.shard_orbs.items():
+            shard, whole = out.get(name), out.get(orb)
+            if not shard or not whole:
+                continue
+            share = {unit: whole[unit] / size for unit in economy.UNITS if whole.get(unit) is not None}
+            quoted = [unit for unit in economy.UNITS if shard.get(unit) is not None]
+            ratios = [share[unit] / shard[unit] for unit in quoted if unit in share and shard[unit] > 0]
+            factor = min(ratios, default=1)
+            if factor >= 1:
+                continue
+            capped = {**shard, **{unit: min(shard[unit], share[unit]) if unit in share else shard[unit] * factor
+                                  for unit in quoted}, "cappedBy": orb}
+            if "source" in shard:
+                capped.update(source="live" if shard["source"] == whole.get("source") == "live" else "capped",
+                              quotedSource=shard["source"])
+            out[name] = capped
+        return out
+
     def _policy_prices(self, snapshot: dict, base: Filter, confidence: dict) -> dict[str, dict]:
         observed = {item["name"]: item for item in snapshot["items"].values()}
         min_volume = confidence["min_volume"]
@@ -1236,26 +1270,7 @@ class PlanCompiler:
         for name, item in observed.items():
             if name not in current and item.get("divine", 0) > 0:
                 current[name] = {**item, "source": "thin"}
-        # A full stack of shards becomes one orb, so a shard is never worth more than its share of
-        # that orb. Thin quotes have priced Regal Shard and Chance Shard at 100 exalted or more.
-        # Each unit the shard quotes is capped by the orb's share in that unit; a unit the orb lacks
-        # is scaled by the strongest cap. A cap built from two live quotes stays live, so floors that
-        # need live prices still apply. Otherwise the source becomes "capped", which a scheduled
-        # refresh judges by price instead of keeping the tier the inflated quote won.
-        for name, (orb, size) in self.store.game.shard_orbs.items():
-            shard, whole = current.get(name), current.get(orb)
-            if not shard or not whole:
-                continue
-            share = {unit: whole[unit] / size for unit in economy.UNITS if whole.get(unit) is not None}
-            quoted = [unit for unit in economy.UNITS if shard.get(unit) is not None]
-            ratios = [share[unit] / shard[unit] for unit in quoted if unit in share and shard[unit] > 0]
-            factor = min(ratios, default=1)
-            if factor >= 1:
-                continue
-            current[name] = {**shard, **{unit: min(shard[unit], share[unit]) if unit in share else shard[unit] * factor
-                                         for unit in quoted},
-                             "source": "live" if shard["source"] == whole["source"] == "live" else "capped",
-                             "quotedSource": shard["source"], "cappedBy": orb}
+        current = self._cap_shards(current)
         bases = {item["name"]: item for item in self.store.game.bases}
         managed = set(observed) | {name for name, item in bases.items() if item["itemClass"] == loot_policy.CURRENCY}
         for name in sorted(managed - current.keys()):

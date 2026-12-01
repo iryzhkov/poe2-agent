@@ -245,6 +245,42 @@ def test_thin_shard_quotes_are_capped_by_their_orb(tmp_path, ladder):
     assert readings["Omen of Chance"]["exalted"] == 26.63 * rate
 
 
+def test_hand_written_price_rules_cap_shards(tmp_path, ladder):
+    repoe = tmp_path / "repoe"
+    repoe.mkdir()
+    currency = "Metadata/Items/Currency/"
+    bases = {
+        f"{currency}Regal": {"name": "Regal Orb", "properties": {"stack_size": 20}},
+        f"{currency}RegalShard": {"name": "Regal Shard", "properties": {
+            "stack_size": 10, "full_stack_turns_into": f"{currency}Regal"}},
+        f"{currency}Omen": {"name": "Omen of Chance", "properties": {"stack_size": 10}},
+    }
+    for base in bases.values():
+        base.update(item_class="StackableCurrency", drop_level=1, release_state="released")
+    (repoe / "base_items.json").write_text(json.dumps(bases))
+    (repoe / "item_classes.json").write_text(json.dumps({"StackableCurrency": {"name": "Stackable Currency"}}))
+    game = GameItems(repoe)
+    folder = tmp_path / "filters"
+    folder.mkdir()
+    rate = 396.4
+    items = {name: {"name": name, "category": "Currency", "divine": divine, "exalted": divine * rate, "volume": volume}
+             for name, divine, volume in (("Regal Orb", 0.006213, 6.33), ("Regal Shard", 0.25, 0.1667),
+                                          ("Omen of Chance", 26.63, 190.8))}
+    data = {"league": "Forbidden Rites", "fetched": "2026-11-30T23:05:15Z", "items": items}
+    plan = new_plan("Custom tiers", "empty")
+    plan["rules"] = [{"name": "value-currency-b", "action": "show",
+                      "match": {"Class": {"op": "==", "values": ["Stackable Currency"]}},
+                      "price": {"min": 20, "unit": "exalted"}}]
+    compiler = PlanCompiler(FilterStore(folder, game), ladder, lambda _: data,
+                            history_source=lambda *args, **kwargs: {}, unique_source=lambda: [],
+                            stash_price_source=lambda *args: {})
+    built = compiler.build(plan)[0]
+    priced = [block for block in built.blocks if block.comment == "poe2-agent rule: value-currency-b"]
+    assert len(priced) == 1
+    assert priced[0].get("BaseType").values == ["Omen of Chance"]
+    assert data["items"]["Regal Shard"]["exalted"] == 0.25 * rate, "the price source's snapshot is not modified"
+
+
 def test_scheduled_refresh_demotes_a_capped_shard():
     from poe2agent.companion.price_refresh import Hysteresis
 
