@@ -1064,7 +1064,9 @@ def _style_lines(style: Any) -> list[Line]:
 
 def rule_block(rule: dict[str, Any], start: int | None, end: int | None) -> Block:
     action = rule.get("action", "show")
-    block = Block({"show": "Show", "hide": "Hide", "minimal": "Minimal"}[action], comment=f"poe2-agent rule: {rule['name']}")
+    # Path of Exile 2 refuses Minimal blocks (they exist only in PoE 1 Ruthless), so a minimal
+    # rule is written as Show; its quiet style keeps it barely shown.
+    block = Block({"show": "Show", "hide": "Hide", "minimal": "Show"}[action], comment=f"poe2-agent rule: {rule['name']}")
     if start is not None:
         block.lines.append(Line("AreaLevel", ">=", [str(start)]))
     if end is not None:

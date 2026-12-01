@@ -573,6 +573,8 @@ def validate(filter_: Filter, base_names: set[str] | None = None, class_names: s
         problems.append({"block": index, "line": block.start_line, "severity": severity, "message": message})
 
     for index, block in enumerate(filter_.blocks):
+        if block.visibility == "Minimal":
+            report(block, index, "error", "Path of Exile 2 does not accept Minimal blocks; use Show with a small style.")
         for line in block.lines:
             keyword = line.keyword
             if keyword not in CONDITIONS and keyword not in ACTIONS:

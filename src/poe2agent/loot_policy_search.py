@@ -428,7 +428,8 @@ def compare_policy(plan: dict, compiler: PlanCompiler, samples: Iterable[PolicyS
             continue
         actual_name = (simulation["comment"] or "").removeprefix("poe2-agent rule: ")
         actual = generated.get(actual_name)
-        visibility = expected["action"].capitalize()
+        # A minimal rule is written as a quiet Show block, because the game refuses Minimal.
+        visibility = "Show" if expected["action"] == "minimal" else expected["action"].capitalize()
         disagreements = ["mapping-keep"] if keep_conflict else []
         custom_override = actual_name in custom
         if not custom_override and (

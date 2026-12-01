@@ -104,9 +104,9 @@ def test_salvage_crafting_windows_and_actions(store, ladder):
     samples = [_sample(replace(gear, area_level=area)) for area in (15, 16, 32, 33)]
     rows = compare_policy(plan, compiler, samples)
     assert [(row["verdict"], row["visibility"], row["searchMatches"]) for row in rows] == [
-        ("sell", "Minimal", ["sell"]),
-        ("salvage", "Minimal", ["salvage"]),
-        ("salvage", "Minimal", ["salvage"]),
+        ("sell", "Show", ["sell"]),
+        ("salvage", "Show", ["salvage"]),
+        ("salvage", "Show", ["salvage"]),
         ("ignore", "Hide", ["ignore"]),
     ]
     assert not any(row["disagreements"] for row in rows)

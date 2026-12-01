@@ -286,7 +286,8 @@ def test_campaign_gold_rares_use_quiet_fallback_without_overriding_build(store, 
     compiled, *_ = PlanCompiler(store, ladder).build(plan)
     for cls, name in (("Bows", "Bow"), ("Boots", "Boots"), ("Claws", "Claw")):
         result = evaluate(compiled, FilterItem(cls, name, rarity="Rare", area_level=15, sockets=1))
-        assert result["visibility"] == ("Minimal" if show else "Hide")
+        # The game refuses Minimal blocks, so barely shown rares are a quiet Show block.
+        assert result["visibility"] == ("Show" if show else "Hide")
         if show:
             assert result["style"]["SetFontSize"] == "26"
             assert result["style"]["SetTextColor"] == loot_policy_styles.RARITY_COLOURS["Rare"]
