@@ -80,7 +80,9 @@ def test_value_levels_look_different_and_only_route_levels_carry_markers():
         for level, look in zip(shown, looks):
             route = level in ("detour", "valuable", "wanted", "top")
             assert ("MinimapIcon" in look) == (route and ("colour" in palette or level == "top")), (category, level)
-            assert ("PlayAlertSound" in look) == (level != "quiet"), (category, level)
+            # Ordinary pickups are silent; only quiet also drops the game's drop sound.
+            assert ("PlayAlertSound" in look) == (level not in ("quiet", "on_the_way")), (category, level)
+            assert ("DisableDropSound" in look) == (level == "quiet"), (category, level)
     currency = {level: styles.filter_style("currency", level) for level in shown}
     # Like NeverSink's currency tiers: the background grows stronger with value.
     assert "SetBackgroundColor" not in currency["on_the_way"]
@@ -151,6 +153,25 @@ def test_compiled_filter_shows_type_by_hue_and_value_by_intensity(game, ladder, 
             assert not styles.style_problems(style), (block.comment, style)
     samples = [_sample(item(game, name)) for name in PRICES]
     rows = compare_policy(plan, compiler, samples)
+    assert not [row for row in rows if "filter" in row["disagreements"]], rows
+
+
+def test_stale_quotes_set_levels_but_never_hide(game, ladder, tmp_path):  # noqa: F811
+    stale = {**snapshot(), "cacheStatus": {"Currency": "stale"}}
+    compiler = PlanCompiler(FilterStore(tmp_path, game), ladder, lambda _: stale, loot_policy.default_shared_policy(),
+                            history_source=lambda *args, **kwargs: {}, unique_source=lambda: [],
+                            stash_price_source=lambda *args: {})
+    plan = new_plan("Stale", "storm-caster")
+    compiled, *_ = compiler.build(plan)
+    assert compiler.policy_prices["Orb of Augmentation"]["source"] == "stale"
+    # 0.19 Exalted Orbs is under the T15 floor, but an expired quote cannot hide the drop.
+    assert evaluate(compiled, item(game, "Orb of Augmentation"))["shown"]
+    # A stale quote above the floor still takes its level.
+    assert evaluate(compiled, item(game, "Chaos Orb"))["style"] == styles.filter_style("currency", "wanted")
+    # Categories whose cache is fresh still hide under the floor.
+    assert compiler.policy_prices["Breach Splinter"]["source"] == "live"
+    assert not evaluate(compiled, item(game, "Breach Splinter"))["shown"]
+    rows = compare_policy(plan, compiler, [_sample(item(game, name)) for name in PRICES])
     assert not [row for row in rows if "filter" in row["disagreements"]], rows
 
 

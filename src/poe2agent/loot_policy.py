@@ -878,12 +878,18 @@ def currency_rules(currency: dict, start: int, end: int | None, stackable_bases:
         if fragments_have_floor:
             below["exclude_categories"] = ["Fragments"]
     # Path of Exile 2 has no Minimal blocks, so a quiet drop still takes a label on the ground.
-    hide_below = below is not None and currency.get("below_floor", "hide") == "hide"
+    # The campaign keeps its crafting materials, so floors only hide drops in maps.
+    hide_below = (below is not None and start >= MAPS_AREA_LEVEL
+                  and currency.get("below_floor", "hide") == "hide")
     if quality:
-        # Quality currency is decided by its own rules ahead of every always_show and class rule:
-        # an explicit base hide, then the worth ladder, then quiet. Filters match names without
-        # regard to case, so settings are compared the same way.
+        # Quality currency is decided by its own rules ahead of every class rule: a base pinned by
+        # always_show with a level, an explicit base hide, then the worth ladder, then quiet.
+        # Filters match names without regard to case, so settings are compared the same way.
         canonical = {name.casefold(): name for name in QUALITY_CURRENCY}
+        pinned = sorted({canonical[name.casefold()] for name in always.get("bases", []) if name.casefold() in canonical})
+        if pinned and "level" in always:
+            add((-3, 0), "protected-quality-pinned", {"BaseType": exact(pinned), "Rarity": "<= Rare"},
+                level=always["level"])
         always = {**always, "bases": [name for name in always.get("bases", []) if name.casefold() not in canonical]}
         hidden = sorted({canonical[name.casefold()] for name in currency.get("hide", {}).get("bases", [])
                          if name.casefold() in canonical})

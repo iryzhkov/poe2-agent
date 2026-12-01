@@ -12,9 +12,9 @@ currency tiers S to E.
 - valuable (B): black text and border on the type's strong background, a beam and a medium icon.
 - detour (C): black text and border on a lighter shade of that background, a beam and a medium
   icon.
-- notable (D): black text on a pale shade, with the type's border and a softer sound, without a
+- notable (D): black text on a pale shade, with the type's border and a soft sound, without a
   beam or a minimap icon.
-- on_the_way (E): the type's text colour and border and a soft sound, without a background, beam
+- on_the_way (E): the type's text colour and border, without an alert sound, background, beam
   or minimap icon, so drops worth picking up on the way stay readable without pulling the route.
 - quiet: the type's text colour only, in a small font and without a drop sound.
 
@@ -33,8 +33,8 @@ style_problems().
 LEVELS = {
     "hidden": {"label": "Hidden", "font": 0, "volume": 0},
     "quiet": {"label": "Barely shown", "font": 26, "volume": 0},
-    "on_the_way": {"label": "Pick up if on the way", "font": 34, "volume": 60, "sound": 3},
-    "notable": {"label": "Worth a look", "font": 38, "volume": 120, "sound": 2, "shade": 0.5},
+    "on_the_way": {"label": "Pick up if on the way", "font": 34, "volume": 0},
+    "notable": {"label": "Worth a look", "font": 38, "volume": 60, "sound": 3, "shade": 0.5},
     "detour": {"label": "Go out of the way", "font": 42, "volume": 180, "sound": 2, "size": 1, "shade": 0.25},
     "valuable": {"label": "Valuable: go out of the way", "font": 42, "volume": 220, "sound": 2, "size": 1,
                  "shade": 0},
@@ -164,9 +164,10 @@ def filter_style(category: str, level: str, rarity: str = "Normal") -> dict[str,
             style["SetBackgroundColor"] = palette["background"] if gear else _dark(palette["background"])
     elif level == "on_the_way":
         style["SetBorderColor"] = border
+    # Ordinary pickups are silent: on_the_way keeps only the game's drop sound and quiet has none.
     if tier["volume"]:
         style["PlayAlertSound"] = f"{tier['sound']} {tier['volume']}"
-    else:
+    elif level == "quiet":
         style["DisableDropSound"] = ""
     if "colour" in palette and "size" in tier:
         style["PlayEffect"] = palette["colour"]

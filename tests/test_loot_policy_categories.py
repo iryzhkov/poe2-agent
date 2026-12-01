@@ -103,9 +103,15 @@ def test_quality_currency_follows_the_worth_ladder(game):
     item = FilterItem("Stackable Currency", "Blacksmith's Whetstone", area_level=T16)
     assert tier(decide(shared(), game, item, {"exalted": 3, "source": "live"})) == "detour"
     assert tier(decide(shared(), game, item, {"exalted": 6, "source": "live"})) == "valuable"
-    # An always_show level no longer pins quality currency.
+    # A base listed in always_show with a level is pinned at that level, even below the floor.
     pinned = shared(mapping={"currency": {"always_show": {"bases": ["Blacksmith's Whetstone"], "level": "top"}}})
-    assert tier(decide(pinned, game, item, {"exalted": 3, "source": "live"})) == "detour"
+    assert tier(decide(pinned, game, item, {"exalted": 3, "source": "live"})) == "top"
+    scrap = FilterItem("Stackable Currency", "Armourer's Scrap", area_level=T16)
+    wanted = shared(mapping={"currency": {"always_show": {"bases": ["Armourer's Scrap"], "level": "wanted"}}})
+    assert tier(decide(wanted, game, scrap, {"exalted": 0.5, "source": "live"})) == "wanted"
+    # Without a level the base is only priced, so under the floor it is hidden.
+    unlevelled = shared(mapping={"currency": {"always_show": {"bases": ["Armourer's Scrap"]}}})
+    assert tier(decide(unlevelled, game, scrap, {"exalted": 0.5, "source": "live"})) == "hidden"
 
 
 def test_quality_currency_switch_restores_previous_behaviour(game):
@@ -136,7 +142,7 @@ def test_class_wide_always_show_does_not_pin_quality_currency(game):
 def test_quality_currency_settings_ignore_case(game):
     whetstone = FilterItem("Stackable Currency", "Blacksmith's Whetstone", area_level=T16)
     pinned = shared(mapping={"currency": {"always_show": {"bases": ["blacksmith's whetstone"], "level": "top"}}})
-    assert tier(decide(pinned, game, whetstone, {"exalted": 3, "source": "live"})) == "detour"
+    assert tier(decide(pinned, game, whetstone, {"exalted": 3, "source": "live"})) == "top"
     hidden = shared(mapping={"currency": {"hide": {"bases": ["BLACKSMITH'S WHETSTONE"]}}})
     assert tier(decide(hidden, game, whetstone, {"exalted": 0.5, "source": "live"})) == "hidden"
 
@@ -168,6 +174,14 @@ def test_exalted_orbs_follow_the_floor_unless_pinned_with_a_level(game):
     assert tier(decide(pinned, game, item, cheap)) == "on_the_way"
     # The campaign has no floor, so nothing there is hidden for its price.
     assert tier(decide(shared(), game, FilterItem("Stackable Currency", "Exalted Orb", area_level=40), cheap)) != "hidden"
+
+
+def test_campaign_floor_never_hides_crafting_currency(game):
+    # A campaign floor only applies its old quiet treatment; floor hides are for maps.
+    floored = shared(campaign={"currency": {"hide_below": {"value": 2, "unit": "exalted"}}})
+    for name in ("Exalted Orb", "Blacksmith's Whetstone", "Orb of Transmutation"):
+        item = FilterItem("Stackable Currency", name, area_level=40)
+        assert tier(decide(floored, game, item, {"exalted": 1, "source": "live"})) != "hidden", name
 
 
 def test_socketables_stay_shown_below_the_floor(game):

@@ -1292,12 +1292,19 @@ class PlanCompiler:
     def _policy_prices(self, snapshot: dict, base: Filter, confidence: dict) -> dict[str, dict]:
         observed = {item["name"]: item for item in snapshot["items"].values()}
         min_volume = confidence["min_volume"]
-        current = {
-            name: {**item, "source": "live"} for name, item in observed.items()
-            if (name == "Divine Orb" or (economy.traded_count(item) >= min_volume))
-            and (self.refresh_match is None or self.refresh_match.fresh(
-                snapshot["league"], item.get("category"), snapshot.get("cacheStatus", {}).get(item.get("category"))))
-        }
+        statuses = snapshot.get("cacheStatus", {})
+        current = {}
+        for name, item in observed.items():
+            if name != "Divine Orb" and economy.traded_count(item) < min_volume:
+                continue
+            status = statuses.get(item.get("category"))
+            if self.refresh_match is not None:
+                if self.refresh_match.fresh(snapshot["league"], item.get("category"), status):
+                    current[name] = {**item, "source": "live"}
+            else:
+                # A quote from an expired cache still sets a display level, but only a live quote
+                # may hide a drop under a price floor.
+                current[name] = {**item, "source": "live" if status in (None, "fresh") else "stale"}
         history = self.history_source(snapshot["league"], confidence["history_hours"], min_volume)
         chaos_rate = snapshot.get("rates", {}).get("chaos per divine")
         for name, item in history.items():

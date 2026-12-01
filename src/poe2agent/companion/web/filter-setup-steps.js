@@ -553,9 +553,14 @@ function mappingSetupPreset(defaults, tier, preset) {
   const currency = mappingSetupSettings(defaults, band ?? { overrides: {} }).currency;
   const floor = currency.hide_below ?? { value: 0, unit: "exalted" };
   if (preset === "all") return { ...floor, value: 0 };
-  // The strict floor is the detour step, the second step of the old two-step ladders.
+  // The strict floor is the detour step, the second step of the old two-step ladders. It never
+  // lowers a band's own floor; a step in another currency cannot be compared, so the floor stays.
   const detour = currency.ladder?.find(row => row.tier === "detour") ?? currency.ladder?.at(-1);
-  if (preset === "strict") return detour?.at ?? { ...floor, value: Math.max(1, floor.value) };
+  if (preset === "strict") {
+    const step = detour?.at;
+    if (!step) return { ...floor, value: Math.max(1, floor.value) };
+    return step.unit === floor.unit && step.value > floor.value ? step : floor;
+  }
   return floor;
 }
 
@@ -885,7 +890,7 @@ function mappingCategories(wizard, editor) {
     { key: "currency", icon: "currency", title: "Currency", errors: [["mapping", "currency"]], inline: true,
       bands: mapped("currency.quality_never_hide"),
       body: `<div class="fm-switch-rows"><div class="fm-switch-row">${deskIcon("craft")}<span>Quality currency: priced only by the worth ladder</span>
-        ${mappingSwitch("Quality currency never hidden", value(["mapping", "currency", "quality_never_hide"], true) !== false,
+        ${mappingSwitch("Quality currency priced by worth", value(["mapping", "currency", "quality_never_hide"], true) !== false,
           ["mapping", "currency", "quality_never_hide"])}</div></div>
         <button type="button" data-setup="back" class="fm-link-button">Change currency floors</button>` },
     { key: "atlas", icon: "waystones", title: "Waystones and tablets", toggle: collectable("atlas", "Waystone and tablet highlights"),
@@ -1135,7 +1140,7 @@ function setupMappingReview(wizard) {
     ["Rare unidentified tiers", ["mapping", "rare_tiers"], []], ["Rare tier highlight", ["mapping", "rare_level"], "detour"],
     ["Relic rarities", ["relics", "rarities"], []], ["Hidden non-unique relic sizes", ["relics", "hide_non_unique_sizes"], []],
     ["Tablet rarities", ["mapping", "tablets", "rarities"], []], ["Exceptional gear", ["mapping", "exceptional"], false],
-    ["Quality currency never hidden", ["mapping", "currency", "quality_never_hide"], true],
+    ["Quality currency priced by worth", ["mapping", "currency", "quality_never_hide"], true],
     ["Magic jewels", ["jewels", "levels", "Magic"], "on_the_way"], ["Rare jewels", ["jewels", "levels", "Rare"], "detour"],
     ["Crafting base item level", ["crafting_bases", "min_item_level"], 82],
     ...mappingAlwaysShow.map(([key, name]) => [name + " always visible", ["mapping", "always_show", key], true]),

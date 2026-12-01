@@ -507,6 +507,17 @@ async function failPreview(wizard, status, payload) {
   const folded = migrateSetupShared({ chance_bases: { always_include: { "HEAVY BELT": "Other", "Straße": "A", "STRASSE": "B" } } });
   assert.equal(JSON.stringify(folded.chance_bases.always_include), JSON.stringify([
     { base: "Heavy Belt", unique: "Other" }, { base: "Utility Belt", unique: "Mageblood" }, { base: "Straße", unique: "B" }]));
+
+  // The Strict preset is the detour step, but it never lowers a band's own hide floor.
+  const ex = value => ({ value, unit: "exalted" });
+  const presetDefaults = {
+    campaign: { currency: { hide_below: ex(0), ladder: [{ at: ex(0), tier: "on_the_way" }, { at: ex(1.5), tier: "detour" }] } },
+    mapping: { bands: [{ from: 5, to: 11, overrides: { currency: { hide_below: ex(0.05) } } },
+                       { from: 15, to: 16, overrides: { currency: { hide_below: ex(2) } } }] },
+  };
+  assert.deepEqual(mappingSetupPreset(presetDefaults, 6, "strict"), ex(1.5));
+  assert.deepEqual(mappingSetupPreset(presetDefaults, 15, "strict"), ex(2));
+  assert.deepEqual(mappingSetupPreset(presetDefaults, 15, "all"), ex(0));
 })()
 `, sandbox);
 console.log("Setup draft error handling, merge and legacy exact floors passed.");
