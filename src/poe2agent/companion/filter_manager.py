@@ -383,7 +383,8 @@ class FilterManager:
             refresh.unlink(missing_ok=True)
             if history.exists():
                 history.rename(archive)
-            result = self.plans.delete(name)
+            # The backup path stays on the server; the web response only names the profile.
+            result = {"deleted": self.plans.delete(name)["deleted"]}
             if compiled is not None:
                 self.store.delete(compiled.stem, path=compiled)
                 result["filterDeleted"] = compiled.stem

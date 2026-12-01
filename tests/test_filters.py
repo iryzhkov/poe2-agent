@@ -433,6 +433,17 @@ def test_plan_checks_and_edits(ladder, store):
         PlanCompiler(store, ladder).ranges({"name": "X", "rules": [{"name": "a", "from": 20, "to": 10}]})
 
 
+def test_deleting_a_plan_keeps_a_backup(tmp_path):
+    plans = PlanStore(tmp_path / "plans")
+    plans.save(campaign_rush_plan("Gone", classes=["Wands"]))
+    saved = plans._path("Gone").read_text(encoding="utf-8")
+    result = plans.delete("Gone")
+    assert not plans._path("Gone").exists()
+    assert [plan["name"] for plan in plans.all()] == [], "the backup is not listed as a plan"
+    backup = Path(result["backup"])
+    assert backup.parent == tmp_path / "plans" / ".deleted" and backup.read_text(encoding="utf-8") == saved
+
+
 def fake_prices(league):
     items = {
         "Divine Orb": {"name": "Divine Orb", "category": "Currency", "divine": 1.0, "exalted": 500.0},

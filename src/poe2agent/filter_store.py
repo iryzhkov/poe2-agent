@@ -896,8 +896,14 @@ class PlanStore:
         return self.save({**plan, "name": name, "output": name})
 
     def delete(self, name: str) -> dict[str, Any]:
-        self._path(name).unlink()
-        return {"deleted": name}
+        """Move the plan into .deleted next to the plans, so a mistaken deletion can be undone by hand.
+        Hand-written rules exist nowhere else."""
+        source = self._path(name)
+        stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+        backup = self.dir / ".deleted" / f"{source.stem}.{stamp}.json"
+        backup.parent.mkdir(parents=True, exist_ok=True)
+        source.rename(backup)
+        return {"deleted": name, "backup": str(backup)}
 
 
 RULE_ACTIONS = ("show", "hide", "minimal")
