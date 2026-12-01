@@ -61,6 +61,30 @@ def test_profile_refresh(store, ladder, tmp_path, monkeypatch):
     assert len(store.history(plan["name"])) == 1
 
 
+def test_profile_refresh_continues_after_rename(store, ladder, tmp_path, monkeypatch):
+    monkeypatch.setenv("POE2AGENT_HOME", str(tmp_path))
+    assert paths.home() == tmp_path
+    desk = FilterManager(SimpleNamespace(ladder=lambda: ladder))
+    desk.store = store
+    plan = desk.plans.save(new_plan("Refresh", "storm-caster"))
+    shared = desk.plans.shared_policy()
+    value = 0.04
+
+    def prices(_league):
+        return {"league": "Fixture", "fetched": "2026-01-01T00:00:00Z", "items": {"orb": {
+            "name": "Orb of Transmutation", "category": "Currency", "exalted": value,
+            "divine": value / 100, "volume": 100}}}
+
+    options = {"price_source": prices, "history_source": lambda *args: {}}
+    PlanCompiler(store, ladder, shared_policy=shared, **options).compile(plan)
+    assert desk.rename("Refresh", "Renamed")["name"] == "Renamed"
+    renamed = desk.plans.get("Renamed")
+    value = 0.056
+    result = refresh_profile(desk, renamed, shared, PreviewTokens(), compiler_options=options)
+    assert result["compiled"] and result["count"] == 1
+    assert "filter plan 'Renamed'" in store._local("Renamed").read_text()
+
+
 @pytest.mark.parametrize("config", [
     {"margin_percent": "10"}, {"margin_percent": True}, {"margin_percent": -1},
     {"margin_percent": 101}, {"margin_percent": float("nan")},

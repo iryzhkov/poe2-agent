@@ -245,44 +245,93 @@ class FilterManager:
                 counts[automatic] += 1
         _replace(self.history_path(profile), json.dumps(retained, indent=2).encode())
 
-    def local_filter(self, name):
-        """The .filter file directly inside the filter folder with this name, ignoring case."""
-        key = _check_name(name).casefold()
+    def _local_files(self):
         if not self.store.dir.is_dir():
-            return None
-        return next((path for path in self.store.dir.glob("*.filter")
-                     if path.stem.casefold() == key and path.is_file() and not path.is_symlink()), None)
+            return []
+        return sorted((path for path in self.store.dir.glob("*.filter") if path.is_file() and not path.is_symlink()),
+                      key=lambda path: (path.stem.casefold(), path.stem))
 
-    def owned_outputs(self):
-        return {(plan.get("output") or plan["name"]).casefold(): plan["name"] for plan in self.plans.all()}
+    def _case_twins(self, stem):
+        """Local filters whose names differ from this one only in letter case."""
+        return [path for path in self._local_files() if path.stem.casefold() == stem.casefold() and path.stem != stem]
+
+    @staticmethod
+    def _output_key(plan):
+        # Compiling writes _check_name(output) + ".filter"; compare that stem without case,
+        # because the game folder ignores case on Windows.
+        return _name_stem(plan.get("output") or plan["name"]).casefold()
+
+    def compiled_filter(self, plan):
+        """The plan's compiled output, resolved the way compiling writes it, if it exists."""
+        path = checked_output(self.store, plan)
+        return path if path.is_file() else None
+
+    def filter_users(self, stem, *, ignore=None):
+        """Profiles that compile this local filter, and profiles that use it as their base filter."""
+        key = stem.casefold()
+        compiles, bases = [], []
+        for plan in self.plans.all():
+            if ignore is not None and plan["name"].casefold() == ignore.casefold():
+                continue
+            if self._output_key(plan) == key:
+                compiles.append(plan["name"])
+            base = plan.get("base")
+            if (isinstance(base, str) and not base.strip().lower().startswith("online:")
+                    and _name_stem(base).casefold() == key):
+                bases.append(plan["name"])
+        return compiles, bases
+
+    @staticmethod
+    def _manageable(stem):
+        try:
+            return _check_name(stem) == stem
+        except FilterError:
+            return False
 
     def local_filters(self, loaded):
         """Local filters no profile compiles, and the read-only online subscriptions."""
-        owned = self.owned_outputs()
+        owned = {self._output_key(plan) for plan in self.plans.all()}
         selected = (loaded or {}).get("filter") or ""
         selected = selected.removesuffix(".filter").casefold()
+        files = self._local_files()
         local = []
-        if self.store.dir.is_dir():
-            for path in sorted(self.store.dir.glob("*.filter"), key=lambda item: item.stem.casefold()):
-                if path.stem.casefold() in owned or not path.is_file() or path.is_symlink():
-                    continue
-                local.append({"name": path.stem, "modified": path.stat().st_mtime,
-                              "selected": path.stem.casefold() == selected})
+        for path in files:
+            if path.stem.casefold() in owned:
+                continue
+            _, bases = self.filter_users(path.stem)
+            twins = sum(other.stem.casefold() == path.stem.casefold() for other in files) > 1
+            local.append({"name": path.stem, "modified": path.stat().st_mtime,
+                          "selected": path.stem.casefold() == selected,
+                          "deletable": self._manageable(path.stem) and not twins and not bases,
+                          **({"baseFor": bases} if bases else {})})
         online = [{"name": info.get("name", path.name), "id": path.name, "readOnly": True,
                    "selected": selected in (path.name.casefold(), info.get("name", "").casefold())}
                   for path, info in self.store._online()]
         return {"local": local, "online": online}
 
     def delete_filter(self, name, confirmed):
-        name = _check_name(name)
+        """Delete the listed local filter with exactly this name, keeping a backup."""
+        if not isinstance(name, str) or name != name.strip() or "/" in name or "\\" in name:
+            raise FilterError("Use the filter name shown in the list.")
+        if _check_name(name) != name:
+            raise FilterError("Use the filter name shown in the list, without .filter.")
         if confirmed is not True:
             raise FilterError("Confirm filter deletion.")
-        path = self.local_filter(name)
+        if (self.store.dir / f"{name}.filter").is_symlink():
+            raise FilterError("The filter is a symbolic link.")
+        # Compare the listed names exactly: Windows paths compare without case.
+        path = next((path for path in self._local_files() if path.stem == name), None)
         if path is None:
             raise FileNotFoundError(f"No local filter named {name!r}.")
-        if owner := self.owned_outputs().get(path.stem.casefold()):
-            raise HTTPException(409, f"Profile {owner} compiles this filter. Delete the profile instead.")
-        return self.store.delete(path.stem)
+        if self._case_twins(name):
+            raise HTTPException(409, "Several filters differ only in letter case. Remove the extra files in the filter folder.")
+        compiles, bases = self.filter_users(name)
+        if compiles:
+            raise HTTPException(409, f"Profile {compiles[0]} compiles this filter. Delete the profile instead.")
+        if bases:
+            raise HTTPException(409, f"Profile {bases[0]} uses this filter as its base filter. Change that profile's base first.")
+        with _recover_files([path], [self.store._backup_dir(name)]):
+            return self.store.delete(name)
 
     def delete(self, name, confirmed, delete_filter=False):
         name = _check_name(name)
@@ -297,10 +346,16 @@ class FilterManager:
 
         refresh = state_path(self.plans, name)
         output = plan.get("output") or plan["name"]
-        compiled = self.local_filter(output) if delete_filter else None
-        if compiled is not None and any((other.get("output") or other["name"]).casefold() == output.casefold()
-                                        for other in self.plans.all() if other["name"].casefold() != name.casefold()):
-            raise HTTPException(409, "Another profile compiles the same filter.")
+        compiled = self.compiled_filter(plan) if delete_filter else None
+        if compiled is not None:
+            compiles, bases = self.filter_users(compiled.stem, ignore=plan["name"])
+            if compiles:
+                raise HTTPException(409, "Another profile compiles the same filter.")
+            if bases:
+                raise HTTPException(409, f"Profile {bases[0]} uses this filter as its base filter. "
+                                         "Keep the filter or change that profile's base first.")
+            if self._case_twins(compiled.stem):
+                raise HTTPException(409, "Several filters differ only in letter case. Remove the extra files in the filter folder.")
         files = [self.plans._path(name), history, archive, refresh, *([compiled] if compiled else [])]
         backups = [self.store._backup_dir(compiled.stem)] if compiled else []
         with _recover_files(files, backups):
@@ -323,35 +378,67 @@ class FilterManager:
         source = self.plans._path(name)
         stored = json.loads(source.read_text(encoding="utf-8"))
         output = plan.get("output") or plan["name"]
-        compiled = self.local_filter(output)
-        if compiled is not None and any((other.get("output") or other["name"]).casefold() == output.casefold()
-                                        for other in self.plans.all() if other["name"].casefold() != name.casefold()):
-            raise HTTPException(409, "Another profile compiles the same filter.")
-        from .price_refresh import state_path
-
-        moves = [(self.history_path(name), self.history_path(new_name)),
-                 (state_path(self.plans, name), state_path(self.plans, new_name))]
+        compiled = self.compiled_filter(plan)
+        dependents = []
         if compiled is not None:
-            moves.append((compiled, self.store._local(new_name)))
+            compiles, dependents = self.filter_users(compiled.stem, ignore=plan["name"])
+            if compiles:
+                raise HTTPException(409, "Another profile compiles the same filter.")
+            if self._case_twins(compiled.stem):
+                raise HTTPException(409, "Several filters differ only in letter case. Remove the extra files in the filter folder.")
+        from .price_refresh import read_state, state_path
+
+        history, state = self.history_path(name), state_path(self.plans, name)
+        copies = [(history, self.history_path(new_name), history.read_bytes() if history.exists() else None)]
+        refresh = read_state(self.plans, name) if state.exists() else None
+        new_filter = self.store._local(new_name)
+        if compiled is not None:
+            original = compiled.read_bytes()
+            # Price refresh only rewrites a filter whose generated header names its profile.
+            old_header = f"# Generated by poe2-agent from the filter plan '{plan['name']}' on ".encode()
+            lines = original.split(b"\n")
+            for index, line in enumerate(lines[:10]):
+                if line.startswith(old_header):
+                    lines[index] = f"# Generated by poe2-agent from the filter plan '{new_name}' on ".encode() + line[len(old_header):]
+                    break
+            text = b"\n".join(lines)
+            copies.append((compiled, new_filter, text))
+            if refresh is not None and refresh.get("filterHash") == hashlib.sha256(original).hexdigest():
+                refresh["filterHash"] = hashlib.sha256(text).hexdigest()
+        if refresh is not None:
+            copies.append((state, state_path(self.plans, new_name), json.dumps(refresh, ensure_ascii=False).encode()))
         target = self.plans._path(new_name)
-        if any(new.exists() for _, new in moves):
+        if any(new.exists() for _, new, _ in copies):
             raise HTTPException(409, "Saved history or price state already uses that name.")
-        files = [source, target, *(path for move in moves for path in move)]
-        stat = source.stat()
+        rebased = [(self.plans._path(other), json.loads(self.plans._path(other).read_text(encoding="utf-8")))
+                   for other in dependents]
+        files = [source, target, *(path for old, new, _ in copies for path in (old, new)), *(path for path, _ in rebased)]
+        # New files are written first and old ones removed last, so an interruption leaves
+        # either the old profile intact or both profiles, never a profile without its files.
+        # Modification times are kept so compiled filters do not look stale or reloaded.
         with _recover_files(files):
-            # Keep the plan's modification time so the compiled filter does not look stale.
+            for old, new, data in copies:
+                if data is not None:
+                    stat = old.stat()
+                    _replace(new, data)
+                    os.utime(new, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+            stat = source.stat()
             _replace(target, json.dumps({**stored, "name": new_name, "output": new_name}, indent=2).encode())
             os.utime(target, ns=(stat.st_atime_ns, stat.st_mtime_ns))
-            for old, new in moves:
-                if old.exists():
-                    old.rename(new)
+            for path, document in rebased:
+                stat = path.stat()
+                _replace(path, json.dumps({**document, "base": new_name}, indent=2).encode())
+                os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns))
             source.unlink()
+            for old, _, data in copies:
+                if data is not None:
+                    old.unlink()
         backups = self.store._backup_dir(output)
         if compiled is not None and backups.is_dir() and not backups.is_symlink():
             with suppress(OSError):
                 if not self.store._backup_dir(new_name).exists():
                     backups.rename(self.store._backup_dir(new_name))
-        result = {"renamed": name, "name": new_name}
+        result = {"renamed": name, "name": new_name, **({"rebased": dependents} if dependents else {})}
         if compiled is not None:
             result["inGame"] = f"Select {new_name} in Options → Game → Item Filter."
         return result
@@ -677,7 +764,7 @@ def manager_routes(companion, write, read_body):
                                                      body.get("deleteFilter", False)))
             if action == "filter":
                 with companion.price_previews.lock:
-                    return write(lambda: desk.delete_filter(params["name"], body.get("confirm")))
+                    return write(lambda: desk.delete_filter(request.path_params["name"], body.get("confirm")))
             if action == "rename":
                 with companion.price_previews.lock:
                     if companion.price_previews.editing(params["name"]):

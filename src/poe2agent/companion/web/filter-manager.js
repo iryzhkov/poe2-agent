@@ -145,7 +145,9 @@ function localFiltersMarkup(filters) {
   if (!filters || (!filters.local.length && !filters.online.length)) return "";
   const local = filters.local.map(item => "<li><strong>" + esc(item.name) + "</strong><span>" +
     (item.selected ? "Selected in game · " : "") + "Modified " + esc(new Date(item.modified * 1000).toLocaleString()) +
-    '</span><div class="fm-controls fm-delete-action">' + filterButton("delete-filter", "Delete", item.name) + "</div></li>");
+    "</span>" + (item.baseFor ? '<p class="fm-help">Base filter of ' + esc(item.baseFor.join(", ")) + "</p>" : "") +
+    (item.deletable === false ? "" :
+      '<div class="fm-controls fm-delete-action">' + filterButton("delete-filter", "Delete", item.name) + "</div>") + "</li>");
   const online = filters.online.map(item => "<li><strong>" + esc(item.name) + "</strong><span>" +
     (item.selected ? "Selected in game · " : "") + "Online subscription · managed on the website</span></li>");
   return '<h4 class="fm-section">Local filters</h4><p class="fm-help">Filters in the game folder that no profile compiles.</p>' +
@@ -230,9 +232,11 @@ function filterDialogMarkup(desk) {
   }
   if (desk.dialog === "delete") {
     const output = filterProfileOutput(desk, desk.dialogValue);
+    const selected = desk.list.profiles.find(row => row.name === desk.dialogValue)?.selected;
     return '<div class="fm-dialog"><h3>Delete ' + esc(desk.dialogValue) + '?</h3>' +
       (output ? '<label class="fm-check"><input type="checkbox" data-fm-delete-filter> Also delete the compiled filter ' +
-        esc(output) + ".filter</label><p class=\"fm-help\">A backup of the filter is kept. Otherwise it stays selectable in game.</p>" :
+        esc(output) + ".filter</label><p class=\"fm-help\">A backup of the filter is kept. Otherwise it stays selectable in game.</p>" +
+        (selected ? '<p class="warn">This filter is selected in game. If you delete it, select another filter in Options → Game → Item Filter.</p>' : "") :
         "<p>This profile has no compiled filter.</p>") +
       '<div class="fm-controls">' +
       filterButton("confirm-delete", "Delete profile", undefined, true) + filterButton("cancel-dialog", "Cancel") +
@@ -240,7 +244,10 @@ function filterDialogMarkup(desk) {
   }
   if (desk.dialog === "delete-filter") {
     return '<div class="fm-dialog"><h3>Delete ' + esc(desk.dialogValue) + '.filter?</h3>' +
-      "<p>The file is removed from the game's filter folder. A backup is kept.</p><div class=\"fm-controls\">" +
+      "<p>The file is removed from the game's filter folder. A backup is kept.</p>" +
+      (desk.filters?.local?.find(item => item.name === desk.dialogValue)?.selected ?
+        '<p class="warn">This filter is selected in game. Select another filter in Options → Game → Item Filter.</p>' : "") +
+      '<div class="fm-controls">' +
       filterButton("confirm-delete-filter", "Delete filter", undefined, true) + filterButton("cancel-dialog", "Cancel") +
       "</div></div>";
   }
