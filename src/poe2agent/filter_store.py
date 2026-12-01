@@ -128,6 +128,12 @@ class GameItems:
             return {}, {}
         return bases, classes
 
+    @property
+    def complete(self) -> bool:
+        """Whether this is a full game export rather than a small excerpt. Only a full export can
+        say that a name does not exist; the shipped RePoE export holds several thousand bases."""
+        return len(self.base_names) >= 2000
+
     @cached_property
     def class_names(self) -> set[str]:
         return {info["name"] for info in self._data[1].values() if info.get("name")}
@@ -1120,6 +1126,7 @@ class PlanCompiler:
         self.unique_source = unique_source
         self.stash_price_source = stash_price_source
         self.refresh_match = refresh_match
+        self.dropped_names: set[str] = set()
         self.track_prices = track_prices
         self.price_check: Callable[[], bool] | None = None
         self._default_stash_prices = price_source is None
@@ -1464,6 +1471,7 @@ class PlanCompiler:
               bases: dict[str, tuple[Filter, str]] | None = None) -> tuple[Filter, list[dict[str, Any]], dict[str, Any]]:
         self._allow_refresh = write
         self._known_uniques = None
+        self.dropped_names = set()
         try:
             return self._build(plan, {} if bases is None else bases)
         finally:
@@ -1529,7 +1537,9 @@ class PlanCompiler:
                     for level, names in sorted(by_level.items())
                 ]
             for materialized in expanded:
-                block = rule_block(materialized, entry["from"], entry["to"])
+                block = self._known_names_only(rule_block(materialized, entry["from"], entry["to"]))
+                if block is None:
+                    continue
                 span = f"area level {entry['from'] or 1} to {entry['to'] - 1 if entry['to'] else 'end'}"
                 note = rule.get("note")
                 block.leading = ["", f"# Rule {rule['name']}: {span}" + (f". {note}" if note else "")]
@@ -1547,6 +1557,30 @@ class PlanCompiler:
         self.policy_block_count = len(blocks)
         compiled = Filter(blocks=blocks + base_blocks, trailer=trailer)
         return compiled, ranges, base_info
+
+    def _known_names_only(self, block: Block) -> Block | None:
+        """Drop exact BaseType and Class values the game data does not know.
+
+        The game refuses to load a filter that names an item base or class that does not exist,
+        for example "Lesser Exalted Orb" or "Sanctum Relics", so a plan rule must not write one.
+        A block left with an empty list would match everything, so it is dropped instead.
+        Base filter blocks are left alone. Without a full game export nothing is checked.
+        """
+        if not self.store.game.complete:
+            return block
+        known = {"BaseType": {name.lower() for name in self.store.game.base_names},
+                 "Class": {name.lower() for name in self.store.game.class_names}}
+        lines = []
+        for line in block.lines:
+            names = known.get(line.keyword)
+            if names and line.op == "==":
+                kept = [value for value in line.values if value.lower() in names]
+                self.dropped_names.update(value for value in line.values if value.lower() not in names)
+                if not kept:
+                    return None
+                line = dataclasses.replace(line, values=kept)
+            lines.append(line)
+        return dataclasses.replace(block, lines=lines)
 
     def compile(self, plan: dict[str, Any], write: bool = True) -> dict[str, Any]:
         return self.compile_built(plan, self.build(plan, write=write), write=write)
@@ -1581,6 +1615,9 @@ class PlanCompiler:
             "warnings": [*plan.get("loadWarnings", []),
                          *self.safety_warnings(compiled, ranges, mapping_coverage=mapping_coverage)],
         }
+        if self.dropped_names:
+            report["warnings"].append("Left out names the game data does not know: " +
+                                      ", ".join(sorted(self.dropped_names)) + ".")
         if cache := self.price_cache_report():
             report["priceCache"] = cache["priceCache"]
             report["warnings"].extend(cache["warnings"])

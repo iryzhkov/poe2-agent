@@ -410,6 +410,23 @@ def test_hide_rule_above_currency_is_warned(store, ladder):
     assert not (store.dir / "Strict.filter").exists()
 
 
+def test_plan_rules_leave_out_names_the_game_does_not_know(store, ladder, monkeypatch):
+    # The game refuses a whole filter over one unknown exact BaseType or Class, so with a full
+    # game export the compiler leaves such names out and says so.
+    monkeypatch.setattr(GameItems, "complete", property(lambda self: True))
+    plan = {"name": "Names", "rules": [
+        {"name": "mixed", "match": {"BaseType": {"op": "==", "values": ["Withered Wand", "Lesser Exalted Orb"]}}},
+        {"name": "unknown-only", "match": {"Class": {"op": "==", "values": ["Sanctum Relics"]}}},
+    ]}
+    compiler = PlanCompiler(store, ladder)
+    built = compiler.build(plan)
+    rules = {block.comment: block for block in built[0].blocks if (block.comment or "").startswith("poe2-agent rule:")}
+    assert rules["poe2-agent rule: mixed"].get("BaseType").values == ["Withered Wand"]
+    assert "poe2-agent rule: unknown-only" not in rules, "an emptied list would match everything"
+    report = compiler.compile_built(plan, built)
+    assert any("Lesser Exalted Orb" in warning and "Sanctum Relics" in warning for warning in report["warnings"])
+
+
 def test_plan_checks_and_edits(ladder, store):
     plan = campaign_rush_plan("Edit Me", classes=["Wands"])
     edit_plan(

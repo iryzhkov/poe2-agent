@@ -41,7 +41,7 @@ SALVAGE_CLASSES = frozenset(ARMOUR + OFFHANDS).union(
 )
 ACTIONS = ("show", "minimal", "hide")
 CRAFTING_CURRENCY = (
-    "Blacksmith's Whetstone", "Armourer's Scrap", "Exalted Orb", "Lesser Exalted Orb",
+    "Blacksmith's Whetstone", "Armourer's Scrap", "Exalted Orb",
     "Greater Exalted Orb", "Perfect Exalted Orb", "Vaal Orb",
 )
 # Quality currency is priced like other currency, but a hide floor only makes it quiet.
