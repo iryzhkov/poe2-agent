@@ -240,6 +240,9 @@ MAPPING_FIELDS = {
     "exceptional", "magic_classes", "keep_search", "rares_by_class", "collectables", "spell_levels",
     "magic_level", "rare_tiers", "rare_level", "always_show",
 }
+# What happens in maps to Normal, Magic and Rare gear that no other rule picked out. It is one
+# setting for every band, so bands cannot override it.
+OTHER_GEAR_ACTIONS = ("hide", "quiet")
 
 
 def _mapping_settings(data: dict, path: str) -> None:
@@ -299,8 +302,10 @@ def _mapping_settings(data: dict, path: str) -> None:
 
 def _mapping(value: Any) -> None:
     path = "policy.mapping"
-    mapping = _object(value, path, MAPPING_FIELDS | {"bands"})
+    mapping = _object(value, path, MAPPING_FIELDS | {"bands", "other_gear"})
     _mapping_settings(mapping, path)
+    if "other_gear" in mapping:
+        _choice(mapping["other_gear"], f"{path}.other_gear", OTHER_GEAR_ACTIONS)
     previous_end = 1
     for index, value in enumerate(_list(mapping.get("bands", []), f"{path}.bands")):
         band_path = f"{path}.bands[{index}]"
@@ -332,7 +337,7 @@ def default_shared_policy() -> dict:
         "price_refresh": {"margin_percent": 10, "repeat_prompt_items": 10},
         "campaign": {"currency": currency(0.05, 0),
                      "jewellery": {"Rare": "detour", "Magic": "on_the_way"}},
-        "mapping": {"waystones": {"relative_to_current": -1},
+        "mapping": {"waystones": {"relative_to_current": -1}, "other_gear": "hide",
                     "always_show": dict.fromkeys(MAPPING_ALWAYS_SHOW, True),
                     "tablets": {"rarities": ["Magic", "Rare"]}, "rares_by_class": {},
                     "uniques": {"detour_at": dict(UNIQUE_DETOUR)}, "bands": [
@@ -1564,6 +1569,9 @@ def rules_for(effective: dict, resolve: Callable, catalogue=None, game=None) -> 
               if game is not None and any(base["name"] in game.stackable_base_names and base["itemClass"] != CURRENCY
                                           for base in game.bases) else []),
             *(make_rule(f"mapping-other-gear-{rarity.lower()}", {"Class": exact(sorted(GEAR_CLASSES)), "Rarity": rarity},
+                        MAPS_AREA_LEVEL, None, action="hide", kind="mapping_fallback")
+              if effective.get("mapping", {}).get("other_gear", "hide") == "hide" else
+              make_rule(f"mapping-other-gear-{rarity.lower()}", {"Class": exact(sorted(GEAR_CLASSES)), "Rarity": rarity},
                         MAPS_AREA_LEVEL, None, level="quiet", kind="mapping_fallback",
                         style={**styles.filter_style("currency", "quiet", rarity),
                                "SetTextColor": styles.RARITY_COLOURS[rarity]}) for rarity in RARITIES[:-1])]

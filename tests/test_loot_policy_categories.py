@@ -205,11 +205,14 @@ def test_always_show_keeps_higher_tiers_and_explicit_choices(game):
     assert tier(decide(shared(), game, rune, {"exalted": 6, "source": "live"})) == "detour"
     jewel = FilterItem("Jewels", "Emerald", rarity="Rare", area_level=T16)
     assert tier(decide(shared(), game, jewel)) == "detour"
-    # A disabled jewel highlight falls back to the quiet gear rule, which always-show lifts.
+    # A disabled jewel highlight falls back to the hidden gear rule, which always-show lifts.
     no_jewels = shared(mapping={"collectables": {"jewels": False}})
     assert tier(decide(no_jewels, game, jewel)) == "on_the_way"
     assert tier(decide(shared(mapping={"collectables": {"jewels": False}, "always_show": {"jewels": False}}),
-                       game, jewel)) == "quiet"
+                       game, jewel)) == "hidden"
+    # Gear can still be kept barely shown instead.
+    assert tier(decide(shared(mapping={"other_gear": "quiet", "collectables": {"jewels": False},
+                                       "always_show": {"jewels": False}}), game, jewel)) == "quiet"
     # Tablet rarities remain an explicit choice.
     tablet = FilterItem("Tablet", "Breach Tablet", rarity="Normal", area_level=T16)
     assert tier(decide(shared(), game, tablet)) == "hidden"

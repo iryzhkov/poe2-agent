@@ -88,7 +88,7 @@ SHARED_FIELDS = {
     "campaign": obj({"currency": CURRENCY, "levels": obj({**dict.fromkeys(policy.DEFAULT_GROUP_LEVELS, LEVEL), "unique": UNIQUE_LEVEL}),
                      "jewellery": obj({"Rare": LEVEL, "Magic": LEVEL})}),
     "mapping": obj({
-        **MAPPING_VALUES, "bands": MAPPING_BANDS,
+        **MAPPING_VALUES, "bands": MAPPING_BANDS, "other_gear": choice(policy.OTHER_GEAR_ACTIONS),
         "keep_search": obj({"entries": record(BOOL),
                             "floors": record(integer(1, policy.mapping_mods.PROPERTY_LIMIT - 1)),
                             "exact_floors": BOOL}),

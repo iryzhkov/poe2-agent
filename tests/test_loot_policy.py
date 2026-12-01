@@ -75,7 +75,8 @@ def test_campaign_invariant(store, ladder, game):
     ]
     expected = [
         "keep", "keep", "keep", "keep", "keep", "keep", "keep", "keep", "keep", "keep", "keep", "keep",
-        "keep", "keep", "keep", "sell", "salvage", "salvage", "keep", "sell", "keep",
+        # Gear no rule picked out is hidden in maps by default.
+        "keep", "keep", "keep", "sell", "salvage", "salvage", "keep", "sell", "ignore",
     ]
     rows = compare_policy(plan, compiler, samples)
     assert [row["verdict"] for row in rows] == expected
@@ -87,7 +88,7 @@ def test_campaign_invariant(store, ladder, game):
     assert rows[4]["filter"]["style"]["SetFontSize"] == "26"
     assert rows[9]["visibility"] == "Show" and rows[9]["searchMatches"] == ["keep"]
     assert rows[14]["noOpinion"] == "base-defences"
-    assert rows[-1]["tier"] == "quiet"
+    assert rows[-1]["tier"] == "hidden"
 
     cards = compile_policy_searches(plan, compiler, 16)
     assert all(len(regex) <= SEARCH_LIMIT for group in cards["searches"].values() for regex in group)
@@ -396,9 +397,9 @@ def test_confidence_map_bands_and_base_coverage(store, ladder, game):
     rows = compare_policy(plan, compiler, samples)
     # Area level 69 is Waystone Tier 5, the first tier of the second default band.
     assert [row["tier"] for row in rows] == [
-        "on_the_way", "quiet", "quiet", "quiet", "quiet", "quiet", "quiet", "quiet", "quiet", "top", "quiet",
+        "on_the_way", "quiet", "quiet", "quiet", "quiet", "quiet", "quiet", "quiet", "quiet", "top", "hidden",
     ]
-    assert not rows[-1]["decidedByBase"] and rows[-1]["tier"] == "quiet"
+    assert not rows[-1]["decidedByBase"] and rows[-1]["tier"] == "hidden"
     assert all(not row["disagreements"] for row in rows), rows
     sources = compiler.compile(plan, write=False)["priceSources"]
     assert sources["Orb of Transmutation"]["source"] == "live"
@@ -577,7 +578,7 @@ def test_map_collection_and_crafting_flows(store, ladder, game):
     rows = compare_policy(plan, compiler, [_sample(item) for item in specs])
     assert [row["tier"] for row in rows] == [
         "detour", "on_the_way", "detour", "on_the_way", "detour", "detour", "quiet", "on_the_way", "hidden",
-        "detour", "quiet", "wanted", "quiet", "wanted", "top",
+        "detour", "hidden", "wanted", "hidden", "wanted", "top",
     ]
     for index, flow in ((2, "unidentified"), (11, "reroll"), (13, "crafting")):
         assert flow in rows[index]["searchFlows"], rows[index]
