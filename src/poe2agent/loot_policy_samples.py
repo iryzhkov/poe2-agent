@@ -20,13 +20,19 @@ def generated_samples(compiled, game):
         base_line, class_line = block.get("BaseType"), block.get("Class")
         names = base_line.values if base_line else []
         classes = class_line.values if class_line else []
+        def accepts(line, values, actual):
+            if not values:
+                return True
+            if line.op == "!=":
+                return actual.lower() not in {value.lower() for value in values}
+            return any(value.lower() == actual.lower() if line.op == "==" else value.lower() in actual.lower()
+                       for value in values)
+
         candidates = [base for base in game.bases
-                      if (not names or any(n.lower() == base["name"].lower() if base_line.op == "=="
-                                            else n.lower() in base["name"].lower() for n in names))
-                      and (not classes or any(c.lower() == base["itemClass"].lower() if class_line.op == "=="
-                                              else c.lower() in base["itemClass"].lower() for c in classes))]
+                      if accepts(base_line, names, base["name"]) and accepts(class_line, classes, base["itemClass"])]
         base = candidates[0] if candidates else None
-        item = FilterItem(base["itemClass"] if base else classes[0] if classes else "Stackable Currency",
+        positive = class_line is not None and class_line.op != "!="
+        item = FilterItem(base["itemClass"] if base else classes[0] if classes and positive else "Stackable Currency",
                           base["name"] if base else names[0] if names else "Example",
                           **(base_fields(base) if base else {}))
         item.area_level = 1

@@ -15,12 +15,10 @@ from __future__ import annotations
 
 import logging
 import re
-import time
-from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from .. import economy_snapshots, paths, settings
+from .. import paths
 from ..filter_store import DATA_VERSION_HEADER, Milestones, PlanStore, describe_level
 from ..library import AreaLadder
 
@@ -177,25 +175,10 @@ class FilterStage:
         return reload_warning
 
     def stale_reason(self, name, compiled, output=None):
-        from .price_refresh import read_state, state_path
-
         plans = PlanStore()
         path = paths.filter_dir() / f"{output or name}.filter" if compiled is not None else None
         reason = stale_input(plans, name, compiled, path)
-        if reason:
-            return reason + " - Apply in Desk"
-        state = read_state(plans, name) if (_mtime(state_path(plans, name)) or 0) >= compiled else {}
-        if state.get("lastError"):
-            return "Price refresh failed - see Desk"
-        if not economy_snapshots.enabled():
-            fetched = state.get("pricesFetched")
-            try:
-                priced_at = datetime.fromisoformat(fetched).timestamp() if fetched else compiled
-            except (TypeError, ValueError):
-                priced_at = compiled
-            if time.time() - priced_at > 86400:
-                return "Prices are over a day old - refresh prices in Desk"
-        return None
+        return reason + " - Apply in Desk" if reason else None
 
     def __call__(self, filter_name: str | None, area_level: int, *, selected: bool = False) -> dict[str, Any] | None:
         """The plan's stage for a filter at an area level. `selected` says the name is already the

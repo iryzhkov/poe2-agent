@@ -487,7 +487,7 @@ def fake_prices(league):
     return {"league": league or "Test League", "fetched": "2026-11-25T00:00:00Z", "items": items}
 
 
-def test_price_rule_shows_valuable_items(store, ladder):
+def test_price_rules_are_left_out(store, ladder):
     plan = {
         "name": "Priced",
         "rules": [
@@ -495,21 +495,13 @@ def test_price_rule_shows_valuable_items(store, ladder):
             {"name": "hide-currency", "action": "hide", "match": {"Class": ["Stackable Currency"]}},
         ],
     }
-    compiler = PlanCompiler(store, ladder, price_source=fake_prices)
-    report = compiler.compile(plan)
-    note = report["prices"][0]
-    assert note["items"] == 2 and note["notAnItemBase"] == ["Omen of Nothing"]
-    assert note["top"][0] == "Divine Orb (500 exalted)"
+    # Filters no longer use prices: an old price rule still loads, but compiling leaves it out.
+    check_plan(plan)
+    report = PlanCompiler(store, ladder).compile(plan)
+    assert "prices" not in report
+    assert any("valuable" in warning for warning in report["warnings"])
     compiled = Filter.parse((store.dir / "Priced.filter").read_text())
-    shown = {name: evaluate(compiled, FilterItem("Stackable Currency", name))["shown"] for name in ("Divine Orb", "Orb of Transmutation", "Orb of Augmentation")}
-    assert shown == {"Divine Orb": True, "Orb of Transmutation": True, "Orb of Augmentation": False}
-
-    nothing = {"name": "Nothing", "rules": [{"name": "rich", "price": {"min": 10000}}]}
-    assert compiler.compile(nothing, write=False)["prices"][0]["items"] == 0
-    with pytest.raises(FilterError):
-        check_plan({"name": "Bad", "rules": [{"name": "p", "price": {"unit": "exalted"}}]})
-    with pytest.raises(FilterError):
-        check_plan({"name": "Bad", "rules": [{"name": "p", "price": {"min": 1, "unit": "mirrors"}}]})
+    assert not evaluate(compiled, FilterItem("Stackable Currency", "Divine Orb"))["shown"]
 
 
 def _real_online_filters() -> list[Path]:

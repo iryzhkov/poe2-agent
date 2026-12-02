@@ -1027,9 +1027,9 @@ def filter_plan_edit(name: str, operations: list[dict[str, Any]]) -> dict[str, A
     {"op": "==", "values": [...]}. style is a preset (currency, highlight, unique, gem, minor,
     quiet, salvage, none) or {Action: values}. Operations: add_rule {rule, at|before|after}, update_rule
     {name, fields}, remove_rule {name}, move_rule {name, at|before|after}, set {field: base|output|description|league|policy, value},
-    A rule with "price": {"min": 5, "max"?: 50, "unit": exalted|divine|chaos, "categories"?: [...]}
-    shows the items poe.ninja prices in that range (a snapshot taken when the plan is compiled).
-    set_milestone {name, value}.
+    set_milestone {name, value}. Filters no longer use prices: a rule saved with "price" is left out
+    when the plan is compiled. A plan with a loot policy takes drop levels from the base filter's
+    NeverSink tiers.
     """
     plans = filter_store.PlanStore()
     plan = plans.get(name)
@@ -1072,8 +1072,7 @@ def economy_prices(
     """Current poe.ninja prices of currency, fragments, runes, essences, omens, soul cores and similar items.
 
     league defaults to the current softcore challenge league; unit is exalted, divine or chaos.
-    Filter plan rules can use the same data: a rule with "price": {"min": 5, "unit": "exalted"}
-    shows every such item worth at least that much when the plan is compiled.
+    Item filters do not use these prices.
     """
     snapshot = economy.prices(league)
     chosen = economy.select(snapshot, min_value, max_value, unit, categories)

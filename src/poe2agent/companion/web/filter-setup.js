@@ -138,9 +138,8 @@ function createSetupDraft(wizard, flow) {
 
 const legacyMappingFields = [
   [["mapping", "tablets", "rarities"], "Tablet rarities"],
-  [["mapping", "uniques"], "Unique worth"],
-  [["mapping", "fragments"], "Fragment floors"],
-  [["mapping", "currency", "ladder"], "Currency worth ladder"],
+  [["mapping", "hide_below"], "Hidden levels"],
+  [["signals_from"], "Sound, beam and minimap icon"],
   [["chance_bases"], "Chance bases"],
   [["crafting_bases"], "Crafting bases"],
   [["reroll_bases"], "Reroll bases"],
@@ -164,7 +163,7 @@ function legacyMappingChanges(saved, info = {}) {
       const value = filterGet(band.overrides, path);
       return value === undefined ? [] : [[band.from, band.to, value]];
     });
-  for (const [path, label] of [[["fragments"], "Fragment floors"], [["currency", "ladder"], "Currency worth ladder"]]) {
+  for (const [path, label] of [[["hide_below"], "Hidden levels"]]) {
     if (!labels.includes(label) && !setupEqual(bandValues(saved.baseShared, path), bandValues(saved.document, path))) {
       labels.push(label);
     }
@@ -461,7 +460,6 @@ async function openSetup(wizard, flow) {
     if (!abandoned) {
       wizard.busy = false;
       drawSetup(wizard, true);
-      refreshSetupPrices(wizard);
       if (prefillDraft) void fetchSetupBuild(wizard, prefillDraft);
     }
   }
@@ -654,13 +652,9 @@ function updateMappingBand(wizard, action, index, value) {
       band.overrides.waystones = value ? { min_tier: value } :
         { relative_to_current: document.mapping.waystones?.relative_to_current ?? -1 };
       break;
-    default: {
-      const floor = mappingSetupSettings(document, band).currency.hide_below ?? { value: 0, unit: "exalted" };
-      const cutoff = action === "preset" ? mappingSetupPreset(wizard.metadata.defaults, band.from, value) :
-        action === "unit" ? mappingConvertFloor(floor, value, wizard.info) : { ...floor, value };
-      if (cutoff) band.overrides.currency = { ...band.overrides.currency, hide_below: cutoff };
-      if (action === "preset" && wizard.draft.invalidFloors) delete wizard.draft.invalidFloors[index];
-    }
+    case "hide":
+      band.overrides.hide_below = value;
+      break;
   }
   document.mapping.bands = rows;
 }
@@ -817,28 +811,12 @@ function setupInput(wizard, event) {
   const editor = input.closest("[data-setup-profile-override]") ? wizard.profileEditor : wizard.editor;
   if (input.dataset.mapping) {
     const action = input.dataset.mapping;
-    if (action === "currency") {
-      const invalid = !input.value || !Number.isFinite(input.valueAsNumber) || input.valueAsNumber < 0;
-      const index = input.dataset.band;
-      const errors = wizard.draft.invalidFloors ??= {};
-      if (invalid) errors[index] = true;
-      else delete errors[index];
-      input.setCustomValidity(invalid ? "Enter a floor of 0 or more" : "");
-      input.setAttribute("aria-invalid", String(invalid));
-      wizard.root.querySelector('[id="mapping-floor-error-' + index + '"]').hidden = !invalid;
-      if (!invalid) updateMappingBand(wizard, action, Number(index), input.valueAsNumber);
-      const prices = wizard.root.querySelector('[data-mapping-prices="' + index + '"]');
-      const unit = wizard.root.querySelector('[data-mapping="unit"][data-band="' + index + '"]').value;
-      prices.innerHTML = invalid ? "" : mappingBandPrices(wizard.info, { value: input.valueAsNumber, unit });
-      const tier = mappingSetupBands(wizard.draft.document.mapping, mappingSetupMax(wizard))[Number(index)].from;
-      const presetButtons = wizard.root.querySelectorAll('[data-preset][data-band="' + index + '"]');
-      const selected = invalid ? null : ["default", "all", "strict"].find(preset =>
-        setupEqual({ value: input.valueAsNumber, unit }, mappingSetupPreset(wizard.metadata.defaults, tier, preset)));
-      for (const button of presetButtons) button.setAttribute("aria-pressed", String(button.dataset.preset === selected));
+    if (event.type !== "change" || !input.validity.valid) return;
+    if (action === "signals") {
+      wizard.draft.document.signals_from = input.value;
       saveSetupDraft(wizard);
       return;
     }
-    if (event.type !== "change" || !input.validity.valid) return;
     if (action === "spell") {
       wizard.draft.document.mapping.spell_levels = Number(input.value);
       saveSetupDraft(wizard);
@@ -846,13 +824,8 @@ function setupInput(wizard, event) {
       return;
     }
     if (action === "split" && !input.value) return;
-    if (["edge", "split"].includes(action) && Object.keys(wizard.draft.invalidFloors ?? {}).length) {
-      drawSetup(wizard);
-      wizard.root.querySelector("input:invalid")?.reportValidity();
-      return;
-    }
     const band = Number(input.dataset.band);
-    updateMappingBand(wizard, action, band, action === "unit" ? input.value : Number(input.value));
+    updateMappingBand(wizard, action, band, action === "hide" ? input.value : Number(input.value));
     saveSetupDraft(wizard);
     drawSetup(wizard);
     wizard.root.querySelector('[data-mapping="' + action + '"][data-band="' + band + '"]')?.focus({ preventScroll: true });
@@ -1028,7 +1001,6 @@ function stopSetupPreview(wizard) {
   wizard.notice = "Preview stopped. Your draft is kept; review again when you are ready.";
   saveSetupDraft(wizard);
   drawSetup(wizard, true);
-  refreshSetupPrices(wizard);
   if (draft.flow === "mapping" && draft.step === 1) {
     void loadSetupUniques(wizard);
     void updateSetupSearch(wizard);
@@ -1105,7 +1077,6 @@ async function setupClick(wizard, event) {
     resolveLegacyMapping(wizard, action === "legacy-keep");
     saveSetupDraft(wizard);
     drawSetup(wizard, true);
-    refreshSetupPrices(wizard);
     return;
   }
   if (!wizard.draft) return;
@@ -1144,19 +1115,10 @@ async function setupClick(wizard, event) {
     return;
   }
   if (action === "mapping-suggestion") {
-    if (Object.keys(draft.invalidFloors ?? {}).length) return root.querySelector("input:invalid")?.reportValidity();
     updateMappingBand(wizard, "split", Number(button.dataset.band), 14);
     saveSetupDraft(wizard);
     drawSetup(wizard);
     root.querySelector('[data-band="' + button.dataset.band + '"][data-mapping="split"]')?.focus();
-    return;
-  }
-  if (action === "mapping-preset") {
-    const { band, preset } = button.dataset;
-    updateMappingBand(wizard, "preset", Number(band), preset);
-    saveSetupDraft(wizard);
-    drawSetup(wizard);
-    root.querySelector('[data-band="' + band + '"][data-preset="' + preset + '"]')?.focus({ preventScroll: true });
     return;
   }
   if (action === "gear-class") {
@@ -1268,27 +1230,6 @@ async function setupClick(wizard, event) {
     else if (review) {
       wizard.busy = false;
       drawSetup(wizard, true);
-    } else refreshSetupPrices(wizard);
-  }
-}
-
-async function refreshSetupPrices(wizard) {
-  const { draft, root, info } = wizard;
-  if (!draft || !root.querySelector("[data-setup-prices]") || info.refreshingPrices) return;
-  const today = new Date().toDateString();
-  if (info.prices.length && info.prices.every(price => new Date(price.observed).toDateString() === today)) return;
-  info.refreshingPrices = true;
-  try {
-    const result = await filterRequest("setup/" + draft.flow + "/prices");
-    if (result.prices.length) Object.assign(info, result);
-    const target = root.querySelector("[data-setup-prices]");
-    if (target && wizard.info === info) {
-      if (draft.flow === "mapping") drawSetup(wizard);
-      else target.innerHTML = setupPriceMarkup(info);
     }
-  } catch (_) {
-    // Keep showing the cache with its observation dates if live prices are unavailable.
-  } finally {
-    info.refreshingPrices = false;
   }
 }

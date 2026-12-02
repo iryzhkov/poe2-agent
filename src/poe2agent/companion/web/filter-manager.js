@@ -101,27 +101,6 @@ async function mountFilterDesk(root) {
   }
 }
 
-function priceRefreshMarkup(refresh) {
-  if (!refresh) return "";
-  const status = (refresh.lastRun ? "<p>Last checked " + esc(new Date(refresh.lastRun).toLocaleString()) + "</p>" : "") +
-    (refresh.lastError ? '<p class="warn">Price refresh failed: ' + esc(refresh.lastError) + "</p>" : "") +
-    (refresh.lastSkip ? "<p>Skipped: " + esc(refresh.lastSkip) + "</p>" : "") +
-    (refresh.marginRestarted ? "<p>Full compile restarted the price margin.</p>" : "");
-  if (!refresh.time) return '<div class="fm-refresh">' + status + "</div>";
-  const when = new Date(refresh.time).toLocaleString();
-  const changes = refresh.changes.slice(0, 5).map(move => {
-    const label = tier => filterDesk?.metadata?.signal?.levels?.[tier]?.label || filterLabel(tier);
-    const oldTier = move.old.map(label).join(", ") || "Default";
-    const newTier = move.new.map(label).join(", ") || "Default";
-    const price = move.price == null ? "" : " · " + move.price.toLocaleString() + " " + move.unit;
-    const source = " · Price: " + ({ live: "current market", "last-good": "recent average", thin: "thin market", capped: "capped at its orb's share", stale: "expired price, shown but never hidden", fixed: "no reliable price" }[move.source] || "no reliable price");
-    return esc(move.item + " · " + oldTier + " → " + newTier + price + source);
-  });
-  const count = refresh.count + (refresh.count === 1 ? " item changed tier" : " items changed tier");
-  return '<div class="fm-refresh"><p>Price refresh · ' + esc(when) + ' · ' + esc(count) + '</p>' +
-    status + changes.map(move => "<p>" + move + "</p>").join("") + "</div>";
-}
-
 function filterListMarkup(desk) {
   const rows = desk.list.profiles.map(plan => '<li><strong>' + esc(plan.name) + '</strong><span>' +
     (desk.list.active === plan.name || plan.selected ? "Active profile · " : "") +
@@ -129,14 +108,12 @@ function filterListMarkup(desk) {
     (plan.needsReload ? " · Reload needed" : plan.selected ? " · Last loaded" : "") +
     '</span>' + (plan.staleReason ? '<span class="warn">Filter stale · ' + esc(plan.staleReason) + '</span>' : "") +
     (plan.loadWarnings || []).map(message => '<p class="warn">' + esc(message) + "</p>").join("") +
-    priceRefreshMarkup(plan.priceRefresh) +
     '<div class="fm-profile-actions"><div class="fm-controls">' + filterButton("edit", "Edit", plan.name) +
     filterButton("wanted", "Wanted list", plan.name) + filterButton("copy", "Copy", plan.name) +
     filterButton("rename", "Rename", plan.name) +
     '</div><div class="fm-controls fm-delete-action">' + filterButton("delete", "Delete", plan.name) + "</div></div></li>");
   return '<div class="fm-controls">' + filterButton("new", "Advanced: preset profile") +
     filterButton("shared", "Shared settings") + "</div>" +
-    (desk.list.snapshotError ? '<p class="warn">Price snapshot failed: ' + esc(desk.list.snapshotError) + '</p>' : "") +
     (rows.length ? '<ul class="desk-list fm-profiles">' + rows.join("") + "</ul>" : "<p>No loot profiles yet.</p>") +
     localFiltersMarkup(desk.filters);
 }

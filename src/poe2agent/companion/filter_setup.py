@@ -4,7 +4,7 @@ import json
 import logging
 from threading import Lock
 
-from .. import economy, loot_policy, mapping_mods, paths, vendor_targets
+from .. import loot_policy, mapping_mods, paths, vendor_targets
 from ..library import WAYSTONE_TIER_OFFSET
 from ..search_goals import game_data
 from ..filter_store import Milestones, build_item_classes, defence_mix
@@ -14,10 +14,6 @@ from ..library import clean_source
 from ..service import Session
 
 logger = logging.getLogger(__name__)
-EXAMPLES = {
-    "campaign": ("Orb of Transmutation", "Orb of Augmentation", "Regal Orb", "Exalted Orb", "Divine Orb"),
-    "mapping": ("Orb of Augmentation", "Regal Orb", "Exalted Orb", "Divine Orb", "Breach Splinter", "Simulacrum Splinter"),
-}
 
 
 def build_defaults(game):
@@ -81,17 +77,12 @@ class BuildPrefill:
             return None
 
 
-def price_examples(flow, league, *, live=False):
-    categories = ["Currency", "Fragments"] if flow == "mapping" else ["Currency"]
-    try:
-        source = economy.prices(league, types=categories, cache_only=not live)
-    except (OSError, economy.FetchError):
-        source = economy.prices(league, types=categories, cache_only=True)
-    observations = source.get("observed", {})
-    prices = [{"name": name, "value": row["exalted"], "worth": {unit: row[unit] for unit in economy.UNITS if unit in row},
-               "observed": observations.get(row["category"])}
-              for name in EXAMPLES[flow] if (row := source["items"].get(name)) and "exalted" in row]
-    return {"prices": prices, "league": source["league"]}
+def level_choices():
+    """The levels the setup offers for signals_from and for each waystone band's hide_below."""
+    labels = {level: loot_policy.styles.LEVELS[level]["label"] for level in loot_policy.SHOW_LEVELS}
+    return {"signalLevels": [{"value": level, "label": labels[level]} for level in loot_policy.styles.SIGNAL_LEVELS],
+            "hideLevels": [{"value": level, "label": "Nothing extra" if level == loot_policy.NO_EXTRA_HIDING
+                            else f"Below {labels[level]}"} for level in loot_policy.SHOW_LEVELS]}
 
 
 def setup_options(desk, flow, active, prefill):
@@ -99,7 +90,7 @@ def setup_options(desk, flow, active, prefill):
     shared = desk.plans.shared_policy()
     result = {"profile": plan.get("name"), "policy": plan.get("policy"), "shared": shared,
               "baseFilters": desk.base_options, "baseFilter": plan.get("base") or desk.choose_base({}),
-              **price_examples(flow, plan.get("league"))}
+              **level_choices()}
     if flow == "campaign":
         weapons = set().union(*(classes for kind, classes in vendor_targets.KINDS if kind.endswith("weapons")))
         try:

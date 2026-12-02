@@ -10,10 +10,17 @@
 # has one) and its name condition (if it has one) both hold:
 #   item_class           the game's Item Class line is one of these exactly
 #   item_class_contains  the Item Class line contains one of these
-#   name_prefix, name_suffix, last_word, names
-#                        the name starts with, ends with, ends with the word, or is one of these;
-#                        any one of these keys matching is enough
-# The economy_category rule sorts by poe.ninja exchange category instead.
+#   name_prefix, name_suffix, name_contains, last_word, names
+#                        the name starts with, ends with, contains, ends with the word, or is
+#                        one of these; any one of these keys matching is enough
+#
+# How to follow a NeverSink update: compile a plan and read the compile report. It lists the
+# NeverSink types and tiers this file does not map and NeverSink's unknown items (tier restex).
+# Map a new type or tier under neversink below, or list a type under neversink.keep to leave it
+# to NeverSink.
+#
+# How to give one item a fixed level: add it under items with a level (or hidden). It wins over
+# NeverSink's tier everywhere; the account settings can override it again.
 #
 # How to add a new type: add an entry under types with a label, a text colour, a background, a
 # beam and minimap icon colour (colour) and an icon shape (shape). The pair of colour and shape
@@ -24,18 +31,20 @@
 # (gear: true) keep the item's rarity colour as text and use border and a dark background.
 schema: 1
 
-# The display levels, from hidden to top. The levels match NeverSink's currency tiers S to E.
-# font is the font size, volume and sound the alert sound, shade how far the type's background
-# is moved towards white, and size the minimap icon size (a level with size also gets a beam).
+# The display levels, from hidden to top. The levels match NeverSink's tiers S to E.
+# font is the font size and shade how far the type's background is moved towards white.
+# signal is the alert sound (sound and volume) and minimap icon size a level gets when it is at
+# or above the account's signals_from level (wanted unless changed); a drop with the signals
+# also gets a beam. The sound, beam and icon always come together.
 levels:
-  hidden: {label: Hidden, font: 0, volume: 0}
-  quiet: {label: Barely shown, font: 26, volume: 0}
-  on_the_way: {label: Pick up if on the way, font: 34, volume: 0}
-  notable: {label: Worth a look, font: 38, volume: 0, shade: 0.5}
-  detour: {label: Go out of the way, font: 42, volume: 0, shade: 0.25}
-  valuable: {label: "Valuable: go out of the way", font: 43, volume: 0, shade: 0}
-  wanted: {label: Go out of the way for a wanted item, font: 44, volume: 240, sound: 5, size: 0, shade: 0}
-  top: {label: Top, font: 45, volume: 300, sound: 6, size: 0}
+  hidden: {label: Hidden, font: 0}
+  quiet: {label: Barely shown, font: 26}
+  on_the_way: {label: Pick up if on the way, font: 34, signal: {sound: 4, volume: 160, size: 2}}
+  notable: {label: Worth a look, font: 38, shade: 0.5, signal: {sound: 4, volume: 180, size: 2}}
+  detour: {label: Go out of the way, font: 42, shade: 0.25, signal: {sound: 3, volume: 200, size: 1}}
+  valuable: {label: "Valuable: go out of the way", font: 43, shade: 0, signal: {sound: 2, volume: 220, size: 1}}
+  wanted: {label: Go out of the way for a wanted item, font: 44, shade: 0, signal: {sound: 5, volume: 240, size: 0}}
+  top: {label: Top, font: 45, signal: {sound: 6, volume: 300, size: 0}}
 
 rarity_colours:
   Normal: 200 200 200 255
@@ -94,15 +103,59 @@ classification:
     # Sagas, the Expedition logbooks of the Runes of Aldur league, are Omens to the game.
     - {type: sagas, item_class: [Omen], name_suffix: [" Saga"]}
     - {type: ritual, item_class: [Omen]}
-    # poe.ninja exchange categories that name a league mechanic.
-    - economy_category: {Fragments: fragments, Runes: socketables, SoulCores: socketables, Idols: socketables,
-                         Ritual: ritual, Abyss: abyss, Delirium: delirium, Breach: breach, Expedition: expedition}
     - {type: expedition, item_class_contains: [Expedition]}
     - {type: expedition, name_suffix: [" Artifact"], names: [Exotic Coinage]}
-    - {type: delirium, name_prefix: ["Distilled ", Simulacrum]}
+    # Delirium emotions are Liquid Envy, Diluted Liquid Ire and so on.
+    - {type: delirium, name_prefix: ["Distilled ", Simulacrum], name_contains: ["Liquid "]}
     - {type: breach, item_class: [Wombgifts]}
     - {type: breach, name_prefix: [Breach], name_suffix: [" Catalyst"]}
     - {type: abyss, last_word: [Jawbone, Rib, Collarbone, Cranium, Vertebrae]}
     - {type: fragments, item_class: [Map Fragments, Misc Map Items, Vault Keys, Breachstones]}
     - {type: fragments, name_suffix: [" Splinter"]}
     - {type: socketables, item_class: [Augment, Delve Socketable Currency, Delve Stackable Socketable Currency]}
+
+# Items with a fixed level (a level name, or hidden) that wins over NeverSink's tier, for
+# example `Scroll of Wisdom: hidden`. The account settings can override these again.
+items: {}
+
+# How the tiers of the NeverSink base filter become levels. NeverSink marks its blocks with
+# comments such as "$type->currency $tier->c". In a plan with a loot policy, every Show block of
+# a mapped type is restyled with our palette at the mapped level, split into one block per type
+# when its base types belong to several types. Hide blocks keep NeverSink's visibility. Tiers
+# and types that are not mapped keep NeverSink's look and are listed in the compile report.
+neversink:
+  # Tier names shared by most types.
+  tiers: {s: top, a: wanted, b: valuable, c: detour, d: notable, e: on_the_way}
+  # type is one of our types, or classify to sort each base type by the classification rules.
+  # tiers adds or replaces tier names for that NeverSink type.
+  types:
+    currency: {type: classify, tiers: {supplieslow: quiet, supplymagic: quiet}}
+    currency->omen: {type: classify}
+    currency->essence: {type: currency}
+    currency->catalysts: {type: breach}
+    currency->emotions: {type: delirium}
+    # Splinters are tiered by stack size, t1 being the largest stacks.
+    currency->splinter: {type: classify, tiers: {t1: wanted, t2: valuable, t3: detour, t4: notable, t5: on_the_way}}
+    fragments->generic: {type: classify}
+    sockets->general: {type: socketables, tiers: {supplylow: on_the_way, socketleveling1: on_the_way,
+                                                  socketleveling2: on_the_way}}
+    # NeverSink tiers runes, Thaumaturgic Flux and some Sagas together here.
+    xenotiering: {type: classify}
+    gems->lineage: {type: gems}
+    # NeverSink's special Unique tiers (corrupted, over-quality, extra sockets and so on) are
+    # worth a detour; hideable are the cheap ones.
+    uniques: {type: unique, tiers: {t1: top, t2: valuable, t3: on_the_way, t3boss: on_the_way,
+                                    multispecialhigh: wanted, multispecial: detour, hideable: on_the_way,
+                                    corrupteduniques: on_the_way, twicecorrupteduniques: detour,
+                                    overqualityuniques: detour, oversocketuniques1: detour,
+                                    oversocketuniques2: valuable, vaalmodunique: detour, vaaltypeuniques: detour,
+                                    loreweaverecipe: detour, sekhemaring: detour}}
+    chancing: {type: crafting_bases, tiers: {chancea: detour}}
+    # The catch-all for items NeverSink does not know yet; they are listed in the report.
+    anyremaining: {type: classify}
+  # NeverSink types left to NeverSink: gear, levelling, waystones and other special blocks. A
+  # name ending in * covers every type that starts with the rest.
+  keep: ["leveling->*", "decorators->*", "endgame->*", "exotic*", "rr*", "ut->*", hidelayer, gold, gems,
+         gems->uncut, jewels->generic, legacytemp, maplike->special, miscmapitemsextra, questlikeexception,
+         relics->generic, special->alwaysshow, verisium, waystones, artifact, currency->leveling,
+         rare->salvagable]

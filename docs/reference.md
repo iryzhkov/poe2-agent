@@ -134,7 +134,7 @@ a suggestion for a likely typo.
 | `companion.silence_seconds` | `600` | | A log silence this long is an unknown gap: not counted |
 | `companion.sound.enabled` | `true` | | Sound for a device that has not chosen yet |
 | `companion.sound.volume` | `0.5` | | Volume (0 to 1) for a device that has not chosen yet |
-| `filters.watchdog` | `true` | `POE2AGENT_FILTER_WATCHDOG` | Recompile price-based filters when the game starts |
+| `filters.watchdog` | `true` | `POE2AGENT_FILTER_WATCHDOG` | No longer used; kept so older settings files load |
 | `economy.hourly_snapshots` | `true` | `POE2AGENT_ECONOMY_HOURLY_SNAPSHOTS` | While the companion runs, store poe.ninja prices hourly for the economy pulse (see Hourly price store) |
 | `trade.studies` | `"auto"` | `POE2AGENT_TRADE_STUDIES` | Bulk trade studies (see below) |
 | `trade.contact` | `""` | | An email or URL sent in the trade User-Agent; needed with `studies = true` |
@@ -431,24 +431,10 @@ at the start of each act. Compiling warns when a hide rule would hide gold, curr
 or uniques. Select the compiled filter in the game's options once and reload it after each
 compile.
 
-A rule with a `price` range (for example `{"min": 5, "unit": "exalted"}`) picks its base types
-from poe.ninja prices at compile time, so its filter goes stale as prices move. While `poe2
-companion` runs, it keeps those filters current: when the game starts (the log's `LOG FILE
-OPENING` line, read live, not from the backlog at server start, and at most once in five
-minutes), it fetches prices on a worker thread, reusing cached prices younger than 30 minutes,
-and recompiles every plan that has a price rule. Plans without price rules are left alone. A
-failed fetch or compile is logged and leaves that plan's previous filter in place. The outcome
-(time, plans compiled, league, when the prices were fetched, errors) is stored in `companion.db`
-and shown as `filterRefresh` in the live state and in `poe2 runs state`. The refresh starts
-within half a second of the log opening and usually takes a few seconds; the game reaches its
-login 20 to 50 seconds after the log opens. The game does not log when it reads a local filter,
-so if the old one was already loaded, reload it in the options. `POE2AGENT_FILTER_WATCHDOG=0`
-turns this off.
-
-```sh
-poe2 filter refresh-prices                         # the same refresh on demand
-poe2 filter refresh-prices --max-age 0             # fetch prices again even if cached
-```
+Filters do not use prices. Compiling reads the plan, the shared settings, the base filter and
+the game data only, and makes no price or network request. A rule saved with a `price` range
+by an older version still loads, but compiling leaves it out with a warning. The
+`filters.watchdog` setting is no longer used and is kept only so older settings files load.
 
 ### Loot profiles
 
@@ -530,12 +516,12 @@ and Rare Tablets. Other map gear is quiet after collection rules.
 `mapping.rares_by_class` maps item classes to display tiers. Mapping compilation
 warns about unmatched map samples, with a target of zero.
 
-Mapping setup saves account-wide settings. Set the currency floor and lowest
-Waystone Tier for each band; **Change band edges** moves band edges or splits a band. The default bands
-are T1–4, T5–10, T11–14, T15 and T16. **All** sets a zero price floor, **Default** restores
-the shipped floor at the band's first tier, and **Strict** uses that tier's shipped
-detour threshold as the floor. The existing currency ladder still assigns the
-display tiers. Currency worth one Divine Orb or more stays in the top tier.
+Mapping setup saves account-wide settings. Choose the level from which drops get the alert
+sound, beam and minimap icon (`signals_from`), and for each band the level below which drops
+are hidden and the lowest Waystone Tier; **Change band edges** moves band edges or splits a
+band. The default bands are T1–4, T5–10, T11–14, T15 and T16; T1–10 hide nothing extra,
+T11–14 hide below notable, and T15 and T16 hide below detour. The level of a drop comes from
+the base filter's tiers (see Levels from NeverSink tiers below).
 
 The second screen shows one card per category. Each card has a switch where the
 policy has one (the mapping collectables), a one-line summary, and settings:
@@ -575,8 +561,7 @@ searches with their own tier guards, each within 250 characters. The default
 relative waystone filter uses the map tier. The stash search has no map-tier
 context for that relative cutoff.
 
-The currency steps refresh example exchange prices and show their observation dates.
-If the fetch fails, the wizard can show cached prices. Back and Next keep a draft
+Back and Next keep a draft
 in this browser. Choose Finish later and reopen the same wizard to resume, or use
 Cancel to discard the draft. If the saved settings have changed, choose Update draft
 to current settings. The wizard carries your edits forward and lets you keep or
@@ -601,26 +586,25 @@ Unique display tiers start at on-the-way.
 | `campaign.defence` | Base Armour, Base Evasion, Base Energy Shield | Exclusive `from`/`to` windows. A mix is written in Armour, Evasion, Energy Shield order |
 | `campaign.rares`, `crafting` | Other Rare items, Quality and Sockets for salvage | `show`, `minimal` or `hide` in the configured windows |
 | `campaign.levels` | Display tier by group | Weapon, off-hand and defence matches default to `detour` |
-| `currency.ladder`, `hide_below` | Worth ladder and hide floor | Ascending `{at: {value, unit}, tier}` steps. Values increase within each currency unit and the highest matching tier wins. The shipped ladder follows NeverSink's economy tiers E to A: `on_the_way` from 0, `notable` (D) from 0.2, `detour` (C) from 1.5, `valuable` (B) from 6 and `wanted` (A) from 40 Exalted Orbs; a Divine Orb's worth is `top` (S). NeverSink and FilterBlade publish per-item tier lists rather than price cutoffs, so these cutoffs are derived from FilterBlade's Path of Exile 2 economy tiers and prices for Runes of Aldur (filter 0.10.4a.2026.335). Above a hide floor, the highest step at or below the floor starts at the floor and lower steps drop out, so each band only raises `hide_below` (T1-4 0, T5-10 0.05, T11-14 1, T15 2, T16 3 Exalted Orbs) and keeps NeverSink's levels above it. The ladder prices every exchange item alike: currency, Omens, Sagas, emotions, splinters, catalysts, bones, runes and fragments. Saved settings that still hold the earlier two-step default ladders read as the current defaults |
-| `currency.below_floor` | Currency below the floor | `hide` (default) or `quiet`. With `hide`, a drop whose live price is under `hide_below` is hidden, including quality currency and `always_show` bases or classes without a `level`. With `quiet`, stackable currency under the floor stays barely shown, as before. Either way an `always_show` entry with a `level`, the mapping `always_show` categories (such as socketables, which stay at least `on_the_way`) and the one Divine Orb `top` rule still apply, and only a live quote can hide a drop: a quote from an expired price cache, a recent average or a thin market still sets a display level but never hides. Floors hide only in maps; a campaign floor keeps the quiet treatment |
-| `currency.always_show`, `hide` | Always show, explicitly hide | Each accepts `bases` and `classes`. `always_show` also accepts a `level` and defaults to Exalted Orb tiers and Vaal Orbs, plus Whetstones and Scraps when `quality_never_hide` is off |
-| `currency.quality_never_hide` | Quality currency | On by default. Blacksmith's Whetstone, Armourer's Scrap, Glassblower's Bauble, Arcanist's Etcher and Gemcutter's Prism are priced through the worth ladder and are not pinned by class-wide `always_show` entries or by `always_show` bases without a `level`. A quality base listed in `always_show.bases` with a `level` is pinned at that level, also below the floor. Otherwise, below the floor they follow `below_floor`: hidden by default, or `quiet`. The setup card calls this switch "Quality currency priced by worth". Their own rules come before other currency rules: an explicit `hide.bases` entry still hides them in maps (except a reading worth a Divine Orb or more, which shows at `top` like any other item), while class-wide `hide` and `always_show` entries do not apply to them. Names compare without regard to case. Off restores the earlier behaviour |
-| `confidence.min_volume`, `min_listings`, `history_hours` | Price confidence | 1 estimated traded item, stash listings 10, history 48 hours |
+| `signals_from` | Sound, beam and minimap icon from | `wanted` by default. Drops at this level and above, in generated rules and restyled base filter blocks alike, get an alert sound, a beam and a minimap icon; they always come together. Quest items always carry them |
+| `items` | Item levels | A base name mapped to a level or `hidden`; it wins over the base filter's tier everywhere. `loot_types.yaml` has its own `items` map that these override |
+| `mapping.hide_below` | Hide drops below | A level per band (`quiet` hides nothing extra). Restyled base filter drops below it are hidden in that band, except the mapping `always_show` types and currency `always_show` entries. Older settings with an Exalted Orb floor are converted on load: the floor becomes the level whose old cutoff range holds it (0.2 notable, 1.5 detour, 6 valuable, 40 wanted; below 0.2 nothing extra), and the file is copied next to itself with a UTC stamp before the first save that drops the old keys |
+| (removed) price settings | Worth ladders, price floors, `below_floor`, `quality_never_hide`, `confidence`, `price_refresh`, Unique, chance base and lineage gem price cutoffs | No longer used. Loading older settings converts waystone band floors to `hide_below` (see above) and drops the rest, listing each change in the compile warnings |
+| `currency.always_show`, `hide` | Always show, explicitly hide | Each accepts `bases` and `classes`. `always_show` with a `level` pins those drops at that level; without one it only keeps them from being hidden by a band's `hide_below`. It defaults to Exalted Orb tiers, Vaal Orbs, Whetstones and Scraps. `hide` hides the listed bases or classes (in the campaign, not crafting materials by class) |
 | `mapping.bands` | Waystone Tier bands | Ordered `from` and optional exclusive `to`, with `overrides`. Area Level is the Waystone Tier plus 64 |
 | `mapping.waystones`, `tablets` | Waystone Tier, tablet rarities | Schema accepts `min_tier` or `relative_to_current` and tablet `rarities`. Unselected tablet rarities stay hidden when the `atlas` collectable is off |
-| `mapping.fragments`, `uniques` | Fragment worth, Unique worth | `hide_below` on fragments, `detour_at` on Uniques. Unique detour defaults to 1 Exalted Orb |
 | `mapping.magic_tiers`, `exceptional`, `keep_search` | Unidentified Item Tier, Exceptional, mapping keep search | Mapping magic tiers accept `magic_classes`. Shared `keep_search.entries` switches catalogue IDs on or off. `keep_search.floors` sets waystone property floors |
 | `mapping.magic_tiers`, `magic_level`, `rare_tiers`, `rare_level` | Unidentified Item Tier by rarity | Magic and Rare gear each choose their own Unidentified Item Tiers (1 to 5) and display tier, `detour` when no level is given. They take precedence over `unidentified.rules` in maps and follow the `high_tier` collectable. No tiers are selected by default |
 | `mapping.always_show` | Always shown in maps | `quest`, `jewels`, `tablets`, `socketables` (the Augment class: Runes, Soul Cores, Talismans and Idols) and `uncut_gems`, all on by default and switchable per band. Quest items show at `detour` in maps as in the campaign. The others show at least `on_the_way`: quiet rules, worth floors and hiding fallbacks cannot hide or quiet them, and items the policy leaves to the base filter are shown. Explicit hides, such as tablet `rarities` and currency `hide` lists, still apply |
 | `wanted` | Wanted items | One `base`, `class`, `currency` or `unique` per entry, optional `rarity`, `min_item_level`, `to` and `note` |
-| `relics` | Trial of the Sekhemas Relics | `rarities` and `levels` by rarity, with an optional `unique_detour_at`. `hide_non_unique_sizes` hides Normal, Magic and Rare relics whose inventory size in cells (width times height from the game data) is listed, from the start of mapping. The default `[3]` hides Amphora and Tapestry Relics in maps. Unique relics and priced top relics are never hidden by size |
+| `relics` | Trial of the Sekhemas Relics | `rarities` and `levels` by rarity. `hide_non_unique_sizes` hides Normal, Magic and Rare relics whose inventory size in cells (width times height from the game data) is listed, from the start of mapping. The default `[3]` hides Amphora and Tapestry Relics in maps. Unique relics and priced top relics are never hidden by size |
 | `jewels.levels` | Magic and Rare Jewels | Magic `on_the_way`, Rare `detour` |
-| `unidentified.rules` | Unidentified Item Tier on gear | Numeric `item_tier`, display `tier`, and optional `classes` and `rarities`. Tier 4 `on_the_way` and tier 5 `detour` |
-| `gems` | Uncut and Lineage Support Gems | Uncut gems at `min_gem_level` (default 19) go to `detour`. Lineage Support Gems go to `wanted` at 0.25 Divine Orb, otherwise `detour` when priced |
+| `unidentified.rules` | Unidentified Item Tier on gear | Numeric `item_tier`, display `tier`, and optional `classes` and `rarities`. Magic above rare: Tier 5 Magic `wanted`, Tier 4 Magic `detour`, Tier 5 Rare `on_the_way` |
+| `gems` | Uncut and Lineage Support Gems | Uncut gems at `min_gem_level` (default 19) go to `detour`. Lineage Support Gems take NeverSink's `gems->lineage` tiers |
 | `gold` | Gold stack size | 500 is a large stack. Small Gold goes quiet at Waystone Tier 11. `hide_small_from` (a milestone such as `waystone:11`, unset by default) hides stacks below `large_stack` from that point |
 | `flasks_and_charms` | Flask and Charm bases and Quality | Highest drop-level base by class or explicit `bases`, at least 15% Quality, hide other drops from Waystone Tier 6 |
-| `jewellery.bases`, `wanted_mods`, `counts` | Identified jewellery bases and modifiers | Breach Ring, Refined Breach Ring and Mnemonic Ring are `on_the_way` without a wanted modifier. Modifier counts 1, 2 and 3 raise the drop to `on_the_way`, `detour` and `wanted` |
-| `chance_bases` | Orb of Chance bases | Normal, uncorrupted bases. `detour_at` is 1 Divine Orb and `on_the_way_at` is 0.25 Divine Orb for the most valuable eligible Unique. `always_include` is an editable list of `{base, unique, note}` entries shown at least at `detour`, checked before reroll bases: Heavy Belt (Headhunter), Utility Belt (Mageblood), Stellar Amulet (Astramentis) and Gold Ring (Andvarius) by default. An older saved base-to-Unique object is read as a list over the earlier Heavy Belt and Utility Belt defaults, matching base names without regard to case |
+| `jewellery.bases`, `wanted_mods`, `counts` | Identified jewellery bases and modifiers | The Breach rings (Breach Ring, Refined Breach Ring, Mnemonic Ring) and Breach amulets (Lament, Portent, Absent and Corona Amulet) are `wanted` whatever their mods. Modifier counts 1, 2 and 3 raise the drop to `on_the_way`, `detour` and `wanted`; a skill level paired with Spirit on an amulet is `wanted`, and a chase modifier (spell, minion, melee or projectile skill levels) makes the item `top` on its own. The route signals follow `signals_from` like every other rule |
+| `chance_bases` | Orb of Chance bases | Normal, uncorrupted bases. `always_include` is an editable list of `{base, unique, note}` entries shown at `detour` from the item level their Unique drops at, checked before reroll bases; NeverSink's chancing tiers cover other chance bases: Heavy Belt (Headhunter), Utility Belt (Mageblood), Stellar Amulet (Astramentis) and Gold Ring (Andvarius) by default. An older saved base-to-Unique object is read as a list over the earlier Heavy Belt and Utility Belt defaults, matching base names without regard to case |
 | `reroll_bases` | Reroll bases, Item Level | Boots with Item Level 65+ start at `on_the_way`, or `detour` for Rare. From Waystone Tier 16 only Item Level 82+ qualifies, at `detour` or `wanted` for Rare |
 | `crafting_bases` | Crafting bases, Item Level | From the first Area Level where Item Level 82 can drop, show uncorrupted Normal and Magic selected bases at `detour`. `add` and `remove` adjust the computed list. `from` and `to` can select a campaign window |
 
@@ -672,33 +656,26 @@ the route for. Lower levels stay readable on the ground without pulling the rout
 | Salvage | rarity colour, border 105 135 100 | 30 40 30 | none |
 | Quest items | 74 230 58, game border and background | | Green Pentagon |
 
-A priced worth rule selects bases of many types at once, so the compiler writes one block per
-type, each with that type's colours at the rule's level. The type comes from the item class,
-the base name and the poe.ninja exchange category.
+#### Levels from NeverSink tiers
 
-The exchange snapshot's `volume` is poe.ninja's `volumePrimaryValue`, measured in the primary
-reference currency. Confidence divides this turnover by the item price in the same currency
-before comparing with `min_volume`, for live and hourly history observations. See the
-[poe.ninja API documentation](https://poe.ninja/docs/api). Thin-market prices can promote
-valuable items but never hide them. Stash snapshots use `listingCount`. A thin or missing price uses the median
-of adequate hourly observations in the same league within the history window, or the base
-filter's fixed tier, capped at `on_the_way`. Without a base tier the fallback is `quiet`. Worth floors never hide
-on a fallback. The compile report records `live`, `last-good` or `fixed`. The shipped exchange
-defaults are in Exalted Orbs.
+The levels, colours, types and the sorting of drops into types live in
+`src/poe2agent/data/loot_types.yaml`, so adding a Path of Exile 2 1.0 item or moving one to
+another type is an edit to that file; it starts with a short guide and is checked when the
+program starts.
 
-| Area | Highlight at | Hide below |
-| --- | ---: | ---: |
-| Campaign and Waystone Tiers 1–5 | 0.05 | 0 |
-| Waystone Tiers 6–10 | 0.15 | 0.05 |
-| Waystone Tiers 11–15 | 2 | 1 |
-| Waystone Tier 16+ | 5 | 3 |
-
-A priced drop of at least one Divine Orb gets `top`. Uniques are always shown and their prices
-are grouped by base. A Unique base gets `top` only when every possible Unique is worth at
-least a Divine Orb, and `detour` when even the cheapest reaches the detour floor. Mixed bases
-stay `on_the_way` with the possible valuable Unique names in `uniqueBases`. A wanted Unique
-can lift its shared ground base to `wanted`. Its stash card matches the identified Unique's
-exact name. The report lists other Uniques on that base.
+A drop's level comes from the base filter, not from prices. NeverSink marks its tiered blocks
+with comments such as `$type->currency $tier->c`. In a plan with a loot policy, each Show block
+of a NeverSink type the YAML maps is restyled in place with `filter_style(type, level)`: tiers
+S, A, B, C, D and E become `top`, `wanted`, `valuable`, `detour`, `notable` and `on_the_way`,
+and the YAML maps special tiers such as splinter stack tiers and NeverSink's Unique tiers. A
+block whose base types belong to several of our types (one Omen tier holds Sagas and Omens) is
+split into one block per type with the same conditions and place. NeverSink's Hide blocks stay
+hidden, except that the mapping `always_show` types get a Show copy in maps. In each waystone
+band, a Hide copy bounded by Area Level goes in front of a restyled block below the band's
+`hide_below`. Blocks without tags, and tiers or types the YAML does not map, keep NeverSink's
+look (route signals only on its apex drops). The compile report's `neversink` section lists the
+unmapped tiers and NeverSink's unknown items (tier `restex`) so the YAML can follow a NeverSink
+update.
 
 #### Jewellery and crafting details
 
@@ -716,8 +693,8 @@ affix can satisfy overlapping names in the simulator. The compiler drops overlap
 including overlaps among selected names and on reroll bases. The modifier tier comes from
 the game data, with two tiers admitted when a configured offensive tier requires Item Level
 above 80. The count behavior is covered by a simulation fixture. It uses `Identified True` and the modifiers' Item Level.
-Chase skill levels and the combination of top skill levels and top Spirit on an Amulet get
-`wanted`. The Genesis pool evidence describes spawn eligibility under the Genesis tags. It
+Chase skill levels get `top`, and the combination of top skill levels and top Spirit on an
+Amulet gets `wanted`. The Genesis pool evidence describes spawn eligibility under the Genesis tags. It
 does not establish that those modifiers drop naturally. RePoE has no ordinary Amulet, Ring
 or Belt spawn weight for the requested spell-only Critical Hit Chance or Attack Speed.
 The shared selectors compile those only when the data supplies an eligible modifier.
@@ -735,30 +712,14 @@ unverified. The ordinary movement tiers are `MovementVelocity5` (30% at Item Lev
 and `MovementVelocity6` (35% at 82). Orb of Chance candidates come from unrestricted Unique drops and approved
 chase bases. The compiled report identifies the target and any known minimum drop level.
 
-Campaign currency ladders include an on-the-way step at their floor. Campaign jewellery defaults
+Campaign jewellery defaults
 to Rare at on-the-way and Magic at quiet. The best available Flask and Charm bases by drop level
 show at on-the-way. Reroll-base hides at Tier 16 apply only to Normal and Magic items.
 
-Price refresh rebuilds the full filter with hysteresis seeded from stored item memberships.
-It writes only when memberships or output change. The output hash and preview lock protect
-concurrent edits. Filter backups support undo; automatic refresh does not add policy history.
-
-The committed real-data probe is `tests/test_loot_real_data.py`. Its exchange fixture trims
-public Runes of Aldur responses copied read-only on 2026-11-30, retaining prices, primary
-currency, rates and turnover. It contains 323 exchange items. The default one-item confidence
-threshold accepts 164, or 50.8%. Guatelitzi's Thesis and Omen of Chance are thin markets but
-reach Top. Orb of Augmentation has sufficient turnover and is quiet below the mapping floors,
-as stackable currency uses the quiet floor rather than Hide.
-
-The storm caster probe combines the shipped modifier fixture with a trimmed, released exchange
-base catalogue from game data 0.5.5.10. It exercises all 705 generated blocks and checks the
-rendered Thesis and Omen labels. Mapping samples have zero unmatched drops; 19 samples have no
-search opinion, below the 25% warning target. First compilation produces zero warnings. The
-filter has 705 blocks and 382,923 bytes. Generated samples and the two campaign market
-probes have zero disagreements. Exchange prices are assigned only to base names that match a rule's
-item class, and search compilation retains every class for duplicate base names. With upstream NeverSink Regular at
-`1fc5b3ab99644388263fc991f832d9fac24a1f5d`, it has 1,157 blocks and 635,624 bytes.
-Set `LOOT_PROBE_BASE` to an isolated copy of that filter when running the probe to repeat
+The committed probe is `tests/test_loot_real_data.py`. The storm caster probe combines the
+shipped modifier fixture with a trimmed, released exchange base catalogue from game data
+0.5.5.10. It exercises every generated block, and generated samples and the two campaign
+market probes have zero disagreements. Set `LOOT_PROBE_BASE` to an isolated copy of that filter when running the probe to repeat
 the base-size measurement. Run pytest through Chaldea with a scratch HOME and TMPDIR.
 
 #### Filter and search agreement
@@ -773,11 +734,9 @@ Omit the plan name from `poe2 filter plan searches` to use the selected filter's
 
 The searches record no opinion when the English tooltip cannot reliably identify the base
 defence, an affix, the base under a Magic name, a base-dependent worth rule or a custom
-override. Missing tooltip data and unknown item classes are also explicit. Mapping compilation applies the tier-specific Waystone floors, tablet rarities, fragment
-worth floors, magic tiers and Exceptional rules. The shipped mapping keep search continues
-to use its own catalogue. Dry compilation and search generation read local price caches and
-snapshot history. The report flags missing and stale exchange and stash caches by category.
-A write compile can refresh those prices and the Unique catalogue.
+override. Missing tooltip data and unknown item classes are also explicit. Mapping compilation applies the tier-specific Waystone floors, tablet rarities, magic tiers
+and Exceptional rules. The shipped mapping keep search continues to use its own catalogue.
+Compiling reads no prices; a write compile can refresh the Unique catalogue.
 
 ## Vendor and stash search
 
@@ -1242,7 +1201,7 @@ poe2 economy advice                       # today's league day in the current le
 poe.ninja only keeps the current league, so the tool keeps its own archive: one file per league
 under `<home>/economy/archive/`, with each item's value in Divine Orbs and traded volume per day,
 and the Divine-to-Exalted rate per day. `archive refresh` fetches every item's full history one
-request at a time with a pause in between; every price lookup (`poe2 prices`, filter compiles)
+request at a time with a pause in between; every price lookup (such as `poe2 prices`)
 also adds a daily point, and `archive snapshot` does so on purpose, so a league is archived even
 if it ends before a refresh. A raw history dump named `*-history.json` in `<home>/economy/` is
 imported on first use and kept.
@@ -1306,30 +1265,9 @@ poe2 economy snapshots export --name "Divine Orb" --resolution hourly --out divi
   hour; a 429 waits at least 15 minutes, or longer when `Retry-After` asks for it.
 - **Backfill** copies the daily archive (see above) into the same table as `daily` rows dated at
   midnight UTC, so the pulse has a value from 24 hours ago before a day of hourly data exists.
-- **Policy price refresh.** After a successful snapshot, the companion rebuilds each compiled
-  policy filter using hysteresis seeded from the stored memberships in `.price-refresh/`
-  beside the plans. The shared `price_refresh.margin_percent` defaults to 10. Promotions
-  need a price above the upper margin and demotions need one below the lower margin.
-  Missing or fixed readings retain previous shown memberships; fallback prices never hide.
-  An unchanged body and unchanged memberships write nothing, even when the generated
-  header date changes. Saved custom rules are included in the rebuild. Hand edits to the
-  generated output are replaced, as with an ordinary compile.
-  Open Desk previews pause writes for covered profiles until applied, closed or expired
-  after 15 minutes. Before writing, refresh rechecks the output hash, profile and shared
-  settings under the preview lock. It keeps up to 10 separate compiled-filter backups for
-  automatic refresh. Undo can restore a filter backup. Refresh does not add policy-history
-  entries, and it does not restart the margin through a separate merge path.
-  The Desk lists the last check, error or skip reason, the latest snapshot failure and
-  changes from the last rewrite. The active filter is marked stale when its profile,
-  shared settings or game data changed, when its refresh failed, or when hourly snapshots
-  are off and prices are over a day old. Each stale reason includes an action.
-  At game start the watchdog recompiles legacy plans and uses the same refresh for policy
-  profiles. It uses cached prices with hourly snapshots, fetching live prices when none
-  exist or when snapshots are off and the last fetch is over a day old.
-  In town or a hideout, the first reload prompt of a game session appears for any changed
-  item in the active profile. Later prompts require strictly more than
-  `price_refresh.repeat_prompt_items` changed items, default 10; exactly 10 does not prompt.
-  Dismissal is saved by the browser for the game session.
+- **Filters.** Snapshots do not touch item filters: filter levels come from the base filter's
+  NeverSink tiers, not from prices. The active filter is marked stale when its profile, shared
+  settings or game data changed since it was compiled.
 - **Setting.** `economy.hourly_snapshots` (default `true`) turns the companion's snapshots on or
   off, and takes effect without a restart. The companion itself is opt-in, the load is about one
   page view an hour, and a missed hour cannot be fetched later, so it is on by default.

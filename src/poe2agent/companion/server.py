@@ -31,15 +31,14 @@ from starlette.staticfiles import StaticFiles
 from .. import economy_snapshots, loot_policy
 from ..library import MAX_WAYSTONE_TIER
 from ..filter_store import PlanStore
-from .. import (bulk_items, filter_watchdog, item_check, mapping_mods, paths, search_goals, search_plan, settings,
+from .. import (bulk_items, item_check, mapping_mods, paths, search_goals, search_plan, settings,
                stash_bands, study_queue, trade_study, vendor, vendor_targets)
 from . import maps as maps_view
 from . import plan as build_plan_view
 from . import trade as trade_panel
 from .content import Content
-from .filter_manager import manager_routes
+from .filter_manager import PreviewTokens, manager_routes
 from .filter_reminder import FilterReminder
-from . import price_refresh
 from .game_process import GameProcess
 from .trusted_hosts import TrustedHosts
 from .inputwatch import ControllerWatch
@@ -71,7 +70,6 @@ class Companion:
         log: Path | None = None,
         content: Content | None = None,
         controller: ControllerWatch | None = None,
-        watchdog: filter_watchdog.Watchdog | None = None,
     ) -> None:
         self.tracker = Tracker(db_path or paths.home() / "companion.db")
         # Anything with poll() returning the time of the last controller input (or None). Without
@@ -99,17 +97,14 @@ class Companion:
         self.trials = trials_for(self.tracker)
         self.filter_stage = FilterStage()
         self.filter_reminder = FilterReminder(self.filter_stage)
-        self.price_previews = price_refresh.PreviewTokens()
+        self.previews = PreviewTokens()
         self.economy_snapshotter = economy_snapshots.Snapshotter()
-        self.price_prompt = price_refresh.ReloadPrompt(self.tracker)
         self.game_process = GameProcess()
         self._saved: tuple[int, float | None] = (self.tailer.offset or 0, self.tracker.last_line)
         self._observed = tuple(getattr(self.tracker, key) for key in PERSISTED_OBSERVATION)
         self._running = self.tracker.is_running()
         # Refreshes price-based filters when the game starts (POE2AGENT_FILTER_WATCHDOG=0 turns it off).
-        self.watchdog = watchdog if watchdog is not None else filter_watchdog.Watchdog(run=self._watchdog_refresh) if filter_watchdog.enabled() else None
         self._live = True  # False while catch_up reads the backlog
-        self._game_start: float | None = None  # time of a game-start line read live and not yet acted on
         self._tasks: set[asyncio.Task[Any]] = set()
         # vendor.auto_copy in the settings; POE2AGENT_VENDOR_AUTO_COPY=0 turns it off as before.
         self._vendor_auto_copy = bool(settings.get("vendor.auto_copy"))
@@ -192,8 +187,6 @@ class Companion:
         if when is not None:
             changed = self.tracker.note_time(when)
         event = parse_line(line, self.speakers, self.defeats)
-        if event is not None and event.kind == "game_start" and self._live:
-            self._game_start = event.time
         before = self.journal.before(event)
         # The trials read the line before the tracker, so a zone line still has the area it leaves.
         changed = trials_for(self.tracker).handle(line, event, when, self.tracker.area) or changed
@@ -287,55 +280,6 @@ class Companion:
             raise HTTPException(400, "area is required")
         zone = self.content.zone(area)
         return zone["id"] if zone else area
-
-    def due_refresh(self, now: float | None = None) -> bool:
-        """Whether a game start read since the last call should refresh the filters now."""
-        start, self._game_start = self._game_start, None
-        if start is None or self.watchdog is None:
-            return False
-        return self.watchdog.should_run(start, now or time.time())
-
-    def _watchdog_refresh(self):
-        snapshot = self.economy_snapshotter.last_result
-        fetched = economy_snapshots.last_fetch()
-        live = (snapshot is None and fetched is None or
-                not economy_snapshots.enabled() and time.time() - (fetched or 0) > 86400)
-
-        def policy(name):
-            return price_refresh.refresh(
-                self.filter_stage, self.price_previews, None if live else snapshot, profile=name, live=live,
-            ).get(name, {})
-
-        return filter_watchdog.refresh(trigger="game start", policy_refresh=policy)
-
-    async def refresh_filters(self) -> dict[str, Any]:
-        """Refresh prices and recompile the price-based filter plans on a worker thread, so the log
-        keeps being followed meanwhile; the outcome is stored and pushed to the page here, on the
-        event loop, where every other database write happens."""
-        watchdog = self.watchdog
-        assert watchdog is not None
-        if not watchdog.running:  # start_refresh_if_due marks it at once, before this task first runs
-            watchdog.started(time.time())
-        try:
-            outcome = await asyncio.to_thread(watchdog.run)
-        except Exception as exc:  # noqa: BLE001 - refresh() reports its own failures; this is a last guard
-            outcome = {"time": None, "trigger": "game start", "compiled": [], "errors": [{"plan": None, "error": str(exc)[:300]}], "ok": False}
-        finally:
-            watchdog.finished()
-        filter_watchdog.record(self.tracker, outcome)
-        compiled = ", ".join(entry["plan"] for entry in outcome.get("compiled") or []) or "none"
-        print(f"companion: filter refresh: compiled {compiled}; errors {len(outcome.get('errors') or [])}", flush=True)
-        self.broadcast()
-        return outcome
-
-    def start_refresh_if_due(self) -> asyncio.Task[Any] | None:
-        if not self.due_refresh() or self.watchdog is None:
-            return None
-        self.watchdog.started(time.time())
-        task = asyncio.create_task(self.refresh_filters())
-        self._tasks.add(task)
-        task.add_done_callback(self._tasks.discard)
-        return task
 
     async def copy_search(self, regex: str) -> str | None:
         async with self._vendor_copy_lock:
@@ -467,19 +411,6 @@ class Companion:
     def state(self) -> dict[str, Any]:
         state = snapshot(self.tracker, self.content, filter_stage=self.filter_stage)
         process = self.game_process.running()
-        warning = state.get("filterWarning")
-        reload_warning = warning if warning and warning["kind"] == "reload" else (warning or {}).get("reload")
-        if reload_warning:
-            refresh = price_refresh.read_state(PlanStore(), reload_warning["plan"]).get("lastRewrite")
-            if refresh and refresh.get("compiledAt") == reload_warning["compiled"]:
-                if warning is reload_warning:
-                    state["filterWarning"] = None
-                else:
-                    warning.pop("reload")
-                if process is not False:
-                    state["priceReload"] = self.price_prompt.message(
-                        refresh, reload_warning, self.tracker.area, self.tracker.game_start
-                    )
         state["game"].update(
             process=process,
             offline=process is False or (process is None and state["game"]["quietSeconds"] > 0),
@@ -524,7 +455,6 @@ class Companion:
                 if changed or current_process != process:
                     process = current_process
                     self.broadcast()
-                self.start_refresh_if_due()
             except Exception as exc:  # noqa: BLE001 - keep following the log after a bad line
                 print(f"companion: {exc}", flush=True)
             await asyncio.sleep(POLL_SECONDS)
@@ -607,7 +537,6 @@ def create_app(companion: Companion | None = None) -> Starlette:
         loop = asyncio.get_running_loop()
 
         def refresh_snapshot_prices(result):
-            price_refresh.refresh(companion.filter_stage, companion.price_previews, result)
             if not snapshots_stop.is_set():
                 loop.call_soon_threadsafe(companion.broadcast)
 

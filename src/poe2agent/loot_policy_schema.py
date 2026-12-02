@@ -46,19 +46,14 @@ DEFENCE_MIX = choice("/".join(parts) for count in range(1, len(policy.DEFENCES) 
                      for parts in combinations(policy.DEFENCES, count))
 WINDOW = {"from": MILESTONE, "to": MILESTONE}
 ITEM_LEVEL = integer(1, 100)
-WORTH = obj({"value": {"type": "number", "minimum": 0}, "unit": choice(policy.economy.UNITS)}, "value", "unit")
 WANTED = array({
     **obj({**{key: TEXT for key in ("base", "class", "unique", "currency")}, "rarity": RARITY,
            "min_item_level": ITEM_LEVEL, **WINDOW, "note": {"type": "string"}}),
     "oneOf": [{"required": [key]} for key in ("base", "class", "unique", "currency")],
 })
 CURRENCY = obj({
-    "ladder": array(obj({"at": WORTH, "tier": LEVEL}, "at", "tier")),
-    "hide_below": WORTH,
     "always_show": obj({"bases": NAMES, "classes": NAMES, "level": LEVEL}),
     "hide": obj({"bases": NAMES, "classes": NAMES}),
-    "quality_never_hide": BOOL,
-    "below_floor": choice(policy.BELOW_FLOOR_ACTIONS),
 })
 MAPPING_VALUES = {
     "waystones": {
@@ -67,8 +62,7 @@ MAPPING_VALUES = {
         "oneOf": [{"required": [key]} for key in ("min_tier", "relative_to_current")],
     },
     "tablets": obj({"rarities": array(RARITY)}, "rarities"),
-    "fragments": obj({"hide_below": WORTH}, "hide_below"),
-    "uniques": obj({"detour_at": WORTH}, "detour_at"),
+    "hide_below": LEVEL,
     "currency": CURRENCY,
     "magic_tiers": array(integer(1, 5)),
     "magic_level": LEVEL,
@@ -94,20 +88,19 @@ SHARED_FIELDS = {
                             "floors": record(integer(1, policy.mapping_mods.PROPERTY_LIMIT - 1)),
                             "exact_floors": BOOL}),
     }),
-    "confidence": obj({"min_volume": integer(0, 10**9), "min_listings": integer(0, 10**9),
-                       "history_hours": integer(1, 720)}),
-    "relics": obj({"rarities": array(RARITY), "unique_detour_at": WORTH, "levels": obj({**dict.fromkeys(RARITIES, LEVEL), "Unique": UNIQUE_LEVEL}),
+    "signals_from": choice(policy.styles.SIGNAL_LEVELS),
+    "items": record(choice(policy.styles.LEVEL_NAMES)),
+    "relics": obj({"rarities": array(RARITY), "levels": obj({**dict.fromkeys(RARITIES, LEVEL), "Unique": UNIQUE_LEVEL}),
                    "hide_non_unique_sizes": array(integer(1, policy.RELIC_MAX_CELLS))}),
     "jewels": obj({"levels": obj({"Magic": LEVEL, "Rare": LEVEL})}),
     "unidentified": obj({"rules": array(obj({
         "item_tier": integer(1, 5), "tier": LEVEL, "classes": NAMES, "rarities": array(choice(["Magic", "Rare"])),
     }, "item_tier", "tier"))}),
-    "gems": obj({"min_gem_level": ITEM_LEVEL, "lineage_wanted_at": WORTH}),
+    "gems": obj({"min_gem_level": ITEM_LEVEL}),
     "gold": obj({"large_stack": integer(1, 1000000), "quiet_from": MILESTONE, "hide_small_from": MILESTONE}),
     "flasks_and_charms": obj({"quality": ITEM_LEVEL, "hide_from": MILESTONE, "bases": NAMES}),
     "chance_bases": obj({
         "always_include": array(obj({"base": TEXT, "unique": TEXT, "note": {"type": "string"}}, "base", "unique")),
-        "detour_at": WORTH, "on_the_way_at": WORTH,
     }),
     "crafting_bases": obj({"min_item_level": ITEM_LEVEL, "add": NAMES, "remove": NAMES,
                            "armour_implicits": NAMES, **WINDOW}),
@@ -130,10 +123,7 @@ PROFILE_MAPPING_BANDS = array(obj({
     "overrides": obj(PROFILE_MAPPING_VALUES),
 }, "from", "overrides"))
 SCHEMAS = {
-    "shared": obj({**SHARED_FIELDS, "wanted": WANTED, "price_refresh": obj({
-        "margin_percent": {"type": "number", "minimum": 0, "maximum": 100},
-        "repeat_prompt_items": integer(1, 10000),
-    })}),
+    "shared": obj({**SHARED_FIELDS, "wanted": WANTED}),
     "policy": {
         **obj({
             "campaign": obj({

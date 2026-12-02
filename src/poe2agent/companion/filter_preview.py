@@ -123,7 +123,7 @@ def _mapping_probes(compiled, previous, game, area):
         for block in blocks:
             if not (block.comment or "").startswith("poe2-agent rule: policy-" + name):
                 continue
-            if name == "jewellery-mod-" and not set(loot_policy.BREACH_RINGS).intersection(
+            if name == "jewellery-mod-" and not set(loot_policy.BREACH_JEWELLERY).intersection(
                     (block.get("BaseType").values if block.get("BaseType") else [])):
                 continue
             if any(condition_holds(line, sample_area) is not True for line in block.conditions if line.keyword == "AreaLevel"):
@@ -184,7 +184,7 @@ def _coverage(rows):
 def compile_change(store, ladder, before, after, old_shared, new_shared, *, per_act=False, quick_mapping=False):
     """Check both policies against the same drops and return the proposed filter text."""
     old = PlanCompiler(store, ladder, shared_policy=old_shared)
-    new = PlanCompiler(store, ladder, shared_policy=new_shared, track_prices=True)
+    new = PlanCompiler(store, ladder, shared_policy=new_shared)
     bases = {}
     first, second = old.build(before, bases=bases), new.build(after, bases=bases)
     new_text = second[0].render()
@@ -239,10 +239,10 @@ def compile_change(store, ladder, before, after, old_shared, new_shared, *, per_
                         "afterDisagreements": sum(bool(r["disagreements"]) for r in new_rows),
                         "withoutSearchOpinion": sum(bool(r["noOpinion"]) for r in new_rows)},
         "coverage": {"base": report.get("base"), "before": _coverage(old_rows), "after": _coverage(new_rows)},
-        "warnings": report["warnings"], "priceCache": report.get("priceCache", {}),
-        "priceSources": report.get("priceSources", {}), "wantedMods": report.get("wantedMods", []),
+        "warnings": report["warnings"], "neversink": report.get("neversink", {}),
+        "wantedMods": report.get("wantedMods", []),
         "wantedEntries": report.get("wantedEntries", []),
-    }, new_text, report["blocks"], new.price_check
+    }, new_text, report["blocks"]
 
 
 def checked_output(store, plan):

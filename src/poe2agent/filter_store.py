@@ -29,7 +29,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import Any, Callable, Iterable
 
-from . import economy, economy_snapshots, loot_policy, loot_policy_styles, paths
+from . import loot_policy, loot_policy_styles, paths
 from .gamedata import game_data_revision
 from .filters import (
     ACTIONS,
@@ -762,6 +762,8 @@ class PlanStore:
 
     def __init__(self, directory: Path | None = None) -> None:
         self.dir = directory or paths.filter_plans_dir()
+        # What loading the shared settings converted or dropped from an older version's file.
+        self.migration_notes: list[str] = []
 
     def _path(self, name: str) -> Path:
         return self.dir / f"{_check_name(name)}.json"
@@ -825,6 +827,7 @@ class PlanStore:
         try:
             policy = json.loads(path.read_text(encoding="utf-8"))
         except FileNotFoundError:
+            self.migration_notes = []
             return {}
         except json.JSONDecodeError as exc:
             raise FilterError(f"Invalid shared loot policy in {path.name}: {exc.msg}.") from exc
@@ -832,7 +835,8 @@ class PlanStore:
             raise FilterError(f"Invalid shared loot policy in {path.name}: expected UTF-8.") from exc
         if not isinstance(policy, dict):
             raise FilterError("Saved shared settings must be an object.")
-        return loot_policy.migrate_settings(policy)
+        self.migration_notes = []
+        return loot_policy.migrate_settings(policy, self.migration_notes)
 
     def shared_policy(self) -> dict:
         effective = loot_policy.merge_shared(loot_policy.default_shared_policy(), self._shared_overrides())
@@ -849,10 +853,21 @@ class PlanStore:
         return self.replace_shared_policy(effective)
 
     def replace_shared_policy(self, effective: dict) -> dict:
-        """Save complete effective settings as a diff against the shipped defaults."""
+        """Save complete effective settings as a diff against the shipped defaults.
+
+        Settings saved by an older version may hold keys this version drops when it loads them,
+        such as price floors. Before the first save that would drop them, the file is copied next
+        to itself with a UTC stamp, so nothing is lost without a copy.
+        """
         loot_policy.validate_shared_policy(effective)
         overrides = self._shared_difference(loot_policy.default_shared_policy(), effective)
         self.dir.mkdir(parents=True, exist_ok=True)
+        self._shared_overrides()
+        if self.migration_notes:
+            stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+            source = self.dir / self.SHARED_FILE
+            backup = self.dir / f"{self.SHARED_FILE}.{stamp}.bak"
+            backup.write_bytes(source.read_bytes())
         with NamedTemporaryFile(mode="w", dir=self.dir, encoding="utf-8", delete=False) as output:
             temporary = Path(output.name)
             try:
@@ -963,14 +978,7 @@ def check_plan(plan: dict[str, Any]) -> None:
             for key in style:
                 if key not in ACTIONS:
                     raise FilterError(f"Rule {name!r}: {key!r} is not a filter action.")
-        price = rule.get("price")
-        if price is not None:
-            if not isinstance(price, dict) or (price.get("min") is None and price.get("max") is None):
-                raise FilterError(f"Rule {name!r}: price needs min and/or max, e.g. {{\"min\": 5, \"unit\": \"exalted\"}}.")
-            if price.get("unit", "exalted") not in economy.UNITS:
-                raise FilterError(f"Rule {name!r}: price unit must be one of {', '.join(economy.UNITS)}.")
-            if "BaseType" in (rule.get("match") or {}):
-                raise FilterError(f"Rule {name!r}: a price rule chooses its own BaseType; remove BaseType from match.")
+        # A rule saved with a price by an older version still loads; compiling leaves it out.
 
 
 class Milestones:
@@ -1087,6 +1095,154 @@ def route_signals_for_top_only(block: Block) -> Block:
     return quieted
 
 
+# NeverSink marks its tiered blocks with comments such as "$type->currency $tier->c !currency_c".
+NEVERSINK_TAG = re.compile(r"\$type->(\S+)\s+\$tier->(\S+)")
+UNKNOWN_TIER = "restex"
+
+
+def _exact_names(block: Block, keyword: str) -> list[str] | None:
+    line = block.get(keyword)
+    return list(line.values) if line is not None and line.op in (None, "==") else None
+
+
+def _block_rarity(block: Block) -> str:
+    values = _exact_names(block, "Rarity")
+    return values[0] if values and len(values) == 1 and values[0] in RARITIES else "Normal"
+
+
+def _types_in_block(block: Block, target: str, game) -> list[tuple[str, list[str] | None]]:
+    """Our type for a NeverSink block, or the block's base types grouped by our type."""
+    if target != loot_policy_styles.CLASSIFY:
+        return [(target, None)]
+    names = _exact_names(block, "BaseType")
+    if names is None:
+        classes = _exact_names(block, "Class") or []
+        return [(loot_policy_styles.item_category(classes[0] if len(classes) == 1 else None, ""), None)]
+    groups: dict[str, list[str]] = {}
+    for name in names:
+        info = game.base(name) if game is not None else None
+        groups.setdefault(loot_policy_styles.item_category(info["itemClass"] if info else None, name), []).append(name)
+    return list(groups.items()) if len(groups) > 1 else [(next(iter(groups)), None)]
+
+
+def _with_area(block: Block, start: int, end: int | None) -> Block:
+    bounded = copy.deepcopy(block)
+    bounded.lines[:0] = [Line("AreaLevel", ">=", [str(start)]),
+                         *([Line("AreaLevel", "<=", [str(end - 1)])] if end is not None else [])]
+    bounded.leading = []
+    bounded.touch()
+    return bounded
+
+
+def _tier_spans(tiers: list[int]) -> list[tuple[int, int | None]]:
+    """Area Level spans covering the given waystone tiers."""
+    spans: list[tuple[int, int | None]] = []
+    for tier in sorted(tiers):
+        start = WAYSTONE_TIER_OFFSET + tier
+        end = start + 1 if tier < MAX_WAYSTONE_TIER else None
+        if spans and spans[-1][1] == start:
+            spans[-1] = (spans[-1][0], end)
+        else:
+            spans.append((start, end))
+    return spans
+
+
+def restyle_base(blocks: list[Block], game, effective: dict) -> tuple[list[Block], dict[str, Any]]:
+    """The base filter with NeverSink's tiered blocks restyled in our palette, and a report.
+
+    A Show block whose $type and $tier tags loot_types.yaml maps takes filter_style(type, level),
+    split into one block per type when its base types belong to several types; its conditions
+    and its place in the filter stay. In each waystone band that hides drops below a level, a
+    Hide copy bounded by Area Level goes in front of a block below that level, except for the
+    types the mapping settings always show and the currency always_show entries. NeverSink's Hide
+    blocks stay hidden, but the always-shown types get a Show copy in front in maps. Blocks without
+    tags, and tiers or types the file does not map, keep NeverSink's look apart from route
+    signals below the apex (see route_signals_for_top_only); the report lists the unmapped ones
+    and NeverSink's unknown items (tier restex). The base filter is shared, so changed blocks are
+    copies.
+    """
+    styles = loot_policy_styles
+    signals_from = effective.get("signals_from", styles.DEFAULT_SIGNALS_FROM)
+    mapping = effective.get("mapping") or {}
+    hide_at = {tier: loot_policy.mapping_settings_at(mapping, tier).get("hide_below", loot_policy.NO_EXTRA_HIDING)
+               for tier in range(1, MAX_WAYSTONE_TIER + 1)} if mapping else {}
+    always = {loot_policy.MAPPING_ALWAYS_SHOW[key][1]: spans
+              for key, spans in loot_policy.always_show_windows(mapping).items() if key != "quest"}
+    always_tiers = {category: {tier for tier in range(1, MAX_WAYSTONE_TIER + 1)
+                               if any(start <= WAYSTONE_TIER_OFFSET + tier and (end is None or WAYSTONE_TIER_OFFSET + tier < end)
+                                      for start, end in spans)}
+                    for category, spans in always.items()}
+    exempt_bases, exempt_classes = loot_policy.hide_exempt(effective)
+    unmapped: set[str] = set()
+    unknown: set[str] = set()
+    restyled = 0
+    out: list[Block] = []
+    for block in blocks:
+        tag = NEVERSINK_TAG.search(block.comment or "")
+        spec = styles.NEVERSINK["types"].get(tag.group(1)) if tag else None
+        if tag is None or spec is None:
+            if tag is not None and not styles.neversink_kept(tag.group(1)):
+                unmapped.add(f"{tag.group(1)} {tag.group(2)}")
+            out.append(route_signals_for_top_only(block))
+            continue
+        neversink_type, tier = tag.groups()
+        level = styles.neversink_level(neversink_type, tier)
+        if tier == UNKNOWN_TIER:
+            unknown.update(_exact_names(block, "BaseType") or [])
+        if block.visibility == "Hide":
+            # NeverSink hides these; the always-shown types stay at least on the way in maps.
+            for category, names in _types_in_block(block, spec["type"], game):
+                for start, end in always.get(category, []) if category in always_tiers else ():
+                    shown = _restyled(block, category, max(level or "on_the_way", "on_the_way", key=styles.LEVEL_NAMES.index),
+                                      names, signals_from, "Show")
+                    out.append(_with_area(shown, start, end))
+            out.append(block)
+            continue
+        if level is None or block.continues:
+            if tier != UNKNOWN_TIER:
+                unmapped.add(f"{neversink_type} {tier}")
+            out.append(route_signals_for_top_only(block))
+            continue
+        restyled += 1
+        for category, names in _types_in_block(block, spec["type"], game):
+            shown = _restyled(block, category, level, names, signals_from, "Show")
+            hidden_tiers = [t for t, hide in hide_at.items()
+                            if styles.LEVEL_NAMES.index(level) < styles.LEVEL_NAMES.index(hide)
+                            and t not in always_tiers.get(category, ())]
+            hideable = names if names is not None else _exact_names(block, "BaseType")
+            if hideable is not None:
+                hideable = [name for name in hideable if name.casefold() not in exempt_bases
+                            and ((game.base(name) or {}).get("itemClass") if game is not None else None) not in exempt_classes]
+            elif set(_exact_names(block, "Class") or []) & exempt_classes:
+                hideable = []
+            by_level: dict[str, list[int]] = {}
+            for hidden_tier in hidden_tiers if hideable != [] else ():
+                by_level.setdefault(hide_at[hidden_tier], []).append(hidden_tier)
+            for hide_level, tiers in by_level.items():
+                hide = _restyled(block, category, "hidden", hideable, signals_from, "Hide")
+                hide.comment = f"{block.comment} poe2-agent: hidden below {hide_level} in this band"
+                out.extend(_with_area(hide, start, end) for start, end in _tier_spans(tiers))
+            out.append(shown)
+    report = {"restyledBlocks": restyled, "unmapped": sorted(unmapped), "unknownItems": sorted(unknown)}
+    return out, report
+
+
+def _restyled(block: Block, category: str, level: str, names: list[str] | None, signals_from: str,
+              visibility: str) -> Block:
+    """A copy of a base block with our style for the type and level, limited to some base types."""
+    copied = copy.deepcopy(block)
+    copied.visibility = visibility
+    copied.lines = [line for line in copied.lines if not line.is_action]
+    if names is not None:
+        base = copied.get("BaseType")
+        base.values = list(names)
+    if visibility == "Show":
+        copied.lines.extend(_style_lines(loot_policy_styles.filter_style(category, level, _block_rarity(block), signals_from)))
+    copied.comment = f"{block.comment} poe2-agent: {category} {level}" if visibility == "Show" else block.comment
+    copied.touch()
+    return copied
+
+
 def rule_block(rule: dict[str, Any], start: int | None, end: int | None) -> Block:
     action = rule.get("action", "show")
     # Path of Exile 2 refuses Minimal blocks (they exist only in PoE 1 Ruthless), so a minimal
@@ -1145,216 +1301,30 @@ class PlanCompiler:
         self,
         store: FilterStore,
         ladder: AreaLadder | None = None,
-        price_source: Callable[[str | None], dict[str, Any]] | None = None,
-        shared_policy: dict | None = None,
-        history_source: Callable = economy_snapshots.recent_good_prices,
-        unique_source: Callable | None = None,
-        stash_price_source: Callable | None = None,
-        refresh_match: Callable | None = None,
         *,
-        track_prices: bool = False,
+        shared_policy: dict | None = None,
+        unique_source: Callable | None = None,
     ) -> None:
+        """Compiling uses the plan, the shared settings, the base filter and the game data only:
+        it never looks up prices or goes to the network, apart from the optional Unique library
+        that unique_source or the local Path of Building installation provides."""
         self.store = store
         self._ladder = ladder
         self._shared_policy = shared_policy
-        self.history_source = history_source
         self.unique_source = unique_source
-        self.stash_price_source = stash_price_source
-        self.refresh_match = refresh_match
         self.dropped_names: set[str] = set()
-        self.track_prices = track_prices
-        self.price_check: Callable[[], bool] | None = None
-        self._default_stash_prices = price_source is None
-        self.policy_prices: dict[str, dict] = {}
-        self.unique_prices: dict[str, dict] = {}
-        self.chance_prices: dict[str, dict] = {}
         self.policy_block_count = 0
         self._compiled_shared: dict | None = None
-        self.price_source = price_source
         self._allow_refresh = False
         self._known_uniques: list[dict] | None = None
-        self.price_notes: list[dict[str, Any]] = []
-        self._price_cache: dict[str, dict[str, str]] = {}
+        self.settings_notes: list[str] = []
+        self.skipped_rules: list[str] = []
+        self.neversink: dict[str, Any] = {}
 
-    def reading_for(self, worth: dict, name: str | None = None, override=None) -> dict:
-        if worth.get("unique_base"):
-            prices = self.unique_prices
-        elif "chance" in worth:
-            prices = self.chance_prices
-        else:
-            prices = self.policy_prices
-        if name is None:
-            return prices
-        reading = prices.get(name, {})
-        if isinstance(override, dict):
-            return {**reading, **override}
-        if override is not None:
-            return {**reading, "source": reading.get("source", "live"), "exalted": override}
-        return reading
 
-    def _priced(self, rule: dict[str, Any], snapshot: dict) -> dict[str, Any] | None:
-        """A price rule turned into an ordinary rule on the base types in its price range, or None if none are."""
-        price = rule["price"]
-        unit = price.get("unit", "exalted")
-        if rule.get("generated"):
-            readings = self.reading_for(price)
-            if self.refresh_match is not None:
-                chosen = self.refresh_match(rule, readings)
-            else:
-                chosen = [item for name, item in readings.items() if loot_policy.price_matches(price, item, name)]
-            chosen.sort(key=lambda item: (-item.get("divine", 0), item["name"]))
-        else:
-            chosen = economy.select(snapshot, price.get("min"), price.get("max"), unit, price.get("categories"))
-        if only_bases := price.get("only_bases"):
-            allowed = {name.lower() for name in only_bases}
-            chosen = [item for item in chosen if item["name"].lower() in allowed]
-        known = self.store.game.base_names
-        # Exchange bases can be pruned by class. Unique prices use their separate catalogue.
-        if rule.get("generated") and not price.get("unique_base") and (gate := rule_block(rule, None, None).get("Class")):
-            allowed = {info["name"] for info in self.store.game.bases
-                       if condition_holds(gate, FilterItem(info["itemClass"], info["name"]))}
-            chosen = [item for item in chosen if item["name"] in allowed or item["name"] not in known]
-        names = [item["name"] for item in chosen if not known or item["name"] in known]
-        dropped = [item["name"] for item in chosen if known and item["name"] not in known]
-        self.price_notes.append(
-            {
-                "rule": rule["name"],
-                "league": snapshot["league"],
-                "pricesFetched": snapshot["fetched"],
-                "range": price.get("chance") or price.get("fixed") or f"{price.get('min', 0)} to {price.get('max', 'any')} {unit}",
-                "items": len(names),
-                "top": [f"{item['name']} ({item[unit]:g} {unit})" for item in chosen if item["name"] in names and unit in item][:10],
-                "notAnItemBase": dropped[:20],
-            }
-        )
-        if not names:
-            return None
-        priced = dict(rule)
-        priced["match"] = {**(rule.get("match") or {}), "BaseType": {"op": "==", "values": names}}
-        return priced
 
-    def _snapshot(self, league: str | None, *, policy: bool) -> dict:
-        if self.price_source is not None:
-            return self.price_source(league)
-        types = [*economy.FILTER_TYPES, "LineageSupportGems"] if policy else None
-        snapshot = economy.prices(league, types=types, cache_only=not self._allow_refresh)
-        if "cacheStatus" in snapshot:
-            self._price_cache.setdefault("exchange", {}).update(snapshot["cacheStatus"])
-        return snapshot
 
-    def _read_prices(self, plan, base, shared, generated, custom):
-        league = plan.get("league")
-        policy_snapshot = self._snapshot(league, policy=True) if generated else None
-        if policy_snapshot is not None:
-            confidence = loot_policy.effective_policy(plan["policy"], shared)["confidence"]
-            self.policy_prices = self._policy_prices(policy_snapshot, base, confidence)
-            self._prepare_uniques(policy_snapshot, base, shared, plan)
-        custom_snapshot = self._snapshot(league, policy=False) if custom else None
-        if custom_snapshot is not None:
-            # Hand-written price rules read raw quotes, so shards are capped here as well.
-            custom_snapshot = {**custom_snapshot, "items": self._cap_shards(custom_snapshot["items"])}
-        return policy_snapshot, custom_snapshot
 
-    def _price_digest(self, snapshots):
-        # Fetch timestamps are report metadata. The filter uses values and classifications.
-        inputs = ([(snapshot["league"], list(snapshot["items"].items()), snapshot.get("rates"))
-                   for snapshot in snapshots if snapshot is not None],
-                  self.policy_prices, self.unique_prices, self.chance_prices)
-        return hashlib.sha256(json.dumps(inputs, sort_keys=True).encode()).digest()
-
-    def _price_check(self, plan, base, shared, generated, custom, snapshots):
-        digest = self._price_digest(snapshots)
-        store = self.store
-
-        def matches():
-            compiler = PlanCompiler(store)
-            current = compiler._read_prices(plan, base, shared, generated, custom)
-            return compiler._price_digest(current) == digest
-
-        return matches
-
-    def price_cache_report(self) -> dict:
-        if not self._price_cache:
-            return {}
-        warnings = []
-        for feed, statuses in sorted(self._price_cache.items()):
-            for state in ("missing", "stale"):
-                affected = sorted(category for category, status in statuses.items() if status == state)
-                if affected:
-                    warnings.append(f"{feed.capitalize()} price cache is {state} for {', '.join(affected)}.")
-        return {"priceCache": self._price_cache, "warnings": warnings}
-
-    def _cap_shards(self, readings: dict[str, dict]) -> dict[str, dict]:
-        """Price readings by item name, with each currency shard capped at its share of its orb.
-
-        A full stack of shards becomes one orb, so a shard is never worth more than its share of
-        that orb. Thin quotes have priced Regal Shard and Chance Shard at 100 exalted or more.
-        Each unit the shard quotes is capped by the orb's share in that unit; a unit the orb lacks
-        is scaled by the strongest cap. For policy readings, a cap built from two live quotes stays
-        live, so floors that need live prices still apply. Otherwise the source becomes "capped",
-        which a scheduled refresh judges by price instead of keeping the tier the inflated quote
-        won. Raw snapshot items have no source and keep none.
-        """
-        out = dict(readings)
-        for name, (orb, size) in self.store.game.shard_orbs.items():
-            shard, whole = out.get(name), out.get(orb)
-            if not shard or not whole:
-                continue
-            share = {unit: whole[unit] / size for unit in economy.UNITS if whole.get(unit) is not None}
-            quoted = [unit for unit in economy.UNITS if shard.get(unit) is not None]
-            ratios = [share[unit] / shard[unit] for unit in quoted if unit in share and shard[unit] > 0]
-            factor = min(ratios, default=1)
-            if factor >= 1:
-                continue
-            capped = {**shard, **{unit: min(shard[unit], share[unit]) if unit in share else shard[unit] * factor
-                                  for unit in quoted}, "cappedBy": orb}
-            if "source" in shard:
-                capped.update(source="live" if shard["source"] == whole.get("source") == "live" else "capped",
-                              quotedSource=shard["source"])
-            out[name] = capped
-        return out
-
-    def _policy_prices(self, snapshot: dict, base: Filter, confidence: dict) -> dict[str, dict]:
-        observed = {item["name"]: item for item in snapshot["items"].values()}
-        min_volume = confidence["min_volume"]
-        statuses = snapshot.get("cacheStatus", {})
-        current = {}
-        for name, item in observed.items():
-            if name != "Divine Orb" and economy.traded_count(item) < min_volume:
-                continue
-            status = statuses.get(item.get("category"))
-            if self.refresh_match is not None:
-                if self.refresh_match.fresh(snapshot["league"], item.get("category"), status):
-                    current[name] = {**item, "source": "live"}
-            else:
-                # A quote from an expired cache still sets a display level, but only a live quote
-                # may hide a drop under a price floor.
-                current[name] = {**item, "source": "live" if status in (None, "fresh") else "stale"}
-        history = self.history_source(snapshot["league"], confidence["history_hours"], min_volume)
-        chaos_rate = snapshot.get("rates", {}).get("chaos per divine")
-        for name, item in history.items():
-            if name not in current:
-                reading = {**item, "name": name, "source": "last-good"}
-                if chaos_rate is not None:
-                    reading["chaos"] = item["divine"] * chaos_rate
-                current[name] = reading
-        # Thin exchange markets can promote a valuable item but cannot hide it.
-        for name, item in observed.items():
-            if name not in current and item.get("divine", 0) > 0:
-                current[name] = {**item, "source": "thin"}
-        current = self._cap_shards(current)
-        bases = {item["name"]: item for item in self.store.game.bases}
-        managed = set(observed) | {name for name, item in bases.items() if item["itemClass"] == loot_policy.CURRENCY}
-        for name in sorted(managed - current.keys()):
-            info = bases.get(name)
-            level = "quiet"
-            if info and base.blocks:
-                item = FilterItem(info["itemClass"], name, item_level=info["dropLevel"], **base_fields(info))
-                level = loot_policy_styles.fixed_tier(evaluate(base, item))
-                if level not in ("quiet", "on_the_way"):
-                    level = "on_the_way"
-            current[name] = {"name": name, "source": "fixed", "level": level}
-        return current
 
     def _catalogue(self) -> list[dict]:
         if self._known_uniques is not None:
@@ -1387,105 +1357,19 @@ class PlanCompiler:
             self._known_uniques = []
         return self._known_uniques
 
-    def _prepare_uniques(self, snapshot: dict, base: Filter, shared: dict, plan: dict) -> None:
-        effective = loot_policy.effective_policy(plan["policy"], shared)
-        league, rates = snapshot["league"], snapshot.get("rates", {})
-        if self.stash_price_source is not None:
-            observed = self.stash_price_source(league, rates)
-        elif self._default_stash_prices:
-            cache_status = None if self._allow_refresh else self._price_cache.setdefault("stash", {})
-            observed = economy.stash_unique_prices(league, rates, cache_only=not self._allow_refresh,
-                                                   cache_status=cache_status)
-        else:
-            observed = {}
-        if self._allow_refresh:
-            economy_snapshots.record_stash_prices(league, observed, rates.get("exalted per divine"))
-        confidence = effective["confidence"]
-        previous = self.history_source(
-            league, confidence["history_hours"], confidence["min_listings"], stash=True,
-        ) if self._default_stash_prices or self.stash_price_source else {}
-        known = self._catalogue() if self._default_stash_prices or self.unique_source is not None else []
-        sources = {row["name"]: row for row in known}
-        for name, row in {**previous, **observed}.items():
-            sources.setdefault(name, {"name": name, "base": row["base"], "source": "unverified"})
-        groups: dict[str, list[dict]] = {}
-        for name, desc in sources.items():
-            base_name = desc.get("base")
-            if not base_name:
-                continue
-            item = observed.get(name, {})
-            if (item.get("listingCount") is not None and item["listingCount"] >= confidence["min_listings"]
-                    and item.get("divine") is not None):
-                row = {**item, "source": "live"}
-            elif name in previous:
-                row = {**previous[name], "source": "last-good"}
-                if (chaos := rates.get("chaos per divine")) is not None:
-                    row["chaos"] = row["divine"] * chaos
-            else:
-                info = self.store.game.base(base_name)
-                level = "on_the_way"
-                if info and base.blocks:
-                    level = loot_policy_styles.fixed_tier(evaluate(base, FilterItem(info["itemClass"], base_name, "Unique")))
-                row = {"source": "fixed", "level": level}
-            groups.setdefault(base_name, []).append({
-                "name": name, **{key: value for key, value in row.items() if key in {"source", "level", *economy.UNITS}},
-                "chanceable": not bool(desc.get("source")),
-                "dropLevel": desc.get("dropLevel") or 0,
-            })
-        self.unique_prices = {}
-        known_bases = {row["base"] for row in known if row.get("base")}
-        for base_name, options in groups.items():
-            values = {unit: min(option[unit] for option in options)
-                      for unit in economy.UNITS if base_name in known_bases and all(unit in option for option in options)}
-            self.unique_prices[base_name] = {"name": base_name, **values, "uniques": sorted(options, key=lambda item: item["name"])}
-        for entry in self.unique_prices.values():
-            entry["source"] = "live" if all(row["source"] == "live" for row in entry["uniques"]) else "fallback"
-        self.chance_prices = self._chance_bases(effective["chance_bases"], groups)
 
-    def _chance_bases(self, config: dict, groups: dict) -> dict:
-        if not config:
-            return {}
-        chosen = {}
-        curated = {name.casefold(): entry for name, entry in loot_policy.chance_includes(config).items()}
-        for base_name in sorted(set(groups) | {entry["base"] for entry in curated.values()}):
-            base = self.store.game.base(base_name)
-            if base is None or base["name"] in chosen:
-                continue
-            # Settings may spell a base in another case. The filter uses the game's name.
-            base_name = base["name"]
-            eligible = [item for item in groups.get(base_name, []) if item["chanceable"]]
-            if base_name.casefold() in curated:
-                name = curated[base_name.casefold()]["unique"]
-                candidate = next((item for item in eligible if item["name"] == name), {"name": name})
-                tier = "detour"
-            else:
-                for floor, tier in (("detour_at", "detour"), ("on_the_way_at", "on_the_way")):
-                    if floor not in config:
-                        continue
-                    worth = config[floor]
-                    was_selected = self.refresh_match and base_name in self.refresh_match.previous.get("policy-chance-" + tier, {})
-                    candidates = [item for item in eligible if (
-                        self.refresh_match.above(item, worth["unit"], worth["value"], was_selected)
-                        if self.refresh_match else loot_policy.price_matches(
-                            {"min": worth["value"], "unit": worth["unit"]}, item, base_name)
-                    )]
-                    if candidates:
-                        candidate = max(candidates, key=lambda item: item.get("divine", 0))
-                        break
-                else:
-                    continue
-            chosen[base_name] = {"name": base_name, "chance": tier, "unique": candidate["name"],
-                                 **({key: candidate[key] for key in (*economy.UNITS, "source") if key in candidate}
-                                    if self.refresh_match else {}),
-                                 "minItemLevel": max(base["dropLevel"], candidate.get("dropLevel", 0))}
-        return chosen
 
     @cached_property
     def ladder(self) -> AreaLadder:
         return self._ladder or AreaLadder.from_pob()
 
     def shared_policy(self) -> dict:
-        return PlanStore().shared_policy() if self._shared_policy is None else self._shared_policy
+        if self._shared_policy is not None:
+            return self._shared_policy
+        plans = PlanStore()
+        shared = plans.shared_policy()
+        self.settings_notes = list(plans.migration_notes)
+        return shared
 
     def ranges(self, plan: dict[str, Any], *, shared: dict | None = None) -> list[dict[str, Any]]:
         milestones = Milestones(self.ladder, plan.get("milestones"))
@@ -1546,53 +1430,28 @@ class PlanCompiler:
             base = Filter()
             header.append("# No base filter: items that match no rule are shown.")
         blocks = []
-        self.price_notes = []
-        self._price_cache = {}
-        self.policy_prices = {}
-        self.unique_prices = {}
-        self.chance_prices = {}
-        self.price_check = None
-        priced_rules = [entry["rule"] for entry in ranges if entry["rule"].get("price")]
-        generated = any(rule.get("generated") for rule in priced_rules)
-        custom = any(not rule.get("generated") for rule in priced_rules)
-        shared = self._compiled_shared or {}
-        snapshots = self._read_prices(plan, base, shared, generated, custom)
-        if self.track_prices and priced_rules:
-            self.price_check = self._price_check(plan, base, shared, generated, custom, snapshots)
-        policy_snapshot, custom_snapshot = snapshots
-        base_classes = {base["name"]: base["itemClass"] for base in self.store.game.bases} if generated else {}
+        self.skipped_rules = []
+        self.neversink = {}
         for entry in ranges:
-            if entry["rule"].get("price"):
-                priced = self._priced(entry["rule"], policy_snapshot if entry["rule"].get("generated") else custom_snapshot)
-                if priced is None:
-                    continue
-                entry = {**entry, "rule": priced}
             rule = entry["rule"]
-            expanded = self._by_type(rule, base_classes)
-            if "chance" in rule.get("price", {}):
-                by_level: dict[int, list[str]] = {}
-                for name in rule["match"]["BaseType"]["values"]:
-                    previous = self.refresh_match.chance_levels.get(name) if self.refresh_match else None
-                    level = previous if previous is not None else self.chance_prices[name]["minItemLevel"]
-                    by_level.setdefault(level, []).append(name)
-                expanded = [
-                    {**rule, "match": {**rule["match"], "BaseType": loot_policy.exact(names), "ItemLevel": f">= {level}"}}
-                    for level, names in sorted(by_level.items())
-                ]
-            for materialized in expanded:
-                block = self._known_names_only(rule_block(materialized, entry["from"], entry["to"]))
-                if block is None:
-                    continue
-                span = f"area level {entry['from'] or 1} to {entry['to'] - 1 if entry['to'] else 'end'}"
-                note = rule.get("note")
-                block.leading = ["", f"# Rule {rule['name']}: {span}" + (f". {note}" if note else "")]
-                blocks.append(block)
+            if rule.get("price"):
+                # Rules that selected items by price are not compiled: filters no longer use prices.
+                self.skipped_rules.append(rule["name"])
+                continue
+            block = self._known_names_only(rule_block(rule, entry["from"], entry["to"]))
+            if block is None:
+                continue
+            span = f"area level {entry['from'] or 1} to {entry['to'] - 1 if entry['to'] else 'end'}"
+            note = rule.get("note")
+            block.leading = ["", f"# Rule {rule['name']}: {span}" + (f". {note}" if note else "")]
+            blocks.append(block)
         if blocks:
             blocks[0].leading = header + ["", "# ===== poe2-agent plan rules (checked before the base filter) ====="] + blocks[0].leading[1:]
         self._validation_base = base
         base_blocks, trailer = base.blocks, base.trailer
         if "policy" in plan:
-            base_blocks = [route_signals_for_top_only(block) for block in base_blocks]
+            effective = loot_policy.effective_policy(plan["policy"], self._compiled_shared or {})
+            base_blocks, self.neversink = restyle_base(base_blocks, self.store.game, effective)
         if base_blocks:
             first = base_blocks[0]
             base_blocks = [dataclasses.replace(first, leading=["", "# ===== base filter ====="] + first.leading),
@@ -1603,27 +1462,6 @@ class PlanCompiler:
         compiled = Filter(blocks=blocks + base_blocks, trailer=trailer)
         return compiled, ranges, base_info
 
-    def _by_type(self, rule: dict[str, Any], base_classes: dict[str, str]) -> list[dict[str, Any]]:
-        """Split a priced currency rule by the palette type of each base it selected.
-
-        A worth rule selects Omens, Sagas, splinters, emotions and runes alike. Each type keeps
-        the rule's display level but takes its own colours, so the type shows at a glance.
-        """
-        names = (rule.get("match") or {}).get("BaseType")
-        if (not rule.get("generated") or not rule.get("price") or rule.get("category") != "currency"
-                or rule.get("action") == "hide" or not isinstance(names, dict)):
-            return [rule]
-        groups: dict[str, list[str]] = {}
-        for name in names["values"]:
-            reading = self.policy_prices.get(name, {})
-            category = loot_policy_styles.item_category(base_classes.get(name), name, reading.get("category"))
-            groups.setdefault(category, []).append(name)
-        if list(groups) == ["currency"]:
-            return [rule]
-        # loot_policy.rule_style gives the policy simulation the same per-type style.
-        return [{**rule, "category": category, "match": {**rule["match"], "BaseType": loot_policy.exact(selected)},
-                 "style": loot_policy_styles.filter_style(category, rule["tier"], rule.get("rarity", "Normal"))}
-                for category, selected in sorted(groups.items())]
 
     def _known_names_only(self, block: Block) -> Block | None:
         """Drop exact BaseType and Class values the game data does not know.
@@ -1654,7 +1492,7 @@ class PlanCompiler:
 
     def compile_built(self, plan: dict[str, Any], built: tuple, *, write: bool = False,
                       mapping_coverage: bool = True, text: str | None = None) -> dict[str, Any]:
-        """Check and report on a build while its price and policy sources are available."""
+        """Check and report on a build while its policy sources are available."""
         compiled, ranges, base_info = built
         output = plan.get("output") or plan["name"]
         text = compiled.render() if text is None else text
@@ -1680,20 +1518,26 @@ class PlanCompiler:
             ],
             "errors": problems[:50],
             "warnings": [*plan.get("loadWarnings", []),
+                         *(f"Settings: {note}" for note in self.settings_notes if "policy" in plan),
                          *self.safety_warnings(compiled, ranges, mapping_coverage=mapping_coverage)],
         }
+        if self.skipped_rules:
+            report["warnings"].append("Left out rules that choose items by price, which filters no longer use: " +
+                                      ", ".join(self.skipped_rules) + ".")
         if self.dropped_names:
             report["warnings"].append("Left out names the game data does not know: " +
                                       ", ".join(sorted(self.dropped_names)) + ".")
-        if cache := self.price_cache_report():
-            report["priceCache"] = cache["priceCache"]
-            report["warnings"].extend(cache["warnings"])
+        if self.neversink:
+            report["neversink"] = self.neversink
+            if self.neversink["unmapped"]:
+                report["warnings"].append("NeverSink tiers that loot_types.yaml does not map keep NeverSink's look: " +
+                                          ", ".join(self.neversink["unmapped"]) + ".")
         if "policy" in plan:
             from .loot_policy_bases import computed_bases
 
             effective = loot_policy.effective_policy(plan["policy"], self._compiled_shared or {})
             report["generatedRuleCount"] = sum(bool(entry["rule"].get("generated")) for entry in ranges)
-            report["styleLadder"] = loot_policy_styles.style_ladder()
+            report["styleLadder"] = loot_policy_styles.style_ladder(effective["signals_from"])
             report["wantedEntries"] = self._resolved_entries(
                 effective["wanted"], (rule["wanted"] for entry in ranges
                                       if "wanted" in (rule := entry["rule"])), "resolved", report["warnings"], "wanted"
@@ -1711,21 +1555,6 @@ class PlanCompiler:
                     for item_class, bases in computed.items()
                 }
                 report["craftingBaseAdded"] = sorted(set(config.get("add", [])) - excluded)
-            if self.unique_prices:
-                report["uniqueBases"] = {
-                    base_name: self._unique_report(effective, entry)
-                    for base_name, entry in sorted(self.unique_prices.items())
-                }
-        if self.chance_prices:
-            report["chanceBases"] = self.chance_prices
-        if self.policy_prices:
-            report["priceSources"] = {
-                name: {key: value for key, value in item.items() if key in {"source", "level", "cappedBy", *economy.UNITS}}
-                for name, item in sorted(self.policy_prices.items())
-            }
-        if self.price_notes:
-            report["prices"] = self.price_notes
-            report["pricesNote"] = "Prices are a snapshot from compile time; compile again to refresh them."
         if problems:
             raise FilterError(f"The compiled filter has {len(problems)} error(s), first: {problems[0]}")
         if write:
@@ -1749,21 +1578,6 @@ class PlanCompiler:
             report.append({**row, "resolved": names})
         return report
 
-    def _unique_report(self, effective: dict, item: dict) -> dict:
-        info = self.store.game.base(item["name"])
-        relic = bool(info and info["itemClass"] in loot_policy.RELIC_CLASSES)
-        reading = self.reading_for({"unique_base": True}, item["name"])
-
-        def assess(floor):
-            tier = loot_policy.unique_tier(reading, floor)
-            maybe = [unique["name"] for unique in reading["uniques"]
-                     if loot_policy.unique_tier(unique, floor) != "on_the_way"]
-            return {"tier": tier, **({"mayBe": maybe} if maybe and tier == "on_the_way" else {})}
-
-        windows = loot_policy.unique_floor_windows(effective, relic)
-        return {**reading, **assess(windows[0][2]), **({"areaBands": [
-            {"from": start, "to": end, **assess(floor)} for start, end, floor in windows
-        ]} if len(windows) > 1 else {})}
 
     def stage_levels(self, ranges: list[dict[str, Any]], extra: Iterable[int] = ()) -> list[int]:
         levels = {1, *extra}
@@ -1852,7 +1666,7 @@ class PlanCompiler:
                     "hidden": hidden,
                 }
             )
-        return {"plan": plan["name"], "note": TIMELINE_NOTE, "stages": stages, **self.price_cache_report()}
+        return {"plan": plan["name"], "note": TIMELINE_NOTE, "stages": stages}
 
     def safety_warnings(self, compiled: Filter, ranges: list[dict[str, Any]], *, mapping_coverage=True) -> list[str]:
         warnings = []
@@ -1865,27 +1679,18 @@ class PlanCompiler:
                 warnings.append(f"{unmatched} mapping samples are unmatched. Target: 0. Choose a base filter or add rules.")
         probes = [
             FilterItem("Stackable Currency", "Gold", stack_size=50, label="Gold"),
-            FilterItem("Stackable Currency", "Orb of Augmentation", label="Orb of Augmentation"),
             FilterItem("Stackable Currency", "Divine Orb", label="Divine Orb"),
         ]
         uncut = self.store.game.base("Uncut Skill Gem")
         if uncut:
             probes.append(FilterItem(uncut["itemClass"], "Uncut Skill Gem", label="Uncut Skill Gem"))
-        floors = {entry["rule"]["name"]: entry["rule"] for entry in ranges
-                  if entry["rule"].get("generated") and entry["rule"].get("action") == "hide"
-                  and entry["rule"].get("price", {}).get("live_only")}
         for entry in ranges:
             if entry["rule"].get("action", "show") != "hide":
                 continue
             level = entry["from"] or 1
             for probe in probes + [FilterItem("Rings", "Iron Ring", rarity="Unique", label="a unique")]:
                 probe.area_level = probe.item_level = level
-                result = evaluate(compiled, probe)
-                hider = floors.get((result.get("comment") or "").removeprefix("poe2-agent rule: "))
-                # Hiding cheap currency under a price floor is what currency.below_floor asks for.
-                if hider and probe.base_type == "Orb of Augmentation":
-                    continue
-                if not result["shown"]:
+                if not evaluate(compiled, probe)["shown"]:
                     warnings.append(
                         f"Rule {entry['rule']['name']!r} hides {probe.name} at area level {level}; add a show rule above it if that is not intended."
                     )

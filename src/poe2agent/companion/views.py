@@ -15,7 +15,6 @@ import time
 from typing import Any, Callable
 
 from .. import settings
-from ..filter_watchdog import last as last_filter_refresh
 from . import maps as maps_view
 from . import plan as build_plan_view
 from . import trials as trials_view
@@ -2304,7 +2303,6 @@ def snapshot(
     now = now or time.time()
     state = live_state(tracker, content, now=now, filter_stage=filter_stage)
     state["observation"] = tracker.observation(now)
-    state["filterRefresh"] = last_filter_refresh(tracker)
     return _compact_state(state) if detail == "compact" else state
 
 

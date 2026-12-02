@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 from starlette.testclient import TestClient
 
-from poe2agent import cli, economy, filter_watchdog, gamepaths, paths, settings, trade_client, trade_study, vendor
+from poe2agent import cli, economy, gamepaths, paths, settings, trade_client, trade_study, vendor
 from poe2agent.companion import tracker as tracker_module
 from poe2agent.companion import views
 from poe2agent.companion.inputwatch import ControllerWatch
@@ -275,10 +275,11 @@ def test_the_companion_serves_sound_defaults_and_the_chosen_profile(config, tmp_
 
 def test_vendor_auto_copy_and_watchdog_follow_the_file(config, monkeypatch):
     monkeypatch.delenv("POE2AGENT_VENDOR_AUTO_COPY")
-    monkeypatch.delenv(filter_watchdog.ENV, raising=False)
-    assert settings.get("vendor.auto_copy") is True and filter_watchdog.enabled()
+    monkeypatch.delenv("POE2AGENT_FILTER_WATCHDOG", raising=False)
+    assert settings.get("vendor.auto_copy") is True and settings.get("filters.watchdog") is True
     config("[vendor]\nauto_copy = false\n[filters]\nwatchdog = false\n")
-    assert settings.get("vendor.auto_copy") is False and not filter_watchdog.enabled()
+    # filters.watchdog is no longer used, but an older settings file that sets it still loads.
+    assert settings.get("vendor.auto_copy") is False and settings.get("filters.watchdog") is False
     monkeypatch.setenv("POE2AGENT_VENDOR_AUTO_COPY", "1")
     assert settings.get("vendor.auto_copy") is True
 

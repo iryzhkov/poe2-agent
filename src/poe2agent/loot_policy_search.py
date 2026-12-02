@@ -267,7 +267,7 @@ def _compile_searches(compiled: Filter | None, ranges: list[dict], game: GameIte
                 for name in line.values:
                     key = name.lower()
                     item_classes = base_classes.get(key, set())
-                    if not item_classes and (name in policy.CRAFTING_CURRENCY or name in policy.QUALITY_CURRENCY or name == "Gold"):
+                    if not item_classes and (name in policy.CRAFTING_CURRENCY or name == "Gold"):
                         item_classes = {policy.CURRENCY.lower()}
                     for item_class in item_classes:
                         base_types[item_class].add(name)
@@ -332,8 +332,7 @@ def compile_policy_searches(plan: dict, compiler: PlanCompiler, area_level: int)
     if "policy" not in plan:
         raise FilterError("The plan has no loot policy.")
     compiled, ranges, _ = compiler.build(plan)
-    return {**_compile_searches(compiled, ranges, compiler.store.game, area_level),
-            **compiler.price_cache_report()}
+    return _compile_searches(compiled, ranges, compiler.store.game, area_level)
 
 
 def _search_outcome(compiled: dict, lines: list[str] | None) -> tuple[list[str], str | None]:
@@ -363,8 +362,6 @@ def _search_outcome(compiled: dict, lines: list[str] | None) -> tuple[list[str],
 class PolicySample:
     item: FilterItem
     lines: list[str] | None
-    # If relevant, the per-item price in the cutoff unit from the compiler's snapshot.
-    price: float | dict | None = None
 
 
 def _mapping_keep_result(sample: PolicySample, search: dict, hidden_by_waystone_floor: bool) -> dict:
@@ -415,7 +412,7 @@ def compare_policy(plan: dict, compiler: PlanCompiler, samples: Iterable[PolicyS
             mapping = _mapping_keep_result(sample, keep_search, hidden_by_waystone_floor)
         keep_conflict = (mapping.get("mappingKeep") is True and simulation is not None
                          and simulation["visibility"] == "Hide")
-        expected = policy.policy_decision(decisions, item, sample.price, reading_for=compiler.reading_for)
+        expected = policy.policy_decision(decisions, item)
         if expected is None:
             rows.append({
                 "item": item.name, "areaLevel": area, "verdict": None, "visibility": None,
@@ -432,11 +429,7 @@ def compare_policy(plan: dict, compiler: PlanCompiler, samples: Iterable[PolicyS
         visibility = "Show" if expected["action"] == "minimal" else expected["action"].capitalize()
         disagreements = ["mapping-keep"] if keep_conflict else []
         custom_override = actual_name in custom
-        reading = compiler.reading_for(expected["price"], item.base_type) if expected.get("price") else {}
-        # The compiler reads each base's class from the game data, so the comparison does too.
-        base = compiler.store.game.base(item.base_type)
-        expected_style = policy.rule_style(expected, base["itemClass"] if base else item.item_class, item.base_type,
-                                           reading.get("category"))
+        expected_style = expected["style"]
         if not custom_override and (
             actual is None or actual["verdict"] != expected["verdict"] or actual["tier"] != expected["tier"]
             or simulation["visibility"] != visibility

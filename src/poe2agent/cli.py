@@ -181,11 +181,6 @@ def _add_filter_parser(sub: Any) -> None:
     simulate.add_argument("name")
     simulate.add_argument("items", nargs="+", help='base name, JSON fields like {"itemClass":"Wands","rarity":"Rare"}, or @file with copied item text')
     simulate.add_argument("--area-level", type=int)
-    refresh = fsub.add_parser(
-        "refresh-prices",
-        help="fetch poe.ninja prices and recompile every plan with a price rule (what the companion does when the game starts)",
-    )
-    refresh.add_argument("--max-age", type=float, default=30, metavar="MINUTES", help="reuse cached prices younger than this (default 30; 0 fetches again)")
 
     plan = fsub.add_parser("plan", help="staged filters that change with area level")
     psub = plan.add_subparsers(dest="plan_command", required=True)
@@ -281,14 +276,6 @@ def _run_filters(args: argparse.Namespace, session: Session) -> Any:
         return store.diff(args.name, args.against)
     if sub == "simulate":
         return store.simulate(args.name, [_item_arg(item) for item in args.items], args.area_level)
-    if sub == "refresh-prices":
-        from . import filter_watchdog
-        from .companion import agent
-
-        outcome = filter_watchdog.refresh(max_age=max(int(args.max_age * 60), 0), trigger="manual")
-        with agent.opened_tracker() as tracker:  # shown as filterRefresh in the companion state
-            filter_watchdog.record(tracker, outcome)
-        return outcome
     plans = filter_store.PlanStore()
     compiler = filter_store.PlanCompiler(store)
     command = args.plan_command

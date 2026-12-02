@@ -102,8 +102,8 @@ KEYS: tuple[Key, ...] = (
     Key("companion.sound.enabled", True, "bool", "Sound on for a device that has not chosen yet."),
     Key("companion.sound.volume", 0.5, "float", "Volume (0 to 1) for a device that has not chosen yet.",
         minimum=0, maximum=1),
-    Key("filters.watchdog", True, "bool", "Recompile price-based filters when the game starts.",
-        env="POE2AGENT_FILTER_WATCHDOG"),
+    Key("filters.watchdog", True, "bool", "No longer used: filters do not use prices, so nothing is recompiled "
+        "when the game starts. Kept so older settings files still load.", env="POE2AGENT_FILTER_WATCHDOG"),
     Key("economy.hourly_snapshots", True, "bool", "While the companion runs, store poe.ninja's exchange prices "
         "once an hour (one request per category, about 13 an hour, conditional and paced) for the Trade panel's "
         "economy pulse. On by default because the companion itself is opt-in, the load matches one page view an "

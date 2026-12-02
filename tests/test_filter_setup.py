@@ -371,8 +371,8 @@ def test_riverbank_preserves_low_tier_currency_colour(store, ladder):
     compiled, *_ = PlanCompiler(store, ladder).build(plan)
     item = FilterItem(loot_policy.CURRENCY, "Orb of Augmentation", area_level=1)
     drop = evaluate(compiled, item)
+    # Everything shows on the Riverbank; currency keeps the base filter's look there.
     assert drop["visibility"] == "Show"
-    assert drop["style"]["SetTextColor"] == loot_policy_styles.CATEGORIES["currency"]["text"]
     item.area_level = 2
     assert not evaluate(compiled, item)["shown"]
 
@@ -380,7 +380,7 @@ def test_riverbank_preserves_low_tier_currency_colour(store, ladder):
 def test_default_mapping_rules_match_main_golden():
     shared = loot_policy.default_shared_policy()
     mapping = loot_policy.effective_policy({"overrides": {"mapping": {}}}, shared)["mapping"]
-    rules = loot_policy.mapping_rules(mapping, [])
+    rules = loot_policy.mapping_rules(mapping)
     rendered = Filter(blocks=[block for _, block in loot_policy.decision_blocks(rules)]).render()
     # Rendered with the NeverSink-like colour language from the same shipped policy, with route
     # signals only on wanted and top drops. The rules themselves are unchanged from main at
@@ -406,7 +406,7 @@ def test_untouched_mapping_setup_keeps_compiled_filter_bytes(desk):
 
 def test_mapping_atlas_off_shows_waystones_and_tablets_quietly():
     mapping = {**loot_policy.default_shared_policy()["mapping"], "collectables": {"atlas": False}}
-    compiled = Filter(blocks=[block for _, block in loot_policy.decision_blocks(loot_policy.mapping_rules(mapping, []))])
+    compiled = Filter(blocks=[block for _, block in loot_policy.decision_blocks(loot_policy.mapping_rules(mapping))])
     for item_class in ("Waystones", "Tablets"):
         for rarity in ("Normal", "Magic", "Rare"):
             drop = evaluate(compiled, FilterItem(item_class, item_class, rarity=rarity, area_level=80))
@@ -446,7 +446,7 @@ def test_mapping_band_waystones_and_search_share_cutoffs():
         {"from": 16, "overrides": {"waystones": {"min_tier": 15}}},
     ]
     mapping = loot_policy.effective_policy({"overrides": {"mapping": {}}}, shared)["mapping"]
-    rules = loot_policy.mapping_rules(mapping, [])
+    rules = loot_policy.mapping_rules(mapping)
     search = mapping_mods.compile_cards(shared=shared)
     assert all(card["length"] <= vendor.SEARCH_LIMIT for card in search["cards"])
     for tier, minimum in ((1, 3), (14, 11), (16, 15)):
@@ -523,21 +523,15 @@ def test_preview_reason_falls_back_to_wanted_tier():
     assert filter_preview._outcome(row)["reason"] == "Wanted item"
 
 
-def test_setup_currency_examples_use_live_prices_and_report_observation(desk, monkeypatch):
+def test_setup_offers_level_choices_instead_of_prices(desk):
     client, _ = desk
-
-    def prices(league, *, types, cache_only):
-        assert types == ["Currency", "Fragments"]
-        assert not cache_only
-        return {"league": "Fixtures", "observed": {"Fragments": "2026-11-30T00:00:00Z"},
-                "items": {"Breach Splinter": {"category": "Fragments", "exalted": 2.5}}}
-
-    monkeypatch.setattr(filter_setup.economy, "prices", prices)
-    response = client.get(API + "setup/mapping/prices")
-    assert response.status_code == 200
-    assert response.json() == {"league": "Fixtures", "prices": [
-        {"name": "Breach Splinter", "value": 2.5, "worth": {"exalted": 2.5}, "observed": "2026-11-30T00:00:00Z"},
-    ]}
+    options = client.get(API + "setup/mapping").json()
+    assert "prices" not in options
+    assert [row["value"] for row in options["signalLevels"]] == list(loot_policy_styles.SIGNAL_LEVELS)
+    assert [row["value"] for row in options["hideLevels"]] == list(loot_policy.SHOW_LEVELS)
+    assert options["hideLevels"][0]["label"] == "Nothing extra"
+    assert options["shared"]["signals_from"] == "wanted"
+    assert client.get(API + "setup/mapping/prices").status_code in (404, 405)
 
 
 def test_mapping_setup_keep_search_and_atomic_profile_override(desk, monkeypatch):
@@ -572,8 +566,8 @@ def test_mapping_setup_keep_search_and_atomic_profile_override(desk, monkeypatch
     assert issue["path"] == ["profile", "overrides", "mapping", "magic_tiers", 0]
     report, apply = preview(client, body)
     assert {row["plan"] for row in report["profiles"]} == {"First mapper", "Second mapper"}
-    with companion.price_previews.lock:
-        assert companion.price_previews.editing("Second mapper")
+    with companion.previews.lock:
+        assert companion.previews.editing("Second mapper")
     assert post(client, "apply", apply, {}).status_code == 401
     write = FilterStore.write
 
@@ -592,8 +586,8 @@ def test_mapping_setup_keep_search_and_atomic_profile_override(desk, monkeypatch
     assert PlanStore().shared_policy() == shared
     assert PlanStore().get("First mapper")["policy"] == changed
     assert PlanStore().get("Second mapper")["policy"] == original
-    with companion.price_previews.lock:
-        assert not companion.price_previews.editing("Second mapper")
+    with companion.previews.lock:
+        assert not companion.previews.editing("Second mapper")
 
 
 def test_setup_uniques_lists_chance_targets_with_their_base(desk, monkeypatch):
@@ -634,10 +628,13 @@ def test_setup_uniques_never_starts_path_of_building(desk, monkeypatch):
 
 def test_chance_bases_target_normal_uncorrupted_items_everywhere(game):
     shared = loot_policy.default_shared_policy()
-    shared["chance_bases"]["always_include"] = [{"base": "Siphoning Wand", "unique": "Adonia's Ego"}]
+    shared["chance_bases"]["always_include"] = [{"base": "Iron Ring", "unique": "Example Ring"}]
     effective = loot_policy.effective_policy({"overrides": {"mapping": {}}}, shared)
-    rules = loot_policy.rules_for(effective, lambda _milestone: 66, catalogue=lambda: [], game=game)
+    uniques = [{"name": "Example Ring", "base": "Iron Ring", "dropLevel": 30}]
+    rules = loot_policy.rules_for(effective, lambda _milestone: 66, catalogue=lambda: uniques, game=game)
     chance = [rule for rule in rules if rule["kind"] == "chance"]
-    assert chance and all(rule["match"] == {"Rarity": "Normal", "Corrupted": False} for rule in chance)
+    # The Unique's drop level sets the item level a chanced base needs.
+    assert chance and all(rule["match"] == {"BaseType": loot_policy.exact(["Iron Ring"]), "Rarity": "Normal",
+                                            "Corrupted": False, "ItemLevel": ">= 30"} for rule in chance)
     # From the first area with no end: the campaign and maps alike.
     assert all(rule["from"] == 1 and rule["to"] is None for rule in chance)

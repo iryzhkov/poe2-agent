@@ -241,68 +241,12 @@ def test_apply_rechecks_preview_dependencies(desk, monkeypatch, dependency):
     monkeypatch.setattr(filter_store.PlanCompiler, "build", build)
     response = post(client, "apply", request)
     assert response.status_code == (409 if dependency in ("base", "output") else 200), response.text
-    assert len(builds) == 1
+    # Compiling never reads prices, so a new price file does not make the preview rebuild.
+    assert len(builds) == (0 if dependency == "price" else 1)
 
 
-def test_apply_rebuilds_when_history_observation_expires(desk, monkeypatch, tmp_path):
-    client, _ = desk
-    config = tmp_path / "league.toml"
-    monkeypatch.setenv("POE2AGENT_CONFIG", str(config))
-    config.write_text('[game]\nleague = "Fixture"\n')
-    now = 1_800_000_000
-    clock = SimpleNamespace(time=lambda: now)
-    monkeypatch.setattr(economy_snapshots, "time", clock)
-    shared = PlanStore().shared_policy()
-    hours = shared["confidence"]["history_hours"]
-    with economy_snapshots._connect() as connection:
-        connection.execute(
-            "INSERT INTO prices (fetched_at, league, category, item_id, name, value_exalted,"
-            " divine_rate, volume, resolution) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (now - hours * 3600 + 1, "Fixture", "Currency", "fixture", "Exalted Orb",
-             5.0, 100.0, 10_000, "hourly"),
-        )
-        connection.commit()
-    economy_snapshots.recent_good_prices("Fixture", hours, 0)
-    report, request = preview(client, {"mode": "campaign-setup", "newName": "History caster",
-                                       "document": {"campaign": {}}})
-    assert report["profiles"][0]["priceSources"]["Exalted Orb"]["source"] == "last-good"
-    dependencies = filter_manager._compile_dependencies()
-    now += 2
-    assert filter_manager._compile_dependencies() == dependencies
-    original = filter_store.PlanCompiler.build
-    with (patch.object(filter_store.PlanCompiler, "build", autospec=True, side_effect=original) as build,
-          patch.object(FilterManager, "apply", autospec=True, side_effect=FilterManager.apply) as apply):
-        result = post(client, "apply", request)
-    assert result.status_code in (200, 409), result.text
-    assert apply.call_args_list[0].kwargs == {"cached": True}
-    assert build.call_count == 1
 
 
-def test_apply_rebuilds_when_default_league_changes(desk, monkeypatch, tmp_path):
-    client, _ = desk
-    config = tmp_path / "league.toml"
-    monkeypatch.setenv("POE2AGENT_CONFIG", str(config))
-    config.write_text('[game]\nleague = "First fixture"\n')
-    cache = economy._cache_dir()
-    cache.mkdir(parents=True)
-    for league in ("First fixture", "Second fixture"):
-        (cache / economy.overview_cache_name(league, "Currency")).write_text(json.dumps({
-            "core": {"rates": {"exalted": 100}},
-            "items": [{"id": "fixture", "name": "Exalted Orb"}],
-            "lines": [{"id": "fixture", "primaryValue": 0.01, "volumePrimaryValue": 10_000}],
-        }))
-    report, request = preview(client, {"mode": "campaign-setup", "newName": "League caster",
-                                       "document": {"campaign": {}}})
-    assert report["profiles"][0]["priceSources"]["Exalted Orb"]["source"] == "live"
-    dependencies = filter_manager._compile_dependencies()
-    config.write_text('[game]\nleague = "Second fixture"\n')
-    assert economy.default_league(cache_only=True) == "Second fixture"
-    assert filter_manager._compile_dependencies() == dependencies
-    original = filter_store.PlanCompiler.build
-    with patch.object(filter_store.PlanCompiler, "build", autospec=True, side_effect=original) as build:
-        result = post(client, "apply", request)
-    assert result.status_code == 200, result.text
-    assert build.call_count == 1
 
 
 def test_apply_rebuilds_then_rejects_a_changed_request(desk):
@@ -332,7 +276,7 @@ def test_http_preview_holds_and_releases_refresh_token(desk):
     create(client)
     document = client.get(API + "profiles/Caster").json()["document"]
     body = {"profile": "Caster", "document": document}
-    previews = companion.price_previews
+    previews = companion.previews
     for action in ("apply", "close"):
         result, apply = preview(client, body)
         with previews.lock:
@@ -345,23 +289,6 @@ def test_http_preview_holds_and_releases_refresh_token(desk):
             assert not previews.editing("Caster")
 
 
-def test_profile_refresh_status_uses_current_hash_and_is_deleted(desk):
-    from poe2agent.companion.filter_manager import _file_hash
-    from poe2agent.companion.price_refresh import read_state, write_state
-
-    client, _ = desk
-    create(client)
-    plans = PlanStore()
-    output = FilterStore()._local("Caster")
-    output.parent.mkdir(exist_ok=True)
-    output.write_text("Show\n")
-    status = {"lastRun": "2026-11-30T12:00:00Z", "lastError": "Price data unavailable"}
-    write_state(plans, "Caster", {**status, "filterHash": _file_hash(output)})
-    assert client.get(API + "profiles").json()["profiles"][0]["priceRefresh"] == status
-    output.write_text("Hide\n")
-    assert "priceRefresh" not in client.get(API + "profiles").json()["profiles"][0]
-    assert client.request("DELETE", API + "profiles/Caster", json={"confirm": True}, headers=PIN).status_code == 200
-    assert read_state(plans, "Caster") == {}
 
 
 def test_shared_history_and_failed_output_rollback(desk, monkeypatch):
@@ -815,10 +742,7 @@ def test_profile_does_not_claim_a_filter_differing_in_case(desk):
     assert [path.name for path in folder.glob("*.filter")] == ["spare.filter"]
 
 
-def test_rename_profile_moves_plan_history_state_and_filter(desk):
-    from poe2agent.companion.filter_manager import _file_hash
-    from poe2agent.companion.price_refresh import read_state, state_path, write_state
-
+def test_rename_profile_moves_plan_history_and_filter(desk):
     client, _ = desk
     policy = create(client)["policy"]
     create(client, "Other")
@@ -835,7 +759,6 @@ def test_rename_profile_moves_plan_history_state_and_filter(desk):
     desk_manager = FilterManager(None)
     desk_manager.record("Caster", policy, [])
     output = folder / "Caster.filter"
-    write_state(plans, "Caster", {"lastRun": "2026-11-30T12:00:00Z", "filterHash": _file_hash(output)})
     plan_mtime = plans._path("Caster").stat().st_mtime_ns
 
     url = API + "profiles/Caster/rename"
@@ -862,16 +785,12 @@ def test_rename_profile_moves_plan_history_state_and_filter(desk):
     assert not plans._path("Caster").exists()
     assert client.get(API + "profiles/Caster").status_code == 404
     assert (folder / "Mapper.filter").read_text() == generated.format("Mapper")
-    assert read_state(plans, "Mapper")["filterHash"] == _file_hash(folder / "Mapper.filter")
     assert not output.exists()
     assert [entry["reason"] for entry in _backups("Mapper")] == ["before: second"]
     assert not (paths.filter_backups_dir() / "Caster").exists()
     assert desk_manager.history("Mapper")[0]["document"] == policy
     assert desk_manager.history("Caster") == []
-    assert read_state(plans, "Mapper")["lastRun"] == "2026-11-30T12:00:00Z"
-    assert not state_path(plans, "Caster").exists()
     profiles = {row["name"]: row for row in client.get(API + "profiles").json()["profiles"]}
     assert {"Mapper", "Other"} <= set(profiles) and "Caster" not in profiles
-    assert profiles["Mapper"]["output"] == "Mapper"
-    assert profiles["Mapper"]["priceRefresh"]["lastRun"] == "2026-11-30T12:00:00Z"
+    assert profiles["Mapper"]["output"] == "Mapper" and "priceRefresh" not in profiles["Mapper"]
     assert "Mapper" not in [item["name"] for item in client.get(API + "filters").json()["local"]]

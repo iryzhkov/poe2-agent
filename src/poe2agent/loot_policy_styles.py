@@ -59,8 +59,20 @@ LEVEL_NAMES = ("hidden", "quiet", "on_the_way", "notable", "detour", "valuable",
 REQUIRED_TYPES = ("currency", "fragments", "socketables", "breach", "gems", "unique", "relics", "waystones",
                   "tablets", "jewels", "flasks_and_charms", "wanted_gear", "crafting_bases",
                   "high_tier_or_exceptional", "salvage", "quest")
-NAME_CONDITIONS = ("name_prefix", "name_suffix", "last_word", "names")
+NAME_CONDITIONS = ("name_prefix", "name_suffix", "name_contains", "last_word", "names")
 CLASS_CONDITIONS = ("item_class", "item_class_contains")
+# Drops at this level and above get the route signals (an alert sound, a beam and a minimap
+# icon) unless the account settings choose another level.
+DEFAULT_SIGNALS_FROM = "wanted"
+# Levels a user can pick for signals_from: quiet drops never get signals.
+SIGNAL_LEVELS = ("on_the_way", "notable", "detour", "valuable", "wanted", "top")
+CLASSIFY = "classify"
+
+
+def has_signals(level: str, signals_from: str = DEFAULT_SIGNALS_FROM) -> bool:
+    """Whether drops at this level get the alert sound, beam and minimap icon."""
+    return (level in SIGNAL_LEVELS and "signal" in LEVELS[level]
+            and LEVEL_NAMES.index(level) >= LEVEL_NAMES.index(signals_from))
 
 
 def _dark(colour: str) -> str:
@@ -74,7 +86,9 @@ def _shade(colour: str, towards_white: float) -> str:
     return " ".join(str(round(value + (255 - value) * towards_white)) for value in channels) + " 255"
 
 
-def filter_style(category: str, level: str, rarity: str = "Normal") -> dict[str, str]:
+def filter_style(category: str, level: str, rarity: str = "Normal",
+                 signals_from: str = DEFAULT_SIGNALS_FROM) -> dict[str, str]:
+    """The look of a drop of this type at this level; the route signals follow signals_from."""
     palette, tier = CATEGORIES[category], LEVELS[level]
     if level == "hidden":
         return {}
@@ -103,31 +117,44 @@ def filter_style(category: str, level: str, rarity: str = "Normal") -> dict[str,
             style["SetBackgroundColor"] = palette["background"] if gear else _dark(palette["background"])
     elif level == "on_the_way":
         style["SetBorderColor"] = border
-    # Only route levels sound an alert. Other shown drops keep the game's drop sound; quiet has none.
-    if tier["volume"]:
-        style["PlayAlertSound"] = f"{tier['sound']} {tier['volume']}"
+    # Only levels from signals_from up sound an alert, with a beam and a minimap icon. Other shown
+    # drops keep the game's drop sound; quiet has none.
+    if has_signals(level, signals_from):
+        signal = tier["signal"]
+        style["PlayAlertSound"] = f"{signal['sound']} {signal['volume']}"
+        if "colour" in palette:
+            style["PlayEffect"] = palette["colour"]
+            style["MinimapIcon"] = f"{signal['size']} {palette['colour']} {palette['shape']}"
     elif level == "quiet":
         style["DisableDropSound"] = ""
-    if "colour" in palette and "size" in tier:
-        style["PlayEffect"] = palette["colour"]
-        style["MinimapIcon"] = f"{tier['size']} {palette['colour']} {palette['shape']}"
     return style
 
 
-def item_category(item_class: str | None, name: str, economy_category: str | None = None) -> str:
-    """The palette type of a currency-like drop, from its item class, name and poe.ninja category.
+def item_category(item_class: str | None, name: str) -> str:
+    """The palette type of a currency-like drop, from its item class and name.
 
     Sagas, the Expedition logbooks of the Runes of Aldur league, are Omens to the game, so the
-    name is checked before the class.
+    Saga rule comes before the Omen rule.
     """
     item_class = item_class or ""
     for rule in CLASSIFICATION["rules"]:
-        if "economy_category" in rule:
-            if economy_category in rule["economy_category"]:
-                return rule["economy_category"][economy_category]
-        elif _rule_matches(rule, item_class, name):
+        if _rule_matches(rule, item_class, name):
             return rule["type"]
     return CLASSIFICATION["default"]
+
+
+def neversink_level(neversink_type: str, tier: str) -> str | None:
+    """Our level for a NeverSink tier of a mapped NeverSink type, or None when it is not mapped."""
+    spec = NEVERSINK["types"].get(neversink_type)
+    if spec is None:
+        return None
+    return spec.get("tiers", {}).get(tier, NEVERSINK["tiers"].get(tier))
+
+
+def neversink_kept(neversink_type: str) -> bool:
+    """Whether the YAML leaves this NeverSink type to NeverSink on purpose."""
+    return any(neversink_type.startswith(name[:-1]) if name.endswith("*") else neversink_type == name
+               for name in NEVERSINK["keep"])
 
 
 def _rule_matches(rule: dict, item_class: str, name: str) -> bool:
@@ -138,14 +165,15 @@ def _rule_matches(rule: dict, item_class: str, name: str) -> bool:
             return False
     if any(key in rule for key in NAME_CONDITIONS):
         return (name.startswith(tuple(rule.get("name_prefix", ()))) or name.endswith(tuple(rule.get("name_suffix", ())))
+                or any(part in name for part in rule.get("name_contains", ()))
                 or name.split(" ")[-1] in rule.get("last_word", ()) or name in rule.get("names", ()))
     return True
 
 
-def style_ladder() -> dict:
+def style_ladder(signals_from: str = DEFAULT_SIGNALS_FROM) -> dict:
     """The display levels and palette for the companion, with a currency sample per level."""
-    return {"levels": LEVELS, "categories": CATEGORIES, "rarities": RARITY_COLOURS,
-            "samples": {level: filter_style("currency", level) for level in LEVELS}}
+    return {"levels": LEVELS, "categories": CATEGORIES, "rarities": RARITY_COLOURS, "signalsFrom": signals_from,
+            "samples": {level: filter_style("currency", level, signals_from=signals_from) for level in LEVELS}}
 
 
 def style_problems(style: dict[str, str]) -> list[str]:
@@ -214,8 +242,8 @@ def _number(low: int, high: int, *kinds: type) -> Callable[[Any], str]:
 
 
 # The fields of each part of the file, with a check that returns why a value is refused.
-LEVEL_FIELDS = {"label": _text, "font": _number(1, 45), "volume": _number(0, MAX_VOLUME), "sound": _number(1, 16),
-                "size": _number(0, 2), "shade": _number(0, 1, float)}
+LEVEL_FIELDS = {"label": _text, "font": _number(1, 45), "shade": _number(0, 1, float)}
+SIGNAL_FIELDS = {"sound": _number(1, 16), "volume": _number(0, MAX_VOLUME), "size": _number(0, 2)}
 TYPE_FIELDS = {"label": _text, "text": _colour, "background": _colour, "border": _colour, "wanted_text": _colour,
                "colour": _one_of(EFFECT_COLOURS), "shape": _one_of(ICON_SHAPES), "gear": _flag}
 CONDITION_FIELDS = dict.fromkeys(CLASS_CONDITIONS + NAME_CONDITIONS, _names)
@@ -238,18 +266,22 @@ def validate_loot_types(data: Any) -> list[str]:
     problems: list[str] = []
     fields = {"schema": lambda value: "" if type(value) is int and value == 1 else "must be 1",
               "levels": _mapping, "rarity_colours": _mapping, "top_style": _mapping, "top_dark": _colour,
-              "types": _mapping, "classification": _mapping}
-    data = _checked(problems, "", data, fields, fields)
+              "types": _mapping, "classification": _mapping, "neversink": _mapping}
+    data = _checked(problems, "", data, {
+        **fields, "items": lambda value: "" if isinstance(value, dict) else "must be a mapping"}, fields)
     if problems:
         return problems
     levels, types = data["levels"], data["types"]
     if tuple(levels) != LEVEL_NAMES:
         problems.append(f"levels must list exactly {', '.join(LEVEL_NAMES)} in this order")
     for name, level in levels.items():
-        sound = ("sound",) if isinstance(level, dict) and level.get("volume") else ()
-        _checked(problems, f"levels.{name}", level,
-                 {**LEVEL_FIELDS, "font": _number(0, 0)} if name == "hidden" else LEVEL_FIELDS,
-                 ("label", "font", "volume", *sound))
+        key = f"levels.{name}"
+        # Hidden and quiet drops never get an alert sound, beam or minimap icon.
+        signal = {"signal": _mapping} if name in SIGNAL_LEVELS else {}
+        fields = {**LEVEL_FIELDS, **signal, **({"font": _number(0, 0)} if name == "hidden" else {})}
+        level = _checked(problems, key, level, fields, ("label", "font", *signal))
+        if "signal" in level:
+            _checked(problems, f"{key}.signal", level["signal"], SIGNAL_FIELDS, SIGNAL_FIELDS)
     rarities = dict.fromkeys(("Normal", "Magic", "Rare", "Unique"), _colour)
     _checked(problems, "rarity_colours", data["rarity_colours"], rarities, rarities)
     for keyword, value in data["top_style"].items():
@@ -281,13 +313,22 @@ def validate_loot_types(data: Any) -> list[str]:
     }, ("default", "rules"))
     for index, rule in enumerate(classification.get("rules", [])):
         key = f"classification.rules[{index}]"
-        if isinstance(rule, dict) and "economy_category" in rule:
-            targets = _checked(problems, key, rule, {"economy_category": _mapping}).get("economy_category", {})
-            _checked(problems, f"{key}.economy_category", targets, dict.fromkeys(targets, known_type))
-            continue
         _checked(problems, key, rule, {"type": known_type, **CONDITION_FIELDS}, ("type",))
         if isinstance(rule, dict) and not set(rule) & set(CONDITION_FIELDS):
             problems.append(f"{key} needs a condition")
+
+    def check_levels(key: str, value: dict, names: tuple[str, ...]) -> None:
+        _checked(problems, key, value, {name: _one_of(names) for name in value if isinstance(name, str)})
+
+    check_levels("items", data.get("items", {}), LEVEL_NAMES)
+    neversink = _checked(problems, "neversink", data["neversink"],
+                         {"tiers": _mapping, "types": _mapping, "keep": _names}, ("tiers", "types"))
+    check_levels("neversink.tiers", neversink.get("tiers", {}), LEVEL_NAMES[1:])
+    for name, spec in neversink.get("types", {}).items():
+        key = f"neversink.types.{name}"
+        spec = _checked(problems, key, spec, {
+            "type": lambda value: "" if value == CLASSIFY else known_type(value), "tiers": _mapping}, ("type",))
+        check_levels(f"{key}.tiers", spec.get("tiers", {}), LEVEL_NAMES[1:])
     return problems
 
 
@@ -309,7 +350,7 @@ def _classes_of(category: str) -> tuple[str, ...]:
 
 
 _DATA = load_loot_types(files("poe2agent").joinpath("data", LOOT_TYPES_FILE).read_text(encoding="utf-8"))
-# NeverSink uses sound 6 for its apex drops. Only top and wanted drops sound an alert.
+# NeverSink uses sound 6 for its apex drops.
 LEVELS: dict[str, dict] = _DATA["levels"]
 RARITY_COLOURS: dict[str, str] = _DATA["rarity_colours"]
 TOP_STYLE: dict[str, str] = {keyword: str(value) for keyword, value in _DATA["top_style"].items()}
@@ -322,6 +363,9 @@ CATEGORIES: dict[str, dict] = _DATA["types"]
 CLASSIFICATION: dict = _DATA["classification"]
 SOCKETABLE_CLASSES = _classes_of("socketables")
 FRAGMENT_CLASSES = _classes_of("fragments")
+# Items with a fixed level that wins over NeverSink's tier.
+ITEM_LEVELS: dict[str, str] = _DATA.get("items") or {}
+NEVERSINK: dict = {"keep": [], **_DATA["neversink"]}
 
 
 def fixed_tier(result: dict) -> str:

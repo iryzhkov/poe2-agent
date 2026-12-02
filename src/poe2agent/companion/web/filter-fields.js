@@ -4,11 +4,10 @@ const filterLabels = {
   campaign: "Campaign", mapping: "Mapping", weapons: "Weapon item classes", offhand: "Off-hand item classes",
   defence: "Base Armour, Base Evasion and Base Energy Shield", rares: "Other Rare items",
   crafting: "Quality and Sockets for salvage", wanted: "Wanted items", overrides: "Shared settings overrides",
-  levels: "Display tiers by group", currency: "Currency", ladder: "Worth ladder", at: "Worth at least",
-  hide_below: "Hide floor", always_show: "Always show", hide: "Explicitly hide", confidence: "Price confidence",
-  min_volume: "Exchange volume", min_listings: "Stash listings", history_hours: "History (hours)",
-  bands: "Waystone Tier bands", waystones: "Waystones", tablets: "Tablet rarities", fragments: "Fragment worth",
-  uniques: "Unique worth", detour_at: "Worth for a detour", on_the_way_at: "Worth if on the way",
+  levels: "Display tiers by group", currency: "Currency",
+  hide_below: "Hide drops below", always_show: "Always show", hide: "Explicitly hide",
+  signals_from: "Sound, beam and minimap icon from", items: "Item levels",
+  bands: "Waystone Tier bands", waystones: "Waystones", tablets: "Tablet rarities",
   min_tier: "Minimum tier", relative_to_current: "Tier relative to current area",
   magic_tiers: "Unidentified Item Tier", exceptional: "Exceptional", keep_search: "Mapping keep search",
   relics: "Trial of the Sekhemas Relics", jewels: "Magic and Rare Jewels", unidentified: "Unidentified Item Tier on gear",
@@ -18,12 +17,12 @@ const filterLabels = {
   chance_bases: "Orb of Chance bases", reroll_bases: "Reroll bases", crafting_bases: "Crafting bases",
   min_item_level: "Minimum Item Level", item_tier: "Item Tier", min_gem_level: "Minimum Gem Level",
   from: "Starts at", to: "Ends before", class: "Item Class", tiers: "Tiers",
-  unique_detour_at: "Unique worth for a detour", lineage_wanted_at: "Lineage Support Gem worth for Wanted",
 };
 const filterHelp = {
   defence: "Choose the allowed defence mixes in each milestone window.",
-  ladder: "Set ascending worth steps in each currency unit. The highest matching tier wins.",
-  hide_below: "A live price can hide drops below this worth. Other observations use the fallback rules.",
+  hide_below: "Drops the base filter tiers below this level are hidden. Quiet hides nothing extra.",
+  signals_from: "Drops at this level and above get an alert sound, a beam and a minimap icon.",
+  items: "Give an item a fixed level, or hide it, whatever its tier in the base filter.",
   bands: "Overrides apply from the first Waystone Tier up to, but excluding, the end tier.",
   wanted: "Choose one base, class, currency or Unique. End the entry at a milestone when it is no longer needed.",
   keep_search: "Choose catalogue entries and property floors for the Mapping keep search.",
@@ -34,7 +33,7 @@ const filterHelp = {
   to: "Area Level, act:2, maps, waystone:6, or a named milestone.",
 };
 const filterSharedOrder = [
-  "campaign", "mapping", "confidence", "wanted", "relics", "jewels", "unidentified", "gems", "gold",
+  "signals_from", "campaign", "mapping", "items", "wanted", "relics", "jewels", "unidentified", "gems", "gold",
   "flasks_and_charms", "jewellery", "chance_bases", "reroll_bases", "crafting_bases",
 ];
 const filterUnitLabels = { exalted: "Exalted Orbs", divine: "Divine Orbs", chaos: "Chaos Orbs" };

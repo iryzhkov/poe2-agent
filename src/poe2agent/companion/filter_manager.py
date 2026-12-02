@@ -6,6 +6,7 @@ import json
 import os
 import re
 import time
+from threading import Lock
 from collections import OrderedDict
 from contextlib import contextmanager, suppress
 from datetime import datetime, timezone
@@ -18,7 +19,7 @@ from starlette.exceptions import HTTPException
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
-from .. import economy, economy_snapshots, loot_policy, loot_policy_schema, loot_policy_styles, paths
+from .. import loot_policy, loot_policy_schema, loot_policy_styles, paths
 from ..filter_store import FilterStore, Milestones, PlanCompiler, PlanStore, _check_name, _name_stem, game_items, new_plan
 from ..filters import FilterError
 from ..gamedata import REPOE_FILES
@@ -27,13 +28,48 @@ from ..mapping_mods import CompileError
 from .filter_auth import FilterWriteAuth
 from .filter_preview import checked_output, compile_change
 from . import filter_setup
-from .filter_setup import BuildPrefill, keep_preview, price_examples, setup_options
+from .filter_setup import BuildPrefill, keep_preview, setup_options
 
 HISTORY_LIMIT = 10
 PREVIEW_CACHE_LIMIT = 8
 PREVIEW_CACHE_SECONDS = 300
 PRESETS = {"storm-caster": "Storm caster", "mapping": "Mapping"}
 PREFIX = "/api/filter"
+
+
+PREVIEW_LIFETIME = 900
+
+
+class PreviewTokens:
+    """Previews that may still be applied, and the profile each one edits (None for shared settings)."""
+
+    def __init__(self):
+        self.lock = Lock()
+        self.tokens = {}
+
+    def hold(self, token, profile):
+        with self.lock:
+            self.tokens[token] = (profile.casefold() if profile is not None else None,
+                                  time.monotonic() + PREVIEW_LIFETIME)
+
+    def release(self, token):
+        with self.lock:
+            self.tokens.pop(token, None)
+
+    def valid(self, token):
+        """Check whether a preview can still be applied while holding the lock."""
+        entry = self.tokens.get(token)
+        return entry is not None and entry[1] > time.monotonic()
+
+    def consume(self, token):
+        """Mark a successful apply while holding the lock."""
+        self.tokens.pop(token, None)
+
+    def editing(self, profile):
+        """Check for a shared or profile preview while holding the lock."""
+        now = time.monotonic()
+        self.tokens = {token: entry for token, entry in self.tokens.items() if entry[1] > now}
+        return any(name is None or name == profile.casefold() for name, _ in self.tokens.values())
 
 
 class StaleSetupBase(HTTPException):
@@ -133,19 +169,13 @@ def _file_hash(path):
 
 
 def _compile_dependencies():
+    # Compiling reads the game data and the Unique library, never prices. The date is in the
+    # generated header.
     repoe, pob = paths.repoe_dir(), paths.pob_dir()
-    history = economy_snapshots.db_path()
-    wal = history.with_name(history.name + "-wal")
-    # SQLite can create an empty WAL when opening the history store for reading.
-    try:
-        wal_revision = paths.file_revision(wal) if wal.stat().st_size else None
-    except FileNotFoundError:
-        wal_revision = None
     files = [paths.registry_file(), *(repoe / name for name in REPOE_FILES),
              repoe / "version.json", pob / "src" / "Data" / "WorldAreas.lua",
-             paths.home() / "loot-unique-catalogue.json", history,
-             *sorted(economy._cache_dir().glob("*.json"))]
-    return (datetime.now(timezone.utc).date(), wal_revision,
+             paths.home() / "loot-unique-catalogue.json"]
+    return (datetime.now(timezone.utc).date(),
             tuple((path, paths.file_revision(path)) for path in files))
 
 
@@ -365,9 +395,6 @@ class FilterManager:
             raise FilterError("deleteFilter must be true or false.")
         history = self.history_path(name)
         archive = history.with_name(f"{history.stem}.deleted-{uuid4().hex}.json")
-        from .price_refresh import state_path
-
-        refresh = state_path(self.plans, name)
         output = plan.get("output") or plan["name"]
         compiled = self.compiled_filter(plan) if delete_filter else None
         if compiled is not None:
@@ -377,10 +404,9 @@ class FilterManager:
             if bases:
                 raise HTTPException(409, f"Profile {bases[0]} uses this filter as its base filter. "
                                          "Keep the filter or change that profile's base first.")
-        files = [self.plans._path(name), history, archive, refresh, *([compiled] if compiled else [])]
+        files = [self.plans._path(name), history, archive, *([compiled] if compiled else [])]
         backups = [self.store._backup_dir(compiled.stem)] if compiled else []
         with _recover_files(files, backups):
-            refresh.unlink(missing_ok=True)
             if history.exists():
                 history.rename(archive)
             # The backup path stays on the server; the web response only names the profile.
@@ -391,7 +417,7 @@ class FilterManager:
             return result
 
     def rename(self, name, new_name):
-        """Rename a profile with its policy history, price-refresh state and compiled filter."""
+        """Rename a profile with its policy history and compiled filter."""
         name = _check_name(name)
         plan = self.profile(name)
         if not isinstance(new_name, str):
@@ -406,15 +432,12 @@ class FilterManager:
             compiles, dependents = self.filter_users(compiled, ignore=plan["name"])
             if compiles:
                 raise HTTPException(409, "Another profile compiles the same filter.")
-        from .price_refresh import read_state, state_path
-
-        history, state = self.history_path(name), state_path(self.plans, name)
+        history = self.history_path(name)
         copies = [(history, self.history_path(new_name), history.read_bytes() if history.exists() else None)]
-        refresh = read_state(self.plans, name) if state.exists() else None
         new_filter = self.store._local(new_name)
         if compiled is not None:
             original = compiled.read_bytes()
-            # Price refresh only rewrites a filter whose generated header names its profile.
+            # The generated header names the profile.
             old_header = f"# Generated by poe2-agent from the filter plan '{plan['name']}' on ".encode()
             lines = original.split(b"\n")
             for index, line in enumerate(lines[:10]):
@@ -423,13 +446,9 @@ class FilterManager:
                     break
             text = b"\n".join(lines)
             copies.append((compiled, new_filter, text))
-            if refresh is not None and refresh.get("filterHash") == hashlib.sha256(original).hexdigest():
-                refresh["filterHash"] = hashlib.sha256(text).hexdigest()
-        if refresh is not None:
-            copies.append((state, state_path(self.plans, new_name), json.dumps(refresh, ensure_ascii=False).encode()))
         target = self.plans._path(new_name)
         if any(new.exists() for _, new, _ in copies):
-            raise HTTPException(409, "Saved history or price state already uses that name.")
+            raise HTTPException(409, "Saved history already uses that name.")
         rebased = [(self.plans._path(other), json.loads(self.plans._path(other).read_text(encoding="utf-8")))
                    for other in dependents]
         files = [source, target, *(path for old, new, _ in copies for path in (old, new)), *(path for path, _ in rebased)]
@@ -569,7 +588,7 @@ class FilterManager:
                         raise FieldError([{"path": ["profile", *issue["path"]], "message": issue["message"]}
                                           for issue in exc.issues]) from exc
                     raise
-        reports, writes, price_checks = [], {}, []
+        reports, writes = [], {}
         output_keys = set()
         bases = {}
         for before in profiles:
@@ -589,18 +608,17 @@ class FilterManager:
             output = after.get("output") or after["name"]
             try:
                 if details:
-                    report, compiled, block_count, price_check = compile_change(self.store, ladder, before, after, old_shared, new_shared,
+                    report, compiled, block_count = compile_change(self.store, ladder, before, after, old_shared, new_shared,
                                                        per_act=mode == "campaign-setup",
                                                        quick_mapping=mode == "mapping-setup")
                     reports.append(report)
                 else:
-                    compiler = PlanCompiler(self.store, ladder, shared_policy=new_shared, track_prices=True)
+                    compiler = PlanCompiler(self.store, ladder, shared_policy=new_shared)
                     built = compiler.build(after)
                     compiled = built[0].render()
                     report = compiler.compile_built(after, built, text=compiled,
                                                     mapping_coverage=mode not in ("campaign-setup", "mapping-setup"))
                     block_count = report["blocks"]
-                    price_check = compiler.price_check
             except FilterError as exc:
                 if mode in ("campaign-setup", "mapping-setup"):
                     prefix = ("profile",) if mode == "mapping-setup" and proposed else ()
@@ -609,8 +627,6 @@ class FilterManager:
                         raise FieldError([issue]) from exc
                 raise
             writes[path] = (output, compiled, block_count)
-            if price_check is not None:
-                price_checks.append(price_check)
         fingerprint = [_preview_request(body, mode), updates.get(None), updates.get(name) if name is not None else None,
                        {str(path): digest for path, digest in inputs.items()},
                        {str(path): compiled for path, (_, compiled, _) in writes.items()}]
@@ -618,10 +634,10 @@ class FilterManager:
         preview = {"token": token, "profiles": reports}
         if details and mode == "mapping-setup":
             preview["keepSearch"] = keep_preview(new_shared)
-        return preview, scope, name, plan, creating, updates, writes, policy_paths, inputs, bases, price_checks
+        return preview, scope, name, plan, creating, updates, writes, policy_paths, inputs, bases
 
     def apply(self, prepared, token, *, cached=False):
-        preview, scope, name, plan, creating, updates, writes, policy_paths, inputs, bases, price_checks = prepared
+        preview, scope, name, plan, creating, updates, writes, policy_paths, inputs, bases = prepared
         current_paths = self.policy_paths(scope)
         if name is not None:
             current_paths.update(self.policy_paths(name))
@@ -631,12 +647,6 @@ class FilterManager:
             if cached:
                 return None
             raise HTTPException(409, "The filter or settings changed. Preview the change again.")
-        # Output reflects the prices at the final check. The next price refresh
-        # picks up any later publication.
-        if not all(check() for check in price_checks):
-            if cached:
-                return None
-            raise HTTPException(409, "Prices or game data changed while saving. Preview again to apply.")
         for path, (output, _, _) in writes.items():
             if checked_output(self.store, {"output": output}) != path:
                 raise HTTPException(409, "The filter output changed. Preview the change again.")
@@ -681,7 +691,7 @@ def manager_routes(companion, write, read_body):
         prepared = desk.prepare(body, mode)
         preview, scope, *rest = prepared
         token = preview["token"] + "." + uuid4().hex
-        with companion.price_previews.lock:
+        with companion.previews.lock:
             if dependencies == _compile_dependencies():
                 now = time.monotonic()
                 for expired in [key for key, entry in compiled_previews.items() if entry[0] <= now]:
@@ -715,15 +725,12 @@ def manager_routes(companion, write, read_body):
                     rows = await asyncio.to_thread(filter_setup.unique_catalogue)
                     return JSONResponse({"ready": rows is not None,
                                          "uniques": filter_setup.chance_uniques(rows or [], desk.store.game)})
-                if action in ("setup", "setup-prices"):
+                if action == "setup":
                     flow = params["flow"]
                     if flow not in ("campaign", "mapping"):
                         raise HTTPException(404, "Unknown setup.")
-                    name = request.query_params.get("profile") if action == "setup" else None
+                    name = request.query_params.get("profile")
                     active = desk.profile(_check_name(name)) if name is not None else desk.stage.active_profile(loaded())
-                    if action == "setup-prices":
-                        league = (active or {}).get("league")
-                        return JSONResponse(await asyncio.to_thread(price_examples, flow, league, live=True))
                     return JSONResponse(await asyncio.to_thread(setup_options, desk, flow, active, prefill))
                 if action == "schema":
                     return JSONResponse({
@@ -735,23 +742,12 @@ def manager_routes(companion, write, read_body):
                 if action == "profiles":
                     selection = loaded()
                     active = desk.stage.active_profile(selection)
-                    from .price_refresh import read_state
-
                     names = {p["name"] for p in desk.plans.all() if "policy" in p}
                     profiles = [p for p in desk.stage.plan_summaries(selection) if p["name"] in names]
                     for profile in profiles:
-                        refresh = read_state(desk.plans, profile["name"])
-                        if ("filterHash" in refresh
-                                and refresh["filterHash"] == _file_hash(desk.store._local(profile["output"]))):
-                            profile["priceRefresh"] = {
-                                key: refresh[key] for key in ("time", "count", "changes", "lastRun", "lastError", "lastSkip", "marginRestarted")
-                                if key in refresh
-                            }
                         if profile["selected"]:
                             profile["staleReason"] = desk.stage.stale_reason(profile["name"], profile["compiledAt"], profile["output"])
                     response = {"active": active["name"] if active else None, "profiles": profiles}
-                    if error := companion.economy_snapshotter.last_error:
-                        response["snapshotError"] = error
                     return JSONResponse(response)
                 if action == "filters":
                     return JSONResponse(desk.local_filters(loaded()))
@@ -782,15 +778,15 @@ def manager_routes(companion, write, read_body):
             if action == "profiles":
                 return write(lambda: desk.new(body))
             if action == "profile":
-                with companion.price_previews.lock:
+                with companion.previews.lock:
                     return write(lambda: desk.delete(params["name"], body.get("confirm"),
                                                      body.get("deleteFilter", False)))
             if action == "filter":
-                with companion.price_previews.lock:
+                with companion.previews.lock:
                     return write(lambda: desk.delete_filter(request.path_params["name"], body.get("confirm")))
             if action == "rename":
-                with companion.price_previews.lock:
-                    if companion.price_previews.editing(params["name"]):
+                with companion.previews.lock:
+                    if companion.previews.editing(params["name"]):
                         raise HTTPException(409, "Finish or cancel the open preview before renaming.")
                     return write(lambda: desk.rename(params["name"], body.get("newName")))
             mode = action if action in ("undo", "wanted") else body.get("mode", "edit")
@@ -801,25 +797,25 @@ def manager_routes(companion, write, read_body):
             if action == "preview" and method == "DELETE":
                 token = body.get("token")
                 if isinstance(token, str):
-                    with companion.price_previews.lock:
+                    with companion.previews.lock:
                         compiled_previews.pop(token, None)
-                    companion.price_previews.release(token)
+                    companion.previews.release(token)
                 return JSONResponse({})
             if action == "preview":
                 pending = uuid4().hex
                 profile = body.get("profile") if mode != "mapping-setup" else None
-                companion.price_previews.hold(pending, _name_stem(profile) if isinstance(profile, str) else None)
+                companion.previews.hold(pending, _name_stem(profile) if isinstance(profile, str) else None)
                 try:
                     preview, normalized = await asyncio.to_thread(build_preview, desk, body, mode)
-                    companion.price_previews.hold(preview["token"], normalized)
+                    companion.previews.hold(preview["token"], normalized)
                     return JSONResponse(preview)
                 finally:
-                    companion.price_previews.release(pending)
+                    companion.previews.release(pending)
             token = body.get("token")
             if not isinstance(token, str):
                 raise HTTPException(409, "Preview the change before applying it.")
             def apply_change():
-                previews = companion.price_previews
+                previews = companion.previews
                 fingerprint = token.partition(".")[0]
                 with previews.lock:
                     if not previews.valid(token):
@@ -873,7 +869,6 @@ def manager_routes(companion, write, read_body):
         route("/setup/campaign/build", "setup-build", ["GET"]),
         route("/setup/uniques", "setup-uniques", ["GET"]),
         route("/setup/{flow:str}", "setup", ["GET"]),
-        route("/setup/{flow:str}/prices", "setup-prices", ["GET"]),
         route("/keep-preview", "keep-preview", ["POST"]),
         route("/profiles", "profiles", ["GET", "POST"]),
         route("/profiles/{name:str}", "profile", ["GET", "DELETE"]),
