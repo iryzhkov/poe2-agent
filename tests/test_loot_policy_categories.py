@@ -319,13 +319,27 @@ def test_magic_and_rare_tiers_are_chosen_separately(game):
         return FilterItem("Rings", "Gold Ring", rarity=rarity, area_level=T16, unidentified_tier=rank)
     assert tier(decide(settings, game, item("Magic", 5))) == "on_the_way"
     assert tier(decide(settings, game, item("Rare", 3))) == "wanted"
-    assert tier(decide(settings, game, item("Rare", 5))) == "detour"  # shared unidentified rule
+    # The shared unidentified rules put a Tier 5 rare on the way, below magic of the same tier.
+    assert tier(decide(settings, game, item("Rare", 5))) == "on_the_way"
     assert tier(decide(settings, game, item("Magic", 3))) != "wanted"
 
 
-def test_default_unidentified_behaviour_is_unchanged(game):
+def test_unidentified_defaults_and_saved_rules_without_rarities(game):
     defaults = loot_policy.default_shared_policy()
     assert "rare_tiers" not in defaults["mapping"] and "magic_tiers" not in defaults["mapping"]
+
+    def levels(settings):
+        return {(rarity, rank): tier(decide(settings, game, FilterItem(
+            "Rings", "Gold Ring", rarity=rarity, area_level=T16, unidentified_tier=rank)))
+            for rarity in ("Magic", "Rare") for rank in (4, 5)}
+
+    shipped = levels(defaults)
+    assert (shipped["Magic", 5], shipped["Magic", 4], shipped["Rare", 5]) == ("wanted", "detour", "on_the_way")
+    # A list saved before rules could name rarities still covers Magic and Rare alike.
+    saved = shared(unidentified={"rules": [{"item_tier": 4, "tier": "on_the_way"}, {"item_tier": 5, "tier": "detour"}]})
+    loot_policy.validate_shared_policy(saved)
+    assert levels(saved) == {("Magic", 4): "on_the_way", ("Magic", 5): "detour",
+                             ("Rare", 4): "on_the_way", ("Rare", 5): "detour"}
     legacy = shared(mapping={"magic_tiers": [4]})
     magic = FilterItem("Rings", "Gold Ring", rarity="Magic", area_level=T16, unidentified_tier=4)
     assert tier(decide(legacy, game, magic)) == "detour"

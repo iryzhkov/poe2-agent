@@ -588,8 +588,10 @@ def test_map_collection_and_crafting_flows(store, ladder, game):
         make_item({"base_type": "Twig Circlet", "item_level": 82, "area_level": 80, "quality": 25}, game=game),
     ]
     rows = compare_policy(plan, compiler, [_sample(item) for item in specs])
+    # The shipped unidentified rules put magic above rare: a Tier 5 rare is on the way and a
+    # Tier 4 magic item is worth a detour.
     assert [row["tier"] for row in rows] == [
-        "detour", "on_the_way", "detour", "on_the_way", "wanted", "detour", "quiet", "on_the_way", "hidden",
+        "detour", "on_the_way", "on_the_way", "detour", "wanted", "detour", "quiet", "on_the_way", "hidden",
         "detour", "hidden", "wanted", "hidden", "wanted", "top",
     ]
     for index, flow in ((2, "unidentified"), (11, "reroll"), (13, "crafting")):

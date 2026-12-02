@@ -366,8 +366,12 @@ def default_shared_policy() -> dict:
                     "uniques": {"detour_at": dict(UNIQUE_DETOUR)}, "bands": _bands()},
         "relics": {"rarities": list(RARITIES), "levels": {}, "hide_non_unique_sizes": [3]},
         "jewels": {"levels": {"Magic": "on_the_way", "Rare": "detour"}},
+        # Unidentified high tier magic items are worth more than rare ones: a magic item has
+        # fewer mods, so a high tier roll is easier to use or sell.
         "unidentified": {"rules": [
-            {"item_tier": 4, "tier": "on_the_way"}, {"item_tier": 5, "tier": "detour"},
+            {"item_tier": 5, "tier": "wanted", "rarities": ["Magic"]},
+            {"item_tier": 4, "tier": "detour", "rarities": ["Magic"]},
+            {"item_tier": 5, "tier": "on_the_way", "rarities": ["Rare"]},
         ]},
         "gems": {"min_gem_level": 19, "lineage_wanted_at": {"value": 0.25, "unit": "divine"}},
         "gold": {"large_stack": 500, "quiet_from": "waystone:11"},
