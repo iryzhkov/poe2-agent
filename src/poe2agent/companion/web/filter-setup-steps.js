@@ -596,7 +596,7 @@ function setupMappingMarkup(wizard, editor) {
   if (draft.step === 0) {
     const rows = mappingSetupBands(mapping, mappingSetupMax(wizard));
     return `<p class="fm-help">Drops take the level of their tier in the base filter. In each band, drops below
-      the chosen level are hidden; Runes, Soul Cores and other always-shown types never are.</p>
+      the chosen level are hidden; Uniques, Runes, Soul Cores and other always-shown types never are.</p>
       <label>Sound, beam and minimap icon from
         ${mappingChoiceSelect(info.signalLevels, draft.document.signals_from ?? "wanted",
           'data-mapping="signals" aria-label="Sound, beam and minimap icon from"')}</label>
@@ -624,6 +624,7 @@ const mappingJewelleryClasses = ["Rings", "Amulets", "Belts"];
 const mappingAlwaysShow = [
   ["quest", "Quest items", "quest"], ["jewels", "Jewels", "gems"], ["tablets", "Tablets", "waystones"],
   ["socketables", "Runes, Soul Cores and Talismans", "rune"], ["uncut_gems", "Uncut gems", "gems"],
+  ["uniques", "Uniques", "unique"],
 ];
 const mappingResistances = ["Fire", "Cold", "Lightning"].map(name => "+#% to " + name + " Resistance");
 // Presets reuse the shipped modifier catalogue by archetype; life and resistances add plain suffixes.

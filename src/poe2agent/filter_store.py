@@ -43,6 +43,7 @@ from .filters import (
     Line,
     evaluate,
     block_matches,
+    condition_holds,
     parse_blocks,
     validate,
     write_check,
@@ -1158,7 +1159,9 @@ def restyle_base(blocks: list[Block], game, effective: dict) -> tuple[list[Block
     and its place in the filter stay. In each waystone band that hides drops below a level, a
     Hide copy bounded by Area Level goes in front of a block below that level, except for the
     types the mapping settings always show and the currency always_show entries. NeverSink's Hide
-    blocks stay hidden, but the always-shown types get a Show copy in front in maps. Blocks without
+    blocks stay hidden, but the always-shown types get a Show copy in front in maps. Uniques get
+    one in the campaign as well, and in front of every Hide block that could catch them, because
+    a Unique was never hidden by the base filter. Blocks without
     tags, and tiers or types the file does not map, keep NeverSink's look apart from route
     signals below the apex (see route_signals_for_top_only); the report lists the unmapped ones
     and NeverSink's unknown items (tier restex). The base filter is shared, so changed blocks are
@@ -1175,6 +1178,14 @@ def restyle_base(blocks: list[Block], game, effective: dict) -> tuple[list[Block
                                if any(start <= WAYSTONE_TIER_OFFSET + tier and (end is None or WAYSTONE_TIER_OFFSET + tier < end)
                                       for start, end in spans)}
                     for category, spans in always.items()}
+    # Area Level spans where the base filter cannot hide a Unique: the campaign, and maps unless
+    # the mapping switch is off.
+    unique_spans: list[tuple[int, int | None]] = [(1, MAPS_AREA_LEVEL)]
+    for start, end in always.get("unique", []) if mapping else [(MAPS_AREA_LEVEL, None)]:
+        if unique_spans[-1][1] == start:
+            unique_spans[-1] = (unique_spans[-1][0], end)
+        else:
+            unique_spans.append((start, end))
     exempt_bases, exempt_classes = loot_policy.hide_exempt(effective)
     unmapped: set[str] = set()
     restyled = 0
@@ -1182,6 +1193,15 @@ def restyle_base(blocks: list[Block], game, effective: dict) -> tuple[list[Block
     for block in blocks:
         tag = NEVERSINK_TAG.search(block.comment or "")
         spec = styles.NEVERSINK["types"].get(tag.group(1)) if tag else None
+        if _hides_uniques(block) and (spec is None or spec["type"] == "unique"):
+            level = styles.neversink_level(*tag.groups()) if tag and spec else None
+            unique = copy.deepcopy(block)
+            unique.lines = [Line("Rarity", None, ["Unique"]), *(line for line in unique.lines if line.keyword != "Rarity")]
+            shown = _restyled(unique, "unique", max(level or "on_the_way", "on_the_way", key=styles.LEVEL_NAMES.index),
+                              None, signals_from, "Show")
+            shown.leading = []
+            out.extend([shown] if unique_spans == [(1, None)] else
+                       [_with_area(shown, start, end) for start, end in unique_spans])
         if tag is None or spec is None:
             if tag is not None and not styles.neversink_kept(tag.group(1)):
                 unmapped.add(f"{tag.group(1)} {tag.group(2)}")
@@ -1192,7 +1212,7 @@ def restyle_base(blocks: list[Block], game, effective: dict) -> tuple[list[Block
         if block.visibility == "Hide":
             # NeverSink hides these; the always-shown types stay at least on the way in maps.
             for category, names in _types_in_block(block, spec["type"], game):
-                for start, end in always.get(category, []) if category in always_tiers else ():
+                for start, end in always.get(category, []) if category != "unique" else ():
                     shown = _restyled(block, category, max(level or "on_the_way", "on_the_way", key=styles.LEVEL_NAMES.index),
                                       names, signals_from, "Show")
                     out.append(_with_area(shown, start, end))
@@ -1225,6 +1245,13 @@ def restyle_base(blocks: list[Block], game, effective: dict) -> tuple[list[Block
             out.append(shown)
     report = {"restyledBlocks": restyled, "unmapped": sorted(unmapped), "unknownItems": _unknown_items(blocks, game)}
     return out, report
+
+
+def _hides_uniques(block: Block) -> bool:
+    """Whether a Hide block's rarity conditions let a Unique through, so it could hide one."""
+    unique = FilterItem("", "", rarity="Unique")
+    return block.visibility == "Hide" and not block.continues and all(
+        condition_holds(line, unique) for line in block.lines if line.keyword == "Rarity")
 
 
 def _unknown_items(blocks: list[Block], game) -> list[str]:
@@ -1260,7 +1287,7 @@ def _restyled(block: Block, category: str, level: str, names: list[str] | None, 
         base.values = list(names)
     if visibility == "Show":
         copied.lines.extend(_style_lines(loot_policy_styles.filter_style(category, level, _block_rarity(block), signals_from)))
-    copied.comment = f"{block.comment} poe2-agent: {category} {level}" if visibility == "Show" else block.comment
+    copied.comment = f"{block.comment or ''} poe2-agent: {category} {level}".strip() if visibility == "Show" else block.comment
     copied.touch()
     return copied
 

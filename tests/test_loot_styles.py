@@ -17,10 +17,13 @@ from test_loot_policy import _sample
 
 T1 = loot_policy.WAYSTONE_TIER_OFFSET + 1
 T15 = loot_policy.WAYSTONE_TIER_OFFSET + 15
-CLASSES = {"Medved's Saga": "Omen", "Omen of Light": "Omen", "Iron Rune": "SoulCore"}
+T11 = loot_policy.WAYSTONE_TIER_OFFSET + 11
+CLASSES = {"Medved's Saga": "Omen", "Omen of Light": "Omen", "Iron Rune": "SoulCore",
+           "Iron Ring": "Ring", "Topaz Ring": "Ring", "Ruby Ring": "Ring"}
 NAMES = ["Divine Orb", "Chaos Orb", "Exalted Orb", "Scroll of Wisdom", "Armourer's Scrap", "Medved's Saga",
          "Omen of Light", "Breach Splinter", "Gnawed Jawbone", "Iron Rune", "Orb of Augmentation"]
-CLASS_NAMES = {"StackableCurrency": "Stackable Currency", "Omen": "Omen", "SoulCore": "Augment"}
+RINGS = ["Iron Ring", "Topaz Ring", "Ruby Ring"]
+CLASS_NAMES = {"StackableCurrency": "Stackable Currency", "Omen": "Omen", "SoulCore": "Augment", "Ring": "Rings"}
 # A small base filter tagged the way NeverSink tags its tiers. Tests never use the real NeverSink file.
 BASE = """\
 Show # $type->currency $tier->s
@@ -67,6 +70,17 @@ Show # $type->currency $tier->zz
 Show # $type->newthing $tier->a
 \tBaseType == "Orb of Augmentation"
 
+Show # $type->uniques $tier->hideable
+\tRarity Unique
+\tBaseType == "Iron Ring"
+
+Show # $type->uniques $tier->t3
+\tRarity Unique
+\tBaseType == "Topaz Ring"
+
+Hide # $type->hidelayer $tier->final
+\tClass == "Rings"
+
 Show
 \tSetFontSize 32
 """
@@ -78,7 +92,7 @@ def game(tmp_path: Path) -> GameItems:
     repoe.mkdir()
     bases = {name: {"name": name, "item_class": CLASSES.get(name, "StackableCurrency"), "drop_level": 1,
                     "release_state": "released", "inventory_width": 1, "inventory_height": 1}
-             for name in NAMES}
+             for name in [*NAMES, *RINGS]}
     (repoe / "base_items.json").write_text(json.dumps(bases))
     (repoe / "item_classes.json").write_text(json.dumps({key: {"name": name} for key, name in CLASS_NAMES.items()}))
     return GameItems(repoe)
@@ -347,6 +361,36 @@ def test_signals_from_hide_below_and_item_levels_are_the_only_choices(game, ladd
     assert not evaluate(compiled, item(game, "Divine Orb", T1))["shown"]
     splinter = evaluate(compiled, item(game, "Breach Splinter"))
     assert splinter["shown"] and splinter["style"] == styles.filter_style("breach", "wanted", signals_from="detour")
+
+
+def test_uniques_are_always_shown_unless_switched_off(game, ladder, tmp_path):  # noqa: F811
+    defaults = loot_policy.default_shared_policy()
+    assert defaults["mapping"]["always_show"]["uniques"] is True
+    # A settings file saved before the switch existed has the other keys only.
+    older = loot_policy.default_shared_policy()
+    del older["mapping"]["always_show"]["uniques"]
+    (tmp_path / PlanStore.SHARED_FILE).write_text(json.dumps(older), encoding="utf-8")
+    off = loot_policy.default_shared_policy()
+    off["mapping"]["always_show"]["uniques"] = False
+    on_filter, older_filter, off_filter = (
+        compiler_for(game, ladder, tmp_path, shared).build(tagged_plan())[0]
+        for shared in (defaults, PlanStore(tmp_path).shared_policy(), off))
+
+    def look(compiled, name, area):
+        result = evaluate(compiled, FilterItem("Rings", name, rarity="Unique", area_level=area))
+        return result["shown"] and result["style"]
+
+    on_the_way = styles.filter_style("unique", "on_the_way", "Unique")
+    # The Iron and Topaz Rings are in cheap Unique tiers; only the base filter's gear Hide block
+    # catches the Ruby Ring.
+    for name in RINGS:
+        for area in (30, T1, T11, T15, T15 + 1):
+            assert look(on_filter, name, area) == look(older_filter, name, area) == on_the_way, (name, area)
+        for area in (T11, T15, T15 + 1):
+            assert not look(off_filter, name, area), (name, area)
+        # With the switch off the campaign still shows every Unique.
+        assert look(off_filter, name, 30) == on_the_way
+    assert look(off_filter, "Topaz Ring", T1) == on_the_way
 
 
 def test_compiling_never_looks_up_prices(game, ladder, tmp_path, monkeypatch):  # noqa: F811

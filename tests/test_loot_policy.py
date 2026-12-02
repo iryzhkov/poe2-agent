@@ -651,12 +651,13 @@ def test_campaign_unique_tier_and_map_fallback(store, ladder):
     shared = loot_policy.default_shared_policy()
     shared["campaign"]["levels"] = {"unique": "wanted"}
     shared["campaign"]["currency"] = {"hide": {"classes": ["Rings"]}}
-    plan = new_plan("Unique tiers", "storm-caster", base="Showing")
-    (store.dir / "Showing.filter").write_text("Show\n\tRarity Unique\n\tSetFontSize 40\n", encoding="utf-8")
+    plan = new_plan("Unique tiers", "storm-caster", base="Hiding")
+    (store.dir / "Hiding.filter").write_text("Hide\n\tRarity Unique\n", encoding="utf-8")
     compiler = PlanCompiler(store, ladder, shared_policy=shared)
     samples = [_sample(FilterItem("Rings", "Iron Ring", rarity="Unique", area_level=area)) for area in (50, 70)]
     rows = compare_policy(plan, compiler, samples)
-    # The campaign level wins in the campaign; in maps the base filter's Unique tiers decide.
+    # The campaign level wins in the campaign. In maps the base filter's Unique tiers decide, and
+    # its Hide blocks do not hide a Unique.
     assert [row["tier"] for row in rows] == ["wanted", None]
     assert rows[0]["verdict"] == "keep" and rows[1]["decidedByBase"]
     assert all(row["filter"]["shown"] for row in rows)

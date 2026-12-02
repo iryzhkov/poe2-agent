@@ -247,7 +247,7 @@ async function failPreview(wizard, status, payload) {
   const summaries = mappingCategorySummaries(mapWizard);
   assert.match(summaries.relics, /Off in maps/);
   assert.match(summaries.gear, /Magic tier 5/);
-  assert.match(summaries.always, /4 of 5/);
+  assert.match(summaries.always, /5 of 6/);
 
   const doc = mapWizard.draft.document;
   const button = (dataset, attributes = {}) => ({ dataset, getAttribute: name => attributes[name] ?? null });

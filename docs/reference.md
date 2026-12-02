@@ -595,7 +595,7 @@ Unique display tiers start at on-the-way.
 | `mapping.waystones`, `tablets` | Waystone Tier, tablet rarities | Schema accepts `min_tier` or `relative_to_current` and tablet `rarities`. Unselected tablet rarities stay hidden when the `atlas` collectable is off |
 | `mapping.magic_tiers`, `exceptional`, `keep_search` | Unidentified Item Tier, Exceptional, mapping keep search | Mapping magic tiers accept `magic_classes`. Shared `keep_search.entries` switches catalogue IDs on or off. `keep_search.floors` sets waystone property floors |
 | `mapping.magic_tiers`, `magic_level`, `rare_tiers`, `rare_level` | Unidentified Item Tier by rarity | Magic and Rare gear each choose their own Unidentified Item Tiers (1 to 5) and display tier, `detour` when no level is given. They take precedence over `unidentified.rules` in maps and follow the `high_tier` collectable. No tiers are selected by default |
-| `mapping.always_show` | Always shown in maps | `quest`, `jewels`, `tablets`, `socketables` (the Augment class: Runes, Soul Cores, Talismans and Idols) and `uncut_gems`, all on by default and switchable per band. Quest items show at `detour` in maps as in the campaign. The others show at least `on_the_way`: quiet rules, worth floors and hiding fallbacks cannot hide or quiet them, and items the policy leaves to the base filter are shown. Explicit hides, such as tablet `rarities` and currency `hide` lists, still apply |
+| `mapping.always_show` | Always shown in maps | `quest`, `jewels`, `tablets`, `socketables` (the Augment class: Runes, Soul Cores, Talismans and Idols), `uncut_gems` and `uniques`, all on by default (also when the settings file lacks the key) and switchable per band. Quest items show at `detour` in maps as in the campaign. The others show at least `on_the_way`: quiet rules, `hide_below` and hiding fallbacks cannot hide or quiet them, and items the policy leaves to the base filter are shown. Explicit hides, such as tablet `rarities` and currency `hide` lists, still apply. Uniques and socketables take their level from the base filter's tiers. With `uniques` off, `hide_below` and the base filter's own Hide blocks apply to Uniques in that band; the campaign always shows them |
 | `wanted` | Wanted items | One `base`, `class`, `currency` or `unique` per entry, optional `rarity`, `min_item_level`, `to` and `note` |
 | `relics` | Trial of the Sekhemas Relics | `rarities` and `levels` by rarity. `hide_non_unique_sizes` hides Normal, Magic and Rare relics whose inventory size in cells (width times height from the game data) is listed, from the start of mapping. The default `[3]` hides Amphora and Tapestry Relics in maps. Unique relics and priced top relics are never hidden by size |
 | `jewels.levels` | Magic and Rare Jewels | Magic `on_the_way`, Rare `detour` |
@@ -670,9 +670,10 @@ S, A, B, C, D and E become `top`, `wanted`, `valuable`, `detour`, `notable` and 
 and the YAML maps special tiers such as splinter stack tiers and NeverSink's Unique tiers. A
 block whose base types belong to several of our types (one Omen tier holds Sagas and Omens) is
 split into one block per type with the same conditions and place. NeverSink's Hide blocks stay
-hidden, except that the mapping `always_show` types get a Show copy in maps. In each waystone
-band, a Hide copy bounded by Area Level goes in front of a restyled block below the band's
-`hide_below`. Blocks without tags, and tiers or types the YAML does not map, keep NeverSink's
+hidden, except that the mapping `always_show` types get a Show copy in maps. Uniques get one in
+front of every Hide block that could catch them, in the campaign and in maps, so a base filter
+never hides a Unique unless `mapping.always_show.uniques` is off. In each waystone band, a Hide
+copy bounded by Area Level goes in front of a restyled block below the band's `hide_below`. Blocks without tags, and tiers or types the YAML does not map, keep NeverSink's
 look (route signals only on its apex drops). The compile report's `neversink` section lists the
 unmapped tiers and NeverSink's unknown items (tier `restex`) so the YAML can follow a NeverSink
 update.

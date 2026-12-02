@@ -46,17 +46,19 @@ CRAFTING_CURRENCY = (
 )
 # RePoE's SoulCore class, shown as Augment, holds Runes, Soul Cores, Talismans and Idols.
 SOCKETABLE_CLASSES = ("Augment",)
-# Mapping categories that price floors and fallbacks never hide or quiet: (item classes, style).
+# Mapping categories that hide levels and fallbacks never hide or quiet: (item classes, style).
+# Uniques are told by rarity, not by item class.
 MAPPING_ALWAYS_SHOW = {
     "quest": (QUEST_CLASSES, "quest"),
     "jewels": (("Jewels",), "jewels"),
     "tablets": (("Tablet",), "tablets"),
     "socketables": (SOCKETABLE_CLASSES, "socketables"),
     "uncut_gems": (UNCUT_GEM_CLASSES, "gems"),
+    "uniques": ((), "unique"),
 }
 # Always-shown mapping categories that NeverSink tiers in the base filter. Their level comes
 # from those tiers, and the base filter restyling keeps them from being hidden.
-ALWAYS_SHOWN_BY_BASE_TIERS = ("socketables",)
+ALWAYS_SHOWN_BY_BASE_TIERS = ("socketables", "uniques")
 RELIC_MAX_CELLS = 8
 CHANCE_BASES = (
     {"base": "Heavy Belt", "unique": "Headhunter"},
@@ -1435,7 +1437,7 @@ def _overlap(start: int, end: int | None, other_start: int, other_end: int | Non
 def always_show_rules(rules: list[dict], windows: dict, game) -> list[dict]:
     """Keep the mapping always-show categories at least on the way.
 
-    Quiet rules, worth floors and hiding fallbacks are preceded by an on-the-way copy limited
+    Quiet rules and hiding fallbacks are preceded by an on-the-way copy limited
     to the category's item classes, and a final rule catches what the base filter would decide.
     Explicit hides, such as tablet rarities or a currency hide list, still apply.
     """
@@ -1447,8 +1449,7 @@ def always_show_rules(rules: list[dict], windows: dict, game) -> list[dict]:
                for key in windows if key != "quest"}
     out = []
     for rule in rules:
-        if rule["tier"] == "quiet" or (rule["tier"] == "hidden" and (
-                rule.get("price") or rule.get("kind") in ("mapping_fallback", "currency"))):
+        if rule["tier"] == "quiet" or (rule["tier"] == "hidden" and rule.get("kind") in ("mapping_fallback", "currency")):
             gates = [line for line in rule_block(rule, None, None).conditions if line.keyword == "Class"]
             rarity = rule["match"].get("Rarity")
             rarity = rarity if rarity in RARITIES else "Normal"
@@ -1458,11 +1459,10 @@ def always_show_rules(rules: list[dict], windows: dict, game) -> list[dict]:
                     span = _overlap(rule["from"], rule["to"], start, end)
                     if span is None:
                         continue
-                    fields = {"price": rule["price"]} if rule.get("price") else {}
                     out.append(make_rule(
                         f"always-{key}-{rule['name'].removeprefix('policy-')}-{span[0]}",
                         {**rule["match"], "Class": exact(covered)}, *span, category=MAPPING_ALWAYS_SHOW[key][1],
-                        rarity=rarity, kind="always_show", **fields))
+                        rarity=rarity, kind="always_show"))
         out.append(rule)
     for key, names in classes.items():
         if key in ALWAYS_SHOWN_BY_BASE_TIERS:
