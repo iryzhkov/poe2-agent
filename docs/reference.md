@@ -516,7 +516,8 @@ and Rare Tablets. Other map gear is quiet after collection rules.
 `mapping.rares_by_class` maps item classes to display tiers. Mapping compilation
 warns about unmatched map samples, with a target of zero.
 
-Mapping setup saves account-wide settings. Choose the level from which drops get the alert
+Mapping setup saves account-wide settings. The **Early league** switch on top shows and raises
+every currency and crafting item (see Early league below). Choose the level from which drops get the alert
 sound, beam and minimap icon (`signals_from`), and for each band the level below which drops
 are hidden and the lowest Waystone Tier; **Change band edges** moves band edges or splits a
 band. The default bands are T1–4, T5–10, T11–14, T15 and T16; T1–10 hide nothing extra,
@@ -586,6 +587,7 @@ Unique display tiers start at on-the-way.
 | `campaign.defence` | Base Armour, Base Evasion, Base Energy Shield | Exclusive `from`/`to` windows. A mix is written in Armour, Evasion, Energy Shield order |
 | `campaign.rares`, `crafting` | Other Rare items, Quality and Sockets for salvage | `show`, `minimal` or `hide` in the configured windows |
 | `campaign.levels` | Display tier by group | Weapon, off-hand and defence matches default to `detour` |
+| `early_league` | Early league | On by default, also when the settings file lacks the key. Every currency and crafting item is shown and raised to the minimums in `loot_types.yaml` (see Early league below), in the campaign and in all maps. Turn it off when the market settles |
 | `signals_from` | Sound, beam and minimap icon from | `wanted` by default. Drops at this level and above, in generated rules and restyled base filter blocks alike, get an alert sound, a beam and a minimap icon; they always come together. Quest items always carry them |
 | `items` | Item levels | A base name mapped to a level or `hidden`; it wins over the base filter's tier everywhere. `loot_types.yaml` has its own `items` map that these override |
 | `mapping.hide_below` | Hide drops below | A level per band (`quiet` hides nothing extra). Restyled base filter drops below it are hidden in that band, except the mapping `always_show` types and currency `always_show` entries. Older settings with an Exalted Orb floor are converted on load: the floor becomes the level whose old cutoff range holds it (0.2 notable, 1.5 detour, 6 valuable, 40 wanted; below 0.2 nothing extra), and the file is copied next to itself with a UTC stamp before the first save that drops the old keys |
@@ -682,6 +684,24 @@ copy bounded by Area Level goes in front of a restyled block below the band's `h
 look (route signals only on its apex drops). The compile report's `neversink` section lists the
 unmapped tiers and NeverSink's unknown items (tier `restex`) so the YAML can follow a NeverSink
 update.
+
+#### Early league
+
+At the start of a league all currency and crafting material is worth picking up, so NeverSink's
+tiers, made for an established economy, are too low. While `early_league` is on, the minimum
+levels in the `early_league` section of `loot_types.yaml` apply in the campaign and in all maps.
+Each minimum gives a level for types or name patterns, the first match wins, and `except` lists
+items that keep NeverSink's tier (Scrolls of Wisdom, and Gold, which has its own settings). A
+minimum only raises: a Divine Orb stays `top`. Raised drops are never hidden by `hide_below`,
+NeverSink's Hide blocks or small-stack rules, and their signals follow `signals_from`.
+
+The compiler puts the raised drops in front of each base filter block that would show them lower
+or hide them, with that block's own conditions. Drops a block catches by class or name pattern
+are raised by class where possible, so new items the game data does not know yet are covered too.
+The account's hide lists and item levels come first, then `items` in `loot_types.yaml`, then the
+minimums, then NeverSink's tier. Gear, gems, Uniques, waystones, tablets, jewels and Gold never
+change. With the switch off, the compiled filter holds none of this. Without game data nothing
+is raised.
 
 #### Jewellery and crafting details
 

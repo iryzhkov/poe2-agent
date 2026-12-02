@@ -181,6 +181,7 @@ function createSetupDraft(wizard, flow) {
 const legacyMappingFields = [
   [["mapping", "tablets", "rarities"], "Tablet rarities"],
   [["mapping", "hide_below"], "Hidden levels"],
+  [["early_league"], "Early league"],
   [["signals_from"], "Sound, beam and minimap icon"],
   [["chance_bases"], "Chance bases"],
   [["crafting_bases"], "Crafting bases"],

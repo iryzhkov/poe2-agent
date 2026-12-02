@@ -88,6 +88,7 @@ SHARED_FIELDS = {
                             "floors": record(integer(1, policy.mapping_mods.PROPERTY_LIMIT - 1)),
                             "exact_floors": BOOL}),
     }),
+    "early_league": BOOL,
     "signals_from": choice(policy.styles.SIGNAL_LEVELS),
     "items": record(choice(policy.styles.LEVEL_NAMES)),
     "relics": obj({"rarities": array(RARITY), "levels": obj({**dict.fromkeys(RARITIES, LEVEL), "Unique": UNIQUE_LEVEL}),

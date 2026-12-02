@@ -1156,6 +1156,90 @@ def _tier_spans(tiers: list[int]) -> list[tuple[int, int | None]]:
     return spans
 
 
+# NeverSink names a block's look after its style, such as "!currency_c", "!xeno_a" or "!apex_stier".
+NEVERSINK_LOOK = re.compile(r"!\w+_([a-z])(?:tier)?(?:\s|$)")
+
+
+class EarlyLeague:
+    """Raises currency and crafting drops to the early_league minimums of loot_types.yaml.
+
+    copies() is asked about each base filter block in order and returns Show blocks to put in
+    front of it, with the block's own conditions, for the drops it would show below their minimum
+    or hide. A drop that an earlier block decides for certain is not looked at again, so the base
+    filter's order keeps deciding and a higher tier stays.
+    """
+
+    def __init__(self, game, signals_from: str) -> None:
+        self.signals_from = signals_from
+        # Drops no block has decided yet, by class: name in lower case, name, type and minimum.
+        self.open: dict[str, dict[str, tuple[str, str, str | None]]] = {}
+        for info in game.bases if game is not None else ():
+            item_class, name = info["itemClass"], info["name"]
+            if item_class in loot_policy.EARLY_LEAGUE_CLASSES and not name.startswith("["):
+                self.open.setdefault(item_class, {})[name.casefold()] = (
+                    name, loot_policy_styles.item_category(item_class, name),
+                    loot_policy_styles.early_league_minimum(item_class, name))
+
+    def copies(self, block: Block, level: str | None, hidden_in_a_band: bool = False) -> list[Block]:
+        """Copies for a block that shows its drops at this level, or hides them (None)."""
+        plain = FilterItem("", "")
+        if block.continues or not all(condition_holds(line, plain) for line in block.lines if line.keyword == "Rarity"):
+            return []
+        class_lines, base_lines = ([line for line in block.lines if line.keyword == keyword]
+                                   for keyword in ("Class", "BaseType"))
+        exact = len(base_lines) == 1 and base_lines[0].op == "=="
+        listed = {value.casefold() for value in base_lines[0].values} if exact else set()
+        caught: dict[str, list[str]] = {}
+        for item_class, names in self.open.items():
+            if all(condition_holds(line, FilterItem(item_class, "")) for line in class_lines):
+                found = list(listed & names.keys()) if exact else [
+                    key for key, (name, _, _) in names.items()
+                    if all(condition_holds(line, FilterItem(item_class, name)) for line in base_lines)]
+                if found:
+                    caught[item_class] = sorted(found)
+        rank = loot_policy_styles.LEVEL_NAMES.index
+        groups: dict[tuple[str, str], dict[str, list[str]]] = {}
+        for item_class, keys in caught.items():
+            for name, category, minimum in (self.open[item_class][key] for key in keys):
+                if minimum is not None:
+                    raised = max(minimum, level or minimum, key=rank)
+                    groups.setdefault((category, raised), {}).setdefault(item_class, []).append(name)
+        needed = {group for group in groups if group[1] != level or hidden_in_a_band}
+        # A pattern or class block also catches new items the game data does not know. The largest
+        # group of a class is written as that class instead of as names, so it covers them too.
+        whole: dict[tuple[str, str], list[str]] = {}
+        if not exact and needed:
+            needed = set(groups)
+            for item_class, keys in caught.items():
+                if all(self.open[item_class][key][2] is not None for key in keys):
+                    largest = max((group for group in groups if item_class in groups[group]),
+                                  key=lambda group: len(groups[group][item_class]))
+                    whole.setdefault(largest, []).append(item_class)
+                    del groups[largest][item_class]
+        if not [line for line in block.conditions if line.keyword not in ("Class", "BaseType", "Rarity")]:
+            for item_class, keys in caught.items():
+                for key in keys:
+                    del self.open[item_class][key]
+        named = [(group, "BaseType", sorted({name for names in groups[group].values() for name in names}))
+                 for group in groups if group in needed]
+        return [self._copy(block, group, keyword, values) for group, keyword, values in (
+            *named, *((group, "Class", sorted(classes)) for group, classes in whole.items())) if values]
+
+    def _copy(self, block: Block, group: tuple[str, str], keyword: str, values: list[str]) -> Block:
+        part = copy.deepcopy(block)
+        part.lines = [Line(keyword, "==", values), *(line for line in part.lines if line.keyword != keyword)]
+        part.leading = []
+        return _restyled(part, *group, None, self.signals_from, "Show")
+
+
+def _look_level(block: Block) -> str | None:
+    """The level of a Show block loot_types.yaml does not map, from the name of NeverSink's look."""
+    if block.visibility != "Show":
+        return None
+    look = NEVERSINK_LOOK.search(block.comment or "")
+    return loot_policy_styles.NEVERSINK["tiers"].get(look.group(1)) if look else None
+
+
 def restyle_base(blocks: list[Block], game, effective: dict) -> tuple[list[Block], dict[str, Any]]:
     """The base filter with NeverSink's tiered blocks restyled in our palette, and a report.
 
@@ -1170,7 +1254,8 @@ def restyle_base(blocks: list[Block], game, effective: dict) -> tuple[list[Block
     which would otherwise carry over to a drop below signals_from. Blocks without tags, and tiers
     or types the file does not map, keep NeverSink's look apart from route signals below the apex
     (see route_signals_for_top_only); the report lists the unmapped ones and NeverSink's unknown
-    items (tier restex). The base filter is shared, so changed blocks are copies.
+    items (tier restex). With early_league on, currency and crafting drops get raised copies in
+    front of every block (see EarlyLeague). The base filter is shared, so changed blocks are copies.
     """
     styles = loot_policy_styles
     signals_from = effective.get("signals_from", styles.DEFAULT_SIGNALS_FROM)
@@ -1192,6 +1277,7 @@ def restyle_base(blocks: list[Block], game, effective: dict) -> tuple[list[Block
         else:
             unique_spans.append((start, end))
     exempt = {tier: loot_policy.hide_exempt(mapping, tier) for tier in hide_at}
+    early = EarlyLeague(game, signals_from) if effective.get("early_league") else None
     unmapped: set[str] = set()
     restyled = 0
     out: list[Block] = []
@@ -1200,6 +1286,10 @@ def restyle_base(blocks: list[Block], game, effective: dict) -> tuple[list[Block
             block = without_route_signals(block)
         tag = NEVERSINK_TAG.search(block.comment or "")
         spec = styles.NEVERSINK["types"].get(tag.group(1)) if tag else None
+        if early is not None:
+            mapped = styles.neversink_level(*tag.groups()) if tag and spec and block.visibility == "Show" else None
+            out.extend(early.copies(block, mapped or _look_level(block), mapped is not None and any(
+                styles.LEVEL_NAMES.index(mapped) < styles.LEVEL_NAMES.index(hide) for hide in hide_at.values())))
         if _hides_uniques(block) and (spec is None or spec["type"] == "unique"):
             level = styles.neversink_level(*tag.groups()) if tag and spec else None
             unique = copy.deepcopy(block)
@@ -1248,6 +1338,9 @@ def restyle_base(blocks: list[Block], game, effective: dict) -> tuple[list[Block
                     copies.append(hide)
                     out.extend(_with_area(part, start, end) for part in copies for start, end in _tier_spans(tiers))
             out.append(shown)
+    if early is not None:
+        # Drops that no base filter block decides.
+        out.extend(early.copies(Block("Show"), None))
     report = {"restyledBlocks": restyled, "unmapped": sorted(unmapped), "unknownItems": _unknown_items(blocks, game)}
     return out, report
 

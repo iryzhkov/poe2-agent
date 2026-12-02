@@ -6,7 +6,7 @@ const filterLabels = {
   crafting: "Quality and Sockets for salvage", wanted: "Wanted items", overrides: "Shared settings overrides",
   levels: "Display tiers by group", currency: "Currency",
   hide_below: "Hide drops below", always_show: "Always show", hide: "Explicitly hide",
-  signals_from: "Sound, beam and minimap icon from", items: "Item levels",
+  early_league: "Early league", signals_from: "Sound, beam and minimap icon from", items: "Item levels",
   bands: "Waystone Tier bands", waystones: "Waystones", tablets: "Tablet rarities",
   min_tier: "Minimum tier", relative_to_current: "Tier relative to current area",
   magic_tiers: "Unidentified Item Tier", exceptional: "Exceptional", keep_search: "Mapping keep search",
@@ -19,6 +19,7 @@ const filterLabels = {
   from: "Starts at", to: "Ends before", class: "Item Class", tiers: "Tiers",
 };
 const filterHelp = {
+  early_league: "Every currency and crafting item is shown and raised. Turn it off when the market settles.",
   defence: "Choose the allowed defence mixes in each milestone window.",
   hide_below: "Drops the base filter tiers below this level are hidden. Quiet hides nothing extra.",
   signals_from: "Drops at this level and above get an alert sound, a beam and a minimap icon.",
@@ -33,7 +34,7 @@ const filterHelp = {
   to: "Area Level, act:2, maps, waystone:6, or a named milestone.",
 };
 const filterSharedOrder = [
-  "signals_from", "campaign", "mapping", "items", "wanted", "relics", "jewels", "unidentified", "gems", "gold",
+  "early_league", "signals_from", "campaign", "mapping", "items", "wanted", "relics", "jewels", "unidentified", "gems", "gold",
   "flasks_and_charms", "jewellery", "chance_bases", "reroll_bases", "crafting_bases",
 ];
 const filterActionLabels = { show: "Show", minimal: "Barely shown", hide: "Hidden" };

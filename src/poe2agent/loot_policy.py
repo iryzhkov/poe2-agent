@@ -72,6 +72,8 @@ SETUP_PROFILE_WAYSTONE_OVERRIDES = False
 # Classes NeverSink tiers in the base filter. The campaign's catch-all hide leaves them to it.
 BASE_TIERED_CLASSES = (*CRAFTING_MATERIAL_CLASSES, "Map Fragments", "Misc Map Items", "Vault Keys", "Breachstones",
                        "Wombgifts", "Expedition Logbook", "Support Gems")
+# Classes whose drops the early league switch can raise.
+EARLY_LEAGUE_CLASSES = (*(name for name in BASE_TIERED_CLASSES if name != "Support Gems"), "Expedition Logbooks")
 EXTRA_SECTIONS = {"jewels", "unidentified", "gems", "gold", "flasks_and_charms", "chance_bases", "crafting_bases"}
 # Item class names as the game spells them. The game refuses to load a filter whose
 # Class line names a class that does not exist. "Sanctum Relics" broke a filter this way;
@@ -319,6 +321,7 @@ def _bands() -> list[dict]:
 def default_shared_policy() -> dict:
     """The shared defaults used until the account saves its own settings."""
     return {
+        "early_league": True,
         "signals_from": styles.DEFAULT_SIGNALS_FROM,
         "items": {},
         "campaign": {"jewellery": {"Rare": "detour", "Magic": "on_the_way"}},
@@ -619,12 +622,14 @@ def _wanted(value: Any) -> None:
 
 
 def validate_shared_policy(policy: Any) -> None:
-    shared = _object(policy, "shared policy", {"campaign", "mapping", "signals_from", "items", "relics", "wanted",
+    shared = _object(policy, "shared policy", {"campaign", "mapping", "early_league", "signals_from", "items", "relics", "wanted",
                                                "jewellery", "reroll_bases"} | EXTRA_SECTIONS)
     if "campaign" in shared:
         _campaign(_object(shared["campaign"], "shared policy.campaign", {"currency", "levels", "jewellery"}))
     if "mapping" in shared:
         _mapping(shared["mapping"])
+    if type(shared.get("early_league", True)) is not bool:
+        raise FilterError("shared policy.early_league must be true or false.")
     if "signals_from" in shared:
         _choice(shared["signals_from"], "shared policy.signals_from", styles.SIGNAL_LEVELS)
     if "items" in shared:
@@ -685,6 +690,7 @@ def effective_policy(profile: dict, shared: dict) -> dict:
                   if "campaign" in profile else {})}
     effective = {
         "wanted": [*profile.get("wanted", []), *shared.get("wanted", [])],
+        "early_league": profile.get("early_league", shared.get("early_league", True)),
         "signals_from": profile.get("signals_from", shared.get("signals_from", styles.DEFAULT_SIGNALS_FROM)),
         "items": dict(items.values()),
         "relics": {**shared.get("relics", {}), **profile.get("relics", {})},

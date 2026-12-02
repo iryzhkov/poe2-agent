@@ -10,7 +10,7 @@ import yaml
 
 from poe2agent import economy, economy_snapshots, loot_policy, loot_policy_styles as styles
 from poe2agent.filter_store import FilterStore, GameItems, Milestones, PlanCompiler, PlanStore, new_plan
-from poe2agent.filters import ACTIONS, Filter, FilterItem, evaluate
+from poe2agent.filters import ACTIONS, Filter, FilterError, FilterItem, evaluate
 from poe2agent.loot_policy_search import compare_policy
 from test_filters import ladder  # noqa: F401
 from test_loot_policy import _sample
@@ -88,11 +88,14 @@ Show
 
 @pytest.fixture
 def game(tmp_path: Path) -> GameItems:
-    repoe = tmp_path / "repoe"
+    return game_items(tmp_path / "repoe", [*NAMES, *RINGS])
+
+
+def game_items(repoe: Path, names: list[str]) -> GameItems:
     repoe.mkdir()
     bases = {name: {"name": name, "item_class": CLASSES.get(name, "StackableCurrency"), "drop_level": 1,
                     "release_state": "released", "inventory_width": 1, "inventory_height": 1}
-             for name in [*NAMES, *RINGS]}
+             for name in names}
     (repoe / "base_items.json").write_text(json.dumps(bases))
     (repoe / "item_classes.json").write_text(json.dumps({key: {"name": name} for key, name in CLASS_NAMES.items()}))
     return GameItems(repoe)
@@ -102,8 +105,13 @@ def compiler_for(game, ladder, tmp_path, shared=None, base=BASE):  # noqa: F811
     folder = tmp_path / "filters"
     folder.mkdir(exist_ok=True)
     (folder / "NS Test.filter").write_text(base, encoding="utf-8")
-    return PlanCompiler(FilterStore(folder, game), ladder, shared_policy=shared or loot_policy.default_shared_policy(),
+    return PlanCompiler(FilterStore(folder, game), ladder, shared_policy=shared or settled_league(),
                         unique_source=lambda: [])
+
+
+def settled_league() -> dict:
+    """The shipped settings with the early league switch off, so NeverSink's tiers decide alone."""
+    return {**loot_policy.default_shared_policy(), "early_league": False}
 
 
 def tagged_plan() -> dict:
@@ -249,6 +257,20 @@ def test_loot_types_file_is_valid_and_feeds_the_module():
      "name_like is not a known key"),
     (lambda d: d["classification"]["rules"].append({"type": "breach"}), "needs a condition"),
     (lambda d: d["top_style"].update(PlayEffect="Gold"), "top_style.PlayEffect"),
+    # The early league minimums.
+    (lambda d: d.pop("early_league"), "early_league is missing"),
+    (lambda d: d["early_league"].update({"except": "Gold"}), "early_league.except must be a list"),
+    (lambda d: d["early_league"].update(minimum=[]), "early_league.minimum is not a known key"),
+    (lambda d: d["early_league"].update(minimums={}), "early_league.minimums must be a list"),
+    (lambda d: d["early_league"]["minimums"].insert(0, 5), "early_league.minimums[0] must be a mapping"),
+    (lambda d: d["early_league"]["minimums"].insert(0, {"level": "top"}), "early_league.minimums[0] needs a condition"),
+    (lambda d: d["early_league"]["minimums"].insert(0, {"names": ["X"]}), "early_league.minimums[0].level is missing"),
+    (lambda d: d["early_league"]["minimums"].insert(0, {"level": "hidden", "names": ["X"]}),
+     "early_league.minimums[0].level must be one of"),
+    (lambda d: d["early_league"]["minimums"].insert(0, {"level": "top", "types": ["coins"]}),
+     "early_league.minimums[0].types must name a type"),
+    (lambda d: d["early_league"]["minimums"].insert(0, {"level": "top", "type": "sagas"}),
+     "early_league.minimums[0].type is not a known key"),
     # Item levels and the NeverSink tier map.
     (lambda d: d["items"].update({"Chaos Orb": "great"}), "items.Chaos Orb must be one of"),
     (lambda d: d["items"].update({"Chaos Orb": ["top"]}), "items.Chaos Orb must be one of"),
@@ -346,7 +368,7 @@ def test_neversink_tiers_restyle_the_base_by_type_and_level(game, ladder, tmp_pa
 
 
 def test_signals_from_hide_below_and_item_levels_are_the_only_choices(game, ladder, tmp_path):  # noqa: F811
-    shared = loot_policy.default_shared_policy()
+    shared = settled_league()
     shared["signals_from"] = "detour"
     shared["items"] = {"Divine Orb": "hidden", "Breach Splinter": "wanted"}
     shared["mapping"]["bands"][2]["overrides"]["hide_below"] = "wanted"
@@ -394,7 +416,7 @@ def test_uniques_are_always_shown_unless_switched_off(game, ladder, tmp_path):  
 
 
 def test_currency_always_show_exempts_only_its_own_band(game, ladder, tmp_path):  # noqa: F811
-    shared = loot_policy.default_shared_policy()
+    shared = settled_league()
     band = next(band for band in shared["mapping"]["bands"] if band["from"] == 11)
     band["overrides"]["currency"] = {"always_show": {"bases": ["breach splinter"]}}
     compiled, *_ = compiler_for(game, ladder, tmp_path, shared).build(tagged_plan())
@@ -417,7 +439,7 @@ def test_hide_below_keeps_exempt_drops_of_pattern_blocks(game, ladder, tmp_path,
 
 
 def test_hide_below_keeps_exempt_classes_of_pattern_blocks(game, ladder, tmp_path):  # noqa: F811
-    shared = loot_policy.default_shared_policy()
+    shared = settled_league()
     shared["mapping"]["currency"] = {"always_show": {"classes": ["Omen"]}}
     base = 'Show # $type->currency $tier->e\n\tClass "Omen" "Currency" "Augment"\n'
     compiled, *_ = compiler_for(game, ladder, tmp_path, shared, base).build(tagged_plan())
@@ -480,6 +502,145 @@ def test_a_chase_mod_is_top_whatever_else_the_item_rolled(stash_repoe, ladder, t
             assert result["style"]["MinimapIcon"] == styles.TOP_STYLE["MinimapIcon"], (base, other["name"])
             assert result["style"]["PlayAlertSound"] == styles.TOP_STYLE["PlayAlertSound"], (base, other["name"])
     assert {"Amulets", "Rings"} <= seen
+
+
+EARLY_BASE = """\
+Show # $type->currency->leveling $tier->jewellers !currency_c
+\tAreaLevel <= 64
+\tBaseType == "Orb of Alchemy"
+\tSetFontSize 40
+
+Show # $type->currency->leveling $tier->magic
+\tAreaLevel <= 40
+\tBaseType == "Orb of Transmutation" "Scroll of Wisdom"
+\tSetFontSize 36
+
+Show # $type->currency $tier->s !apex_stier
+\tBaseType == "Divine Orb"
+
+Show # $type->currency $tier->b !currency_b
+\tBaseType == "Chaos Orb"
+
+Show # $type->currency $tier->d !currency_d
+\tBaseType == "Regal Orb" "Exalted Orb"
+
+Show # $type->currency $tier->e !currency_e
+\tStackSize >= 3
+\tBaseType == "Orb of Transmutation" "Orb of Augmentation" "Orb of Alchemy"
+
+Hide # $type->currency $tier->supplymagic
+\tBaseType == "Orb of Transmutation" "Orb of Augmentation" "Orb of Alchemy"
+
+Hide # $type->currency $tier->supplieslow
+\tBaseType == "Scroll of Wisdom"
+
+Hide # $type->currency $tier->exhide
+\tBaseType == "Gnawed Rib"
+
+Show # $type->currency->essence $tier->e
+\tBaseType == "Lesser Essence of Abrasion" "Lesser Essence of the Body"
+
+Show # $type->currency->omen $tier->e
+\tBaseType == "Omen of Refreshment"
+
+Show # $type->currency->splinter $tier->t3
+\tStackSize >= 5
+\tBaseType == "Breach Splinter"
+
+Hide # $type->currency->splinter $tier->small
+\tBaseType == "Breach Splinter"
+
+Hide # $type->hidelayer $tier->final
+\tClass "Currency"
+"""
+EARLY_AREAS = {"campaign": 30, "T1": T1, "T11": T11, "T16": T15 + 1}
+# The levels with the switch off in the campaign, T1, T11 and T16, and the level with it on.
+EARLY_ITEMS = {
+    "Orb of Transmutation": (["look", "hidden", "hidden", "hidden"], "detour"),
+    "Orb of Augmentation": (["hidden"] * 4, "detour"),
+    "Regal Orb": (["notable", "notable", "notable", "hidden"], "valuable"),
+    "Orb of Alchemy": (["look", "hidden", "hidden", "hidden"], "valuable"),
+    # Exalted Orbs are on the shipped always_show list, so hide_below never hides them.
+    "Exalted Orb": (["notable"] * 4, "wanted"),
+    "Chaos Orb": (["valuable"] * 4, "wanted"),
+    "Divine Orb": (["top"] * 4, "top"),
+    "Gnawed Rib": (["hidden"] * 4, "wanted"),
+    "Lesser Essence of Abrasion": (["on_the_way", "on_the_way", "hidden", "hidden"], "wanted"),
+    "Lesser Essence of the Body": (["on_the_way", "on_the_way", "hidden", "hidden"], "valuable"),
+    "Omen of Refreshment": (["on_the_way", "on_the_way", "hidden", "hidden"], "wanted"),
+    "Breach Splinter": (["hidden"] * 4, "on_the_way"),
+}
+
+
+def early_levels(compiled, game, name, stack_size=1):
+    """The level a drop is shown at in each of EARLY_AREAS: hidden, or look for NeverSink's own look."""
+    item_class = (game.base(name) or {"itemClass": "Stackable Currency"})["itemClass"]
+    category, out = styles.item_category(item_class, name), []
+    for area in EARLY_AREAS.values():
+        result = evaluate(compiled, FilterItem(item_class, name, area_level=area, stack_size=stack_size))
+        out.append("hidden" if not result["shown"] else next(
+            (level for level in styles.LEVEL_NAMES[1:] if result["style"] == styles.filter_style(category, level)), "look"))
+    return out
+
+
+@pytest.fixture
+def early_game(tmp_path, monkeypatch) -> GameItems:
+    monkeypatch.setitem(CLASSES, "Omen of Refreshment", "Omen")
+    return game_items(tmp_path / "early", [*EARLY_ITEMS, "Scroll of Wisdom"])
+
+
+def test_early_league_raises_and_shows_currency_everywhere(early_game, ladder, tmp_path):  # noqa: F811
+    game = early_game
+    off, on, older = (compiler_for(game, ladder, tmp_path, shared, EARLY_BASE).build(tagged_plan())[0] for shared in (
+        settled_league(), loot_policy.default_shared_policy(),
+        # A settings file saved before the switch existed.
+        {key: value for key, value in loot_policy.default_shared_policy().items() if key != "early_league"}))
+    assert on.render() == older.render()
+    for name, (before, level) in EARLY_ITEMS.items():
+        assert early_levels(off, game, name) == before, name
+        assert early_levels(on, game, name)[1:] == [level] * 3, name
+    # In the campaign NeverSink shows Alchemy at tier C of its own, which is still below valuable.
+    assert early_levels(on, game, "Orb of Alchemy")[0] == "valuable"
+    assert early_levels(on, game, "Orb of Transmutation")[0] == "detour"
+    # Larger stacks keep a higher tier, and are not lowered.
+    assert early_levels(on, game, "Breach Splinter", 5) == ["detour"] * 4
+    assert early_levels(on, game, "Orb of Alchemy", 5) == ["valuable"] * 4
+    # Scrolls stay as NeverSink has them.
+    assert early_levels(on, game, "Scroll of Wisdom") == early_levels(off, game, "Scroll of Wisdom") == [
+        "look", "hidden", "hidden", "hidden"]
+
+
+def test_early_league_covers_drops_the_base_or_the_game_data_does_not_know(ladder, tmp_path):  # noqa: F811
+    game = game_items(tmp_path / "early", ["Divine Orb", "Orb of Chance", "Orb of Annulment"])
+    base = 'Show # $type->currency $tier->s\n\tBaseType == "Divine Orb"\n'
+    tail = '\nHide # $type->hidelayer $tier->any\n\tClass "Currency"\n'
+    for text in (base, base + tail):
+        compiled, *_ = compiler_for(game, ladder, tmp_path, loot_policy.default_shared_policy(), text).build(tagged_plan())
+        for name in ("Orb of Chance", "An Orb of 1.0"):
+            assert early_levels(compiled, game, name) == ["detour"] * 4, (name, text)
+        assert early_levels(compiled, game, "Divine Orb") == ["top"] * 4
+
+
+def test_early_league_comes_after_account_and_file_item_choices(early_game, ladder, tmp_path, monkeypatch):  # noqa: F811
+    game = early_game
+    monkeypatch.setattr(styles, "ITEM_LEVELS", {"Regal Orb": "notable", "Chaos Orb": "hidden"})
+    shared = loot_policy.default_shared_policy()
+    shared["items"] = {"Chaos Orb": "on_the_way"}
+    shared["mapping"]["currency"] = {"hide": {"bases": ["Gnawed Rib"]}}
+    compiled, *_ = compiler_for(game, ladder, tmp_path, shared, EARLY_BASE).build(tagged_plan())
+    assert early_levels(compiled, game, "Chaos Orb") == ["on_the_way"] * 4
+    assert early_levels(compiled, game, "Regal Orb") == ["notable"] * 4
+    # The mapping hide list applies in maps.
+    assert early_levels(compiled, game, "Gnawed Rib") == ["wanted", "hidden", "hidden", "hidden"]
+
+
+def test_early_league_is_a_boolean_and_a_profile_can_override_it(early_game, ladder, tmp_path):  # noqa: F811
+    with pytest.raises(FilterError, match="early_league"):
+        loot_policy.validate_shared_policy({"early_league": "yes"})
+    plan = tagged_plan()
+    plan["policy"]["overrides"] = {**plan["policy"].get("overrides", {}), "early_league": False}
+    compiled, *_ = compiler_for(early_game, ladder, tmp_path, loot_policy.default_shared_policy(), EARLY_BASE).build(plan)
+    assert early_levels(compiled, early_game, "Orb of Augmentation") == ["hidden"] * 4
 
 
 def test_compiling_never_looks_up_prices(game, ladder, tmp_path, monkeypatch):  # noqa: F811

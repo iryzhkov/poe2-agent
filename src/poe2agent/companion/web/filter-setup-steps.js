@@ -600,7 +600,10 @@ function setupMappingMarkup(wizard, editor) {
   const mapping = draft.document.mapping;
   if (draft.step === 0) {
     const rows = mappingSetupBands(mapping, mappingSetupMax(wizard));
-    return `<p class="fm-help">Drops take the level of their tier in the base filter. In each band, drops below
+    return `<div class="fm-switch-row">${deskIcon("currency")}<span><strong>${esc(filterLabel("early_league"))}</strong>
+        ${esc(filterHelp.early_league)}</span>${mappingSwitch(filterLabel("early_league"),
+          mappingValue(wizard, ["early_league"], true) !== false, ["early_league"])}</div>
+      <p class="fm-help">Drops take the level of their tier in the base filter. In each band, drops below
       the chosen level are hidden; Uniques, Runes, Soul Cores and other always-shown types never are.</p>
       <label>Sound, beam and minimap icon from
         ${mappingChoiceSelect(info.signalLevels, draft.document.signals_from ?? "wanted",
@@ -1063,6 +1066,7 @@ function setupMappingReview(wizard) {
     return mappingLevels.includes(value) ? mappingLevelLabel(wizard, value) : String(value);
   };
   for (const [label, path, fallback] of [
+    [filterLabel("early_league"), ["early_league"], true],
     ["Sound, beam and minimap icon from", ["signals_from"], "wanted"],
     ["Magic unidentified tiers", ["mapping", "magic_tiers"], []], ["Magic tier highlight", ["mapping", "magic_level"], "detour"],
     ["Rare unidentified tiers", ["mapping", "rare_tiers"], []], ["Rare tier highlight", ["mapping", "rare_level"], "detour"],

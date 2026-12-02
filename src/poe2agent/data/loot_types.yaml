@@ -119,6 +119,35 @@ classification:
 # example `Scroll of Wisdom: hidden`. The account settings can override these again.
 items: {}
 
+# The lowest levels while the account's early_league switch is on (it is on by default). At the
+# start of a league every currency and crafting item is worth picking up, so NeverSink's tiers,
+# made for an established economy, are too low. A minimum only raises: a drop with a higher
+# NeverSink tier keeps it, and drops NeverSink hides are shown.
+#
+# How to change a minimum: edit a rule below or add one above the rule that would otherwise catch
+# the item. Rules are tried from the top and the first match wins. A rule gives a level and at
+# least one condition: types lists types from above, and the name conditions are those of the
+# classification rules. An item that matches no rule, or is listed under except, keeps
+# NeverSink's tier. Only currency, Omens, augments, fragments, Wombgifts and logbooks are looked
+# at; gear, gems, Uniques, waystones, tablets and jewels never change.
+early_league:
+  # Gold is stackable currency to the game and has its own settings.
+  except: [Scroll of Wisdom, Gold]
+  minimums:
+    - {level: wanted, names: [Exalted Orb, Greater Exalted Orb, Perfect Exalted Orb,
+                              Chaos Orb, Greater Chaos Orb, Perfect Chaos Orb]}
+    - {level: valuable, names: [Regal Orb, Greater Regal Orb, Perfect Regal Orb, Orb of Alchemy]}
+    # Lesser, plain, Greater and Perfect Essence of Abrasion.
+    - {level: wanted, name_contains: [Essence of Abrasion]}
+    - {level: wanted, name_prefix: [Greater Essence, Perfect Essence]}
+    - {level: valuable, name_contains: [Essence of]}
+    # Breach Splinters have the breach type but are worth as little as the other splinters.
+    - {level: on_the_way, name_suffix: [" Splinter"]}
+    - {level: wanted, types: [ritual, abyss]}
+    - {level: valuable, types: [sagas, breach]}
+    - {level: detour, types: [currency, delirium, expedition, socketables]}
+    - {level: on_the_way, types: [fragments]}
+
 # How the tiers of the NeverSink base filter become levels. NeverSink marks its blocks with
 # comments such as "$type->currency $tier->c". In a plan with a loot policy, every Show block of
 # a mapped type is restyled with our palette at the mapped level, split into one block per type

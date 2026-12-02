@@ -124,6 +124,11 @@ def mapping(page, expect):
     setup.get_by_label("T1–4 end tier").select_option("4")
     expect(setup.get_by_text("T1–3 · Area 65–67")).to_be_visible()
     band = setup.locator(".fm-mapping-band").filter(has_text="T11–14 · Area 75–78")
+    early = setup.get_by_role("switch", name="Early league")
+    expect(early).to_have_attribute("aria-checked", "true")
+    expect(setup.get_by_text("Every currency and crafting item is shown and raised.")).to_be_visible()
+    early.click()
+    expect(early).to_have_attribute("aria-checked", "false")
     signals = setup.get_by_label("Sound, beam and minimap icon from")
     expect(signals).to_have_value("wanted")
     expect(signals.locator("option")).to_have_text(
@@ -184,6 +189,7 @@ def mapping(page, expect):
     setup.get_by_role("button", name="Review changes").click()
     expect(setup.get_by_role("cell", name="T11+", exact=True)).to_be_visible()
     expect(setup.get_by_role("columnheader", name="Tablets and waystones", exact=True)).to_be_visible()
+    expect(setup.locator(".fm-mapping-changes")).to_contain_text("Early league on → off")
     expect(setup.locator(".fm-mapping-changes")).to_contain_text(
         "Sound, beam and minimap icon from Wanted (A) → Detour (C)")
     expect(setup.locator(".fm-mapping-changes")).to_contain_text("T11–14 hidden Below Notable (D) → Below Detour (C)")
@@ -236,6 +242,7 @@ def main():
                         route.fulfill(json={**fixture("campaign-review")["preview"], "token": "example"})
                     elif route.request.method == "POST" and route.request.post_data_json["mode"] == "mapping-setup":
                         document = route.request.post_data_json["document"]
+                        assert document["early_league"] is False
                         assert document["signals_from"] == "detour"
                         assert document["mapping"]["rare_tiers"] == [5]
                         assert document["mapping"]["collectables"]["breach"] is False

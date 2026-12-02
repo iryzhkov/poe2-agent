@@ -156,6 +156,15 @@ def neversink_kept(neversink_type: str) -> bool:
                for name in NEVERSINK["keep"])
 
 
+def early_league_minimum(item_class: str, name: str) -> str | None:
+    """The lowest level of a drop while the early league switch is on, if it has one."""
+    if name in EARLY_LEAGUE["except"]:
+        return None
+    category = item_category(item_class, name)
+    return next((rule["level"] for rule in EARLY_LEAGUE["minimums"]
+                 if category in rule.get("types", (category,)) and _rule_matches(rule, item_class, name)), None)
+
+
 def _rule_matches(rule: dict, item_class: str, name: str) -> bool:
     """Whether a classification rule's class condition and name condition both hold."""
     if any(key in rule for key in CLASS_CONDITIONS):
@@ -271,7 +280,7 @@ def validate_loot_types(data: Any) -> list[str]:
     problems: list[str] = []
     fields = {"schema": lambda value: "" if type(value) is int and value == 1 else "must be 1",
               "levels": _mapping, "rarity_colours": _mapping, "top_style": _mapping, "top_dark": _colour,
-              "types": _mapping, "classification": _mapping, "neversink": _mapping}
+              "types": _mapping, "classification": _mapping, "early_league": _mapping, "neversink": _mapping}
     data = _checked(problems, "", data, {
         **fields, "items": lambda value: "" if isinstance(value, dict) else "must be a mapping"}, fields)
     if problems:
@@ -325,6 +334,17 @@ def validate_loot_types(data: Any) -> list[str]:
         _checked(problems, key, value, {name: _one_of(names) for name in value if isinstance(name, str)})
 
     check_levels("items", data.get("items", {}), LEVEL_NAMES)
+    early = _checked(problems, "early_league", data["early_league"], {
+        "except": _names, "minimums": lambda value: "" if isinstance(value, list) else "must be a list of rules",
+    }, ("minimums",))
+    for index, rule in enumerate(early.get("minimums", [])):
+        key = f"early_league.minimums[{index}]"
+        _checked(problems, key, rule, {
+            "level": _one_of(LEVEL_NAMES[1:]),
+            "types": lambda value: _names(value) or next(filter(None, map(known_type, value)), ""),
+            **CONDITION_FIELDS}, ("level",))
+        if isinstance(rule, dict) and not set(rule) & {"types", *CONDITION_FIELDS}:
+            problems.append(f"{key} needs a condition")
     neversink = _checked(problems, "neversink", data["neversink"],
                          {"tiers": _mapping, "types": _mapping, "keep": _names}, ("tiers", "types"))
     check_levels("neversink.tiers", neversink.get("tiers", {}), LEVEL_NAMES[1:])
@@ -369,6 +389,7 @@ SOCKETABLE_CLASSES = _classes_of("socketables")
 FRAGMENT_CLASSES = _classes_of("fragments")
 # Items with a fixed level that wins over NeverSink's tier.
 ITEM_LEVELS: dict[str, str] = _DATA.get("items") or {}
+EARLY_LEAGUE: dict = {"except": [], **_DATA["early_league"]}
 NEVERSINK: dict = {"keep": [], **_DATA["neversink"]}
 
 
