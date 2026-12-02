@@ -53,6 +53,7 @@ MAX_FAILURES = 3
 # its archive has a Divine-to-Exalted rate.
 KNOWN_STARTS = {
     "Runes of Aldur": "2026-05-30",
+    "Forbidden Rites": "2026-09-04",
 }
 
 

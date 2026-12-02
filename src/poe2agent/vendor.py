@@ -124,17 +124,25 @@ def spell_skill_pattern(minimum: int, element: str = r"(\w+ )?") -> str:
 
 def campaign_search(level: int, families: frozenset[str], profile: str | None = None,
                     *, spell_minimum: int = 0) -> VendorSearch:
-    """The vendor text search corresponding to a campaign loot profile."""
+    """The vendor text search corresponding to a campaign loot profile.
+
+    Every kind of + skill levels matches whatever the profile's weapons are. spell_minimum only
+    raises the roll that spell levels need.
+    """
     _, _, band, upper = band_for(level, profile)
-    terms = [r"\b(ring|amulet)\b", "veridical chain", "abyssal signet", "% increased movement"]
+    terms = [r"\b(ring|amulet)\b", "veridical chain", "abyssal signet", "increased movement"]
+    if spell_minimum:
+        # Attack, Mark, Melee, Minion and Projectile: one word before Skills, unlike the spell lines.
+        terms += [spell_skill_pattern(spell_minimum), r"f all [amp]\w+ skills"]
+    else:
+        terms.append("to level of all")
     if "spell" in families:
-        terms += [spell_skill_pattern(spell_minimum) if spell_minimum else r"all (\w+ )?spell skills",
-                  r"\d to spirit", "% increased spirit"]
+        # "+15 to Spirit" and "21% increased Spirit".
+        terms.append("[do] spirit$")
     if "attack" in families:
         # Vendor text exposes the roll, not the affix name. Added damage floors
         # overlap across tiers and classes, so use the lowest accepted upper roll.
-        terms += [r"all (melee|projectile) skills",
-                  rf"\b{_at_least(110)}% increased phys",
+        terms += [rf"\b{_at_least(110)}% increased phys",
                   rf"to {_at_least(18, 199)} physical damage"]
     regex = '"' + "|".join(terms) + '"'
     if len(regex) > SEARCH_LIMIT:

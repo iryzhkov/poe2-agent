@@ -247,7 +247,7 @@ def search(level: int, character_class: str | None = None, profile: str | None =
     if families is not None:
         plain = vendor.campaign_search(level, families, profile, spell_minimum=spell_minimum)
         extras = compile_picks(level, saved or [], profile, character_class, spell_minimum=spell_minimum)
-        card = Card(plain.regex, ("Rings", "Amulets", "Movement speed", *(
+        card = Card(plain.regex, ("Rings", "Amulets", "Movement speed", "Skill levels", *(
             f"{family.capitalize()} weapons" for family in sorted(families)
         )))
         return TargetSearch(plain.regex, plain.min_level, plain.max_level, cards=(card, *extras.cards),
