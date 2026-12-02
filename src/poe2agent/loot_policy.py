@@ -889,15 +889,17 @@ def hide_below_windows(effective: dict) -> list[tuple[int, int | None, str]]:
     return windows
 
 
-def hide_exempt(mapping: dict, tier: int) -> tuple[tuple[str, ...], tuple[str, ...]]:
+def hide_exempt(mapping: dict, tier: int, known_classes: set[str]) -> tuple[tuple[str, ...], tuple[str, ...]]:
     """Base types and item classes hide_below never hides at a waystone tier.
 
-    They are the currency always_show entries and the classes the always_show switches cover there.
+    They are the currency always_show entries and the classes the always_show switches cover
+    there, as far as the game has them.
     """
     settings = mapping_settings_at(mapping, tier)
     always = settings.get("currency", {}).get("always_show", {"bases": list(CRAFTING_CURRENCY)})
     switched = [name for key, (names, _) in MAPPING_ALWAYS_SHOW.items()
-                if settings.get("always_show", {}).get(key, True) for name in names]
+                if settings.get("always_show", {}).get(key, True) for name in names
+                if not known_classes or name in known_classes]
     return tuple(always.get("bases", [])), (*always.get("classes", []), *switched)
 
 

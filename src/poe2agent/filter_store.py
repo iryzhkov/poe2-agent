@@ -1172,13 +1172,36 @@ class EarlyLeague:
     def __init__(self, game, signals_from: str) -> None:
         self.signals_from = signals_from
         # Drops no block has decided yet, by class: name in lower case, name, type and minimum.
-        self.open: dict[str, dict[str, tuple[str, str, str | None]]] = {}
+        # Items the game data does not know have the class None, which any Class line may match.
+        self.open: dict[str | None, dict[str, tuple[str, str, str | None]]] = {}
+        self.class_of: dict[str, str] = {}
         for info in game.bases if game is not None else ():
             item_class, name = info["itemClass"], info["name"]
+            self.class_of.setdefault(name.casefold(), item_class)
             if item_class in loot_policy.EARLY_LEAGUE_CLASSES and not name.startswith("["):
-                self.open.setdefault(item_class, {})[name.casefold()] = (
-                    name, loot_policy_styles.item_category(item_class, name),
-                    loot_policy_styles.early_league_minimum(item_class, name))
+                self.open.setdefault(item_class, {})[name.casefold()] = self._entry(item_class, name)
+        configured = [*loot_policy_styles.EARLY_LEAGUE["except"],
+                      *(name for rule in loot_policy_styles.EARLY_LEAGUE["minimums"] for name in rule.get("names", ()))]
+        if missing := [name for name in configured if self.class_of and name.casefold() not in self.class_of]:
+            self.open[None] = {name.casefold(): self._entry("", name) for name in missing}
+
+    @staticmethod
+    def _entry(item_class: str, name: str) -> tuple[str, str, str | None]:
+        return (name, loot_policy_styles.item_category(item_class, name),
+                loot_policy_styles.early_league_minimum(item_class, name))
+
+    def _learn(self, values: list[str]) -> None:
+        """Take names the game data does not know from a block that lists them next to known items."""
+        classes = [self.class_of[value.casefold()] for value in values if value.casefold() in self.class_of]
+        if not classes or not set(classes) <= set(loot_policy.EARLY_LEAGUE_CLASSES):
+            return
+        item_class = max(sorted(set(classes)), key=classes.count)
+        for value in values:
+            key = value.casefold()
+            if key not in self.class_of:
+                self.class_of[key] = item_class
+                self.open.get(None, {}).pop(key, None)
+                self.open.setdefault(item_class, {})[key] = self._entry(item_class, value)
 
     def copies(self, block: Block, level: str | None, hidden_in_a_band: bool = False) -> list[Block]:
         """Copies for a block that shows its drops at this level, or hides them (None)."""
@@ -1189,16 +1212,18 @@ class EarlyLeague:
                                    for keyword in ("Class", "BaseType"))
         exact = len(base_lines) == 1 and base_lines[0].op == "=="
         listed = {value.casefold() for value in base_lines[0].values} if exact else set()
-        caught: dict[str, list[str]] = {}
+        if exact:
+            self._learn(base_lines[0].values)
+        caught: dict[str | None, list[str]] = {}
         for item_class, names in self.open.items():
-            if all(condition_holds(line, FilterItem(item_class, "")) for line in class_lines):
+            if item_class is None or all(condition_holds(line, FilterItem(item_class, "")) for line in class_lines):
                 found = list(listed & names.keys()) if exact else [
                     key for key, (name, _, _) in names.items()
-                    if all(condition_holds(line, FilterItem(item_class, name)) for line in base_lines)]
+                    if all(condition_holds(line, FilterItem("", name)) for line in base_lines)]
                 if found:
                     caught[item_class] = sorted(found)
         rank = loot_policy_styles.LEVEL_NAMES.index
-        groups: dict[tuple[str, str], dict[str, list[str]]] = {}
+        groups: dict[tuple[str, str], dict[str | None, list[str]]] = {}
         for item_class, keys in caught.items():
             for name, category, minimum in (self.open[item_class][key] for key in keys):
                 if minimum is not None:
@@ -1208,10 +1233,16 @@ class EarlyLeague:
         # A pattern or class block also catches new items the game data does not know. The largest
         # group of a class is written as that class instead of as names, so it covers them too.
         whole: dict[tuple[str, str], list[str]] = {}
+        excepted: list[str] = []
         if not exact and needed:
             needed = set(groups)
-            for item_class, keys in caught.items():
-                if all(self.open[item_class][key][2] is not None for key in keys):
+            unraised = {item_class: [self.open[item_class][key][0] for key in keys if self.open[item_class][key][2] is None]
+                        for item_class, keys in caught.items()}
+            if level is None:
+                # The block itself decides its drops without a minimum, in front of the class copies.
+                excepted, unraised = sorted({name for names in unraised.values() for name in names}), {}
+            for item_class in caught:
+                if item_class is not None and not unraised.get(item_class) and not unraised.get(None):
                     largest = max((group for group in groups if item_class in groups[group]),
                                   key=lambda group: len(groups[group][item_class]))
                     whole.setdefault(largest, []).append(item_class)
@@ -1222,14 +1253,19 @@ class EarlyLeague:
                     del self.open[item_class][key]
         named = [(group, "BaseType", sorted({name for names in groups[group].values() for name in names}))
                  for group in groups if group in needed]
-        return [self._copy(block, group, keyword, values) for group, keyword, values in (
-            *named, *((group, "Class", sorted(classes)) for group, classes in whole.items())) if values]
+        return [*([route_signals_for_top_only(_limited(block, "BaseType", excepted))] if excepted and whole else []),
+                *(_restyled(_limited(block, keyword, values), *group, None, self.signals_from, "Show")
+                  for group, keyword, values in (
+                      *named, *((group, "Class", sorted(classes)) for group, classes in whole.items())) if values)]
 
-    def _copy(self, block: Block, group: tuple[str, str], keyword: str, values: list[str]) -> Block:
-        part = copy.deepcopy(block)
-        part.lines = [Line(keyword, "==", values), *(line for line in part.lines if line.keyword != keyword)]
-        part.leading = []
-        return _restyled(part, *group, None, self.signals_from, "Show")
+
+def _limited(block: Block, keyword: str, values: list[str]) -> Block:
+    """A copy of a block for exactly these item classes or base types."""
+    part = copy.deepcopy(block)
+    part.lines = [Line(keyword, "==", values), *(line for line in part.lines if line.keyword != keyword)]
+    part.leading = []
+    part.touch()
+    return part
 
 
 def _look_level(block: Block) -> str | None:
@@ -1276,7 +1312,8 @@ def restyle_base(blocks: list[Block], game, effective: dict) -> tuple[list[Block
             unique_spans[-1] = (unique_spans[-1][0], end)
         else:
             unique_spans.append((start, end))
-    exempt = {tier: loot_policy.hide_exempt(mapping, tier) for tier in hide_at}
+    known_classes = game.class_names if game is not None else set()
+    exempt = {tier: loot_policy.hide_exempt(mapping, tier, known_classes) for tier in hide_at}
     early = EarlyLeague(game, signals_from) if effective.get("early_league") else None
     unmapped: set[str] = set()
     restyled = 0
@@ -1365,17 +1402,13 @@ def _split_exempt(block: Block, names: list[str] | None, exempt: tuple[tuple[str
     def matches(keyword: str, item: FilterItem) -> bool:
         return all(condition_holds(line, item) for line in block.lines if line.keyword == keyword)
 
-    known = [(info["itemClass"], info["name"]) for info in game.bases] if game is not None else []
-    caught = [(item_class, name) for item_class, name in known
-              if matches("Class", item := FilterItem(item_class, name)) and matches("BaseType", item)]
-    if known:
-        kept_classes = {item_class for item_class, _ in caught if item_class.casefold() in classes}
-        kept_names = {name for item_class, name in caught if name.casefold() in bases and item_class not in kept_classes}
-        if caught and all(item_class in kept_classes or name in kept_names for item_class, name in caught):
-            return [], None
-    else:
-        kept_classes = {name for name in exempt[1] if matches("Class", FilterItem(name, ""))}
-        kept_names = {name for name in exempt[0] if matches("BaseType", FilterItem("", name))}
+    # The game data can miss a new item, so it only leaves out names it knows to be of another class.
+    kept_classes = {name for name in exempt[1] if matches("Class", FilterItem(name, ""))}
+    kept_names = set()
+    for name in exempt[0]:
+        info = game.base(name) if game is not None else None
+        if matches("BaseType", FilterItem("", name)) and (info is None or matches("Class", FilterItem(info["itemClass"], name))):
+            kept_names.add(info["name"] if info else name)
     kept = []
     for keyword, values in (("Class", kept_classes), ("BaseType", kept_names)):
         if values:
