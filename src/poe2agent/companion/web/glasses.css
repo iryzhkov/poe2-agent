@@ -1,0 +1,44 @@
+/* Display glasses: light is added to what the wearer sees, so the background stays pure black (clear)
+   and only text carries colour. Nothing is a filled block, which would glare over the game. */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+[hidden] { display: none !important; }
+:root { --calm: #fff; --todo: #ffc34d; --bad: #ff7a6e; --good: #6fe39a; --dim: #b4b4b4; }
+html, body { width: 600px; height: 600px; overflow: hidden; background: #000; color: #fff; }
+body { display: flex; flex-direction: column; padding: 28px 32px 20px; font: 600 30px/1.25 system-ui, -apple-system, Roboto, "Segoe UI", sans-serif; }
+
+main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+header { display: flex; justify-content: space-between; gap: 20px; font-size: 24px; color: var(--dim); }
+#label { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#clock { flex: none; font-variant-numeric: tabular-nums; }
+
+#head { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin: 14px 0 18px; }
+h1 { font-size: 52px; line-height: 1.1; font-weight: 700; color: var(--calm); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }
+h1.long { font-size: 42px; }
+[data-tone="todo"] h1 { color: var(--todo); }
+[data-tone="bad"] h1 { color: var(--bad); }
+[data-tone="good"] h1 { color: var(--good); }
+
+/* The way to go: an arrow and its compass letters. */
+#way { flex: none; display: flex; flex-direction: column; align-items: center; font-size: 26px; line-height: 1.1; }
+svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+circle { fill: currentColor; }
+#way i { width: 84px; height: 84px; margin-bottom: 6px; }
+li i { width: 26px; height: 26px; }
+
+ul { list-style: none; display: flex; flex-direction: column; gap: 12px; }
+li { display: flex; gap: 14px; }
+li span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+li[data-tone="todo"] { color: var(--todo); }
+li[data-tone="bad"] { color: var(--bad); }
+li[data-tone="good"] { color: var(--good); }
+li:not(:has(em)) span { -webkit-line-clamp: 3; }
+li em { flex: none; display: flex; align-items: center; gap: 6px; width: 76px; height: 38px; font-style: normal; font-size: 26px; color: var(--dim); }
+
+button { align-self: flex-start; margin-top: 24px; padding: 14px 26px; border: 3px solid #fff; border-radius: 16px; background: #000; color: #fff; font: inherit; outline: none; }
+
+footer { flex: none; padding-top: 12px; }
+#alert { margin-bottom: 14px; padding: 8px 0 0; border-top: 2px solid currentColor; font-size: 26px; color: var(--todo); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+#alert[data-tone="bad"] { color: var(--bad); }
+#dots { display: flex; justify-content: center; gap: 12px; height: 10px; }
+#dots i { width: 10px; height: 10px; border: 2px solid var(--dim); border-radius: 50%; }
+#dots i.on { background: #fff; border-color: #fff; }

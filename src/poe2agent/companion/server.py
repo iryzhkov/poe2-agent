@@ -33,6 +33,7 @@ from ..library import MAX_WAYSTONE_TIER
 from ..filter_store import PlanStore
 from .. import (bulk_items, item_check, mapping_mods, paths, search_goals, search_plan, settings,
                stash_bands, study_queue, trade_study, vendor, vendor_targets)
+from . import glasses
 from . import maps as maps_view
 from . import plan as build_plan_view
 from . import trade as trade_panel
@@ -809,6 +810,32 @@ def create_app(companion: Companion | None = None) -> Starlette:
 
         return StreamingResponse(events(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"})
 
+    async def glasses_page(request: Request) -> Response:
+        return FileResponse(WEB_DIR / "glasses.html", headers={"Cache-Control": "no-cache"})
+
+    async def glasses_view(request: Request) -> Response:
+        return JSONResponse(glasses.view(companion.state()), headers={"Cache-Control": "no-store"})
+
+    async def glasses_stream(request: Request) -> Response:
+        """The glasses' cards, sent on every change and again on each heartbeat: a page that hears
+        nothing for longer knows its link is dead, and its clocks are set right."""
+        queue: asyncio.Queue[str] = asyncio.Queue()
+        companion.listeners.add(queue)
+
+        async def events() -> AsyncIterator[str]:
+            try:
+                state = companion.state()
+                while True:
+                    yield f"data: {json.dumps(glasses.view(state))}\n\n"
+                    try:
+                        state = json.loads(await asyncio.wait_for(queue.get(), HEARTBEAT_SECONDS))
+                    except asyncio.TimeoutError:
+                        state = companion.state()
+            finally:
+                companion.listeners.discard(queue)
+
+        return StreamingResponse(events(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"})
+
     async def filter_plans(request: Request) -> Response:
         try:
             loaded = companion.filter_stage.loaded(companion.tracker.last_filter, companion.tracker.game_start)
@@ -1076,6 +1103,9 @@ def create_app(companion: Companion | None = None) -> Starlette:
         Route("/api/sell/{action:str}", sell, methods=["POST"]),
         Route("/api/searches/{action:str}", search_action, methods=["POST"]),
         Route("/api/stream", stream),
+        Route("/glasses", glasses_page),
+        Route("/api/glasses", glasses_view),
+        Route("/api/glasses/stream", glasses_stream),
         Route("/api/filter/plans", filter_plans),
         *manager_routes(companion, write, _body),
         Route("/api/runs", runs),

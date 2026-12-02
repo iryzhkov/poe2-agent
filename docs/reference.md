@@ -1797,6 +1797,29 @@ line is and whether a companion server is following the log at all.
 The server only reads the log; it never touches the game. Player chat in the log is ignored and
 not stored. It has no login, so expose it only on a trusted home network.
 
+### Display glasses
+
+`/glasses` shows the companion on Meta Ray-Ban Display glasses: a black 600 by 600 page (black is
+see-through) with one card of a few short lines. The first card is the thing to do now, with an arrow
+where the notes know the way. The other cards are the act boss, the zone's layout, the act's upgrades,
+the build plan and the run; in maps the map and the session; in a trial the room or round and its
+dangers. A line at the bottom says what was left behind and, in town, that the filter needs a reload.
+
+The Neural Band and the touchpad move between cards (left and right) and back to the first card (up).
+Entering a new place also goes back to the first card. The last card turns speech on, which reads out
+the first card on entering a place and each new reminder. It is off at first.
+
+The glasses open only HTTPS pages with a valid certificate, so put a reverse proxy in front of the
+companion and add its name to `companion.allowed_hosts`. Then, in the Meta AI app:
+
+1. Turn on Developer Mode: Settings, App Info, then tap the app version five times.
+2. In App Settings, App connections, choose **Add a Web App** and enter `https://<your name>/glasses`.
+
+Meta asks for a publicly reachable address; whether one that exists only on the home network works
+depends on how the glasses connect. The page is read-only and holds no character names, file paths or
+searches. It uses `GET /api/glasses` and the event stream `/api/glasses/stream`; where a browser or
+proxy cannot stream, the page asks every three seconds instead.
+
 ### Coach mode
 
 An agent session can follow a live run and give short feedback as you play. The server appends
