@@ -16,6 +16,7 @@ static .filter file; it needs no reload as the character moves through the campa
 
 from __future__ import annotations
 
+import copy
 import dataclasses
 import datetime as dt
 import difflib
@@ -1062,6 +1063,30 @@ def _style_lines(style: Any) -> list[Line]:
     return out
 
 
+ROUTE_SIGNAL_ACTIONS = ("PlayAlertSound", "PlayAlertSoundPositional", "CustomAlertSound",
+                        "CustomAlertSoundOptional", "PlayEffect", "MinimapIcon")
+
+
+def route_signals_for_top_only(block: Block) -> Block:
+    """A base filter block whose alert sound, beam and minimap icon stay only for apex drops.
+
+    The generated rules give these route signals only to wanted and top drops, so a sound or an
+    icon always means a drop worth changing the route for. A base filter such as NeverSink's
+    marks its apex drops with the largest minimap icon (size 0) or sound 6; its blocks keep
+    their signals only then, and lose them otherwise. Colours and font sizes are kept. The
+    base filter is shared between builds, so a changed block is a copy.
+    """
+    style = block.style()
+    if not set(style) & set(ROUTE_SIGNAL_ACTIONS):
+        return block
+    if style.get("MinimapIcon", [""])[0] == "0" or style.get("PlayAlertSound", [""])[0] == "6":
+        return block
+    quieted = copy.deepcopy(block)
+    for keyword in ROUTE_SIGNAL_ACTIONS:
+        quieted.remove(keyword)
+    return quieted
+
+
 def rule_block(rule: dict[str, Any], start: int | None, end: int | None) -> Block:
     action = rule.get("action", "show")
     # Path of Exile 2 refuses Minimal blocks (they exist only in PoE 1 Ruthless), so a minimal
@@ -1566,6 +1591,8 @@ class PlanCompiler:
             blocks[0].leading = header + ["", "# ===== poe2-agent plan rules (checked before the base filter) ====="] + blocks[0].leading[1:]
         self._validation_base = base
         base_blocks, trailer = base.blocks, base.trailer
+        if "policy" in plan:
+            base_blocks = [route_signals_for_top_only(block) for block in base_blocks]
         if base_blocks:
             first = base_blocks[0]
             base_blocks = [dataclasses.replace(first, leading=["", "# ===== base filter ====="] + first.leading),

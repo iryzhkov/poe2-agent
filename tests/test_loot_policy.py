@@ -739,6 +739,30 @@ def test_campaign_unique_tier_and_map_fallback(store, ladder):
     assert not any(row["disagreements"] for row in rows)
 
 
+def test_base_filter_route_signals_stay_only_for_apex_drops(store, ladder):
+    (store.dir / "Loud.filter").write_text(
+        "Show\n\tBaseType == \"Minor Base\"\n\tSetFontSize 40\n\tPlayAlertSound 2 300\n\tPlayEffect White\n"
+        "\tMinimapIcon 1 White Cross\n"
+        "Show\n\tBaseType == \"Apex Base\"\n\tPlayAlertSound 1 300\n\tMinimapIcon 0 Red Diamond\n"
+        "Show\n\tBaseType == \"Loud Base\"\n\tPlayAlertSound 6 300\n", encoding="utf-8")
+    compiler = PlanCompiler(store, ladder, _prices, loot_policy.default_shared_policy())
+    bases = {}
+    wizard, *_ = compiler.build(new_plan("Wizard", "storm-caster", base="Loud"), bases=bases)
+
+    def look(compiled, name):
+        # The base filter's own block, since the generated campaign rules come first.
+        block = next(block for block in compiled.blocks if f'"{name}"' in block.text())
+        return {keyword: " ".join(values) for keyword, values in block.style().items()}
+
+    # A minor base signal loses its sound, beam and icon but keeps its look.
+    assert look(wizard, "Minor Base") == {"SetFontSize": "40"}
+    assert look(wizard, "Apex Base") == {"PlayAlertSound": "1 300", "MinimapIcon": "0 Red Diamond"}
+    assert look(wizard, "Loud Base") == {"PlayAlertSound": "6 300"}
+    # The cached base filter is not changed, and a hand-written plan keeps the base as it is.
+    hand, *_ = compiler.build({"name": "Hand", "base": "Loud", "rules": []}, bases=bases)
+    assert look(hand, "Minor Base")["MinimapIcon"] == "1 White Cross"
+
+
 def test_shared_saves_store_deltas_and_null_resets(tmp_path, monkeypatch):
     store = PlanStore(tmp_path)
     path = tmp_path / PlanStore.SHARED_FILE
