@@ -205,8 +205,9 @@ async function failPreview(wizard, status, payload) {
   assert.equal(legacy.step, 0);
   assert.equal(legacy.quickMapping, true);
   assert.match(setupSearchMarkup(wizard), /Pending change.*will switch on/);
-  const hideLevels = { hideLevels: [{ value: "quiet", label: "Nothing extra" }, { value: "detour", label: "Below Go out of the way" }] };
-  assert.equal(mappingHideLabel(hideLevels, "detour"), "Below Go out of the way");
+  const hideLevels = { hideLevels: [{ value: "quiet", label: "Nothing extra" }, { value: "detour", label: "Below Detour (C)" }] };
+  assert.equal(mappingHideLabel(hideLevels, "detour"), "Below Detour (C)");
+  assert.equal(mappingHideWords(hideLevels, "detour"), "below Detour (C)");
   assert.equal(mappingHideLabel(hideLevels, undefined), "Nothing extra");
 
   // Mapping category cards: a saved profile with non-default settings opens, renders and round-trips.
@@ -270,7 +271,7 @@ async function failPreview(wizard, status, payload) {
   const flipSwitch = path => () => act("mapping-switch", { path: JSON.stringify(path) },
     { "aria-checked": String(mappingValue(mapWizard, path, true) !== false) });
   assert.match(mappingCardSummary(mapWizard, { key: "currency", bands: [["mapping", "hide_below"]] },
-    mappingCategorySummaries(mapWizard)), /T6–10 below notable .*T16 below wanted.*T6–10, T16 differ/);
+    mappingCategorySummaries(mapWizard)), /T6–10 below Notable .D. .*T16 below Wanted .A..*T6–10, T16 differ/);
   roundTrip("Jewels always visible", flipSwitch(["mapping", "always_show", "jewels"]));
   roundTrip("Tablets always visible", flipSwitch(["mapping", "always_show", "tablets"]));
   roundTrip("Breach ring bases", flipSwitch(["mapping", "collectables", "breach"]));

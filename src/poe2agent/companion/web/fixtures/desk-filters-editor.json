@@ -62,40 +62,233 @@
       "signal": {
         "levels": {
           "hidden": {
-            "label": "Hidden"
+            "label": "Hidden",
+            "font": 0
           },
           "quiet": {
-            "label": "Barely shown"
+            "label": "Barely shown",
+            "font": 26
           },
           "on_the_way": {
             "label": "Pick up if on the way",
             "font": 34,
-            "size": 2,
-            "colour": "White"
+            "signal": {
+              "sound": 4,
+              "volume": 160,
+              "size": 2
+            }
+          },
+          "notable": {
+            "label": "Worth a look",
+            "font": 38,
+            "shade": 0.5,
+            "signal": {
+              "sound": 4,
+              "volume": 180,
+              "size": 2
+            }
           },
           "detour": {
             "label": "Go out of the way",
             "font": 42,
-            "size": 2,
-            "colour": "Yellow",
-            "beam": "Yellow"
+            "shade": 0.25,
+            "signal": {
+              "sound": 3,
+              "volume": 200,
+              "size": 1
+            }
+          },
+          "valuable": {
+            "label": "Valuable: go out of the way",
+            "font": 43,
+            "shade": 0,
+            "signal": {
+              "sound": 2,
+              "volume": 220,
+              "size": 1
+            }
           },
           "wanted": {
-            "label": "Go out of the way for a wanted item"
+            "label": "Go out of the way for a wanted item",
+            "font": 44,
+            "shade": 0,
+            "signal": {
+              "sound": 5,
+              "volume": 240,
+              "size": 0
+            }
           },
           "top": {
             "label": "Top",
             "font": 45,
-            "size": 0,
-            "colour": "Red",
-            "beam": "Red"
+            "signal": {
+              "sound": 6,
+              "volume": 300,
+              "size": 0
+            }
           }
+        },
+        "names": {
+          "hidden": "Hidden",
+          "quiet": "Quiet",
+          "on_the_way": "On the way (E)",
+          "notable": "Notable (D)",
+          "detour": "Detour (C)",
+          "valuable": "Valuable (B)",
+          "wanted": "Wanted (A)",
+          "top": "Top (S)"
         },
         "categories": {
           "currency": {
+            "label": "Currency",
             "text": "240 207 132 255",
-            "border": "240 207 132 255",
+            "background": "245 105 90 255",
+            "colour": "Yellow",
             "shape": "Circle"
+          },
+          "sagas": {
+            "label": "Sagas",
+            "text": "130 205 255 255",
+            "background": "60 145 255 255",
+            "colour": "Blue",
+            "shape": "Cross"
+          },
+          "ritual": {
+            "label": "Omens",
+            "text": "255 130 190 255",
+            "background": "235 60 150 255",
+            "colour": "Pink",
+            "shape": "Moon"
+          },
+          "delirium": {
+            "label": "Delirium",
+            "text": "225 225 240 255",
+            "background": "160 160 195 255",
+            "colour": "Grey",
+            "shape": "Raindrop"
+          },
+          "breach": {
+            "label": "Breach",
+            "text": "195 145 255 255",
+            "background": "165 85 255 255",
+            "colour": "Purple",
+            "shape": "Kite"
+          },
+          "expedition": {
+            "label": "Expedition",
+            "text": "225 205 160 255",
+            "background": "190 160 110 255",
+            "colour": "Brown",
+            "shape": "Kite"
+          },
+          "abyss": {
+            "label": "Abyss",
+            "text": "140 235 140 255",
+            "background": "80 195 100 255",
+            "colour": "Green",
+            "shape": "Moon"
+          },
+          "fragments": {
+            "label": "Fragments and splinters",
+            "text": "240 130 255 255",
+            "background": "220 0 255 255",
+            "colour": "Pink",
+            "shape": "Hexagon"
+          },
+          "socketables": {
+            "label": "Runes, soul cores and idols",
+            "text": "240 230 140 255",
+            "background": "215 200 60 255",
+            "colour": "Yellow",
+            "shape": "Hexagon"
+          },
+          "gems": {
+            "label": "Gems",
+            "text": "20 240 240 255",
+            "background": "20 190 225 255",
+            "colour": "Cyan",
+            "shape": "Triangle"
+          },
+          "unique": {
+            "label": "Uniques",
+            "text": "175 96 37 255",
+            "background": "188 96 37 255",
+            "colour": "Brown",
+            "shape": "Star"
+          },
+          "relics": {
+            "label": "Relics",
+            "text": "210 188 237 255",
+            "background": "165 115 230 255",
+            "colour": "Purple",
+            "shape": "Square"
+          },
+          "waystones": {
+            "label": "Waystones",
+            "text": "200 200 200 255",
+            "background": "215 215 215 255",
+            "wanted_text": "0 0 0 255",
+            "colour": "White",
+            "shape": "Square"
+          },
+          "tablets": {
+            "label": "Tablets",
+            "text": "255 145 60 255",
+            "background": "240 125 40 255",
+            "colour": "Orange",
+            "shape": "Diamond"
+          },
+          "jewels": {
+            "label": "Jewels",
+            "text": "100 150 255 255",
+            "background": "90 125 255 255",
+            "colour": "Blue",
+            "shape": "Diamond"
+          },
+          "flasks_and_charms": {
+            "label": "Flasks and charms",
+            "text": "225 75 135 255",
+            "background": "220 80 150 255",
+            "colour": "Pink",
+            "shape": "Raindrop"
+          },
+          "wanted_gear": {
+            "label": "Wanted gear",
+            "gear": true,
+            "border": "0 200 150 255",
+            "background": "0 70 55 255",
+            "colour": "Green",
+            "shape": "Kite"
+          },
+          "crafting_bases": {
+            "label": "Crafting and chance bases",
+            "gear": true,
+            "border": "145 215 40 255",
+            "background": "45 70 0 255",
+            "colour": "Yellow",
+            "shape": "Pentagon"
+          },
+          "high_tier_or_exceptional": {
+            "label": "High tier or exceptional gear",
+            "gear": true,
+            "border": "255 50 180 255",
+            "background": "80 0 55 255",
+            "colour": "Pink",
+            "shape": "UpsideDownHouse"
+          },
+          "salvage": {
+            "label": "Salvage",
+            "gear": true,
+            "border": "105 135 100 255",
+            "background": "30 40 30 255",
+            "colour": "Green",
+            "shape": "Square"
+          },
+          "quest": {
+            "label": "Quest items",
+            "text": "74 230 58 255",
+            "colour": "Green",
+            "shape": "Pentagon"
           }
         }
       },
@@ -112,69 +305,7 @@
               "properties": {
                 "currency": {
                   "type": "object",
-                  "properties": {
-                    "ladder": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "at": {
-                            "type": "object",
-                            "properties": {
-                              "value": {
-                                "type": "number",
-                                "minimum": 0
-                              },
-                              "unit": {
-                                "enum": [
-                                  "exalted",
-                                  "divine",
-                                  "chaos"
-                                ]
-                              }
-                            },
-                            "required": [
-                              "value",
-                              "unit"
-                            ]
-                          },
-                          "tier": {
-                            "enum": [
-                              "hidden",
-                              "quiet",
-                              "on_the_way",
-                              "detour",
-                              "wanted",
-                              "top"
-                            ]
-                          }
-                        },
-                        "required": [
-                          "at",
-                          "tier"
-                        ]
-                      }
-                    },
-                    "hide_below": {
-                      "type": "object",
-                      "properties": {
-                        "value": {
-                          "type": "number",
-                          "minimum": 0
-                        },
-                        "unit": {
-                          "enum": [
-                            "exalted",
-                            "divine"
-                          ]
-                        }
-                      },
-                      "required": [
-                        "value",
-                        "unit"
-                      ]
-                    }
-                  }
+                  "properties": {}
                 }
               }
             },
@@ -199,27 +330,18 @@
                         "properties": {
                           "currency": {
                             "type": "object",
-                            "properties": {
-                              "hide_below": {
-                                "type": "object",
-                                "properties": {
-                                  "value": {
-                                    "type": "number",
-                                    "minimum": 0
-                                  },
-                                  "unit": {
-                                    "enum": [
-                                      "exalted",
-                                      "divine"
-                                    ]
-                                  }
-                                },
-                                "required": [
-                                  "value",
-                                  "unit"
-                                ]
-                              }
-                            }
+                            "properties": {}
+                          },
+                          "hide_below": {
+                            "enum": [
+                              "quiet",
+                              "on_the_way",
+                              "notable",
+                              "detour",
+                              "valuable",
+                              "wanted",
+                              "top"
+                            ]
                           }
                         }
                       }
@@ -248,6 +370,17 @@
                       }
                     }
                   }
+                },
+                "hide_below": {
+                  "enum": [
+                    "quiet",
+                    "on_the_way",
+                    "notable",
+                    "detour",
+                    "valuable",
+                    "wanted",
+                    "top"
+                  ]
                 }
               }
             },
@@ -257,25 +390,6 @@
                 "min_gem_level": {
                   "type": "integer",
                   "minimum": 1
-                },
-                "lineage_wanted_at": {
-                  "type": "object",
-                  "properties": {
-                    "value": {
-                      "type": "number",
-                      "minimum": 0
-                    },
-                    "unit": {
-                      "enum": [
-                        "exalted",
-                        "divine"
-                      ]
-                    }
-                  },
-                  "required": [
-                    "value",
-                    "unit"
-                  ]
                 }
               }
             },
@@ -287,6 +401,16 @@
                   "minimum": 1
                 }
               }
+            },
+            "signals_from": {
+              "enum": [
+                "on_the_way",
+                "notable",
+                "detour",
+                "valuable",
+                "wanted",
+                "top"
+              ]
             }
           }
         },
@@ -323,69 +447,7 @@
                   "properties": {
                     "currency": {
                       "type": "object",
-                      "properties": {
-                        "ladder": {
-                          "type": "array",
-                          "items": {
-                            "type": "object",
-                            "properties": {
-                              "at": {
-                                "type": "object",
-                                "properties": {
-                                  "value": {
-                                    "type": "number",
-                                    "minimum": 0
-                                  },
-                                  "unit": {
-                                    "enum": [
-                                      "exalted",
-                                      "divine",
-                                      "chaos"
-                                    ]
-                                  }
-                                },
-                                "required": [
-                                  "value",
-                                  "unit"
-                                ]
-                              },
-                              "tier": {
-                                "enum": [
-                                  "hidden",
-                                  "quiet",
-                                  "on_the_way",
-                                  "detour",
-                                  "wanted",
-                                  "top"
-                                ]
-                              }
-                            },
-                            "required": [
-                              "at",
-                              "tier"
-                            ]
-                          }
-                        },
-                        "hide_below": {
-                          "type": "object",
-                          "properties": {
-                            "value": {
-                              "type": "number",
-                              "minimum": 0
-                            },
-                            "unit": {
-                              "enum": [
-                                "exalted",
-                                "divine"
-                              ]
-                            }
-                          },
-                          "required": [
-                            "value",
-                            "unit"
-                          ]
-                        }
-                      }
+                      "properties": {}
                     }
                   }
                 },
@@ -410,27 +472,18 @@
                             "properties": {
                               "currency": {
                                 "type": "object",
-                                "properties": {
-                                  "hide_below": {
-                                    "type": "object",
-                                    "properties": {
-                                      "value": {
-                                        "type": "number",
-                                        "minimum": 0
-                                      },
-                                      "unit": {
-                                        "enum": [
-                                          "exalted",
-                                          "divine"
-                                        ]
-                                      }
-                                    },
-                                    "required": [
-                                      "value",
-                                      "unit"
-                                    ]
-                                  }
-                                }
+                                "properties": {}
+                              },
+                              "hide_below": {
+                                "enum": [
+                                  "quiet",
+                                  "on_the_way",
+                                  "notable",
+                                  "detour",
+                                  "valuable",
+                                  "wanted",
+                                  "top"
+                                ]
                               }
                             }
                           }
@@ -440,6 +493,17 @@
                           "overrides"
                         ]
                       }
+                    },
+                    "hide_below": {
+                      "enum": [
+                        "quiet",
+                        "on_the_way",
+                        "notable",
+                        "detour",
+                        "valuable",
+                        "wanted",
+                        "top"
+                      ]
                     }
                   }
                 },
@@ -449,25 +513,6 @@
                     "min_gem_level": {
                       "type": "integer",
                       "minimum": 1
-                    },
-                    "lineage_wanted_at": {
-                      "type": "object",
-                      "properties": {
-                        "value": {
-                          "type": "number",
-                          "minimum": 0
-                        },
-                        "unit": {
-                          "enum": [
-                            "exalted",
-                            "divine"
-                          ]
-                        }
-                      },
-                      "required": [
-                        "value",
-                        "unit"
-                      ]
                     }
                   }
                 },
@@ -558,71 +603,27 @@
       }
     },
     "document": {
-      "campaign": {
-        "currency": {
-          "ladder": [
-            {
-              "at": {
-                "value": 0.05,
-                "unit": "exalted"
-              },
-              "tier": "on_the_way"
-            },
-            {
-              "at": {
-                "value": 0.35,
-                "unit": "exalted"
-              },
-              "tier": "detour"
-            },
-            {
-              "at": {
-                "value": 1,
-                "unit": "divine"
-              },
-              "tier": "top"
-            }
-          ],
-          "hide_below": {
-            "value": 0,
-            "unit": "exalted"
-          }
-        }
-      },
+      "campaign": {},
       "mapping": {
         "bands": [
           {
             "from": 6,
             "to": 11,
             "overrides": {
-              "currency": {
-                "hide_below": {
-                  "value": 0.05,
-                  "unit": "exalted"
-                }
-              }
+              "hide_below": "quiet"
             }
           },
           {
             "from": 11,
             "to": 16,
             "overrides": {
-              "currency": {
-                "hide_below": {
-                  "value": 1,
-                  "unit": "exalted"
-                }
-              }
+              "hide_below": "notable"
             }
           }
         ]
       },
       "gems": {
-        "min_gem_level": 19,
-        "lineage_wanted_at": {
-          "value": 0.25,
-          "unit": "divine"
-        }
+        "min_gem_level": 19
       },
       "gold": {
         "large_stack": 500

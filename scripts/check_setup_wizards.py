@@ -2,12 +2,26 @@
 
 import argparse
 import json
+import os
 import tempfile
 from pathlib import Path
 
 from readme_shots import free_port, start_server
 
 FIXTURES = Path(__file__).resolve().parents[1] / "src/poe2agent/companion/web/fixtures"
+PIN = "0042"
+
+
+# Options that are wider than the text area of their select, so the chosen one would be cut off.
+CUT_OFF_OPTIONS = """selects => {
+  const pen = document.createElement("canvas").getContext("2d");
+  return selects.flatMap(select => {
+    const style = getComputedStyle(select);
+    pen.font = style.font;
+    const room = select.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - 16;
+    return [...select.options].map(option => option.text).filter(text => pen.measureText(text).width > room);
+  });
+}"""
 
 
 def fixture(name):
@@ -110,18 +124,19 @@ def mapping(page, expect):
     setup.get_by_label("T1–4 end tier").select_option("4")
     expect(setup.get_by_text("T1–3 · Area 65–67")).to_be_visible()
     band = setup.locator(".fm-mapping-band").filter(has_text="T11–14 · Area 75–78")
-    floor = band.get_by_label("T11–14 currency floor")
-    floor.fill("")
-    expect(band.get_by_text("Enter a floor of 0 or more")).to_be_visible()
-    setup.get_by_role("button", name="Next").click()
-    expect(setup.get_by_role("heading", name="Tier bands and currency")).to_be_visible()
-    expect(floor).to_have_value("")
-    band.get_by_role("button", name="All 0", exact=True).click()
-    expect(floor).to_have_value("0")
-    band.get_by_role("button", name="Strict 2 ex", exact=True).click()
-    expect(floor).to_have_value("2")
-    band.get_by_role("button", name="Default 1 ex", exact=True).click()
-    expect(floor).to_have_value("1")
+    signals = setup.get_by_label("Sound, beam and minimap icon from")
+    expect(signals).to_have_value("wanted")
+    expect(signals.locator("option")).to_have_text(
+        ["On the way (E)", "Notable (D)", "Detour (C)", "Valuable (B)", "Wanted (A)", "Top (S)"])
+    signals.select_option("detour")
+    hide = band.get_by_label("T11–14 hide drops below")
+    expect(hide).to_have_value("notable")
+    expect(hide.locator("option")).to_have_text(
+        ["Nothing extra", "Below On the way (E)", "Below Notable (D)", "Below Detour (C)", "Below Valuable (B)",
+         "Below Wanted (A)", "Below Top (S)"])
+    cut_off = setup.locator(".fm-mapping-band select, [data-mapping=signals]").evaluate_all(CUT_OFF_OPTIONS)
+    assert not cut_off, cut_off
+    hide.select_option("detour")
     band.get_by_label("T11–14 lowest waystone").select_option("11")
     setup.get_by_role("button", name="Next").click()
     gear = setup.locator('[data-category="gear"]')
@@ -169,14 +184,18 @@ def mapping(page, expect):
     setup.get_by_role("button", name="Review changes").click()
     expect(setup.get_by_role("cell", name="T11+", exact=True)).to_be_visible()
     expect(setup.get_by_role("columnheader", name="Tablets and waystones", exact=True)).to_be_visible()
+    expect(setup.locator(".fm-mapping-changes")).to_contain_text(
+        "Sound, beam and minimap icon from Wanted (A) → Detour (C)")
+    expect(setup.locator(".fm-mapping-changes")).to_contain_text("T11–14 hidden Below Notable (D) → Below Detour (C)")
     expect(setup.locator(".fm-mapping-changes")).to_contain_text("Breach ring bases on → off")
     expect(setup.locator(".fm-mapping-changes")).to_contain_text("Rare unidentified tiers none → 5")
     expect(setup.locator(".fm-mapping-changes")).to_contain_text("Hidden non-unique relic sizes 3 → none")
     setup.get_by_role("button", name="Apply and compile").click()
     expect(setup.get_by_role("heading", name="Unlock filter editing")).to_be_visible()
-    setup.get_by_label("PIN", exact=True).fill("0042")
+    setup.get_by_label("PIN", exact=True).fill(PIN)
     setup.get_by_role("button", name="Unlock", exact=True).click()
-    expect(setup.get_by_text("Shared settings saved.", exact=True)).to_be_visible()
+    # Saving compiles the profiles, which can take a while on a busy host.
+    expect(setup.get_by_text("Shared settings saved.", exact=True)).to_be_visible(timeout=60_000)
     assert page.evaluate("localStorage.getItem('companion.filterSetup.v1.mapping')") is None
 
 
@@ -186,6 +205,8 @@ def main():
     args = parser.parse_args()
     from playwright.sync_api import expect, sync_playwright
 
+    # The check edits a scratch companion, so it sets its own PIN.
+    os.environ["POE2AGENT_EDIT_PIN"] = PIN
     with tempfile.TemporaryDirectory(prefix="setup-wizards-") as folder:
         port = free_port()
         server, thread = start_server(Path(folder), port)
@@ -198,8 +219,6 @@ def main():
                 page.on("pageerror", lambda error: errors.append(str(error)))
                 page.route("**/api/filter/setup/campaign", lambda route:
                            route.fulfill(json=fixture("campaign-build")["info"]))
-                page.route("**/api/filter/setup/*/prices", lambda route:
-                           route.fulfill(json={"prices": [], "league": ""}))
 
                 def preview(route):
                     if route.request.method == "POST" and route.request.post_data_json["mode"] == "campaign-setup":
@@ -217,6 +236,7 @@ def main():
                         route.fulfill(json={**fixture("campaign-review")["preview"], "token": "example"})
                     elif route.request.method == "POST" and route.request.post_data_json["mode"] == "mapping-setup":
                         document = route.request.post_data_json["document"]
+                        assert document["signals_from"] == "detour"
                         assert document["mapping"]["rare_tiers"] == [5]
                         assert document["mapping"]["collectables"]["breach"] is False
                         assert document["mapping"]["always_show"]["tablets"] is False

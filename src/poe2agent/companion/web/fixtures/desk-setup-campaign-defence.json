@@ -48,7 +48,6 @@
     "info": {
       "profile": null,
       "policy": null,
-      "prices": [],
       "shared": {},
       "build": {
         "weapons": [
@@ -78,8 +77,18 @@
         "Wands"
       ],
       "weaponFamilies": {
-        "spell": ["Sceptres", "Staves", "Wands"],
-        "attack": ["Bows", "Crossbows", "Daggers", "One Hand Maces", "Quarterstaves"]
+        "spell": [
+          "Sceptres",
+          "Staves",
+          "Wands"
+        ],
+        "attack": [
+          "Bows",
+          "Crossbows",
+          "Daggers",
+          "One Hand Maces",
+          "Quarterstaves"
+        ]
       },
       "defaults": {
         "weapons": [
@@ -106,7 +115,63 @@
           "action": "show",
           "to": "maps"
         }
-      }
+      },
+      "signalLevels": [
+        {
+          "value": "on_the_way",
+          "label": "On the way (E)"
+        },
+        {
+          "value": "notable",
+          "label": "Notable (D)"
+        },
+        {
+          "value": "detour",
+          "label": "Detour (C)"
+        },
+        {
+          "value": "valuable",
+          "label": "Valuable (B)"
+        },
+        {
+          "value": "wanted",
+          "label": "Wanted (A)"
+        },
+        {
+          "value": "top",
+          "label": "Top (S)"
+        }
+      ],
+      "hideLevels": [
+        {
+          "value": "quiet",
+          "label": "Nothing extra"
+        },
+        {
+          "value": "on_the_way",
+          "label": "Below On the way (E)"
+        },
+        {
+          "value": "notable",
+          "label": "Below Notable (D)"
+        },
+        {
+          "value": "detour",
+          "label": "Below Detour (C)"
+        },
+        {
+          "value": "valuable",
+          "label": "Below Valuable (B)"
+        },
+        {
+          "value": "wanted",
+          "label": "Below Wanted (A)"
+        },
+        {
+          "value": "top",
+          "label": "Below Top (S)"
+        }
+      ]
     },
     "metadata": {
       "schemas": {
@@ -144,29 +209,98 @@
         },
         "shared": {
           "type": "object",
-          "properties": {}
+          "properties": {
+            "signals_from": {
+              "enum": [
+                "on_the_way",
+                "notable",
+                "detour",
+                "valuable",
+                "wanted",
+                "top"
+              ]
+            }
+          }
         }
       },
       "signal": {
         "levels": {
           "hidden": {
-            "label": "Hidden"
+            "label": "Hidden",
+            "font": 0
           },
           "quiet": {
-            "label": "Barely shown"
+            "label": "Barely shown",
+            "font": 26
           },
           "on_the_way": {
-            "label": "Pick up if on the way"
+            "label": "Pick up if on the way",
+            "font": 34,
+            "signal": {
+              "sound": 4,
+              "volume": 160,
+              "size": 2
+            }
+          },
+          "notable": {
+            "label": "Worth a look",
+            "font": 38,
+            "shade": 0.5,
+            "signal": {
+              "sound": 4,
+              "volume": 180,
+              "size": 2
+            }
           },
           "detour": {
-            "label": "Go out of the way"
+            "label": "Go out of the way",
+            "font": 42,
+            "shade": 0.25,
+            "signal": {
+              "sound": 3,
+              "volume": 200,
+              "size": 1
+            }
+          },
+          "valuable": {
+            "label": "Valuable: go out of the way",
+            "font": 43,
+            "shade": 0,
+            "signal": {
+              "sound": 2,
+              "volume": 220,
+              "size": 1
+            }
           },
           "wanted": {
-            "label": "Go out of the way for a wanted item"
+            "label": "Go out of the way for a wanted item",
+            "font": 44,
+            "shade": 0,
+            "signal": {
+              "sound": 5,
+              "volume": 240,
+              "size": 0
+            }
           },
           "top": {
-            "label": "Top"
+            "label": "Top",
+            "font": 45,
+            "signal": {
+              "sound": 6,
+              "volume": 300,
+              "size": 0
+            }
           }
+        },
+        "names": {
+          "hidden": "Hidden",
+          "quiet": "Quiet",
+          "on_the_way": "On the way (E)",
+          "notable": "Notable (D)",
+          "detour": "Detour (C)",
+          "valuable": "Valuable (B)",
+          "wanted": "Wanted (A)",
+          "top": "Top (S)"
         }
       },
       "defaults": {}

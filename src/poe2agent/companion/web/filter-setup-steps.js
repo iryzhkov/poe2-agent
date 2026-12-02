@@ -36,6 +36,11 @@ function mappingHideLabel(info, level) {
   return (info.hideLevels ?? []).find(row => row.value === level)?.label ?? "Below " + level.replaceAll("_", " ");
 }
 
+// The same words inside a sentence; only the first letter changes, so "Detour (C)" keeps its capitals.
+function mappingHideWords(info, level) {
+  return mappingHideLabel(info, level).replace(/^./, letter => letter.toLowerCase());
+}
+
 function mappingChoiceSelect(choices, selected, attributes) {
   return `<select ${attributes}>${(choices ?? []).map(row =>
     `<option value="${esc(row.value)}"${row.value === selected ? " selected" : ""}>${esc(row.label)}</option>`).join("")}</select>`;
@@ -722,7 +727,7 @@ function mappingSwitch(label, on, path, fallback = true) {
 function mappingLevelSelect(wizard, path, label, fallback) {
   const value = mappingValue(wizard, path, fallback);
   return `<label class="fm-level-field">${esc(label)}<select data-mapping-set="${esc(JSON.stringify(path))}">${mappingLevels.map(level =>
-    `<option value="${level}"${level === value ? " selected" : ""}>${esc(wizard.metadata.signal?.levels?.[level]?.label ?? filterLabel(level))}</option>`).join("")}
+    `<option value="${level}"${level === value ? " selected" : ""}>${esc(mappingLevelLabel(wizard, level))}</option>`).join("")}
     </select></label>`;
 }
 
@@ -744,7 +749,7 @@ function mappingList(items, empty = "None") {
 }
 
 function mappingLevelLabel(wizard, level) {
-  return wizard.metadata.signal?.levels?.[level]?.label ?? filterLabel(level);
+  return wizard.metadata.signal?.names?.[level] ?? filterLabel(level);
 }
 
 function mappingCategorySummaries(wizard) {
@@ -757,7 +762,7 @@ function mappingCategorySummaries(wizard) {
   const sizes = value(["relics", "hide_non_unique_sizes"], []);
   const rows = mappingSetupBands(wizard.draft.document.mapping, mappingSetupMax(wizard));
   const floors = rows.map(band => mappingSetupTierLabel(band.from, band.to) + " " +
-    mappingHideLabel(wizard.info, mappingSetupSettings(wizard.draft.document, band).hide_below).toLowerCase());
+    mappingHideWords(wizard.info, mappingSetupSettings(wizard.draft.document, band).hide_below));
   const spell = wizard.draft.document.mapping.spell_levels ?? 0;
   const magic = tiers("magic"), rare = tiers("rare");
   return {
@@ -1058,6 +1063,7 @@ function setupMappingReview(wizard) {
     return mappingLevels.includes(value) ? mappingLevelLabel(wizard, value) : String(value);
   };
   for (const [label, path, fallback] of [
+    ["Sound, beam and minimap icon from", ["signals_from"], "wanted"],
     ["Magic unidentified tiers", ["mapping", "magic_tiers"], []], ["Magic tier highlight", ["mapping", "magic_level"], "detour"],
     ["Rare unidentified tiers", ["mapping", "rare_tiers"], []], ["Rare tier highlight", ["mapping", "rare_level"], "detour"],
     ["Relic rarities", ["relics", "rarities"], []], ["Hidden non-unique relic sizes", ["relics", "hide_non_unique_sizes"], []],
@@ -1066,7 +1072,7 @@ function setupMappingReview(wizard) {
     ["Crafting base item level", ["crafting_bases", "min_item_level"], 82],
     ...mappingAlwaysShow.map(([key, name]) => [name + " always visible", ["mapping", "always_show", key], true]),
     ...Object.keys(current.jewellery?.bases ?? {}).map(name => [name, ["jewellery", "bases", name], "wanted"]),
-    ...["on_the_way", "detour", "wanted"].map(level => ["Modifiers for " + mappingLevelLabel(wizard, level).toLowerCase(),
+    ...["on_the_way", "detour", "wanted"].map(level => ["Modifiers for " + mappingLevelLabel(wizard, level),
       ["jewellery", "counts", level], { on_the_way: 1, detour: 2, wanted: 3 }[level]]),
   ]) {
     add(label, shown(previous, path, fallback), shown(current, path, fallback));
@@ -1098,7 +1104,7 @@ function setupMappingReview(wizard) {
     const collectables = { ...current.mapping.collectables, ...band.overrides.collectables };
     const spell = band.overrides.spell_levels ?? current.mapping.spell_levels;
     details.push(`<section class="fm-mapping-band fm-mapping-review"><h5>${label}</h5>
-      ${tile("currency", "Hidden: " + floorLabel(hide).toLowerCase())}
+      ${tile("currency", "Hidden: " + mappingHideWords(wizard.info, hide))}
       ${tile("waystones", mappingWaystoneLabel(waystones))}
       ${tile("maps", collectables.atlas === false ? "Tablets and waystones stay quiet" : "Tablets and waystones")}
       ${spell ? tile("spell", "+" + spell + " spell skill levels") : ""}

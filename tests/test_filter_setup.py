@@ -529,7 +529,11 @@ def test_setup_offers_level_choices_instead_of_prices(desk):
     assert "prices" not in options
     assert [row["value"] for row in options["signalLevels"]] == list(loot_policy_styles.SIGNAL_LEVELS)
     assert [row["value"] for row in options["hideLevels"]] == list(loot_policy.SHOW_LEVELS)
-    assert options["hideLevels"][0]["label"] == "Nothing extra"
+    assert [row["label"] for row in options["signalLevels"]] == [
+        "On the way (E)", "Notable (D)", "Detour (C)", "Valuable (B)", "Wanted (A)", "Top (S)"]
+    assert [row["label"] for row in options["hideLevels"]] == [
+        "Nothing extra", "Below On the way (E)", "Below Notable (D)", "Below Detour (C)", "Below Valuable (B)",
+        "Below Wanted (A)", "Below Top (S)"]
     assert options["shared"]["signals_from"] == "wanted"
     assert client.get(API + "setup/mapping/prices").status_code in (404, 405)
 

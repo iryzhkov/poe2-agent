@@ -79,10 +79,10 @@ class BuildPrefill:
 
 def level_choices():
     """The levels the setup offers for signals_from and for each waystone band's hide_below."""
-    labels = {level: loot_policy.styles.LEVELS[level]["label"] for level in loot_policy.SHOW_LEVELS}
-    return {"signalLevels": [{"value": level, "label": labels[level]} for level in loot_policy.styles.SIGNAL_LEVELS],
+    name = loot_policy.styles.level_name
+    return {"signalLevels": [{"value": level, "label": name(level)} for level in loot_policy.styles.SIGNAL_LEVELS],
             "hideLevels": [{"value": level, "label": "Nothing extra" if level == loot_policy.NO_EXTRA_HIDING
-                            else f"Below {labels[level]}"} for level in loot_policy.SHOW_LEVELS]}
+                            else f"Below {name(level)}"} for level in loot_policy.SHOW_LEVELS]}
 
 
 def setup_options(desk, flow, active, prefill):

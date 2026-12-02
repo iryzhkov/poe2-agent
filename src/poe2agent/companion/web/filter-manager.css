@@ -330,6 +330,13 @@
   }
   .fm-band-suggestion { justify-self: start; }
 }
+/* Side by side, the selects of a phone are too narrow for "Below On the way (E)". */
+@media (max-width: 480px) {
+  .fm-mapping-band {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "title" "currency" "waystones" "suggestion";
+  }
+}
 .fm-stack .fm-mapping-band [data-setup="mapping-suggestion"] { border-color: var(--way); color: var(--way); }
 .fm-stack .fm-mapping-band :is(button, input, select) { font-size: 13px; padding: 3px 6px; min-height: 32px; }
 @media (pointer: coarse) {
