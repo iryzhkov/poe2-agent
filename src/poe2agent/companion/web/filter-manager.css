@@ -270,7 +270,8 @@
 .fm-filter-status div { display: flex; flex-wrap: wrap; gap: 2px 10px; justify-content: space-between; }
 .fm-filter-status dt { color: var(--dim); }
 .fm-filter-status dd { margin: 0; font-weight: 600; }
-.fm-stack p.fm-reload { color: var(--here); }
+.fm-stack p.fm-reload, .fm-stack .fm-profiles p.warn, .fm-stack .fm-surface > p.warn { color: var(--here); }
+.fm-base p { margin: 0; overflow-wrap: anywhere; }
 .fm-reload .desk-icon { margin-inline-end: 5px; }
 @media (min-width: 740px) {
   .fm-quick-setup { grid-template-columns: minmax(23.5rem, 1fr) minmax(0, 1fr); gap: 8px; }

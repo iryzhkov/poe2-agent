@@ -81,6 +81,25 @@ def _today() -> str:
     return datetime.now(timezone.utc).date().isoformat()
 
 
+def league_age() -> dict[str, Any] | None:
+    """{league, day} of the current league from cached data only, or None without a reliable start:
+    the known launch date, or the day the official league list first had it.
+
+    The archive's first day is no start: it only says when price tracking began.
+    """
+    from .trade_client import TradeClient
+
+    try:
+        league = economy.default_league(cache_only=True)
+        start = KNOWN_STARTS.get(league) or TradeClient().league_start(league)
+    except (RuntimeError, OSError, ValueError, KeyError, TypeError):
+        return None
+    if start is None:
+        return None
+    day = (date.fromisoformat(_today()) - date.fromisoformat(start)).days
+    return {"league": league, "day": day} if day >= 0 else None
+
+
 def new_archive(league: str, start: str | None = None) -> dict[str, Any]:
     return {
         "format": FORMAT,

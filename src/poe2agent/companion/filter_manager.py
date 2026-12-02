@@ -8,11 +8,9 @@ import re
 import time
 from threading import Lock
 from collections import OrderedDict
-from contextlib import contextmanager, suppress
+from contextlib import suppress
 from datetime import datetime, timezone
 from functools import cached_property
-from pathlib import Path
-from tempfile import NamedTemporaryFile
 from uuid import uuid4
 
 from starlette.exceptions import HTTPException
@@ -20,7 +18,9 @@ from starlette.responses import JSONResponse
 from starlette.routing import Route
 
 from .. import loot_policy, loot_policy_schema, loot_policy_styles, paths
-from ..filter_store import FilterStore, Milestones, PlanCompiler, PlanStore, _check_name, _name_stem, game_items, new_plan
+from ..filter_base import BaseChanged, BaseUpdater
+from ..filter_store import (FilterStore, Milestones, PlanCompiler, PlanStore, _check_name, _file_hash, _name_stem,
+                            _recover_files, _replace, game_items, new_plan)
 from ..filters import FilterError
 from ..gamedata import REPOE_FILES
 from ..library import MAX_WAYSTONE_TIER
@@ -77,47 +77,6 @@ class StaleSetupBase(HTTPException):
         super().__init__(409, detail)
 
 
-def _replace(path, data):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with NamedTemporaryFile(dir=path.parent, delete=False) as file:
-        temporary = Path(file.name)
-        try:
-            file.write(data)
-            file.close()
-            os.replace(temporary, path)
-        finally:
-            temporary.unlink(missing_ok=True)
-
-
-@contextmanager
-def _recover_files(paths, backup_dirs=()):
-    """Restore the settings, output and backups if a later write fails."""
-    if any(folder.is_symlink() for folder in backup_dirs):
-        raise FilterError("A managed backup directory is a symbolic link.")
-    original_dirs = {folder: set(folder.glob("*")) for folder in backup_dirs}
-    tracked = set(paths) | {folder / "index.json" for folder in backup_dirs}
-    originals = {}
-    for path in tracked:
-        if path.is_symlink():
-            raise FilterError("A managed file is a symbolic link.")
-        if path.exists():
-            stat = path.stat()
-            originals[path] = (path.read_bytes(), stat.st_atime_ns, stat.st_mtime_ns)
-    try:
-        yield
-    except Exception:
-        created = set().union(*(set(folder.glob("*")) - files for folder, files in original_dirs.items()))
-        for path in tracked | created:
-            if path not in originals:
-                path.unlink(missing_ok=True)
-            else:
-                data, atime, mtime = originals[path]
-                if not path.exists() or path.read_bytes() != data or path.stat().st_mtime_ns != mtime:
-                    _replace(path, data)
-                    os.utime(path, ns=(atime, mtime))
-        raise
-
-
 class FieldError(FilterError):
     def __init__(self, issues):
         super().__init__("Check the highlighted settings.")
@@ -159,13 +118,6 @@ def _validate_milestones(document, milestones, path=()):
                     raise FieldError([{"path": list(field), "message": str(exc)}]) from exc
             else:
                 _validate_milestones(value, milestones, field)
-
-
-def _file_hash(path):
-    try:
-        return hashlib.sha256(path.read_bytes()).hexdigest()
-    except FileNotFoundError:
-        return None
 
 
 def _compile_dependencies():
@@ -747,10 +699,14 @@ def manager_routes(companion, write, read_body):
                     names = {p["name"] for p in desk.plans.all() if "policy" in p}
                     profiles = [p for p in desk.stage.plan_summaries(selection) if p["name"] in names]
                     for profile in profiles:
+                        profile["load"] = desk.stage.load_status(profile["output"], selection)
                         if profile["selected"]:
                             profile["staleReason"] = desk.stage.stale_reason(profile["name"], profile["compiledAt"], profile["output"])
-                    response = {"active": active["name"] if active else None, "profiles": profiles}
+                    response = {"active": active["name"] if active else None, "profiles": profiles,
+                                "onlineError": desk.stage.online_error(companion.tracker.last_filter)}
                     return JSONResponse(response)
+                if action == "base":
+                    return JSONResponse(await asyncio.to_thread(lambda: BaseUpdater().status()))
                 if action == "filters":
                     return JSONResponse(desk.local_filters(loaded()))
                 if action == "options":
@@ -770,9 +726,24 @@ def manager_routes(companion, write, read_body):
                 return JSONResponse({"document": plan["policy"] if plan else desk.plans.shared_policy(),
                                      "baseFilter": plan.get("base") if plan else None})
 
-            if action not in ("preview", "keep-preview"):
+            if action not in ("preview", "keep-preview", "base-preview"):
                 auth.check(request)
             body = await read_body(request)
+            if action.startswith("base-"):
+                base, source, token = (body.get(key) for key in ("base", "source", "token"))
+                if any(value is not None and not isinstance(value, str) for value in (base, source, token)):
+                    raise FilterError("base, source and token must be text.")
+
+                def change_base():
+                    updater = BaseUpdater(desk.stage.ladder())
+                    if action == "base-preview":
+                        return updater.preview(base, source)
+                    change = updater.prepare_undo(base) if action == "base-undo" else updater.prepare_update(token or "", base, source)
+                    with companion.previews.lock:
+                        return updater.commit(change)
+
+                result = await asyncio.to_thread(change_base)
+                return JSONResponse(result) if action == "base-preview" else write(lambda: result)
             if action == "keep-preview":
                 document = body.get("document")
                 _validate("shared", document)
@@ -854,7 +825,7 @@ def manager_routes(companion, write, read_body):
         except FieldError as exc:
             return JSONResponse({"error": str(exc), "fields": exc.issues}, status_code=422)
         except (FilterError, CompileError) as exc:
-            return JSONResponse({"error": str(exc)}, status_code=422)
+            return JSONResponse({"error": str(exc)}, status_code=409 if isinstance(exc, BaseChanged) else 422)
         except FileNotFoundError as exc:
             return JSONResponse({"error": str(exc)}, status_code=404)
         except OSError:
@@ -878,6 +849,10 @@ def manager_routes(companion, write, read_body):
         route("/profiles/{name:str}/rename", "rename", ["POST"]),
         route("/filters", "filters", ["GET"]),
         route("/filters/{name:str}", "filter", ["DELETE"]),
+        route("/base", "base", ["GET"]),
+        route("/base/preview", "base-preview", ["POST"]),
+        route("/base/update", "base-update", ["POST"]),
+        route("/base/undo", "base-undo", ["POST"]),
         route("/shared", "shared", ["GET"]),
         route("/options", "options", ["GET"]),
         route("/preview", "preview", ["POST", "DELETE"]),

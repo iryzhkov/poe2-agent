@@ -62,7 +62,7 @@ def test_schema_profiles_and_pin(desk, monkeypatch, tmp_path):
     assert "keep_search" in shared_mapping and "keep_search" not in profile_mapping
     assert "keep_search" not in shared_mapping["bands"]["items"]["properties"]["overrides"]["properties"]
     assert client.get(API + "shared").status_code == 200
-    assert client.get(API + "profiles").json() == {"active": None, "profiles": []}
+    assert client.get(API + "profiles").json() == {"active": None, "profiles": [], "onlineError": None}
     for endpoint in ("profiles", "apply", "undo", "profiles/Caster/wanted"):
         assert post(client, endpoint, {}, {}).status_code == 401
         assert post(client, endpoint, {}, {"X-Edit-Pin": "42"}).status_code == 401

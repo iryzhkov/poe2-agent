@@ -46,6 +46,7 @@
     "flow": "mapping",
     "step": 0,
     "info": {
+      "leagueAge": {"league": "Runes of Aldur", "day": 186},
       "profile": "Early mapping",
       "policy": {
         "overrides": {

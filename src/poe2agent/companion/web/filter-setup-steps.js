@@ -603,6 +603,8 @@ function setupMappingMarkup(wizard, editor) {
     return `<div class="fm-switch-row">${deskIcon("currency")}<span><strong>${esc(filterLabel("early_league"))}</strong>
         ${esc(filterHelp.early_league)}</span>${mappingSwitch(filterLabel("early_league"),
           mappingValue(wizard, ["early_league"], true) !== false, ["early_league"])}</div>
+      ${info.leagueAge ? `<p class="fm-help">${esc(info.leagueAge.league)}: day ${esc(info.leagueAge.day)}.
+        Early pricing has lasted about two to three weeks.</p>` : ""}
       <p class="fm-help">Drops take the level of their tier in the base filter. In each band, drops below
       the chosen level are hidden; Uniques, Runes, Soul Cores and other always-shown types never are.</p>
       <label>Sound, beam and minimap icon from

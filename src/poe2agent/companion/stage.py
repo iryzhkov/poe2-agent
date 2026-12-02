@@ -25,8 +25,9 @@ from ..library import AreaLadder
 logger = logging.getLogger(__name__)
 
 
-def selected_filter() -> str | None:
-    """The filter the game last loaded successfully, from its settings file.
+def selected_filter(key: str = "item_filter_loaded_successfully") -> str | None:
+    """The filter the game last loaded successfully, from its settings file. The key item_filter
+    is the one chosen in the options, which the game may have refused.
 
     The log only reports reloads of online filters, so the settings file is the reliable source
     for a local filter selected in the options.
@@ -36,8 +37,8 @@ def selected_filter() -> str | None:
         text = config.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return None
-    match = re.search(r"^item_filter_loaded_successfully=(.+)$", text, re.MULTILINE)
-    return match.group(1).strip() if match else None
+    match = re.search(rf"^{key}=(.+)$", text, re.MULTILINE)
+    return match.group(1).strip() or None if match else None
 
 
 def _mtime(path: Path) -> float | None:
@@ -146,6 +147,38 @@ class FilterStage:
         loaded_at = loaded["time"] if selected and loaded else None
         reload = compiled is not None and loaded_at is not None and compiled > loaded_at + RELOAD_SLACK_SECONDS
         return compiled, loaded_at, selected, reload
+
+    def load_status(self, output: str, loaded: dict[str, Any] | None) -> dict[str, Any] | None:
+        """Whether the game loaded a plan's compiled filter, as far as its files show.
+
+        state is "loaded" when the settings file was written after the compile and names the filter
+        as loaded, "not-loaded" when the filter is chosen there but another one, or none, is named
+        as loaded (lastLoaded), and "unknown" otherwise: the game does not write that file on every
+        reload, and a local filter leaves no line in the log. None before the first compile.
+        """
+        compiled, _, selected, reload = self._output_status(output, loaded)
+        if compiled is None:
+            return None
+        chosen, written = None, None
+        if self.use_settings:
+            chosen = selected_filter("item_filter")
+            written = _mtime(paths.filter_dir() / "poe2_production_Config.ini")
+        if loaded is None or loaded.get("source") != "log":
+            if selected and written is not None and written >= compiled:
+                return {"state": "loaded", "time": written}
+            if not selected and chosen and chosen.removesuffix(".filter").lower() == output.lower():
+                return {"state": "not-loaded", "lastLoaded": loaded["filter"].removesuffix(".filter") if loaded else None}
+        return {"state": "unknown", "selected": selected, "needsReload": reload}
+
+    def online_error(self, last_filter: dict[str, Any] | None) -> dict[str, Any] | None:
+        """Why the game refused an online filter, unless a local filter was chosen since."""
+        if not last_filter or last_filter.get("ok") is not False:
+            return None
+        if self.use_settings and (selected_filter("item_filter") or "").lower().endswith(".filter"):
+            written = _mtime(paths.filter_dir() / "poe2_production_Config.ini")
+            if written and written > last_filter.get("time", 0):
+                return None
+        return last_filter
 
     def warning(self, loaded: dict[str, Any] | None) -> dict[str, Any] | None:
         """A warning when the loaded filter is not the output of any filter plan (unplanned), or

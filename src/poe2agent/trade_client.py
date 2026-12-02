@@ -221,6 +221,22 @@ def _wait_until(state: dict, endpoint: str, now: float) -> float:
     return ready
 
 
+# A league that a check finds new started that day only if the previous check was this recent.
+LEAGUE_CHECK_GAP = 2 * 86400
+
+
+def _league_starts(previous, data, now: float) -> dict[str, str | None]:
+    """The UTC day each listed league was first seen, or None when that says nothing about its start."""
+    if not previous:
+        return {}
+    known = dict.fromkeys((row["id"] for row in previous["data"].get("result", [])), None)
+    starts = {**known, **previous.get("starts", {})}
+    recent = known and 0 <= now - previous["at"] <= LEAGUE_CHECK_GAP
+    for row in data.get("result", []):
+        starts.setdefault(row["id"], time.strftime("%Y-%m-%d", time.gmtime(now)) if recent else None)
+    return starts
+
+
 def _is_online(value):
     # The trade site includes AFK sellers in its online search.
     return value is True or isinstance(value, dict)
@@ -254,11 +270,14 @@ class TradeClient:
         # All production clients in this process share the same clock reference.
         self._clock_anchor = CLOCK_ANCHOR if clock is None and monotonic is None else (self.clock(), self.monotonic())
 
+    def _cache(self, route: str, payload: bytes | None = None) -> Path:
+        key = hashlib.sha256(route.encode() + b"\0" + (payload or b"")).hexdigest()
+        return self.directory / "responses" / f"{key}.json"
+
     def request(self, endpoint: str, route: str, body=None, *, ttl: float | None = None,
                 cache_only: bool = False):
         payload = None if body is None else json.dumps(body, sort_keys=True).encode()
-        key = hashlib.sha256(route.encode() + b"\0" + (payload or b"")).hexdigest()
-        cache = self.directory / "responses" / f"{key}.json"
+        cache = self._cache(route, payload)
         state_path = self.directory / "limits.json"
         max_age = self.ttl if ttl is None else ttl
         if cache_only:
@@ -323,7 +342,8 @@ class TradeClient:
             raise TradeError(f"Official trade {endpoint} failed: {exc}") from exc
         if endpoint == "fetch":
             data = {"result": [_cache_listing(row) for row in data.get("result", [])]}
-        write_json(cache, {"at": observed, "data": data})
+        starts = {"starts": _league_starts(read_json(cache, None), data, observed)} if endpoint == "leagues" else {}
+        write_json(cache, {"at": observed, "data": data, **starts})
         return self._response_data(endpoint, data, observed)
 
     @staticmethod
@@ -336,6 +356,10 @@ class TradeClient:
 
     def leagues(self, ttl: float = TTL, *, cache_only: bool = False):
         return self.request("leagues", "/data/leagues", ttl=ttl, cache_only=cache_only)
+
+    def league_start(self, league: str) -> str | None:
+        """The UTC day the cached league list first had this league, when that is its start."""
+        return (read_json(self._cache("/data/leagues"), None) or {}).get("starts", {}).get(league)
 
     def stats(self):
         return self.request("stats", "/data/stats")

@@ -14,10 +14,10 @@
 #                        the name starts with, ends with, contains, ends with the word, or is
 #                        one of these; any one of these keys matching is enough
 #
-# How to follow a NeverSink update: compile a plan and read the compile report. It lists the
-# NeverSink types and tiers this file does not map and NeverSink's unknown items (tier restex).
-# Map a new type or tier under neversink below, or list a type under neversink.keep to leave it
-# to NeverSink.
+# How to follow a NeverSink update: run `poe2 filter base preview`, or compile a plan and read the
+# compile report. Both list the NeverSink types and tiers this file does not map, and the compile
+# report also NeverSink's unknown items (tier restex). Map a new type or tier under neversink below,
+# or list a type under neversink.keep to leave it to NeverSink.
 #
 # How to give one item a fixed level: add it under items with a level (or hidden). It wins over
 # NeverSink's tier everywhere; the account settings can override it again.

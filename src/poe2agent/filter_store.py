@@ -24,6 +24,7 @@ import hashlib
 import json
 import os
 import re
+from contextlib import contextmanager
 from functools import cached_property, lru_cache
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -260,6 +261,59 @@ def base_fields(base: dict[str, Any]) -> dict[str, Any]:
 # Filter store ------------------------------------------------------------------------------
 
 
+def _replace(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with NamedTemporaryFile(dir=path.parent, delete=False) as file:
+        temporary = Path(file.name)
+        try:
+            file.write(data)
+            file.close()
+            os.replace(temporary, path)
+        finally:
+            temporary.unlink(missing_ok=True)
+
+
+def _file_hash(path):
+    try:
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+    except FileNotFoundError:
+        return None
+
+
+@contextmanager
+def _recover_files(paths, backup_dirs=()):
+    """Restore the settings, output and backups if a later write fails."""
+    if any(folder.is_symlink() for folder in backup_dirs):
+        raise FilterError("A managed backup directory is a symbolic link.")
+    original_dirs = {folder: set(folder.glob("*")) for folder in backup_dirs}
+    tracked = set(paths) | {folder / "index.json" for folder in backup_dirs}
+    originals = {}
+    for path in tracked:
+        if path.is_symlink():
+            raise FilterError("A managed file is a symbolic link.")
+        if path.exists():
+            stat = path.stat()
+            originals[path] = (path.read_bytes(), stat.st_atime_ns, stat.st_mtime_ns)
+    try:
+        yield
+    except Exception:
+        created = set().union(*(set(folder.glob("*")) - files for folder, files in original_dirs.items()))
+        for path in tracked | created:
+            if path not in originals:
+                path.unlink(missing_ok=True)
+            else:
+                data, atime, mtime = originals[path]
+                if not path.exists() or path.read_bytes() != data or path.stat().st_mtime_ns != mtime:
+                    _replace(path, data)
+                    os.utime(path, ns=(atime, mtime))
+        raise
+
+
+def _without_online_header(text: str) -> str:
+    """The text without the lines that describe a website subscription, not the filter in it."""
+    return re.sub(r"\A(#Online Item Filter\n)?(#\w+:[^\n]*\n)+", "", text)
+
+
 class FilterStore:
     def __init__(self, directory: Path | None = None, game: GameItems | None = None,
                  *, defer_pruning: bool = False) -> None:
@@ -428,8 +482,7 @@ class FilterStore:
         info = Filter.parse(text).header_info()
         label = f"online filter {info.get('name', source_path.name)}" if kind == "online" else source_path.stem
         if kind == "online":
-            # The online header describes the subscription, not this copy.
-            text = re.sub(r"\A(#Online Item Filter\n)?(#\w+:[^\n]*\n)+", "", text)
+            text = _without_online_header(text)
         version = info.get("version") or info.get("filterVersion")
         header = f"# Forked by poe2-agent from {label} on {_now()[:10]}" + (f" (version {version})" if version else "")
         result = self.write(target.stem, f"{header}\n{text}", f"fork from {label}")
@@ -1662,7 +1715,7 @@ class PlanCompiler:
                 base_path, kind = self.store.resolve(base_name)
                 base_text = base_path.read_text(encoding="utf-8", errors="replace")
                 if kind == "online":
-                    base_text = re.sub(r"\A(#Online Item Filter\n)?(#\w+:[^\n]*\n)+", "", base_text)
+                    base_text = _without_online_header(base_text)
                 bases[base_name] = Filter.parse(base_text), kind
             base, kind = bases[base_name]
             info = base.header_info()
@@ -1729,6 +1782,26 @@ class PlanCompiler:
             lines.append(line)
         return dataclasses.replace(block, lines=lines)
 
+    def _refused_names(self, compiled: Filter) -> list[str]:
+        """Item classes and exact base types our own rules add that neither the game data nor the base
+        filter has. The game refuses such a filter and gives no reason for a local one, so they stop
+        the write. Names of the base filter stay warnings: the game accepts what NeverSink ships."""
+        if not self.store.game.complete:
+            return []
+        known = {"BaseType": {name.lower() for name in self.store.game.any_base_names},
+                 "Class": {name.lower() for name in self.store.game.class_names}}
+
+        def names(filter_: Filter) -> dict[tuple[str, str], tuple[str, str | None]]:
+            return {(line.keyword, value.lower()): (value, line.op) for block in filter_.blocks for line in block.lines
+                    if line.keyword == "Class" or (line.keyword == "BaseType" and line.op == "==") for value in line.values}
+
+        added = names(compiled)
+        for key in names(self._validation_base):
+            added.pop(key, None)
+        return [f"{keyword} {value!r} is neither in the game data nor in the base filter; the game would refuse the filter."
+                for (keyword, lowered), (value, op) in added.items()
+                if not (lowered in known[keyword] or (op != "==" and any(lowered in name for name in known[keyword])))]
+
     def compile(self, plan: dict[str, Any], write: bool = True) -> dict[str, Any]:
         return self.compile_built(plan, self.build(plan, write=write), write=write)
 
@@ -1739,8 +1812,8 @@ class PlanCompiler:
         output = plan.get("output") or plan["name"]
         text = compiled.render() if text is None else text
         parsed = Filter.parse(text)
-        # Unknown keywords count as errors unless the base filter already had them.
-        problems = write_check(self._validation_base, parsed, self.store.problems(parsed))
+        # Unknown keywords and names count as errors unless the base filter already had them.
+        problems = [*write_check(self._validation_base, parsed, self.store.problems(parsed)), *self._refused_names(parsed)]
         report: dict[str, Any] = {
             "plan": plan["name"],
             "output": output,

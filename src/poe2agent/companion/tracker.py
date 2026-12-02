@@ -798,7 +798,7 @@ class Tracker:
         return {node for node, allocated in last.items() if allocated}
 
     def _on_filter(self, event: Event) -> bool:
-        self.last_filter = {"filter": event.data["filter"], "ok": event.data["ok"], "time": event.time}
+        self.last_filter = {**event.data, "time": event.time}
         self.set_meta("last_filter", json.dumps(self.last_filter))
         return True
 

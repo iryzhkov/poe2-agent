@@ -42,19 +42,41 @@
           "ruleCount": 12,
           "compiledAt": 1799999000,
           "selected": true,
-          "needsReload": false
+          "needsReload": false,
+          "load": {"state": "loaded", "time": 1799999060}
         },
         {
           "name": "Early mapping",
           "base": "Mapping base",
           "output": "Maps",
           "ruleCount": 6,
-          "compiledAt": null,
+          "compiledAt": 1799990000,
           "selected": false,
-          "needsReload": false
+          "needsReload": false,
+          "load": {"state": "not-loaded", "lastLoaded": "Campaign"}
         }
       ],
-      "active": "Campaign essentials"
+      "active": "Campaign essentials",
+      "onlineError": {"filter": "ExAmPlE1", "ok": false, "type": "Normal", "message": "No item classes found matching 'Example'"}
+    },
+    "base": {
+      "latest": "1.0.0",
+      "bases": [
+        {
+          "name": "Campaign base",
+          "version": "0.10.4a.2026.327.17",
+          "strictness": "3-STRICT",
+          "filterBlade": true,
+          "plans": ["Campaign essentials", "Early mapping"],
+          "updateAvailable": true,
+          "canUndo": true,
+          "sources": {
+            "official:3-STRICT": "Official 3-STRICT",
+            "official:6-UBER-PLUS-STRICT": "Official 6-UBER-PLUS-STRICT",
+            "filter:online:example": "Example subscription (subscription)"
+          }
+        }
+      ]
     },
     "filters": {
       "local": [

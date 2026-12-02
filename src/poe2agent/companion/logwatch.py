@@ -26,7 +26,9 @@ _LOADING = re.compile(r"^\[LOADING SCREEN\] \((.*)\) Duration = ([\d.]+) seconds
 _LEVEL = re.compile(r"^: (.+) \(([\w ]+)\) is now level (\d+)$")
 _SLAIN = re.compile(r"^: (.+) has been slain\.$")
 _PASSIVE = re.compile(r"^Successfully (allocated|unallocated) passive skill id: ([^,]+), name: (.+)$")
-_FILTER = re.compile(r"^\[Item Filter\] Finished reloading (?:online filter )?(.+?)\. Result: (\w+)")
+# "... Result: false. Hash: 1b46. Type: Normal. Message: why the game refused it"
+_FILTER = re.compile(r"^\[Item Filter\] Finished reloading (?:online filter )?(.+?)\. Result: (\w+)"
+                     r"(?:.*?\. Type: (.*?)\. Message: ?(.*))?")
 # The first line the game writes each time it starts; it has no "[INFO Client]" part.
 _OPENING = re.compile(r"^(\d{4})/(\d\d)/(\d\d) (\d\d):(\d\d):(\d\d) \*+ LOG FILE OPENING \*+\s*$")
 _SPEAKER = re.compile(r"^([A-Z][^:#@$&%\[\]]{1,60}?): (.+)$")
@@ -168,7 +170,9 @@ def parse_line(
     if found := _PASSIVE.match(body):
         return Event("passive", when, {"allocated": found.group(1) == "allocated", "id": found.group(2), "name": found.group(3)})
     if found := _FILTER.match(body):
-        return Event("filter", when, {"filter": found.group(1), "ok": found.group(2).lower() == "true"})
+        details = {"type": (found.group(3) or "").strip(), "message": (found.group(4) or "").strip()}
+        return Event("filter", when, {"filter": found.group(1), "ok": found.group(2).lower() == "true",
+                                      **{key: value for key, value in details.items() if value}})
     if found := _POINTS.match(body):
         kind = "weaponSet" if found.group(2) else "passives"
         return Event("reward", when, {"kind": kind, "amount": int(found.group(1)), "text": body[2:], "character": None})

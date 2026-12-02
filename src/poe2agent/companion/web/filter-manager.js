@@ -37,6 +37,13 @@ async function loadLocalFilters(desk) {
   catch (_) { /* The list is optional; the next refresh tries again. */ }
 }
 
+// Asks the server for NeverSink's latest release (at most every 12 hours), so nothing waits for it.
+async function loadBaseFilters(desk) {
+  try { desk.base = await filterRequest("base"); }
+  catch (_) { return; /* The card keeps what it last showed. */ }
+  if (filterDesk === desk && desk.view === "list" && !desk.dialog && !desk.busy) drawFilterDesk(desk);
+}
+
 async function refreshFilterDesk(desk, created = null) {
   if (!desk.list) return;
   const refresh = desk.refresh = (desk.refresh || 0) + 1;
@@ -98,15 +105,23 @@ async function mountFilterDesk(root) {
   } finally {
     desk.busy = false;
     drawFilterDesk(desk);
+    if (!fixture) void loadBaseFilters(desk);
   }
+}
+
+function filterLoadText(plan) {
+  if (plan.load?.state === "loaded") return " · Loaded in game";
+  if (plan.load?.state === "not-loaded") return " · Selected but not loaded";
+  return plan.needsReload ? " · Reload needed" : plan.selected ? " · Load not confirmed" : "";
 }
 
 function filterListMarkup(desk) {
   const rows = desk.list.profiles.map(plan => '<li><strong>' + esc(plan.name) + '</strong><span>' +
     (desk.list.active === plan.name || plan.selected ? "Active profile · " : "") +
     (desk.readyProfile === plan.name ? "Ready to select" : plan.compiledAt == null ? "Uncompiled" : "Compiled") +
-    (plan.needsReload ? " · Reload needed" : plan.selected ? " · Last loaded" : "") +
-    '</span>' + (plan.staleReason ? '<span class="warn">Filter stale · ' + esc(plan.staleReason) + '</span>' : "") +
+    filterLoadText(plan) + '</span>' +
+    (plan.load?.state === "not-loaded" ? '<p class="warn">The game names ' + esc(plan.load.lastLoaded || "no filter") +
+      " as its last loaded filter. Reload this one in Options → Game → Item Filter; if it stays this way, the game refused it.</p>" : "") + (plan.staleReason ? '<span class="warn">Filter stale · ' + esc(plan.staleReason) + '</span>' : "") +
     (plan.loadWarnings || []).map(message => '<p class="warn">' + esc(message) + "</p>").join("") +
     '<div class="fm-profile-actions"><div class="fm-controls">' + filterButton("edit", "Edit", plan.name) +
     filterButton("wanted", "Wanted list", plan.name) + filterButton("copy", "Copy", plan.name) +
@@ -115,7 +130,51 @@ function filterListMarkup(desk) {
   return '<div class="fm-controls">' + filterButton("new", "Advanced: preset profile") +
     filterButton("shared", "Shared settings") + "</div>" +
     (rows.length ? '<ul class="desk-list fm-profiles">' + rows.join("") + "</ul>" : "<p>No loot profiles yet.</p>") +
-    localFiltersMarkup(desk.filters);
+    baseFilterMarkup(desk) + localFiltersMarkup(desk.filters);
+}
+
+function baseFilterMarkup(desk) {
+  return (desk.base?.bases || []).map(base => {
+    const source = desk.baseSource?.[base.name] ?? "official:" + base.strictness;
+    return '<section class="fm-quick-section fm-base"><h4>Base filter</h4><p><strong>' + esc(base.name) + "</strong> · " +
+      esc([base.version || "Unknown version", base.strictness].filter(Boolean).join(" · ")) + "</p>" +
+      (base.updateAvailable ? '<p class="fm-reload">Update available: NeverSink ' + esc(desk.base.latest) + "</p>" :
+        desk.base.latest ? '<p class="fm-help">Latest NeverSink release: ' + esc(desk.base.latest) + "</p>" : "") +
+      '<p class="fm-help">Used by ' + esc(base.plans.join(", ")) + "</p>" +
+      '<label>New base from<select data-fm-base-source="' + esc(base.name) + '">' +
+      Object.entries(base.sources).map(([value, label]) => '<option value="' + esc(value) + '"' +
+        (value === source ? " selected" : "") + ">" + esc(label) + "</option>").join("") + "</select></label>" +
+      '<div class="fm-controls">' + filterButton("base-preview", "Preview base update", base.name, base.updateAvailable) +
+      (base.canUndo ? filterButton("base-undo", "Undo base update", base.name) : "") + "</div></section>";
+  }).join("");
+}
+
+function basePreviewList(title, rows) {
+  return rows.length ? '<details class="fm-group"><summary>' + esc(title) + " (" + rows.length + ")</summary><ul>" +
+    rows.map(row => "<li>" + esc(row) + "</li>").join("") + "</ul></details>" : "";
+}
+
+function basePreviewMarkup(desk) {
+  const preview = desk.basePreview;
+  const version = side => [side.version || "Unknown version", side.strictness].filter(Boolean).join(" · ");
+  const groups = { newlyHidden: "Newly hidden", newlyShown: "Newly shown", up: "Level up", down: "Level down" };
+  return '<dl class="fm-filter-status"><div><dt>Current</dt><dd>' + esc(version(preview.current)) +
+    "</dd></div><div><dt>New</dt><dd>" + esc(version(preview.new)) + "</dd></div></dl>" +
+    (preview.identical ? "<p>The new base has the same rules as the current one.</p>" : "") +
+    preview.errors.map(error => '<p class="fm-error">' + esc(error.plan + ": " + error.message) + "</p>").join("") +
+    preview.warnings.map(message => '<p class="warn">' + esc(message) + "</p>").join("") +
+    (preview.token ? '<div class="fm-controls">' + filterButton("base-apply", "Apply and compile", undefined, true) + "</div>" :
+      "<p>This base cannot be applied. Nothing was changed.</p>") +
+    preview.plans.filter(plan => plan.changes).map(plan => "<h4>" + esc(plan.plan) + "</h4>" +
+      '<p class="fm-preview-summary">' + Object.entries(groups).map(([key, label]) =>
+        esc(label + " " + plan.changes[key].count)).join(" · ") + "</p>" +
+      Object.entries(groups).map(([key, label]) => basePreviewList(label, plan.changes[key].items.map(row =>
+        row.item + ": " + row.from + " → " + row.to + (row.where ? " (" + row.where.join(", ") + ")" : "")))).join("")).join("") +
+    basePreviewList("New item names", preview.newItems) + basePreviewList("Removed item names", preview.removedItems) +
+    basePreviewList("Blocks shown, hidden or off differently", preview.blocks.map(row =>
+      row.block + ": " + row.current + " → " + row.new)) +
+    basePreviewList("NeverSink tiers without a level of ours", preview.unmapped) +
+    basePreviewList("Names the game data lacks", preview.unknownNames);
 }
 
 function localFiltersMarkup(filters) {
@@ -256,7 +315,7 @@ function drawFilterDesk(desk) {
     if (desk.root.dataset.fmView === desk.view && desk.view === "preview") desk.openBands = new Set(open);
     if (desk.root.dataset.fmView === desk.view && desk.view === "editor") desk.editorOpen = new Set(open);
   }
-  const headings = { editor: desk.profile ?? "Shared settings", history: "Policy history",
+  const headings = { editor: desk.profile ?? "Shared settings", history: "Policy history", base: "Preview base update",
     wanted: "Wanted items", preview: "Preview filter changes" };
   const stateStage = desk.stage = state?.filterStage;
   const warning = desk.warning = state?.filterWarning;
@@ -269,11 +328,14 @@ function drawFilterDesk(desk) {
       <div><dt>In game</dt><dd>${esc(status)}</dd></div>
       <div><dt>Next change</dt><dd>${esc(stateStage?.next?.where || "None scheduled")}</dd></div>
     </dl>${reload ? `<p class="fm-reload">${deskIcon("warning")}Reload the filter in the game's options.</p>` : ""}
+    ${desk.list.onlineError ? `<p class="fm-error">The game did not load the online filter ${esc(desk.list.onlineError.filter)}${
+      desk.list.onlineError.type ? ` (${esc(desk.list.onlineError.type)})` : ""}: ${esc(desk.list.onlineError.message || "no reason given")}</p>` : ""}
     ${stateStage?.active?.length ? `<details class="fm-group" data-fm-open="active-rules"${open.includes("active-rules") ? " open" : ""}>
       <summary>Active rules (${stateStage.active.length})</summary>
       <ul>${stateStage.active.map(rule => "<li>" + esc(rule) + "</li>").join("")}</ul></details>` : ""}`;
   const content = {
     list: filterListMarkup, editor: filterEditorMarkup, history: filterHistoryMarkup, wanted: filterWantedMarkup,
+    base: basePreviewMarkup,
     preview: desk => '<div class="fm-controls fm-preview-actions">' + filterPreviewSummary(desk.preview) +
       filterButton("apply", "Apply and compile", undefined, true) +
       "</div>" + filterPreviewMarkup(desk.preview, desk.metadata, desk.openBands),
@@ -392,6 +454,7 @@ function writeFilterChange(desk, operation, pin = filterSavedPin()) {
     desk.message = result.inGame || operation.message;
     try { [desk.list] = await Promise.all([filterRequest("profiles"), loadLocalFilters(desk)]); }
     catch (_) { /* The Desk refreshes the list periodically. */ }
+    void loadBaseFilters(desk);
   }).then(() => desk.root.querySelector('input[name="pin"]')?.focus());
 }
 
@@ -463,6 +526,10 @@ function filterEditorSchema(desk) {
 
 function filterDeskInput(desk, event) {
   if (event.target.matches("[data-fm-base]")) { desk.baseFilter = event.target.value; return; }
+  if (event.target.matches("[data-fm-base-source]")) {
+    desk.baseSource = { ...desk.baseSource, [event.target.dataset.fmBaseSource]: event.target.value };
+    return;
+  }
   const input = event.target;
   if (input.dataset.fmAddField && event.type === "change" && input.value) {
     const path = [...JSON.parse(input.dataset.fmAddField), input.value];
@@ -569,6 +636,18 @@ function filterDeskClick(desk, event) {
     case "confirm-delete-filter":
       return writeFilterChange(desk, { path: "filters/" + encodeURIComponent(desk.dialogValue), method: "DELETE",
         body: { confirm: true }, message: "Filter deleted. A backup is kept." });
+    case "base-preview": {
+      const source = [...desk.root.querySelectorAll("[data-fm-base-source]")].find(node => node.dataset.fmBaseSource === value)?.value;
+      return filterWork(desk, async () => {
+        desk.basePreview = await filterRequest("base/preview", { base: value, source }, "POST");
+        desk.view = "base";
+      });
+    }
+    case "base-apply": {
+      const { base, source, token } = desk.basePreview;
+      return writeFilterChange(desk, { path: "base/update", body: { base, source, token } });
+    }
+    case "base-undo": return writeFilterChange(desk, { path: "base/undo", body: { base: value } });
     case "edit": return openFilterEditor(desk, value);
     case "shared": return openFilterEditor(desk, null);
     case "wanted": return openFilterWanted(desk, value);

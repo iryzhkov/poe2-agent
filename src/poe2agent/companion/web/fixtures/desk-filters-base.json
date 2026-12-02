@@ -1,0 +1,44 @@
+{
+  "state": {
+    "mode": "items",
+    "now": 1800000000,
+    "game": {"running": false, "process": false, "offline": true, "lastLine": 1799999080,
+             "logPath": "/games/Path of Exile 2/logs/Client.txt"}
+  },
+  "runs": [],
+  "view": "desk",
+  "filterManager": {
+    "list": {"profiles": [], "active": null},
+    "basePreview": {
+      "base": "Campaign base",
+      "source": "official:3-STRICT",
+      "current": {"version": "0.10.4a.2026.327.17", "strictness": "3-STRICT", "filterBlade": true},
+      "new": {"version": "1.0.0", "strictness": "3-STRICT", "filterBlade": false},
+      "identical": false,
+      "errors": [],
+      "warnings": [
+        "The current base is a FilterBlade export. Choices made there are not in the official file and are lost; the changed blocks below show them. To keep them, use an updated FilterBlade filter as the source.",
+        "The installed game data looks older than the new base: it lacks 1 of its item names. Run `poe2 data update` first, so our own rules know them too."
+      ],
+      "plans": [
+        {
+          "plan": "Campaign essentials",
+          "output": "Campaign",
+          "changes": {
+            "newlyHidden": {"count": 1, "items": [{"item": "Unique Iron Ring", "from": "On the way (E)", "to": "Hidden", "where": ["T16"]}]},
+            "newlyShown": {"count": 1, "items": [{"item": "Iron Rune", "from": "Hidden", "to": "On the way (E)", "where": ["Campaign"]}]},
+            "up": {"count": 1, "items": [{"item": "Ancient Concentrated Liquid Suffering", "from": "Valuable (B)", "to": "Top (S)", "where": ["T1", "T11", "T16"]}]},
+            "down": {"count": 1, "items": [{"item": "Omen of Light", "from": "Wanted (A)", "to": "Detour (C)"}]}
+          }
+        }
+      ],
+      "newItems": ["Orb of 1.0"],
+      "removedItems": [],
+      "unmapped": ["brandnew x"],
+      "blocks": [{"block": "leveling->normalmagic->weapons onehandmaces", "current": "off", "new": "Show"}],
+      "unknownNames": ["Orb of 1.0"],
+      "token": "example"
+    },
+    "view": "base"
+  }
+}

@@ -8,7 +8,7 @@ from typing import Any
 from mcp.server.mcpserver import MCPServer
 
 from . import build_plan as planner
-from . import compare, economy, filter_store, mechanics, paths, plan_check as checks, tree_growth, versions
+from . import compare, economy, filter_base, filter_store, mechanics, paths, plan_check as checks, tree_growth, versions
 from . import search_goals, vendor
 from .gamedata import GameData
 from .library import ItemLibrary
@@ -942,6 +942,19 @@ def filter_history(name: str) -> list[dict[str, Any]]:
 def filter_undo(name: str) -> dict[str, Any]:
     """Restore a local filter to how it was before its most recent change (edit, compile, fork or delete)."""
     return _filters().undo(name)
+
+
+@mcp.tool()
+def filter_base_update(action: str = "status", base: str | None = None, source: str | None = None, token: str | None = None) -> dict[str, Any]:
+    """Update the local NeverSink base filter that filter plans are compiled on.
+
+    action: status (versions, the latest NeverSink release and the sources), preview (what a new base
+    changes under the user's settings; writes nothing), update (needs the preview's token with the same
+    base and source; show the user the preview first), or undo (the base from before the last update).
+    update and undo also compile every plan on that base, or change nothing. source is official:STRICTNESS
+    (default: the base's own strictness) or filter:NAME for an installed filter.
+    """
+    return filter_base.run(action, base, source, token)
 
 
 @mcp.tool()

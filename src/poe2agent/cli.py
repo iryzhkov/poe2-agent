@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 from typing import Any, Callable
 
-from . import build_plan, compare, economy, filter_store, install, paths, plan_check, tree_growth, vendor, versions
+from . import build_plan, compare, economy, filter_base, filter_store, install, paths, plan_check, tree_growth, vendor, versions
 from . import search_goals, settings
 from .bridge import BridgeError
 from .buildcode import BuildSourceError
@@ -182,6 +182,20 @@ def _add_filter_parser(sub: Any) -> None:
     simulate.add_argument("items", nargs="+", help='base name, JSON fields like {"itemClass":"Wands","rarity":"Rare"}, or @file with copied item text')
     simulate.add_argument("--area-level", type=int)
 
+    base = fsub.add_parser("base", help="update the NeverSink base filter that plans are compiled on")
+    bsub = base.add_subparsers(dest="base_command", required=True)
+    for name, help_text in (("status", "base filters, their version and the latest NeverSink release"),
+                            ("preview", "what a new base would change; writes nothing and prints the token for update"),
+                            ("update", "install the previewed base and compile its plans"),
+                            ("undo", "put the base from before the last update back and compile its plans")):
+        command = bsub.add_parser(name, help=help_text)
+        if name != "status":
+            command.add_argument("--base", help="base filter, when plans use several")
+        if name in ("preview", "update"):
+            command.add_argument("--source", help="official:STRICTNESS or filter:NAME, from status (default: official, same strictness)")
+        if name == "update":
+            command.add_argument("token", help="the token preview printed, for the same base and source")
+
     plan = fsub.add_parser("plan", help="staged filters that change with area level")
     psub = plan.add_subparsers(dest="plan_command", required=True)
     psub.add_parser("list")
@@ -248,8 +262,11 @@ def _add_filter_parser(sub: Any) -> None:
 
 
 def _run_filters(args: argparse.Namespace, session: Session) -> Any:
-    store = filter_store.FilterStore()
     sub = args.filter_command
+    if sub == "base":
+        return filter_base.run(args.base_command, getattr(args, "base", None), getattr(args, "source", None),
+                               getattr(args, "token", None))
+    store = filter_store.FilterStore()
     if sub == "list":
         result = store.list()
         result["plans"] = [plan["name"] for plan in filter_store.PlanStore().all()]

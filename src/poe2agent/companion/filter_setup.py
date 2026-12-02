@@ -4,7 +4,7 @@ import json
 import logging
 from threading import Lock
 
-from .. import loot_policy, mapping_mods, paths, vendor_targets
+from .. import economy_history, loot_policy, mapping_mods, paths, vendor_targets
 from ..library import WAYSTONE_TIER_OFFSET
 from ..search_goals import game_data
 from ..filter_store import Milestones, build_item_classes, defence_mix
@@ -134,6 +134,7 @@ def setup_options(desk, flow, active, prefill):
         )
     else:
         result["areaOffset"] = WAYSTONE_TIER_OFFSET
+        result["leagueAge"] = economy_history.league_age()
         result["modUnlocks"] = mapping_mods.mod_unlocks(game_data(desk.store.game.dir)) or None
         result["keep"] = [{"id": entry.id, "name": f"Waystone {entry.label}" if entry.waystone else entry.label,
                            "group": "Waystones" if entry.waystone else entry.group_label,

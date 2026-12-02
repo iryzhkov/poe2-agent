@@ -436,6 +436,64 @@ the game data only, and makes no price or network request. A rule saved with a `
 by an older version still loads, but compiling leaves it out with a warning. The
 `filters.watchdog` setting is no longer used and is kept only so older settings files load.
 
+Before a compiled filter is written it is checked as strictly as the game's rules are known: syntax,
+`Minimal` blocks, and item classes and exact base types that our own rules add but neither the game
+data nor the base filter has. An error stops the write and the previous compiled filter stays. Names
+that come from the base filter itself are only warnings.
+
+### Update the base filter
+
+NeverSink publishes a new filter around each league launch. `poe2 filter base`, the **Base filter**
+card in Desk's filter manager and the MCP tool `filter_base_update` replace the local base filter of
+your plans with it:
+
+```sh
+poe2 filter base status                 # version, latest release, sources
+poe2 filter base preview                # what would change; prints a token, writes nothing
+poe2 filter base update TOKEN           # install exactly what was previewed and compile the plans
+poe2 filter base undo                   # the old base again, byte for byte, with its plans compiled
+```
+
+`--source` chooses where the new base comes from. `official:3-STRICT` and the other strictness
+names are the files of NeverSink's latest release on
+[GitHub](https://github.com/NeverSinkDev/NeverSink-Filter-for-PoE2); the default is the strictness of
+the current base. `filter:NAME` is another installed filter, local or `filter:online:ID`, for a
+filter made with FilterBlade. `--base` is needed only when your plans use several local bases. Plans
+on an `online:` base have nothing to update here: the game updates the subscription, and compiling
+the plan picks it up.
+
+Versions are compared without FilterBlade's build date, so `0.10.4a.2026.327.17` counts as `0.10.4a`.
+The release is looked up when Desk's filters open or `status` runs, at most every 12 hours, and
+nothing is reported without a connection. A download that is too large, cut off, does not parse or has
+no NeverSink version and tier tags is refused.
+
+The preview compiles each plan on the old and the new base with your settings, and compares the level
+of every item either base names, its Unique for gear, and the best gear of each class and rarity, in
+the campaign (area level 30) and at waystone tiers 1, 11 and 16. It lists newly hidden, newly shown,
+raised and lowered drops; new and removed item names; NeverSink tiers `loot_types.yaml` does not map;
+and blocks one base shows, hides or has commented out and the other does not. The official file does
+not have choices made in FilterBlade, so check those blocks before you replace a FilterBlade export.
+Stack size, quality, item mods and other conditions are not varied. When the new base names items the
+game data lacks, run `poe2 data update` first.
+
+An update compiles every plan on the new base in memory first. If one has an error, nothing is
+written. If writing fails, every file is put back. The old base is kept as a backup under the
+poe2-agent home. Undo is offered until the base is changed again.
+
+### Did the game load it
+
+Desk shows one status for each compiled filter, from the game's `poe2_production_Config.ini`:
+
+- **Loaded in game**: the file was written after the compile and names the filter as the last one
+  loaded (`item_filter_loaded_successfully`).
+- **Selected but not loaded**: the filter is chosen (`item_filter`), but the last one loaded is
+  another, or none.
+- **Reload needed** or **Load not confirmed**: the file is older than the compile. The game does not
+  write it on every reload, so this does not mean that loading failed.
+
+The log reports online filters only. When the game refuses one, Desk shows its message. A local
+filter leaves no line in the log, so Desk cannot say why the game refused it.
+
 ### Loot profiles
 
 A filter plan with a `policy` is a reusable loot profile. The game selects it by its compiled
@@ -701,11 +759,18 @@ are raised by class where possible, so new items the game data does not know yet
 Every covered drop takes our style and the signals of its level, also where NeverSink's own look is
 already high enough. The game refuses a filter that names an unknown item, so names shipped in
 `loot_types.yaml` and in the default currency `always_show` list are only written when the
-installed game data has them; names in your own `always_show` list are written as typed.
+installed game data has them; names in your own `always_show` list are written as typed, and stop the
+compile when neither the game data nor the base filter has them.
 The account's hide lists and item levels come first, then `items` in `loot_types.yaml`, then the
 minimums, then NeverSink's tier. Gear, gems, Uniques, waystones, tablets, jewels and Gold never
 change. With the switch off, the compiled filter holds none of this. Without game data nothing
 is raised.
+
+The switch never changes by itself. Mapping setup shows the league's day next to it, such as
+"Runes of Aldur: day 186", when its start is known: from the launch dates in `economy_history.py`, or
+the day the official league list first had it, if the list was also checked at most two days before.
+Early pricing has lasted about two to three weeks: in Runes of Aldur a Divine Orb was worth 35 Exalted
+Orbs on day 0, 86 on day 7, 133 on day 14, 235 on day 21 and 388 on day 28.
 
 #### Jewellery and crafting details
 
