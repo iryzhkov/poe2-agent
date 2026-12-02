@@ -32,10 +32,11 @@ function setupChoice(wizard, key, label, choices, value, type = "choice") {
 
 // Labels for the hide_below and signals_from levels the setup offers (filter_setup.level_choices).
 function mappingHideLabel(info, level) {
-  return (info.hideLevels ?? []).find(row => row.value === (level ?? "quiet"))?.label ?? "Nothing extra";
+  if (!level || level === "quiet") return "Nothing extra";
+  return (info.hideLevels ?? []).find(row => row.value === level)?.label ?? "Below " + level.replaceAll("_", " ");
 }
 
-function mappingLevelSelect(choices, selected, attributes) {
+function mappingChoiceSelect(choices, selected, attributes) {
   return `<select ${attributes}>${(choices ?? []).map(row =>
     `<option value="${esc(row.value)}"${row.value === selected ? " selected" : ""}>${esc(row.label)}</option>`).join("")}</select>`;
 }
@@ -560,7 +561,7 @@ function mappingBandMarkup(wizard, band, index) {
       <span>${info.modUnlocks ? (info.modUnlocks[first] ?? 0) + " mod tiers unlock" : "RePoE counts unavailable"}${first === 80 ?
         " · ilvl 82 drops" : ""}</span></div>
     <label>Hide drops
-      ${mappingLevelSelect(info.hideLevels, hide, `data-mapping="hide" data-band="${index}" aria-label="${label} hide drops below"`)}</label>
+      ${mappingChoiceSelect(info.hideLevels, hide, `data-mapping="hide" data-band="${index}" aria-label="${label} hide drops below"`)}</label>
     <label>Lowest waystone
       <select data-mapping="waystone" data-band="${index}" aria-label="${label} lowest waystone">
         <option value="">${mappingWaystoneLabel({ relative_to_current: waystones?.relative_to_current ??
@@ -597,7 +598,7 @@ function setupMappingMarkup(wizard, editor) {
     return `<p class="fm-help">Drops take the level of their tier in the base filter. In each band, drops below
       the chosen level are hidden; Runes, Soul Cores and other always-shown types never are.</p>
       <label>Sound, beam and minimap icon from
-        ${mappingLevelSelect(info.signalLevels, draft.document.signals_from ?? "wanted",
+        ${mappingChoiceSelect(info.signalLevels, draft.document.signals_from ?? "wanted",
           'data-mapping="signals" aria-label="Sound, beam and minimap icon from"')}</label>
       <div class="fm-mapping-bands">${rows.map((band, index) => mappingBandMarkup(wizard, band, index)).join("")}</div>
       ${mappingBandEdges(wizard, rows)}
@@ -815,11 +816,9 @@ function mappingCategories(wizard, editor) {
         ${deskIcon(icon)}<span>${esc(label)}</span>${mappingSwitch(label + " always visible",
           value(["mapping", "always_show", key], true) !== false, ["mapping", "always_show", key])}</div>`).join("")}</div>` },
     { key: "currency", icon: "currency", title: "Currency", errors: [["mapping", "currency"]], inline: true,
-      bands: mapped("currency.quality_never_hide"),
-      body: `<div class="fm-switch-rows"><div class="fm-switch-row">${deskIcon("craft")}<span>Quality currency: priced only by the worth ladder</span>
-        ${mappingSwitch("Quality currency priced by worth", value(["mapping", "currency", "quality_never_hide"], true) !== false,
-          ["mapping", "currency", "quality_never_hide"])}</div></div>
-        <button type="button" data-setup="back" class="fm-link-button">Change currency floors</button>` },
+      bands: mapped("hide_below"),
+      body: `<p class="fm-help">Currency, Omens, runes and fragments take their level from the base filter's tiers.</p>
+        <button type="button" data-setup="back" class="fm-link-button">Change hidden levels and signals</button>` },
     { key: "atlas", icon: "waystones", title: "Waystones and tablets", toggle: collectable("atlas", "Waystone and tablet highlights"),
       errors: [["mapping", "tablets"]], bands: mapped("collectables.atlas", "tablets.rarities"),
       body: `${mappingChoiceTiles(wizard, ["mapping", "tablets", "rarities"], "Tablet rarities shown", mappingRarities.slice(0, -1))}
@@ -1062,11 +1061,10 @@ function setupMappingReview(wizard) {
     ["Rare unidentified tiers", ["mapping", "rare_tiers"], []], ["Rare tier highlight", ["mapping", "rare_level"], "detour"],
     ["Relic rarities", ["relics", "rarities"], []], ["Hidden non-unique relic sizes", ["relics", "hide_non_unique_sizes"], []],
     ["Tablet rarities", ["mapping", "tablets", "rarities"], []], ["Exceptional gear", ["mapping", "exceptional"], false],
-    ["Quality currency priced by worth", ["mapping", "currency", "quality_never_hide"], true],
     ["Magic jewels", ["jewels", "levels", "Magic"], "on_the_way"], ["Rare jewels", ["jewels", "levels", "Rare"], "detour"],
     ["Crafting base item level", ["crafting_bases", "min_item_level"], 82],
     ...mappingAlwaysShow.map(([key, name]) => [name + " always visible", ["mapping", "always_show", key], true]),
-    ...Object.keys(current.jewellery?.bases ?? {}).map(name => [name, ["jewellery", "bases", name], "on_the_way"]),
+    ...Object.keys(current.jewellery?.bases ?? {}).map(name => [name, ["jewellery", "bases", name], "wanted"]),
     ...["on_the_way", "detour", "wanted"].map(level => ["Modifiers for " + mappingLevelLabel(wizard, level).toLowerCase(),
       ["jewellery", "counts", level], { on_the_way: 1, detour: 2, wanted: 3 }[level]]),
   ]) {

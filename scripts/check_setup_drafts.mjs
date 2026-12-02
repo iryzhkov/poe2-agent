@@ -205,9 +205,9 @@ async function failPreview(wizard, status, payload) {
   assert.equal(legacy.step, 0);
   assert.equal(legacy.quickMapping, true);
   assert.match(setupSearchMarkup(wizard), /Pending change.*will switch on/);
-  assert.deepEqual(mappingConvertFloor({ value: 40, unit: "exalted" }, "divine",
-    { prices: [{ worth: { exalted: 400, divine: 1 } }] }), { value: 0.1, unit: "divine" });
-  assert.equal(mappingConvertFloor({ value: 40, unit: "exalted" }, "divine", {}), null);
+  const hideLevels = { hideLevels: [{ value: "quiet", label: "Nothing extra" }, { value: "detour", label: "Below Go out of the way" }] };
+  assert.equal(mappingHideLabel(hideLevels, "detour"), "Below Go out of the way");
+  assert.equal(mappingHideLabel(hideLevels, undefined), "Nothing extra");
 
   // Mapping category cards: a saved profile with non-default settings opens, renders and round-trips.
   const mapRoot = { dataset: {}, querySelectorAll: () => [], querySelector: () => null };
@@ -222,7 +222,7 @@ async function failPreview(wizard, status, payload) {
   const shared = structuredClone(mappingExample.info.shared);
   Object.assign(shared, {
     relics: { rarities: ["Unique"], hide_non_unique_sizes: [2, 3], levels: {} },
-    chance_bases: { always_include: [{ base: "Heavy Belt", unique: "Headhunter", note: "Keep" }], detour_at: { value: 1, unit: "divine" } },
+    chance_bases: { always_include: [{ base: "Heavy Belt", unique: "Headhunter", note: "Keep" }] },
     jewellery: { bases: { "Breach Ring": "detour" }, counts: { on_the_way: 1, detour: 2, wanted: 4 },
       wanted_mods: [{ class: "Rings", text: "+# to maximum Mana", min_tier: 2, include_second_above: 80 }] },
     jewels: { levels: { Magic: "quiet", Rare: "wanted" } },
@@ -231,8 +231,8 @@ async function failPreview(wizard, status, payload) {
     always_show: { quest: true, jewels: false }, tablets: { rarities: ["Rare", "Magic", "Unique"] },
     collectables: { relics: false } };
   shared.mapping.bands = [
-    { from: 6, to: 11, overrides: { currency: { hide_below: { value: 1, unit: "exalted" } }, always_show: { jewels: true } } },
-    { from: 16, overrides: { currency: { quality_never_hide: false } } },
+    { from: 6, to: 11, overrides: { hide_below: "notable", always_show: { jewels: true } } },
+    { from: 16, overrides: { hide_below: "wanted" } },
   ];
   const mapWizard = { root: mapRoot, metadata, info: { ...structuredClone(mappingExample.info), shared }, errors: [] };
   createSetupDraft(mapWizard, "mapping");
@@ -269,18 +269,13 @@ async function failPreview(wizard, status, payload) {
   };
   const flipSwitch = path => () => act("mapping-switch", { path: JSON.stringify(path) },
     { "aria-checked": String(mappingValue(mapWizard, path, true) !== false) });
-  assert.match(mappingCardSummary(mapWizard, { key: "currency", bands: [["mapping", "currency", "quality_never_hide"]] },
-    mappingCategorySummaries(mapWizard)), /T16 differs/);
-  roundTrip("Quality currency", flipSwitch(["mapping", "currency", "quality_never_hide"]));
+  assert.match(mappingCardSummary(mapWizard, { key: "currency", bands: [["mapping", "hide_below"]] },
+    mappingCategorySummaries(mapWizard)), /T6–10 below notable .*T16 below wanted.*T6–10, T16 differ/);
   roundTrip("Jewels always visible", flipSwitch(["mapping", "always_show", "jewels"]));
   roundTrip("Tablets always visible", flipSwitch(["mapping", "always_show", "tablets"]));
   roundTrip("Breach ring bases", flipSwitch(["mapping", "collectables", "breach"]));
   roundTrip("Tablet rarity", () => act("mapping-list", { path: '["mapping","tablets","rarities"]', value: '"Normal"' }));
   roundTrip("Unidentified tier", () => act("mapping-list", { path: '["mapping","magic_tiers"]', value: "2" }));
-  flipSwitch(["mapping", "currency", "quality_never_hide"])();
-  assert.equal(doc.mapping.currency.quality_never_hide, false);
-  flipSwitch(["mapping", "currency", "quality_never_hide"])();
-  assert.equal(doc.mapping.bands[1].overrides.currency.quality_never_hide, false, "band override is kept");
   assert.ok(setupEqual(doc.mapping.bands, shared.mapping.bands), "switches never touch band overrides");
   act("mapping-switch", { path: '["mapping","collectables","relics"]' }, { "aria-checked": "false" });
   assert.equal(doc.mapping.collectables.relics, true);
@@ -508,16 +503,22 @@ async function failPreview(wizard, status, payload) {
   assert.equal(JSON.stringify(folded.chance_bases.always_include), JSON.stringify([
     { base: "Heavy Belt", unique: "Other" }, { base: "Utility Belt", unique: "Mageblood" }, { base: "Straße", unique: "B" }]));
 
-  // The Strict preset is the detour step, but it never lowers a band's own hide floor.
+  // Old drafts with price floors convert like the server's settings migration.
   const ex = value => ({ value, unit: "exalted" });
-  const presetDefaults = {
-    campaign: { currency: { hide_below: ex(0), ladder: [{ at: ex(0), tier: "on_the_way" }, { at: ex(1.5), tier: "detour" }] } },
-    mapping: { bands: [{ from: 5, to: 11, overrides: { currency: { hide_below: ex(0.05) } } },
-                       { from: 15, to: 16, overrides: { currency: { hide_below: ex(2) } } }] },
-  };
-  assert.deepEqual(mappingSetupPreset(presetDefaults, 6, "strict"), ex(1.5));
-  assert.deepEqual(mappingSetupPreset(presetDefaults, 15, "strict"), ex(2));
-  assert.deepEqual(mappingSetupPreset(presetDefaults, 15, "all"), ex(0));
+  const priced = migrateSetupShared({ confidence: {}, campaign: { currency: { ladder: [], hide_below: ex(0) } },
+    mapping: { currency: { hide: { bases: ["Scroll of Wisdom"] }, below_floor: "hide" }, uniques: {},
+               bands: [{ from: 5, overrides: { currency: { hide_below: ex(0.05) } } },
+                       { from: 15, overrides: { currency: { hide_below: ex(2) }, fragments: {} } }] },
+    gems: { lineage_wanted_at: ex(1), min_gem_level: 19 } });
+  assert.equal(JSON.stringify(priced), JSON.stringify({ campaign: {},
+    mapping: { currency: { hide: { bases: ["Scroll of Wisdom"] } },
+               bands: [{ from: 5, overrides: { hide_below: "quiet" } }, { from: 15, overrides: { hide_below: "detour" } }] },
+    gems: { min_gem_level: 19 } }));
+  // A band's hide level falls back to the shared mapping level, then to hiding nothing extra.
+  const levels = { mapping: { hide_below: "notable" } };
+  assert.equal(mappingSetupSettings(levels, { overrides: { hide_below: "detour" } }).hide_below, "detour");
+  assert.equal(mappingSetupSettings(levels, { overrides: {} }).hide_below, "notable");
+  assert.equal(mappingSetupSettings({ mapping: {} }, { overrides: {} }).hide_below, "quiet");
 })()
 `, sandbox);
 console.log("Setup draft error handling, merge and legacy exact floors passed.");

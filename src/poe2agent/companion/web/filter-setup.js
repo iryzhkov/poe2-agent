@@ -82,8 +82,50 @@ function setupMappingDocument(shared) {
 // (LEGACY_CHANCE_BASES in loot_policy.py). Drafts saved by that wizard still hold the object.
 const legacySetupChanceBases = { "Heavy Belt": "Headhunter", "Utility Belt": "Mageblood" };
 
+// The old Exalted Orb cutoffs by the level they started, as in loot_policy.LEGACY_CUTOFFS.
+const setupLegacyCutoffs = [[40, "wanted"], [6, "valuable"], [1.5, "detour"], [0.2, "notable"]];
+
+function setupLevelForFloor(floor) {
+  if (!floor || typeof floor !== "object" || (floor.unit ?? "exalted") !== "exalted" || typeof floor.value !== "number") return null;
+  return setupLegacyCutoffs.find(([cutoff]) => floor.value >= cutoff)?.[1] ?? null;
+}
+
+function migrateSetupPrices(shared) {
+  // Mirrors the price part of loot_policy.migrate_settings: band floors become hide levels and
+  // the other price settings are dropped, so an old draft still previews.
+  if (!shared || typeof shared !== "object") return;
+  delete shared.confidence;
+  delete shared.price_refresh;
+  const strip = (section, band) => {
+    const currency = section.currency;
+    if (currency && typeof currency === "object") {
+      if ("hide_below" in currency) {
+        const level = setupLevelForFloor(currency.hide_below);
+        if (level || band) section.hide_below = level || "quiet";
+      }
+      for (const key of ["ladder", "hide_below", "quality_never_hide", "below_floor"]) delete currency[key];
+      if (!Object.keys(currency).length) delete section.currency;
+    }
+    delete section.fragments;
+    delete section.uniques;
+  };
+  if (shared.campaign?.currency) strip(shared.campaign, false);
+  delete shared.campaign?.hide_below;
+  if (shared.mapping && typeof shared.mapping === "object") {
+    strip(shared.mapping, false);
+    for (const band of Array.isArray(shared.mapping.bands) ? shared.mapping.bands : []) {
+      if (band?.overrides && typeof band.overrides === "object") strip(band.overrides, true);
+    }
+  }
+  delete shared.relics?.unique_detour_at;
+  delete shared.chance_bases?.detour_at;
+  delete shared.chance_bases?.on_the_way_at;
+  delete shared.gems?.lineage_wanted_at;
+}
+
 function migrateSetupShared(shared) {
   // Mirrors loot_policy.migrate_settings, so a draft compares equal to the settings the server reads.
+  migrateSetupPrices(shared);
   const section = shared?.chance_bases;
   const pairs = section?.always_include;
   if (!pairs || typeof pairs !== "object" || Array.isArray(pairs)) return shared;
