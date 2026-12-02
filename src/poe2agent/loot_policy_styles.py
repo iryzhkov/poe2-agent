@@ -26,80 +26,19 @@ and show their category through the border and a dark background instead.
 The game refuses a whole filter when one line is invalid, so only colours, effect names, icon
 shapes, sound numbers and font sizes documented for Path of Exile 2 are used here; see
 style_problems().
+
+The levels, colours, types and the classification of drops into types live in
+data/loot_types.yaml, so a new item or type is a change to that file. The file is checked when
+this module is imported and a problem names the file and the key.
 """
 
-# NeverSink uses sound 6 for its apex drops. Only top and wanted drops sound an alert.
-LEVELS = {
-    "hidden": {"label": "Hidden", "font": 0, "volume": 0},
-    "quiet": {"label": "Barely shown", "font": 26, "volume": 0},
-    "on_the_way": {"label": "Pick up if on the way", "font": 34, "volume": 0},
-    "notable": {"label": "Worth a look", "font": 38, "volume": 0, "shade": 0.5},
-    "detour": {"label": "Go out of the way", "font": 42, "volume": 0, "shade": 0.25},
-    "valuable": {"label": "Valuable: go out of the way", "font": 43, "volume": 0, "shade": 0},
-    "wanted": {"label": "Go out of the way for a wanted item", "font": 44, "volume": 240, "sound": 5, "size": 0,
-               "shade": 0},
-    "top": {"label": "Top", "font": 45, "volume": 300, "sound": 6, "size": 0},
-}
-RARITY_COLOURS = {
-    "Normal": "200 200 200 255",
-    "Magic": "136 136 255 255",
-    "Rare": "255 255 119 255",
-    "Unique": "175 96 37 255",
-}
-WHITE = "255 255 255 255"
-TOP_STYLE = {
-    "SetFontSize": "45", "SetTextColor": "255 0 0 255", "SetBorderColor": "255 0 0 255",
-    "SetBackgroundColor": WHITE, "PlayAlertSound": "6 300", "PlayEffect": "Red", "MinimapIcon": "0 Red Star",
-}
-# Top gear keeps its rarity text, so it sits on a dark red background inside the red border.
-TOP_DARK = "70 0 0 255"
-# Each type has a text colour (also its border), a strong background that black and white text
-# both read on, and a beam and minimap icon colour with an icon shape. Gear categories
-# (gear: True) take their text colour from the item's rarity and use their own border and a
-# dark background.
-CATEGORIES = {
-    "currency": {"label": "Currency", "text": "240 207 132 255", "background": "245 105 90 255",
-                 "colour": "Yellow", "shape": "Circle"},
-    "sagas": {"label": "Sagas", "text": "130 205 255 255", "background": "60 145 255 255",
-              "colour": "Blue", "shape": "Cross"},
-    "ritual": {"label": "Omens", "text": "255 130 190 255", "background": "235 60 150 255",
-               "colour": "Pink", "shape": "Moon"},
-    "delirium": {"label": "Delirium", "text": "225 225 240 255", "background": "160 160 195 255",
-                 "colour": "Grey", "shape": "Raindrop"},
-    "breach": {"label": "Breach", "text": "195 145 255 255", "background": "165 85 255 255",
-               "colour": "Purple", "shape": "Kite"},
-    "expedition": {"label": "Expedition", "text": "225 205 160 255", "background": "190 160 110 255",
-                   "colour": "Brown", "shape": "Kite"},
-    "abyss": {"label": "Abyss", "text": "140 235 140 255", "background": "80 195 100 255",
-              "colour": "Green", "shape": "Moon"},
-    "fragments": {"label": "Fragments and splinters", "text": "240 130 255 255", "background": "220 0 255 255",
-                  "colour": "Pink", "shape": "Hexagon"},
-    "socketables": {"label": "Runes, soul cores and idols", "text": "240 230 140 255",
-                     "background": "215 200 60 255", "colour": "Yellow", "shape": "Hexagon"},
-    "gems": {"label": "Gems", "text": "20 240 240 255", "background": "20 190 225 255",
-             "colour": "Cyan", "shape": "Triangle"},
-    "unique": {"label": "Uniques", "text": RARITY_COLOURS["Unique"], "background": "188 96 37 255",
-               "colour": "Brown", "shape": "Star"},
-    "relics": {"label": "Relics", "text": "210 188 237 255", "background": "165 115 230 255",
-               "colour": "Purple", "shape": "Square"},
-    "waystones": {"label": "Waystones", "text": "200 200 200 255", "background": "215 215 215 255",
-                  "wanted_text": "0 0 0 255", "colour": "White", "shape": "Square"},
-    "tablets": {"label": "Tablets", "text": "255 145 60 255", "background": "240 125 40 255",
-                "colour": "Orange", "shape": "Diamond"},
-    "jewels": {"label": "Jewels", "text": "100 150 255 255", "background": "90 125 255 255",
-               "colour": "Blue", "shape": "Diamond"},
-    "flasks_and_charms": {"label": "Flasks and charms", "text": "225 75 135 255", "background": "220 80 150 255",
-                          "colour": "Pink", "shape": "Raindrop"},
-    "wanted_gear": {"label": "Wanted gear", "gear": True, "border": "0 200 150 255",
-                    "background": "0 70 55 255", "colour": "Green", "shape": "Kite"},
-    "crafting_bases": {"label": "Crafting and chance bases", "gear": True, "border": "145 215 40 255",
-                       "background": "45 70 0 255", "colour": "Yellow", "shape": "Pentagon"},
-    "high_tier_or_exceptional": {"label": "High tier or exceptional gear", "gear": True,
-                                 "border": "255 50 180 255", "background": "80 0 55 255",
-                                 "colour": "Pink", "shape": "UpsideDownHouse"},
-    "salvage": {"label": "Salvage", "gear": True, "border": "105 135 100 255", "background": "30 40 30 255"},
-    "quest": {"label": "Quest items", "text": "74 230 58 255", "colour": "Green", "shape": "Pentagon"},
-}
+from __future__ import annotations
+
+from importlib.resources import files
+from typing import Any
+
+import yaml
+
 # Values documented for Path of Exile 2 item filters (pathofexile.com/item-filter/about) and
 # used by NeverSink's Path of Exile 2 filter.
 EFFECT_COLOURS = ("Red", "Green", "Blue", "Brown", "White", "Yellow", "Cyan", "Grey", "Orange", "Pink", "Purple")
@@ -110,16 +49,20 @@ SOUND_IDS = range(1, 17)
 MAX_VOLUME = 300
 FONT_SIZES = range(1, 46)
 COLOUR_ACTIONS = ("SetTextColor", "SetBorderColor", "SetBackgroundColor")
-# poe.ninja exchange categories that name a league mechanic, by palette type.
-ECONOMY_TYPES = {"Fragments": "fragments", "Runes": "socketables", "SoulCores": "socketables",
-                 "Idols": "socketables", "Ritual": "ritual", "Abyss": "abyss", "Delirium": "delirium",
-                 "Breach": "breach", "Expedition": "expedition"}
-SOCKETABLE_CLASSES = ("Augment", "Delve Socketable Currency", "Delve Stackable Socketable Currency")
-FRAGMENT_CLASSES = ("Map Fragments", "Misc Map Items", "Vault Keys", "Breachstones")
-ABYSS_BONES = ("Jawbone", "Rib", "Collarbone", "Cranium", "Vertebrae")
-
-
+WHITE = "255 255 255 255"
 BLACK = "0 0 0 255"
+LOOT_TYPES_FILE = "loot_types.yaml"
+# The display levels the code and saved settings refer to, in order from hidden to top.
+LEVEL_NAMES = ("hidden", "quiet", "on_the_way", "notable", "detour", "valuable", "wanted", "top")
+# Types the code refers to by name; the rest exist only through the classification rules.
+REQUIRED_TYPES = ("currency", "fragments", "socketables", "breach", "gems", "unique", "relics", "waystones",
+                  "tablets", "jewels", "flasks_and_charms", "wanted_gear", "crafting_bases",
+                  "high_tier_or_exceptional", "salvage", "quest")
+LEVEL_KEYS = {"label", "font", "volume", "sound", "size", "shade"}
+TYPE_KEYS = {"label", "text", "background", "border", "wanted_text", "colour", "shape", "gear"}
+NAME_CONDITIONS = ("name_prefix", "name_suffix", "last_word", "names")
+CLASS_CONDITIONS = ("item_class", "item_class_contains")
+
 
 
 def _dark(colour: str) -> str:
@@ -180,23 +123,25 @@ def item_category(item_class: str | None, name: str, economy_category: str | Non
     name is checked before the class.
     """
     item_class = item_class or ""
-    if item_class == "Omen":
-        return "sagas" if name.endswith(" Saga") else "ritual"
-    if economy_category in ECONOMY_TYPES:
-        return ECONOMY_TYPES[economy_category]
-    if "Expedition" in item_class or name.endswith(" Artifact") or name == "Exotic Coinage":
-        return "expedition"
-    if name.startswith("Distilled ") or name.startswith("Simulacrum"):
-        return "delirium"
-    if item_class == "Wombgifts" or name.startswith("Breach") or name.endswith(" Catalyst"):
-        return "breach"
-    if name.split(" ")[-1] in ABYSS_BONES:
-        return "abyss"
-    if item_class in FRAGMENT_CLASSES or name.endswith(" Splinter"):
-        return "fragments"
-    if item_class in SOCKETABLE_CLASSES:
-        return "socketables"
-    return "currency"
+    for rule in CLASSIFICATION["rules"]:
+        if "economy_category" in rule:
+            if economy_category in rule["economy_category"]:
+                return rule["economy_category"][economy_category]
+        elif _rule_matches(rule, item_class, name):
+            return rule["type"]
+    return CLASSIFICATION["default"]
+
+
+def _rule_matches(rule: dict, item_class: str, name: str) -> bool:
+    """Whether a classification rule's class condition and name condition both hold."""
+    if any(key in rule for key in CLASS_CONDITIONS):
+        if not (item_class in rule.get("item_class", ())
+                or any(part in item_class for part in rule.get("item_class_contains", ()))):
+            return False
+    if any(key in rule for key in NAME_CONDITIONS):
+        return (name.startswith(tuple(rule.get("name_prefix", ()))) or name.endswith(tuple(rule.get("name_suffix", ())))
+                or name.split(" ")[-1] in rule.get("last_word", ()) or name in rule.get("names", ()))
+    return True
 
 
 def style_ladder() -> dict:
@@ -232,6 +177,142 @@ def style_problems(style: dict[str, str]) -> list[str]:
         else:
             problems.append(f"unexpected action {keyword}")
     return problems
+
+
+def validate_loot_types(data: Any) -> list[str]:
+    """Problems in a loot types document, each naming the key, empty when it is usable."""
+    if not isinstance(data, dict):
+        return ["the file must hold a mapping"]
+    problems = []
+    if data.get("schema") != 1:
+        problems.append("schema must be 1")
+    levels = data.get("levels")
+    if not isinstance(levels, dict) or tuple(levels) != LEVEL_NAMES:
+        problems.append(f"levels must list exactly {', '.join(LEVEL_NAMES)} in this order")
+        levels = {}
+    for name, level in levels.items():
+        key = f"levels.{name}"
+        if not isinstance(level, dict):
+            problems.append(f"{key} must be a mapping")
+            continue
+        problems += [f"{key}.{field} is not a level field" for field in level if field not in LEVEL_KEYS]
+        if not isinstance(level.get("label"), str) or type(level.get("volume")) is not int:
+            problems.append(f"{key} needs a label and a whole number volume")
+            continue
+        style = {"SetFontSize": str(level.get("font"))} if name != "hidden" else {}
+        if level["volume"]:
+            style["PlayAlertSound"] = f"{level.get('sound')} {level['volume']}"
+        if "size" in level:
+            style["MinimapIcon"] = f"{level['size']} Red Star"
+        problems += [f"{key}: {problem}" for problem in style_problems(style)]
+        shade = level.get("shade", 0)
+        if type(shade) not in (int, float) or not 0 <= shade <= 1:
+            problems.append(f"{key}.shade must be a number from 0 to 1")
+    rarities = data.get("rarity_colours")
+    if not isinstance(rarities, dict) or set(rarities) != {"Normal", "Magic", "Rare", "Unique"}:
+        problems.append("rarity_colours must give Normal, Magic, Rare and Unique")
+        rarities = {}
+    for rarity, colour in rarities.items():
+        problems += [f"rarity_colours.{rarity}: {problem}" for problem in style_problems({"SetTextColor": colour})]
+    top = data.get("top_style")
+    if not isinstance(top, dict) or not top:
+        problems.append("top_style must be a mapping of filter actions")
+    else:
+        problems += [f"top_style: {problem}" for problem in style_problems({k: str(v) for k, v in top.items()})]
+    problems += [f"top_dark: {problem}" for problem in style_problems({"SetTextColor": data.get("top_dark", "")})]
+    types = data.get("types")
+    if not isinstance(types, dict):
+        problems.append("types must be a mapping")
+        types = {}
+    problems += [f"types.{name} is missing; the code refers to it" for name in REQUIRED_TYPES if name not in types]
+    markers: dict[tuple, str] = {}
+    backgrounds: dict[str, str] = {}
+    for name, palette in types.items():
+        key = f"types.{name}"
+        if not isinstance(palette, dict):
+            problems.append(f"{key} must be a mapping")
+            continue
+        problems += [f"{key}.{field} is not a type field" for field in palette if field not in TYPE_KEYS]
+        if not isinstance(palette.get("label"), str):
+            problems.append(f"{key}.label is missing")
+        needed = "border" if palette.get("gear") else "text"
+        if needed not in palette:
+            problems.append(f"{key}.{needed} is missing")
+        for field in ("text", "background", "border", "wanted_text"):
+            if field in palette:
+                problems += [f"{key}.{field}: {problem}"
+                             for problem in style_problems({"SetTextColor": str(palette[field])})]
+        if ("colour" in palette) != ("shape" in palette):
+            problems.append(f"{key} needs both colour and shape, or neither")
+        elif "colour" in palette:
+            problems += [f"{key}: {problem}" for problem in
+                         style_problems({"MinimapIcon": f"0 {palette['colour']} {palette['shape']}"})]
+            if name != "quest":
+                marker = (palette["colour"], palette["shape"])
+                if marker in markers:
+                    problems.append(f"{key} has the same colour and shape as types.{markers[marker]}")
+                markers.setdefault(marker, name)
+        if "background" in palette:
+            if palette["background"] in backgrounds:
+                problems.append(f"{key}.background is the same as types.{backgrounds[palette['background']]}")
+            backgrounds.setdefault(palette["background"], name)
+    classification = data.get("classification")
+    if not isinstance(classification, dict) or not isinstance(classification.get("rules"), list):
+        return problems + ["classification needs a default and a list of rules"]
+    if classification.get("default") not in types:
+        problems.append("classification.default must name a type")
+    for index, rule in enumerate(classification["rules"]):
+        key = f"classification.rules[{index}]"
+        if not isinstance(rule, dict):
+            problems.append(f"{key} must be a mapping")
+        elif "economy_category" in rule:
+            targets = rule["economy_category"]
+            if len(rule) != 1 or not isinstance(targets, dict):
+                problems.append(f"{key}.economy_category must be the rule's only key and map categories to types")
+            else:
+                problems += [f"{key}.economy_category.{category} names unknown type {target}"
+                             for category, target in targets.items() if target not in types]
+        else:
+            if rule.get("type") not in types:
+                problems.append(f"{key}.type must name a type")
+            conditions = [field for field in rule if field != "type"]
+            if not conditions:
+                problems.append(f"{key} needs a condition")
+            for field in conditions:
+                if field not in CLASS_CONDITIONS + NAME_CONDITIONS:
+                    problems.append(f"{key}.{field} is not a condition")
+                elif not isinstance(rule[field], list) or not all(isinstance(v, str) and v for v in rule[field]):
+                    problems.append(f"{key}.{field} must be a list of names")
+    return problems
+
+
+def _load() -> dict:
+    data = yaml.safe_load(files("poe2agent").joinpath("data", LOOT_TYPES_FILE).read_text(encoding="utf-8"))
+    problems = validate_loot_types(data)
+    if problems:
+        raise ValueError(f"{LOOT_TYPES_FILE}: " + "; ".join(problems))
+    return data
+
+
+def _classes_of(category: str) -> tuple[str, ...]:
+    return tuple(name for rule in CLASSIFICATION["rules"] if rule.get("type") == category
+                 for name in rule.get("item_class", ()))
+
+
+_DATA = _load()
+# NeverSink uses sound 6 for its apex drops. Only top and wanted drops sound an alert.
+LEVELS: dict[str, dict] = _DATA["levels"]
+RARITY_COLOURS: dict[str, str] = _DATA["rarity_colours"]
+TOP_STYLE: dict[str, str] = {keyword: str(value) for keyword, value in _DATA["top_style"].items()}
+TOP_DARK: str = _DATA["top_dark"]
+# Each type has a text colour (also its border), a strong background that black and white text
+# both read on, and a beam and minimap icon colour with an icon shape. Gear categories
+# (gear: True) take their text colour from the item's rarity and use their own border and a
+# dark background.
+CATEGORIES: dict[str, dict] = _DATA["types"]
+CLASSIFICATION: dict = _DATA["classification"]
+SOCKETABLE_CLASSES = _classes_of("socketables")
+FRAGMENT_CLASSES = _classes_of("fragments")
 
 
 def fixed_tier(result: dict) -> str:

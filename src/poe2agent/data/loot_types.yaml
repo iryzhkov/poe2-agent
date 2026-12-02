@@ -1,0 +1,108 @@
+# Loot types, their looks and how drops are sorted into them.
+#
+# poe2-agent reads this file when it starts (see loot_policy_styles.py) and refuses to start with
+# a message naming this file and the bad key when a value would make Path of Exile 2 reject the
+# filter. Restart the companion after an edit.
+#
+# How to add a new item to an existing type: add a rule under classification.rules, above any
+# rule that would otherwise catch it. Rules are tried from the top and the first match wins;
+# a drop that matches nothing is currency. A rule matches when its item class condition (if it
+# has one) and its name condition (if it has one) both hold:
+#   item_class           the game's Item Class line is one of these exactly
+#   item_class_contains  the Item Class line contains one of these
+#   name_prefix, name_suffix, last_word, names
+#                        the name starts with, ends with, ends with the word, or is one of these;
+#                        any one of these keys matching is enough
+# The economy_category rule sorts by poe.ninja exchange category instead.
+#
+# How to add a new type: add an entry under types with a label, a text colour, a background, a
+# beam and minimap icon colour (colour) and an icon shape (shape). The pair of colour and shape
+# and the background must differ from every other type's, so drops can be told apart. Colours
+# are "red green blue alpha" from 0 to 255; colour must be one of Red, Green, Blue, Brown, White,
+# Yellow, Cyan, Grey, Orange, Pink or Purple; shape one of Circle, Diamond, Hexagon, Square,
+# Star, Triangle, Cross, Moon, Raindrop, Kite, Pentagon or UpsideDownHouse. Gear types
+# (gear: true) keep the item's rarity colour as text and use border and a dark background.
+schema: 1
+
+# The display levels, from hidden to top. The levels match NeverSink's currency tiers S to E.
+# font is the font size, volume and sound the alert sound, shade how far the type's background
+# is moved towards white, and size the minimap icon size (a level with size also gets a beam).
+levels:
+  hidden: {label: Hidden, font: 0, volume: 0}
+  quiet: {label: Barely shown, font: 26, volume: 0}
+  on_the_way: {label: Pick up if on the way, font: 34, volume: 0}
+  notable: {label: Worth a look, font: 38, volume: 0, shade: 0.5}
+  detour: {label: Go out of the way, font: 42, volume: 0, shade: 0.25}
+  valuable: {label: "Valuable: go out of the way", font: 43, volume: 0, shade: 0}
+  wanted: {label: Go out of the way for a wanted item, font: 44, volume: 240, sound: 5, size: 0, shade: 0}
+  top: {label: Top, font: 45, volume: 300, sound: 6, size: 0}
+
+rarity_colours:
+  Normal: 200 200 200 255
+  Magic: 136 136 255 255
+  Rare: 255 255 119 255
+  Unique: 175 96 37 255
+
+# Top drops look the same for every type, so they always stand out.
+top_style:
+  SetFontSize: "45"
+  SetTextColor: 255 0 0 255
+  SetBorderColor: 255 0 0 255
+  SetBackgroundColor: 255 255 255 255
+  PlayAlertSound: 6 300
+  PlayEffect: Red
+  MinimapIcon: 0 Red Star
+# Top gear keeps its rarity text, so it sits on this dark red background inside the red border.
+top_dark: 70 0 0 255
+
+types:
+  currency: {label: Currency, text: 240 207 132 255, background: 245 105 90 255, colour: Yellow, shape: Circle}
+  sagas: {label: Sagas, text: 130 205 255 255, background: 60 145 255 255, colour: Blue, shape: Cross}
+  ritual: {label: Omens, text: 255 130 190 255, background: 235 60 150 255, colour: Pink, shape: Moon}
+  delirium: {label: Delirium, text: 225 225 240 255, background: 160 160 195 255, colour: Grey, shape: Raindrop}
+  breach: {label: Breach, text: 195 145 255 255, background: 165 85 255 255, colour: Purple, shape: Kite}
+  expedition: {label: Expedition, text: 225 205 160 255, background: 190 160 110 255, colour: Brown, shape: Kite}
+  abyss: {label: Abyss, text: 140 235 140 255, background: 80 195 100 255, colour: Green, shape: Moon}
+  fragments: {label: Fragments and splinters, text: 240 130 255 255, background: 220 0 255 255, colour: Pink,
+              shape: Hexagon}
+  socketables: {label: "Runes, soul cores and idols", text: 240 230 140 255, background: 215 200 60 255,
+                colour: Yellow, shape: Hexagon}
+  gems: {label: Gems, text: 20 240 240 255, background: 20 190 225 255, colour: Cyan, shape: Triangle}
+  unique: {label: Uniques, text: 175 96 37 255, background: 188 96 37 255, colour: Brown, shape: Star}
+  relics: {label: Relics, text: 210 188 237 255, background: 165 115 230 255, colour: Purple, shape: Square}
+  # wanted_text replaces the white text of wanted drops when white does not read on the background.
+  waystones: {label: Waystones, text: 200 200 200 255, background: 215 215 215 255, wanted_text: 0 0 0 255,
+              colour: White, shape: Square}
+  tablets: {label: Tablets, text: 255 145 60 255, background: 240 125 40 255, colour: Orange, shape: Diamond}
+  jewels: {label: Jewels, text: 100 150 255 255, background: 90 125 255 255, colour: Blue, shape: Diamond}
+  flasks_and_charms: {label: Flasks and charms, text: 225 75 135 255, background: 220 80 150 255, colour: Pink,
+                      shape: Raindrop}
+  wanted_gear: {label: Wanted gear, gear: true, border: 0 200 150 255, background: 0 70 55 255, colour: Green,
+                shape: Kite}
+  crafting_bases: {label: Crafting and chance bases, gear: true, border: 145 215 40 255, background: 45 70 0 255,
+                   colour: Yellow, shape: Pentagon}
+  high_tier_or_exceptional: {label: High tier or exceptional gear, gear: true, border: 255 50 180 255,
+                             background: 80 0 55 255, colour: Pink, shape: UpsideDownHouse}
+  salvage: {label: Salvage, gear: true, border: 105 135 100 255, background: 30 40 30 255}
+  # Quest items keep NeverSink Campaign's look; see filter_style().
+  quest: {label: Quest items, text: 74 230 58 255, colour: Green, shape: Pentagon}
+
+# Which type a currency-like drop belongs to. First match wins; see the header.
+classification:
+  default: currency
+  rules:
+    # Sagas, the Expedition logbooks of the Runes of Aldur league, are Omens to the game.
+    - {type: sagas, item_class: [Omen], name_suffix: [" Saga"]}
+    - {type: ritual, item_class: [Omen]}
+    # poe.ninja exchange categories that name a league mechanic.
+    - economy_category: {Fragments: fragments, Runes: socketables, SoulCores: socketables, Idols: socketables,
+                         Ritual: ritual, Abyss: abyss, Delirium: delirium, Breach: breach, Expedition: expedition}
+    - {type: expedition, item_class_contains: [Expedition]}
+    - {type: expedition, name_suffix: [" Artifact"], names: [Exotic Coinage]}
+    - {type: delirium, name_prefix: ["Distilled ", Simulacrum]}
+    - {type: breach, item_class: [Wombgifts]}
+    - {type: breach, name_prefix: [Breach], name_suffix: [" Catalyst"]}
+    - {type: abyss, last_word: [Jawbone, Rib, Collarbone, Cranium, Vertebrae]}
+    - {type: fragments, item_class: [Map Fragments, Misc Map Items, Vault Keys, Breachstones]}
+    - {type: fragments, name_suffix: [" Splinter"]}
+    - {type: socketables, item_class: [Augment, Delve Socketable Currency, Delve Stackable Socketable Currency]}

@@ -4,9 +4,11 @@ import copy
 import json
 import os
 import time
+from importlib.resources import files
 from pathlib import Path
 
 import pytest
+import yaml
 
 from poe2agent import economy, loot_policy, loot_policy_styles as styles
 from poe2agent.filter_store import FilterStore, GameItems, Milestones, PlanCompiler, new_plan
@@ -112,6 +114,48 @@ def test_value_levels_look_different_and_only_route_levels_carry_markers():
 ])
 def test_item_types(item_class, name, category, expected):
     assert styles.item_category(item_class, name, category) == expected
+
+
+def _shipped_loot_types() -> dict:
+    return yaml.safe_load(files("poe2agent").joinpath("data", "loot_types.yaml").read_text(encoding="utf-8"))
+
+
+def test_loot_types_file_is_valid_and_feeds_the_module():
+    data = _shipped_loot_types()
+    assert styles.validate_loot_types(data) == []
+    assert styles.CATEGORIES == data["types"] and styles.LEVELS == data["levels"]
+    assert styles.SOCKETABLE_CLASSES == ("Augment", "Delve Socketable Currency", "Delve Stackable Socketable Currency")
+    assert styles.FRAGMENT_CLASSES == ("Map Fragments", "Misc Map Items", "Vault Keys", "Breachstones")
+
+
+@pytest.mark.parametrize("change, expected", [
+    (lambda d: d["types"]["sagas"].update(colour="Gold"), "types.sagas"),
+    (lambda d: d["types"]["sagas"].update(colour="Pink", shape="Moon"), "same colour and shape as types.sagas"),
+    (lambda d: d["types"]["sagas"].update(background=d["types"]["currency"]["background"]),
+     "types.sagas.background is the same"),
+    (lambda d: d["types"]["sagas"].update(text="256 0 0 255"), "types.sagas.text"),
+    (lambda d: d["levels"]["wanted"].update(font=60), "levels.wanted"),
+    (lambda d: d["levels"]["wanted"].update(sound=17), "levels.wanted"),
+    (lambda d: d["levels"].pop("notable"), "levels must list exactly"),
+    (lambda d: d["types"].pop("currency"), "types.currency is missing"),
+    (lambda d: d["classification"]["rules"].append({"type": "nothing", "names": ["X"]}), "type must name a type"),
+    (lambda d: d["classification"]["rules"].append({"type": "breach", "name_contains": ["X"]}),
+     "name_contains is not a condition"),
+    (lambda d: d["top_style"].update(PlayEffect="Gold"), "top_style"),
+])
+def test_bad_loot_types_name_the_key(change, expected):
+    data = _shipped_loot_types()
+    change(data)
+    problems = styles.validate_loot_types(data)
+    assert any(expected in problem for problem in problems), problems
+
+
+def test_classification_rules_come_from_the_file(monkeypatch):
+    rules = [{"type": "breach", "names": ["Chaos Orb"]}, *styles.CLASSIFICATION["rules"]]
+    monkeypatch.setitem(styles.CLASSIFICATION, "rules", rules)
+    assert styles.item_category("Stackable Currency", "Chaos Orb", "Currency") == "breach"
+    monkeypatch.setitem(styles.CLASSIFICATION, "default", "abyss")
+    assert styles.item_category("Stackable Currency", "Exalted Orb", None) == "abyss"
 
 
 def test_compiled_filter_shows_type_by_hue_and_value_by_intensity(game, ladder, tmp_path):  # noqa: F811
