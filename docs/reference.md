@@ -698,6 +698,10 @@ NeverSink's Hide blocks or small-stack rules, and their signals follow `signals_
 The compiler puts the raised drops in front of each base filter block that would show them lower
 or hide them, with that block's own conditions. Drops a block catches by class or name pattern
 are raised by class where possible, so new items the game data does not know yet are covered too.
+Every covered drop takes our style and the signals of its level, also where NeverSink's own look is
+already high enough. The game refuses a filter that names an unknown item, so names shipped in
+`loot_types.yaml` and in the default currency `always_show` list are only written when the
+installed game data has them; names in your own `always_show` list are written as typed.
 The account's hide lists and item levels come first, then `items` in `loot_types.yaml`, then the
 minimums, then NeverSink's tier. Gear, gems, Uniques, waystones, tablets, jewels and Gold never
 change. With the switch off, the compiled filter holds none of this. Without game data nothing

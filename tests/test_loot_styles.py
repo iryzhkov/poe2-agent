@@ -623,7 +623,7 @@ def test_early_league_raises_and_shows_currency_everywhere(early_game, ladder, t
 
 
 def test_early_league_covers_drops_the_base_or_the_game_data_does_not_know(ladder, tmp_path):  # noqa: F811
-    game = game_items(tmp_path / "early", ["Divine Orb", "Orb of Chance", "Orb of Annulment"])
+    game = game_items(tmp_path / "early", ["Divine Orb", "Orb of Chance", "Orb of Annulment", "Scroll of Wisdom", "Gold"])
     base = 'Show # $type->currency $tier->s\n\tBaseType == "Divine Orb"\n'
     tail = '\nHide # $type->hidelayer $tier->any\n\tClass "Currency"\n'
     for text in (base, base + tail):
@@ -633,10 +633,73 @@ def test_early_league_covers_drops_the_base_or_the_game_data_does_not_know(ladde
         assert early_levels(compiled, game, "Divine Orb") == ["top"] * 4
 
 
-def test_early_league_names_do_not_need_the_item_in_the_game_data(ladder, tmp_path, monkeypatch):  # noqa: F811
+def exact_base_types(text: str) -> set[str]:
+    return {value for block in Filter.parse(text).blocks for line in block.lines
+            if line.keyword == "BaseType" and line.op == "==" for value in line.values}
+
+
+@pytest.mark.parametrize("early_league", [True, False])
+def test_shipped_names_the_game_data_lacks_are_not_written(game, ladder, tmp_path, early_league):  # noqa: F811
+    known = game.any_base_names
+    assert "Exalted Orb" in known and not known & {"Greater Exalted Orb", "Perfect Exalted Orb", "Greater Chaos Orb"}
+    shared = {**loot_policy.default_shared_policy(), "early_league": early_league}
+    tail = "\nHide # $type->hidelayer $tier->final\n\tClass == \"Stackable Currency\"\n"
+    for condition in ('BaseType "Exalted"', 'Class "Currency"', 'BaseType "Orb"'):
+        base = f"Show # $type->currency $tier->e\n\t{condition}\n{tail}"
+        compiled, *_ = compiler_for(game, ladder, tmp_path, shared, base).build(tagged_plan())
+        blocks = Filter.parse(compiled.render()).blocks
+        added = [block for block in blocks if "poe2-agent rule: " not in (block.comment or "")]
+        assert exact_base_types(Filter(blocks=added).render()) <= known, condition
+        assert evaluate(compiled, item(game, "Exalted Orb"))["shown"]
+        if condition == 'BaseType "Exalted"':
+            # Every item the data knows is exempt, so the shipped settings add no Hide copy.
+            assert not early_league or "wanted" in early_levels(compiled, game, "Greater Exalted Orb")
+            assert not [block for block in added if block.visibility == "Hide" and "hidden below" in (block.comment or "")]
+    # A name the user typed is written as typed.
+    shared["mapping"]["currency"] = {"always_show": {"bases": ["Greater Exalted Orb"]}}
+    base = 'Show # $type->currency $tier->e\n\tBaseType "Exalted"\n'
+    compiled, *_ = compiler_for(game, ladder, tmp_path, shared, base).build(tagged_plan())
+    assert "Greater Exalted Orb" in exact_base_types(compiled.render())
+
+
+def test_early_league_leaves_a_class_of_exceptions_alone(ladder, tmp_path, monkeypatch):  # noqa: F811
+    monkeypatch.setitem(CLASSES, "Omen of Refreshment", "Omen")
+    game = game_items(tmp_path / "early", ["Chaos Orb", "Scroll of Wisdom", "Gold", "Omen of Refreshment"])
+    base = ('Show # $type->currency $tier->b\n\tBaseType == "Chaos Orb"\n\n'
+            'Hide # $type->hidelayer $tier->final\n\tClass "Currency" "Omen"\n')
+    off, on = (compiler_for(game, ladder, tmp_path, shared, base).build(tagged_plan())[0]
+               for shared in (settled_league(), loot_policy.default_shared_policy()))
+    assert early_levels(on, game, "Omen of Refreshment") == ["wanted"] * 4
+    assert early_levels(on, game, "Chaos Orb") == ["wanted"] * 4
+    assert early_levels(on, game, "Scroll of Wisdom") == early_levels(off, game, "Scroll of Wisdom") == ["hidden"] * 4
+    gold = [[evaluate(compiled, FilterItem("Stackable Currency", "Gold", area_level=area, stack_size=stack))["style"]
+             for area in EARLY_AREAS.values() for stack in (1, 1000)] for compiled in (off, on)]
+    assert gold[0] == gold[1]
+
+
+@pytest.mark.parametrize("signals_from", ["on_the_way", "detour", "wanted"])
+@pytest.mark.parametrize("look", ["!currency_c", "!currency_d", "!apex_stier", ""])
+def test_early_league_drops_get_the_signals_of_their_level(early_game, ladder, tmp_path, signals_from, look):  # noqa: F811
+    base = (f'Show # $type->currency->leveling $tier->magic {look}\n\tAreaLevel <= 64\n'
+            '\tBaseType == "Orb of Transmutation"\n\tSetFontSize 40\n\n' + EARLY_BASE)
+    shared = {**loot_policy.default_shared_policy(), "signals_from": signals_from}
+    compiled, *_ = compiler_for(early_game, ladder, tmp_path, shared, base).build(tagged_plan())
+    for name, (_, level) in EARLY_ITEMS.items():
+        for area in EARLY_AREAS.values():
+            if name == "Orb of Transmutation" and area <= 64 and look == "!apex_stier":
+                level = "top"
+            elif name == "Orb of Transmutation":
+                level = "detour"
+            result = evaluate(compiled, item(early_game, name, area))
+            expected = styles.filter_style(styles.item_category(early_game.base(name)["itemClass"], name),
+                                           level, signals_from=signals_from)
+            assert result["shown"] and result["style"] == expected, (name, area)
+
+
+def test_early_league_covers_items_the_game_data_lacks(ladder, tmp_path, monkeypatch):  # noqa: F811
     monkeypatch.setitem(CLASSES, "Omen of Refreshment", "Omen")
     game = game_items(tmp_path / "early", ["Exalted Orb", "Omen of Refreshment"])
-    for condition in ('BaseType "Exalted"', 'Class "Currency"', 'BaseType == "Exalted Orb" "Greater Exalted Orb"'):
+    for condition in ('BaseType "Exalted"', 'BaseType == "Exalted Orb" "Greater Exalted Orb"'):
         base = f"Hide # $type->currency $tier->exhide\n\t{condition}\n"
         compiled, *_ = compiler_for(game, ladder, tmp_path, loot_policy.default_shared_policy(), base).build(tagged_plan())
         assert early_levels(compiled, game, "Greater Exalted Orb") == ["wanted"] * 4, condition
@@ -645,8 +708,12 @@ def test_early_league_names_do_not_need_the_item_in_the_game_data(ladder, tmp_pa
     compiled, *_ = compiler_for(game, ladder, tmp_path, loot_policy.default_shared_policy(), base).build(tagged_plan())
     omen = evaluate(compiled, FilterItem("Omen", "Omen of 1.0", area_level=T15))
     assert omen["shown"] and omen["style"] == styles.filter_style("ritual", "wanted")
-    # The except list holds for an item the game data does not know as well.
+    # An exception the data lacks cannot be named, so no class copy may catch it.
     assert early_levels(compiled, game, "Scroll of Wisdom") == ["hidden"] * 4
+    compiled, *_ = compiler_for(game, ladder, tmp_path, loot_policy.default_shared_policy(),
+                                'Hide # $type->hidelayer $tier->final\n\tClass "Currency"\n').build(tagged_plan())
+    assert early_levels(compiled, game, "Scroll of Wisdom") == ["hidden"] * 4
+    assert early_levels(compiled, game, "Exalted Orb") == ["wanted"] * 4
 
 
 def test_early_league_comes_after_account_and_file_item_choices(early_game, ladder, tmp_path, monkeypatch):  # noqa: F811

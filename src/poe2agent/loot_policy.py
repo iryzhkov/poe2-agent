@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Callable
-from typing import Any, Literal
+from typing import Any, Literal, NamedTuple
 
 from . import loot_policy_styles as styles, mapping_mods, stash_rules, vendor, vendor_targets
 from .search_goals import game_data
@@ -889,18 +889,27 @@ def hide_below_windows(effective: dict) -> list[tuple[int, int | None, str]]:
     return windows
 
 
-def hide_exempt(mapping: dict, tier: int, known_classes: set[str]) -> tuple[tuple[str, ...], tuple[str, ...]]:
-    """Base types and item classes hide_below never hides at a waystone tier.
+class HideExempt(NamedTuple):
+    """What hide_below never hides at a waystone tier, and which part the user typed."""
+    bases: tuple[str, ...]
+    classes: tuple[str, ...]
+    typed_bases: tuple[str, ...] = ()
+    typed_classes: tuple[str, ...] = ()
 
-    They are the currency always_show entries and the classes the always_show switches cover
-    there, as far as the game has them.
+
+def hide_exempt(mapping: dict, tier: int) -> HideExempt:
+    """The currency always_show entries and the classes the always_show switches cover at a tier.
+
+    The shipped settings have no currency always_show, so one in the merged settings is the
+    user's own; without one the shipped CRAFTING_CURRENCY applies.
     """
     settings = mapping_settings_at(mapping, tier)
-    always = settings.get("currency", {}).get("always_show", {"bases": list(CRAFTING_CURRENCY)})
+    typed = settings.get("currency", {}).get("always_show")
+    bases = CRAFTING_CURRENCY if typed is None else tuple(typed.get("bases", ()))
+    classes = () if typed is None else tuple(typed.get("classes", ()))
     switched = [name for key, (names, _) in MAPPING_ALWAYS_SHOW.items()
-                if settings.get("always_show", {}).get(key, True) for name in names
-                if not known_classes or name in known_classes]
-    return tuple(always.get("bases", [])), (*always.get("classes", []), *switched)
+                if settings.get("always_show", {}).get(key, True) for name in names]
+    return HideExempt(bases, (*classes, *switched), *(() if typed is None else (bases, classes)))
 
 
 def mapping_rules(mapping: dict) -> list[dict]:
