@@ -14,7 +14,7 @@ let view = null;
 let receivedAt = 0;
 let at = 0;
 let lost = false;
-let spoken = null; // the key of what was last said, or was on screen when the page opened
+let alerted = null; // the key of the last alert, so one that goes and comes back is said once
 let speech = stored();
 
 function stored() {
@@ -106,11 +106,13 @@ function accept(next) {
   lost = false;
   // A new place starts at its first card; otherwise the card on screen stays, wherever it is now.
   at = !before || before.place !== next.place ? 0 : Math.max(0, cards().findIndex((card) => card.id === shown));
-  const words = next.say;
-  if (words && words.key !== spoken) {
-    if (before) say(words.text);
-    spoken = words.key;
+  const words = [];
+  if (next.alert && next.alert.key !== alerted) {
+    words.push(next.alert.text);
+    alerted = next.alert.key;
   }
+  if (before && before.place !== next.place && next.say) words.push(next.say);
+  if (before && words.length) say(words.join(". "));
   render();
 }
 
@@ -118,7 +120,8 @@ function accept(next) {
 
 let source = null;
 let polling = false;
-let streamed = false;
+let streamed = false; // the open stream has sent something
+let asking = null; // the AbortController of the request under way
 let retry = 0;
 let opened = 0;
 
@@ -128,6 +131,7 @@ function connect() {
   source = null;
   if (polling || !window.EventSource) { polling = true; poll(); return; }
   opened = Date.now();
+  streamed = false;
   source = new EventSource("/api/glasses/stream");
   source.onmessage = (message) => { streamed = true; accept(JSON.parse(message.data)); };
   source.onerror = () => {
@@ -145,14 +149,20 @@ function drop() {
 }
 
 async function poll() {
+  // Waking the display asks at once; an older request must not answer over the newer one.
+  if (asking) asking.abort();
+  const mine = asking = new AbortController();
+  const limit = setTimeout(() => mine.abort(), FIRST_MS);
+  let next = null;
   try {
-    const response = await fetch("/api/glasses", { cache: "no-store", signal: AbortSignal.timeout(FIRST_MS) });
-    if (!response.ok) throw new Error(String(response.status));
-    accept(await response.json());
-  } catch (_) {
-    lost = true;
-    render();
-  }
+    const response = await fetch("/api/glasses", { cache: "no-store", signal: mine.signal });
+    if (response.ok) next = await response.json();
+  } catch (_) { /* no answer */ }
+  clearTimeout(limit);
+  if (asking !== mine) return;
+  asking = null;
+  if (next) accept(next);
+  else { lost = true; render(); }
   clearTimeout(retry);
   retry = setTimeout(poll, POLL_MS);
 }

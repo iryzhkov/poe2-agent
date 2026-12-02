@@ -35,7 +35,25 @@ def test_every_example_state_makes_cards_that_fit(name):
         for line in card["lines"]:
             assert line["text"] and "None" not in line["text"] and "{" not in line["text"]
             assert line["at"] is None or line["at"] in glasses.COMPASS
-    assert "Example" not in json.dumps([card for card in view["cards"] if card["id"] in ("run", "session")]), "no character names"
+
+
+@pytest.mark.parametrize("name", STATES)
+def test_no_names_paths_or_searches_are_sent(name):
+    private = "PRIVATE-SENTINEL"
+    hidden = {"character", "logPath", "regex", "filter", "plan", "planned", "lastSearchSent", "filterReminder"}
+
+    def mark(value, key=None):
+        if isinstance(value, dict):
+            return {inner: mark(item, inner) for inner, item in value.items()} if key != "character" else {**value, "name": private}
+        if isinstance(value, list):
+            return [mark(item, key) for item in value]
+        return private if key in hidden and value is not None else value
+
+    state = mark(STATES[name])
+    state.update(mode="items", filterReminder=private, lastSearchSent={"regex": private})
+    assert private not in json.dumps(glasses.view(state))
+    state.update(filterReminder=None, filterWarning={"kind": "wrong", "filter": private, "planned": [private]})
+    assert private not in json.dumps(glasses.view(state))
 
 
 def test_an_empty_state_still_has_a_card():
@@ -57,6 +75,26 @@ def test_steps_that_wait_on_a_locked_exit_are_left_out():
     assert words and not any("Matlan Waterways" in text or "Return later" in text for text in words)
 
 
+def test_the_routes_current_step_comes_before_one_passed_by():
+    steps = [{"index": 0, "text": "Take the waypoint", "status": "todo"}, {"index": 1, "text": "Side cave", "status": "done"}, {"index": 2, "text": "Go on", "status": "current"}]
+    assert [step["text"] for step in glasses.open_steps({"steps": steps})] == ["Go on", "Take the waypoint"]
+
+
+def test_several_upgrades_without_steps_are_named():
+    now = cards("halls-of-the-dead", steps=[])["now"]
+    assert now["title"] == "3 upgrades left here" and len(texts(now)) >= 3
+
+
+def test_a_trial_of_chaos_between_rounds_and_at_its_end():
+    live = STATES["trial-chaos-round"]["trial"]
+    between = {**live, "round": None, "next": 4}
+    assert cards("trial-chaos-round", trial=between)["now"]["title"] == "Round 4 next"
+    ended = {**live, "round": None, "result": "won", "resultWords": "Won"}
+    assert cards("trial-chaos-round", trial=ended)["now"]["title"] == "Won"
+    places = {glasses.view({"trial": trial})["place"] for trial in (live, between, ended)}
+    assert len(places) == 3, "each is a new place, so the page goes back to the first card"
+
+
 def test_town_names_an_errand_once():
     now = cards("go-back-town")["now"]
     assert now["title"] == "Before you leave: Give the letter to Shambrin"
@@ -70,11 +108,11 @@ def test_the_filter_alert_waits_for_town():
     assert glasses.view({**STATES["cemetery"], "filterWarning": warning})["alert"] is None
 
 
-def test_what_was_left_behind_is_the_alert_and_is_spoken():
+def test_what_was_left_behind_is_the_alert_and_the_first_card_is_spoken():
     view = glasses.view(STATES["left-behind"])
     assert view["alert"]["text"] == "Left behind: +1 charm slot in Valley of the Titans"
-    assert view["say"] == {"key": view["alert"]["key"], "text": view["alert"]["text"]}
-    assert glasses.view(STATES["cemetery"])["say"]["text"] == "Talk to Lachlann the Lost, south"
+    assert view["alert"]["key"]
+    assert glasses.view(STATES["cemetery"])["say"] == "Talk to Lachlann the Lost, south"
 
 
 def test_a_closed_game_is_said_first_and_stops_the_clocks():

@@ -20,13 +20,14 @@ COMPASS = {"N": "north", "NE": "north east", "E": "east", "SE": "south east", "S
 
 def view(state: dict[str, Any]) -> dict[str, Any]:
     """What the glasses show: cards (the first is shown on entering a place), place (changes when the
-    page should go back to the first card), alert (one line over every card) and say (the words to
-    speak when its key changes)."""
+    page should go back to the first card), alert (one line over every card, spoken when its key
+    changes) and say (the words to speak on entering the place)."""
     trial = state.get("trial") or {}
     maps = state.get("maps") or {}
     if trial:
         cards = _trial_cards(trial)
-        place = f"trial|{trial.get('phase')}|{trial.get('id')}"
+        spot = [(trial.get("floor") or {}).get("index"), (trial.get("room") or {}).get("seq"), (trial.get("round") or {}).get("n"), trial.get("next"), trial.get("result")]
+        place = "|".join(str(part) for part in ("trial", trial.get("phase"), trial.get("id"), *spot))
         if trial.get("phase") != "live":
             cards += _campaign_cards(state) if not maps else _session_cards(maps)
     elif maps:
@@ -39,8 +40,8 @@ def view(state: dict[str, Any]) -> dict[str, Any]:
     if (state.get("game") or {}).get("offline"):
         cards.insert(0, _card("off", "Companion", "The game is not running", ["The next cards are from the last session"]))
         place = "off"
-    alert = _alert(state)
-    return {"place": place, "alert": alert, "cards": cards, "say": _say(state, place, cards, alert)}
+    say = None if place == "off" else _join(cards[0]["title"], COMPASS.get(cards[0]["at"] or "")).replace(" · ", ", ")
+    return {"place": place, "alert": _alert(state), "cards": cards, "say": say}
 
 
 def _card(
@@ -90,7 +91,9 @@ def open_steps(state: dict[str, Any]) -> list[dict[str, Any]]:
             later.add(step.get("index"))
             if isinstance(gate, dict) and gate.get("step") is not None:
                 later.add(gate["step"])
-    return [step for step in steps if step.get("status") != "done" and step.get("kind") != "skip" and step.get("index") not in later]
+    left = [step for step in steps if step.get("status") != "done" and step.get("kind") != "skip" and step.get("index") not in later]
+    # The server's current step can come after one passed by without a sign in the log.
+    return sorted(left, key=lambda step: step.get("status") != "current")
 
 
 def _step_line(step: dict[str, Any]) -> dict[str, Any]:
@@ -111,6 +114,8 @@ def _zone_cards(state: dict[str, Any]) -> list[dict[str, Any]]:
         upgrade, several = verdict.get("upgrade"), verdict.get("several")
         if verdict.get("kind") == "collect" and several:
             title = f"{_count(several['left'], 'upgrade')} left here"
+            if not steps:
+                lines += [_line(_join(_short(item["name"]), item.get("upgrade")), "todo") for item in several["items"] if item["status"] == "todo"]
         elif verdict.get("kind") == "collect" and upgrade:
             name = _short(upgrade["name"])
             if not any(name in step["text"] for step in steps[:2]):
@@ -305,7 +310,11 @@ def _trial_cards(trial: dict[str, Any]) -> list[dict[str, Any]]:
     if pace.get("seconds") is not None:
         words = f"{_clock(pace['seconds'])} {'behind' if pace['seconds'] > 0 else 'ahead of'} your usual pace"
         ahead = _line("On your usual pace" if pace.get("tone") == "even" else words, {"good": "good", "bad": "bad"}.get(pace.get("tone") or ""))
+    if trial.get("result"):  # the Trial of Chaos is over, the player still inside
+        return [_card("now", title, trial.get("resultWords") or "Finished", [f"Time {_clock(trial['seconds'])}", ahead])]
     here = trial.get("round") or trial.get("room") or {}
+    if not here and trial.get("next"):
+        here = {"label": f"Round {trial['next']} next"}
     if trial.get("round"):
         where = f"Round {here['n']}" + (f" of {trial['roundsTotal']}" if trial.get("roundsTotal") else "")
     else:
@@ -324,7 +333,7 @@ def _trial_cards(trial: dict[str, Any]) -> list[dict[str, Any]]:
     return cards
 
 
-# ---------- alerts and speech ----------
+# ---------- alerts ----------
 
 
 def _alert(state: dict[str, Any]) -> dict[str, str] | None:
@@ -337,20 +346,11 @@ def _alert(state: dict[str, Any]) -> dict[str, str] | None:
         return None
     warning = state.get("filterWarning") or {}
     if state.get("filterReminder"):
-        return {"key": f"filter|{state['filterReminder']}", "text": f"Select the {state['filterReminder']} filter", "tone": "todo"}
+        # Never its name: the player chose it, and it may be the character's.
+        return {"key": "filter|select", "text": "Select this character's item filter", "tone": "todo"}
     if warning.get("kind") == "reload" or warning.get("reload"):
         return {"key": "filter|reload", "text": "Reload your item filter", "tone": "todo"}
     if warning:
         return {"key": f"filter|{warning.get('kind')}", "text": "Check your item filter", "tone": "todo"}
     return None
 
-
-def _say(state: dict[str, Any], place: str, cards: list[dict[str, Any]], alert: dict[str, str] | None) -> dict[str, str] | None:
-    """The words to speak when key changes: the alert while there is one, else the first card on
-    entering a place."""
-    if (state.get("game") or {}).get("offline") or not cards:
-        return None
-    if alert:
-        return {"key": alert["key"], "text": alert["text"]}
-    where = COMPASS.get(cards[0].get("at") or "")
-    return {"key": place, "text": _join(cards[0]["title"], where).replace(" · ", ", ")}
