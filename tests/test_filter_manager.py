@@ -271,6 +271,32 @@ def test_apply_rejects_replay_even_when_nothing_was_written(desk):
     assert post(client, "apply", fresh).status_code == 200
 
 
+def test_desk_reports_converted_price_settings_and_backs_up_the_file(desk):
+    client, _ = desk
+    create(client)
+    plans = PlanStore()
+    path = plans._path("Caster")
+    saved = json.loads(path.read_text(encoding="utf-8"))
+    saved["policy"]["overrides"] = {"gems": {"lineage_wanted_at": {"value": 1, "unit": "divine"}}}
+    path.write_text(json.dumps(saved), encoding="utf-8")
+    source = plans.dir / PlanStore.SHARED_FILE
+    old = {"price_refresh": {"margin_percent": 5}, "mapping": {"bands": [
+        {"from": 15, "overrides": {"currency": {"hide_below": {"value": 2, "unit": "exalted"}}}}]}}
+    source.write_text(json.dumps(old), encoding="utf-8")
+    document = client.get(API + "shared").json()["document"]
+    assert document["mapping"]["bands"] == [{"from": 15, "overrides": {"hide_below": "detour"}}]
+    document["signals_from"] = "valuable"
+    report, request = preview(client, {"document": document})
+    warnings = " ".join(report["profiles"][0]["warnings"])
+    assert "Settings: Converted mapping.bands[0]" in warnings and "Settings: Dropped price_refresh" in warnings
+    assert "Profile overrides: Dropped gems.lineage_wanted_at" in warnings
+    assert not list(plans.dir.glob("*.bak"))
+    assert post(client, "apply", request).status_code == 200
+    backup, = plans.dir.glob(PlanStore.SHARED_FILE + ".*.bak")
+    assert json.loads(backup.read_text(encoding="utf-8")) == old
+    assert PlanStore().shared_policy()["signals_from"] == "valuable"
+
+
 def test_http_preview_holds_and_releases_refresh_token(desk):
     client, companion = desk
     create(client)

@@ -181,10 +181,11 @@ def _coverage(rows):
     return {key: sum(row[key] for row in rows) for key in ("decidedByBase", "customOverride", "unmatched")}
 
 
-def compile_change(store, ladder, before, after, old_shared, new_shared, *, per_act=False, quick_mapping=False):
+def compile_change(store, ladder, before, after, old_shared, new_shared, *, per_act=False, quick_mapping=False,
+                   settings_notes=()):
     """Check both policies against the same drops and return the proposed filter text."""
     old = PlanCompiler(store, ladder, shared_policy=old_shared)
-    new = PlanCompiler(store, ladder, shared_policy=new_shared)
+    new = PlanCompiler(store, ladder, shared_policy=new_shared, settings_notes=settings_notes)
     bases = {}
     first, second = old.build(before, bases=bases), new.build(after, bases=bases)
     new_text = second[0].render()

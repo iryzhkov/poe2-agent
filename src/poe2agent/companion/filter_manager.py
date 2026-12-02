@@ -527,6 +527,7 @@ class FilterManager:
         if plan and "baseFilter" in body:
             plan = {**plan, "base": self.choose_base(body)}
         old_shared = self.plans.shared_policy()
+        settings_notes = list(self.plans.migration_notes)
         new_shared = old_shared
         updates = {}
         candidate = body.get("document")
@@ -610,10 +611,11 @@ class FilterManager:
                 if details:
                     report, compiled, block_count = compile_change(self.store, ladder, before, after, old_shared, new_shared,
                                                        per_act=mode == "campaign-setup",
-                                                       quick_mapping=mode == "mapping-setup")
+                                                       quick_mapping=mode == "mapping-setup",
+                                                       settings_notes=settings_notes)
                     reports.append(report)
                 else:
-                    compiler = PlanCompiler(self.store, ladder, shared_policy=new_shared)
+                    compiler = PlanCompiler(self.store, ladder, shared_policy=new_shared, settings_notes=settings_notes)
                     built = compiler.build(after)
                     compiled = built[0].render()
                     report = compiler.compile_built(after, built, text=compiled,

@@ -1222,8 +1222,10 @@ def jewellery_rules(config: dict, game) -> list[dict]:
         # A chase mod makes the item top whatever else it rolled.
         choices.extend(("top", [affix], 1, level) for affix, level in sorted(set(chase)))
         pool = sorted({affix for _, affix, _ in selected})
+        # A wanted modifier never lowers a base below its own level: a Breach ring stays wanted.
+        base_rank = SHOW_LEVELS.index(config["bases"][name]) if name in config["bases"] else 0
         for tier, count in reversed(tuple(config["counts"].items())):
-            if len(pool) >= count:
+            if len(pool) >= count and SHOW_LEVELS.index(tier) >= base_rank:
                 choices.append((tier, pool, count, min(level for _, _, level in selected)))
         for tier, names, count, level in choices:
             for rarity in ("Magic", "Rare"):

@@ -442,9 +442,27 @@ def test_breach_caster_jewellery_uses_top_two_drop_tiers_on_breach_bases(tmp_pat
         **template, "name": "Ordinary Mana", "required_level": 93,
         "spawn_weights": [{"tag": "ring", "weight": 1}],
     }
+    mods["RingSpellLevels1"] = {
+        **template, "name": "of Jordan", "generation_type": "suffix", "groups": ["RingSpellLevels"],
+        "stats": [{"id": "spell_skill_gem_level_+"}], "text": "+1 to Level of all Spell Skills", "required_level": 45,
+    }
     (tmp_path / "mods.json").write_text(json.dumps(mods), encoding="utf-8")
 
-    config = loot_policy.default_shared_policy()["jewellery"]
+    defaults = loot_policy.default_shared_policy()["jewellery"]
+    shipped = loot_policy.jewellery_rules(defaults, GameItems(tmp_path))
+    names = {f"poe2-agent rule: {rule['name']}": rule["tier"] for rule in shipped}
+    filter_ = Filter(blocks=[rule_block(rule, rule["from"], rule["to"]) for rule in shipped])
+    # A Breach ring is wanted whatever its mods: one or two wanted mods never lower it. The chase
+    # mod alone makes it top, with the route signals.
+    for affixes, level in (([], "wanted"), (["Exhausting"], "wanted"), (["Exhausting", "Spirited"], "wanted"),
+                           (["of Jordan"], "top")):
+        result = evaluate(filter_, FilterItem("Rings", "Breach Ring", rarity="Rare", item_level=82, identified=True,
+                                              explicit_mods=affixes))
+        assert names[result["comment"]] == level, (affixes, result)
+        assert {"PlayAlertSound", "PlayEffect", "MinimapIcon"} <= result["style"].keys()
+
+    # Without a base level the modifier counts decide, which shows the tiers the Genesis pool admits.
+    config = {**defaults, "bases": {}}
     rules = loot_policy.jewellery_rules(config, GameItems(tmp_path))
     compiled = Filter(blocks=[rule_block(rule, rule["from"], rule["to"]) for rule in rules])
     for affix in ("Exhausting", "Enervating", "Spirited", "Passionate",

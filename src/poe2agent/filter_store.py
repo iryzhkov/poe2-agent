@@ -42,7 +42,7 @@ from .filters import (
     FilterItem,
     Line,
     evaluate,
-    condition_holds,
+    block_matches,
     parse_blocks,
     validate,
     write_check,
@@ -772,7 +772,10 @@ class PlanStore:
     def _loaded(plan):
         """Migrate disabled profile mapping overrides in memory, preserving a visible receipt."""
         if isinstance(plan, dict) and isinstance(plan.get("policy"), dict):
-            loot_policy.migrate_settings(plan["policy"].get("overrides"))
+            notes: list[str] = []
+            loot_policy.migrate_settings(plan["policy"].get("overrides"), notes)
+            if notes:
+                plan["loadWarnings"] = [*plan.get("loadWarnings", []), *(f"Profile overrides: {note}" for note in notes)]
         if loot_policy.SETUP_PROFILE_WAYSTONE_OVERRIDES or not isinstance(plan, dict):
             return plan
         mapping = plan.get("policy", {}).get("overrides", {}).get("mapping", {})
@@ -1174,7 +1177,6 @@ def restyle_base(blocks: list[Block], game, effective: dict) -> tuple[list[Block
                     for category, spans in always.items()}
     exempt_bases, exempt_classes = loot_policy.hide_exempt(effective)
     unmapped: set[str] = set()
-    unknown: set[str] = set()
     restyled = 0
     out: list[Block] = []
     for block in blocks:
@@ -1187,8 +1189,6 @@ def restyle_base(blocks: list[Block], game, effective: dict) -> tuple[list[Block
             continue
         neversink_type, tier = tag.groups()
         level = styles.neversink_level(neversink_type, tier)
-        if tier == UNKNOWN_TIER:
-            unknown.update(_exact_names(block, "BaseType") or [])
         if block.visibility == "Hide":
             # NeverSink hides these; the always-shown types stay at least on the way in maps.
             for category, names in _types_in_block(block, spec["type"], game):
@@ -1223,8 +1223,30 @@ def restyle_base(blocks: list[Block], game, effective: dict) -> tuple[list[Block
                 hide.comment = f"{block.comment} poe2-agent: hidden below {hide_level} in this band"
                 out.extend(_with_area(hide, start, end) for start, end in _tier_spans(tiers))
             out.append(shown)
-    report = {"restyledBlocks": restyled, "unmapped": sorted(unmapped), "unknownItems": sorted(unknown)}
+    report = {"restyledBlocks": restyled, "unmapped": sorted(unmapped), "unknownItems": _unknown_items(blocks, game)}
     return out, report
+
+
+def _unknown_items(blocks: list[Block], game) -> list[str]:
+    """Game items that land in NeverSink's blocks for items it does not know (tier restex).
+
+    Those blocks list patterns such as "Essence", so the items come from evaluating the base
+    filter. Placeholder entries of the game data are left out.
+    """
+    catch_all = [block for block in blocks if (tag := NEVERSINK_TAG.search(block.comment or ""))
+                 and tag.group(2) == UNKNOWN_TIER and tag.group(1) in loot_policy_styles.NEVERSINK["types"]]
+    if not catch_all or game is None:
+        return []
+    base, found = Filter(blocks=blocks), set()
+    for info in game.bases:
+        if info["name"].startswith("[") or info["itemClass"] in loot_policy.GEAR_CLASSES:
+            continue
+        item = FilterItem(info["itemClass"], info["name"], item_level=80, area_level=80, **base_fields(info))
+        if any(block_matches(block, item)[0] for block in catch_all):
+            tag = NEVERSINK_TAG.search(evaluate(base, item)["comment"] or "")
+            if tag and tag.group(2) == UNKNOWN_TIER:
+                found.add(info["name"])
+    return sorted(found)
 
 
 def _restyled(block: Block, category: str, level: str, names: list[str] | None, signals_from: str,
@@ -1304,6 +1326,7 @@ class PlanCompiler:
         *,
         shared_policy: dict | None = None,
         unique_source: Callable | None = None,
+        settings_notes: Iterable[str] = (),
     ) -> None:
         """Compiling uses the plan, the shared settings, the base filter and the game data only:
         it never looks up prices or goes to the network, apart from the optional Unique library
@@ -1317,7 +1340,8 @@ class PlanCompiler:
         self._compiled_shared: dict | None = None
         self._allow_refresh = False
         self._known_uniques: list[dict] | None = None
-        self.settings_notes: list[str] = []
+        # What loading the given shared settings converted or dropped, for the compile warnings.
+        self.settings_notes: list[str] = list(settings_notes)
         self.skipped_rules: list[str] = []
         self.neversink: dict[str, Any] = {}
 

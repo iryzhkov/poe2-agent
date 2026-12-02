@@ -58,7 +58,7 @@ Hide # $type->sockets->general $tier->supplylow
 \tSetFontSize 30
 
 Show # $type->currency $tier->restex !utility_unknownitem
-\tBaseType == "Orb of Augmentation"
+\tBaseType "Orb"
 \tSetFontSize 30
 
 Show # $type->currency $tier->zz
@@ -316,7 +316,8 @@ def test_neversink_tiers_restyle_the_base_by_type_and_level(game, ladder, tmp_pa
     assert not evaluate(compiled, item(game, "Iron Rune", 30))["shown"]
     rune = evaluate(compiled, item(game, "Iron Rune"))
     assert rune["shown"] and rune["style"] == styles.filter_style("socketables", "on_the_way")
-    # Unknown items and unmapped tiers keep NeverSink's look and are listed.
+    # Unknown items and unmapped tiers keep NeverSink's look and are listed. The block holds the
+    # pattern "Orb"; the report names the one item no earlier block tiers.
     assert report["neversink"]["unknownItems"] == ["Orb of Augmentation"]
     assert {"currency zz", "newthing a"} <= set(report["neversink"]["unmapped"])
     assert any("currency zz" in warning for warning in report["warnings"])
