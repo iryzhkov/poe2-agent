@@ -1,8 +1,8 @@
 # Loot types, their looks and how drops are sorted into them.
 #
 # poe2-agent reads this file when it starts (see loot_policy_styles.py) and refuses to start with
-# a message naming this file and the bad key when a value would make Path of Exile 2 reject the
-# filter. Restart the companion after an edit.
+# a message naming this file and the bad key when a key is missing or unknown, or a value would
+# make Path of Exile 2 reject the filter. Restart the companion after an edit.
 #
 # How to add a new item to an existing type: add a rule under classification.rules, above any
 # rule that would otherwise catch it. Rules are tried from the top and the first match wins;

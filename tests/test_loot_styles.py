@@ -122,32 +122,84 @@ def _shipped_loot_types() -> dict:
 
 def test_loot_types_file_is_valid_and_feeds_the_module():
     data = _shipped_loot_types()
-    assert styles.validate_loot_types(data) == []
+    assert styles.load_loot_types(yaml.safe_dump(data, sort_keys=False)) == data
     assert styles.CATEGORIES == data["types"] and styles.LEVELS == data["levels"]
     assert styles.SOCKETABLE_CLASSES == ("Augment", "Delve Socketable Currency", "Delve Stackable Socketable Currency")
     assert styles.FRAGMENT_CLASSES == ("Map Fragments", "Misc Map Items", "Vault Keys", "Breachstones")
 
 
 @pytest.mark.parametrize("change, expected", [
-    (lambda d: d["types"]["sagas"].update(colour="Gold"), "types.sagas"),
+    # Keys filter_style() needs for the kind of type.
+    (lambda d: d["types"]["sagas"].pop("background"), "types.sagas.background is missing"),
+    (lambda d: d["types"]["sagas"].pop("text"), "types.sagas.text is missing"),
+    (lambda d: d["types"]["salvage"].pop("background"), "types.salvage.background is missing"),
+    (lambda d: d["types"]["salvage"].pop("border"), "types.salvage.border is missing"),
+    (lambda d: d["types"]["quest"].pop("text"), "types.quest.text is missing"),
+    (lambda d: d["levels"]["wanted"].pop("sound"), "levels.wanted.sound is missing"),
+    (lambda d: d["levels"]["quiet"].pop("font"), "levels.quiet.font is missing"),
+    # Wrong types.
+    (lambda d: d["types"]["currency"].update(background=[245, 105, 90, 255]), "types.currency.background must be a colour"),
+    (lambda d: d["types"]["currency"].update(colour=["Yellow"]), "types.currency.colour must be one of"),
+    (lambda d: d["types"].update(currency=None), "types.currency must be a mapping"),
+    (lambda d: d.update(types=[]), "types must be a mapping"),
+    (lambda d: d["levels"]["wanted"].update(font="44"), "levels.wanted.font must be a number"),
+    (lambda d: d["levels"]["wanted"].update(volume=[240]), "levels.wanted.volume must be a number"),
+    (lambda d: d["levels"].update(wanted=5), "levels.wanted must be a mapping"),
+    (lambda d: d["rarity_colours"].update(Rare=255), "rarity_colours.Rare must be a colour"),
+    (lambda d: d["top_style"].update(SetTextColor=[255, 0, 0]), "top_style.SetTextColor"),
+    (lambda d: d.update(top_dark={}), "top_dark must be a colour"),
+    (lambda d: d["classification"].update(default=["currency"]), "classification.default must name a type"),
+    (lambda d: d["classification"].update(rules={}), "classification.rules must be a list"),
+    (lambda d: d["classification"]["rules"].insert(0, {"type": ["breach"], "names": ["X"]}),
+     "classification.rules[0].type must name a type"),
+    (lambda d: d["classification"]["rules"].insert(0, {"type": "breach", "names": "X"}),
+     "classification.rules[0].names must be a list"),
+    (lambda d: d["classification"]["rules"].insert(0, {"economy_category": {"Breach": ["breach"]}}),
+     "classification.rules[0].economy_category.Breach must name a type"),
+    # Unknown keys and flags that are not booleans.
+    (lambda d: d.update(level={}), "level is not a known key"),
+    (lambda d: d["levels"]["wanted"].update(colour="Red"), "levels.wanted.colour is not a known key"),
+    (lambda d: d["rarity_colours"].update(Currency="1 2 3"), "rarity_colours.Currency is not a known key"),
+    (lambda d: d["top_style"].update(FontSize=45), "top_style.FontSize"),
+    (lambda d: d["types"]["sagas"].update(icon="Star"), "types.sagas.icon is not a known key"),
+    (lambda d: d["classification"].update(defualt="currency"), "classification.defualt is not a known key"),
+    (lambda d: d["types"]["salvage"].update(gear="false"), "types.salvage.gear must be true or false"),
+    # Values the game refuses, and types that could not be told apart.
+    (lambda d: d["types"]["sagas"].update(colour="Gold"), "types.sagas.colour must be one of"),
     (lambda d: d["types"]["sagas"].update(colour="Pink", shape="Moon"), "same colour and shape as types.sagas"),
     (lambda d: d["types"]["sagas"].update(background=d["types"]["currency"]["background"]),
      "types.sagas.background is the same"),
     (lambda d: d["types"]["sagas"].update(text="256 0 0 255"), "types.sagas.text"),
-    (lambda d: d["levels"]["wanted"].update(font=60), "levels.wanted"),
-    (lambda d: d["levels"]["wanted"].update(sound=17), "levels.wanted"),
+    (lambda d: d["levels"]["wanted"].update(font=60), "levels.wanted.font"),
+    (lambda d: d["levels"]["wanted"].update(sound=17), "levels.wanted.sound"),
     (lambda d: d["levels"].pop("notable"), "levels must list exactly"),
     (lambda d: d["types"].pop("currency"), "types.currency is missing"),
     (lambda d: d["classification"]["rules"].append({"type": "nothing", "names": ["X"]}), "type must name a type"),
     (lambda d: d["classification"]["rules"].append({"type": "breach", "name_contains": ["X"]}),
-     "name_contains is not a condition"),
-    (lambda d: d["top_style"].update(PlayEffect="Gold"), "top_style"),
+     "name_contains is not a known key"),
+    (lambda d: d["classification"]["rules"].append({"type": "breach"}), "needs a condition"),
+    (lambda d: d["top_style"].update(PlayEffect="Gold"), "top_style.PlayEffect"),
 ])
-def test_bad_loot_types_name_the_key(change, expected):
+def test_bad_loot_types_name_the_file_and_the_key(change, expected):
     data = _shipped_loot_types()
     change(data)
-    problems = styles.validate_loot_types(data)
-    assert any(expected in problem for problem in problems), problems
+    with pytest.raises(ValueError) as error:
+        styles.load_loot_types(yaml.safe_dump(data, sort_keys=False))
+    assert str(error.value).startswith("loot_types.yaml: ") and expected in str(error.value)
+
+
+def test_unreadable_loot_types_name_the_file():
+    for text in ("levels: [", "? [a]\n: b", "", "- levels"):
+        with pytest.raises(ValueError, match="^loot_types.yaml: "):
+            styles.load_loot_types(text)
+
+
+def test_top_style_can_switch_the_sound_and_icon_off():
+    data = _shipped_loot_types()
+    data["top_style"].update(MinimapIcon=-1, PlayAlertSound="None")
+    assert styles.load_loot_types(yaml.safe_dump(data, sort_keys=False))["top_style"]["MinimapIcon"] == -1
+    for bad in ({"MinimapIcon": "-2"}, {"MinimapIcon": "-1 Red Star"}, {"PlayAlertSound": "None 300"}):
+        assert styles.style_problems(bad), bad
 
 
 def test_classification_rules_come_from_the_file(monkeypatch):

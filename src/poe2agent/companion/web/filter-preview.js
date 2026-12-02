@@ -47,7 +47,7 @@ function filterDrop(item, result, signal, caption = true) {
   const sound = style.PlayAlertSound || style.PlayAlertSoundPositional || style.CustomAlertSound;
   const soundParts = /^(.+?)\s+(\d+)$/.exec(sound || "");
   const soundLabel = soundParts ? "Sound " + soundParts[1] + " · Volume " + soundParts[2] :
-    sound ? "Sound " + sound : "";
+    sound && sound !== "None" ? "Sound " + sound : "";
   return '<span class="fm-drop" style="' + appearance + '">' + icon + esc(item) + "</span>" +
     (caption ? '<small class="fm-display-tier">' + esc(label) + "</small>" +
       (soundLabel ? '<small class="fm-display-tier">' + esc(soundLabel) + "</small>" : "") : "");

@@ -34,6 +34,7 @@ this module is imported and a problem names the file and the key.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from importlib.resources import files
 from typing import Any
 
@@ -58,11 +59,8 @@ LEVEL_NAMES = ("hidden", "quiet", "on_the_way", "notable", "detour", "valuable",
 REQUIRED_TYPES = ("currency", "fragments", "socketables", "breach", "gems", "unique", "relics", "waystones",
                   "tablets", "jewels", "flasks_and_charms", "wanted_gear", "crafting_bases",
                   "high_tier_or_exceptional", "salvage", "quest")
-LEVEL_KEYS = {"label", "font", "volume", "sound", "size", "shade"}
-TYPE_KEYS = {"label", "text", "background", "border", "wanted_text", "colour", "shape", "gear"}
 NAME_CONDITIONS = ("name_prefix", "name_suffix", "last_word", "names")
 CLASS_CONDITIONS = ("item_class", "item_class_contains")
-
 
 
 def _dark(colour: str) -> str:
@@ -151,25 +149,30 @@ def style_ladder() -> dict:
 
 
 def style_problems(style: dict[str, str]) -> list[str]:
-    """Why a generated style would make Path of Exile 2 refuse the filter, if it would."""
+    """Why a generated style would make Path of Exile 2 refuse the filter, if it would.
+
+    PlayAlertSound None and MinimapIcon -1 are the game's values for no sound and no icon.
+    """
     problems = []
     for keyword, value in style.items():
         parts = str(value).split()
         if keyword in COLOUR_ACTIONS:
-            if len(parts) not in (3, 4) or not all(part.isdigit() and int(part) <= 255 for part in parts):
+            if len(parts) not in (3, 4) or not all(part.isdecimal() and int(part) <= 255 for part in parts):
                 problems.append(f"{keyword} {value}")
         elif keyword == "SetFontSize":
-            if len(parts) != 1 or not parts[0].isdigit() or int(parts[0]) not in FONT_SIZES:
+            if len(parts) != 1 or not parts[0].isdecimal() or int(parts[0]) not in FONT_SIZES:
                 problems.append(f"{keyword} {value}")
         elif keyword == "PlayAlertSound":
-            if (len(parts) != 2 or not all(part.isdigit() for part in parts) or int(parts[0]) not in SOUND_IDS
+            if parts != ["None"] and (
+                    len(parts) != 2 or not all(part.isdecimal() for part in parts) or int(parts[0]) not in SOUND_IDS
                     or int(parts[1]) > MAX_VOLUME):
                 problems.append(f"{keyword} {value}")
         elif keyword == "PlayEffect":
             if not 1 <= len(parts) <= 2 or parts[0] not in EFFECT_COLOURS or parts[1:] not in ([], ["Temp"]):
                 problems.append(f"{keyword} {value}")
         elif keyword == "MinimapIcon":
-            if len(parts) != 3 or parts[0] not in ICON_SIZES or parts[1] not in EFFECT_COLOURS or parts[2] not in ICON_SHAPES:
+            if parts != ["-1"] and (len(parts) != 3 or parts[0] not in ICON_SIZES or parts[1] not in EFFECT_COLOURS
+                                    or parts[2] not in ICON_SHAPES):
                 problems.append(f"{keyword} {value}")
         elif keyword == "DisableDropSound":
             if parts:
@@ -179,115 +182,121 @@ def style_problems(style: dict[str, str]) -> list[str]:
     return problems
 
 
+def _text(value: Any) -> str:
+    return "" if isinstance(value, str) and value else "must be text"
+
+
+def _flag(value: Any) -> str:
+    return "" if isinstance(value, bool) else "must be true or false"
+
+
+def _mapping(value: Any) -> str:
+    return "" if isinstance(value, dict) and value else "must be a mapping"
+
+
+def _names(value: Any) -> str:
+    valid = isinstance(value, list) and value and all(isinstance(name, str) and name for name in value)
+    return "" if valid else "must be a list of names"
+
+
+def _colour(value: Any) -> str:
+    valid = isinstance(value, str) and not style_problems({"SetTextColor": value})
+    return "" if valid else "must be a colour such as 255 0 0 255"
+
+
+def _one_of(names) -> Callable[[Any], str]:
+    return lambda value: "" if isinstance(value, str) and value in names else f"must be one of {', '.join(names)}"
+
+
+def _number(low: int, high: int, *kinds: type) -> Callable[[Any], str]:
+    return lambda value: ("" if type(value) in (int, *kinds) and low <= value <= high
+                          else f"must be a number from {low} to {high}")
+
+
+# The fields of each part of the file, with a check that returns why a value is refused.
+LEVEL_FIELDS = {"label": _text, "font": _number(1, 45), "volume": _number(0, MAX_VOLUME), "sound": _number(1, 16),
+                "size": _number(0, 2), "shade": _number(0, 1, float)}
+TYPE_FIELDS = {"label": _text, "text": _colour, "background": _colour, "border": _colour, "wanted_text": _colour,
+               "colour": _one_of(EFFECT_COLOURS), "shape": _one_of(ICON_SHAPES), "gear": _flag}
+CONDITION_FIELDS = dict.fromkeys(CLASS_CONDITIONS + NAME_CONDITIONS, _names)
+
+
+def _checked(problems: list[str], key: str, value: Any, fields: dict, required=()) -> dict:
+    """Report a mapping's unknown, missing and refused fields, and return the usable ones."""
+    if not isinstance(value, dict):
+        problems.append(f"{key or 'the file'} must be a mapping")
+        return {}
+    prefix = f"{key}." if key else ""
+    problems += [f"{prefix}{field} is missing" for field in required if field not in value]
+    reasons = {field: fields[field](item) if field in fields else "is not a known key" for field, item in value.items()}
+    problems += [f"{prefix}{field} {reason}" for field, reason in reasons.items() if reason]
+    return {field: item for field, item in value.items() if not reasons[field]}
+
+
 def validate_loot_types(data: Any) -> list[str]:
     """Problems in a loot types document, each naming the key, empty when it is usable."""
-    if not isinstance(data, dict):
-        return ["the file must hold a mapping"]
-    problems = []
-    if data.get("schema") != 1:
-        problems.append("schema must be 1")
-    levels = data.get("levels")
-    if not isinstance(levels, dict) or tuple(levels) != LEVEL_NAMES:
+    problems: list[str] = []
+    fields = {"schema": lambda value: "" if type(value) is int and value == 1 else "must be 1",
+              "levels": _mapping, "rarity_colours": _mapping, "top_style": _mapping, "top_dark": _colour,
+              "types": _mapping, "classification": _mapping}
+    data = _checked(problems, "", data, fields, fields)
+    if problems:
+        return problems
+    levels, types = data["levels"], data["types"]
+    if tuple(levels) != LEVEL_NAMES:
         problems.append(f"levels must list exactly {', '.join(LEVEL_NAMES)} in this order")
-        levels = {}
     for name, level in levels.items():
-        key = f"levels.{name}"
-        if not isinstance(level, dict):
-            problems.append(f"{key} must be a mapping")
-            continue
-        problems += [f"{key}.{field} is not a level field" for field in level if field not in LEVEL_KEYS]
-        if not isinstance(level.get("label"), str) or type(level.get("volume")) is not int:
-            problems.append(f"{key} needs a label and a whole number volume")
-            continue
-        style = {"SetFontSize": str(level.get("font"))} if name != "hidden" else {}
-        if level["volume"]:
-            style["PlayAlertSound"] = f"{level.get('sound')} {level['volume']}"
-        if "size" in level:
-            style["MinimapIcon"] = f"{level['size']} Red Star"
-        problems += [f"{key}: {problem}" for problem in style_problems(style)]
-        shade = level.get("shade", 0)
-        if type(shade) not in (int, float) or not 0 <= shade <= 1:
-            problems.append(f"{key}.shade must be a number from 0 to 1")
-    rarities = data.get("rarity_colours")
-    if not isinstance(rarities, dict) or set(rarities) != {"Normal", "Magic", "Rare", "Unique"}:
-        problems.append("rarity_colours must give Normal, Magic, Rare and Unique")
-        rarities = {}
-    for rarity, colour in rarities.items():
-        problems += [f"rarity_colours.{rarity}: {problem}" for problem in style_problems({"SetTextColor": colour})]
-    top = data.get("top_style")
-    if not isinstance(top, dict) or not top:
-        problems.append("top_style must be a mapping of filter actions")
-    else:
-        problems += [f"top_style: {problem}" for problem in style_problems({k: str(v) for k, v in top.items()})]
-    problems += [f"top_dark: {problem}" for problem in style_problems({"SetTextColor": data.get("top_dark", "")})]
-    types = data.get("types")
-    if not isinstance(types, dict):
-        problems.append("types must be a mapping")
-        types = {}
+        sound = ("sound",) if isinstance(level, dict) and level.get("volume") else ()
+        _checked(problems, f"levels.{name}", level,
+                 {**LEVEL_FIELDS, "font": _number(0, 0)} if name == "hidden" else LEVEL_FIELDS,
+                 ("label", "font", "volume", *sound))
+    rarities = dict.fromkeys(("Normal", "Magic", "Rare", "Unique"), _colour)
+    _checked(problems, "rarity_colours", data["rarity_colours"], rarities, rarities)
+    for keyword, value in data["top_style"].items():
+        refused = style_problems({keyword: value}) if type(value) in (str, int) else ["must be text or a number"]
+        problems += [f"top_style.{keyword}: {problem}" for problem in refused]
     problems += [f"types.{name} is missing; the code refers to it" for name in REQUIRED_TYPES if name not in types]
     markers: dict[tuple, str] = {}
     backgrounds: dict[str, str] = {}
     for name, palette in types.items():
         key = f"types.{name}"
-        if not isinstance(palette, dict):
-            problems.append(f"{key} must be a mapping")
-            continue
-        problems += [f"{key}.{field} is not a type field" for field in palette if field not in TYPE_KEYS]
-        if not isinstance(palette.get("label"), str):
-            problems.append(f"{key}.label is missing")
-        needed = "border" if palette.get("gear") else "text"
-        if needed not in palette:
-            problems.append(f"{key}.{needed} is missing")
-        for field in ("text", "background", "border", "wanted_text"):
-            if field in palette:
-                problems += [f"{key}.{field}: {problem}"
-                             for problem in style_problems({"SetTextColor": str(palette[field])})]
+        gear = isinstance(palette, dict) and palette.get("gear") is True
+        # filter_style() gives quest items a fixed look, so they need no background.
+        needed = ("text",) if name == "quest" else ("border", "background") if gear else ("text", "background")
+        palette = _checked(problems, key, palette, TYPE_FIELDS, ("label", *needed))
         if ("colour" in palette) != ("shape" in palette):
             problems.append(f"{key} needs both colour and shape, or neither")
-        elif "colour" in palette:
-            problems += [f"{key}: {problem}" for problem in
-                         style_problems({"MinimapIcon": f"0 {palette['colour']} {palette['shape']}"})]
-            if name != "quest":
-                marker = (palette["colour"], palette["shape"])
-                if marker in markers:
-                    problems.append(f"{key} has the same colour and shape as types.{markers[marker]}")
-                markers.setdefault(marker, name)
-        if "background" in palette:
-            if palette["background"] in backgrounds:
-                problems.append(f"{key}.background is the same as types.{backgrounds[palette['background']]}")
-            backgrounds.setdefault(palette["background"], name)
-    classification = data.get("classification")
-    if not isinstance(classification, dict) or not isinstance(classification.get("rules"), list):
-        return problems + ["classification needs a default and a list of rules"]
-    if classification.get("default") not in types:
-        problems.append("classification.default must name a type")
-    for index, rule in enumerate(classification["rules"]):
+        elif "colour" in palette and name != "quest":
+            same = markers.setdefault((palette["colour"], palette["shape"]), name)
+            if same != name:
+                problems.append(f"{key} has the same colour and shape as types.{same}")
+        if "background" in palette and (same := backgrounds.setdefault(palette["background"], name)) != name:
+            problems.append(f"{key}.background is the same as types.{same}")
+
+    def known_type(value: Any) -> str:
+        return "" if isinstance(value, str) and value in types else "must name a type"
+
+    classification = _checked(problems, "classification", data["classification"], {
+        "default": known_type, "rules": lambda value: "" if isinstance(value, list) else "must be a list of rules",
+    }, ("default", "rules"))
+    for index, rule in enumerate(classification.get("rules", [])):
         key = f"classification.rules[{index}]"
-        if not isinstance(rule, dict):
-            problems.append(f"{key} must be a mapping")
-        elif "economy_category" in rule:
-            targets = rule["economy_category"]
-            if len(rule) != 1 or not isinstance(targets, dict):
-                problems.append(f"{key}.economy_category must be the rule's only key and map categories to types")
-            else:
-                problems += [f"{key}.economy_category.{category} names unknown type {target}"
-                             for category, target in targets.items() if target not in types]
-        else:
-            if rule.get("type") not in types:
-                problems.append(f"{key}.type must name a type")
-            conditions = [field for field in rule if field != "type"]
-            if not conditions:
-                problems.append(f"{key} needs a condition")
-            for field in conditions:
-                if field not in CLASS_CONDITIONS + NAME_CONDITIONS:
-                    problems.append(f"{key}.{field} is not a condition")
-                elif not isinstance(rule[field], list) or not all(isinstance(v, str) and v for v in rule[field]):
-                    problems.append(f"{key}.{field} must be a list of names")
+        if isinstance(rule, dict) and "economy_category" in rule:
+            targets = _checked(problems, key, rule, {"economy_category": _mapping}).get("economy_category", {})
+            _checked(problems, f"{key}.economy_category", targets, dict.fromkeys(targets, known_type))
+            continue
+        _checked(problems, key, rule, {"type": known_type, **CONDITION_FIELDS}, ("type",))
+        if isinstance(rule, dict) and not set(rule) & set(CONDITION_FIELDS):
+            problems.append(f"{key} needs a condition")
     return problems
 
 
-def _load() -> dict:
-    data = yaml.safe_load(files("poe2agent").joinpath("data", LOOT_TYPES_FILE).read_text(encoding="utf-8"))
+def load_loot_types(text: str) -> dict:
+    """The loot types document in this text; a ValueError names the file and each bad key."""
+    try:
+        data = yaml.safe_load(text)
+    except yaml.YAMLError as error:
+        raise ValueError(f"{LOOT_TYPES_FILE}: {error}") from error
     problems = validate_loot_types(data)
     if problems:
         raise ValueError(f"{LOOT_TYPES_FILE}: " + "; ".join(problems))
@@ -299,7 +308,7 @@ def _classes_of(category: str) -> tuple[str, ...]:
                  for name in rule.get("item_class", ()))
 
 
-_DATA = _load()
+_DATA = load_loot_types(files("poe2agent").joinpath("data", LOOT_TYPES_FILE).read_text(encoding="utf-8"))
 # NeverSink uses sound 6 for its apex drops. Only top and wanted drops sound an alert.
 LEVELS: dict[str, dict] = _DATA["levels"]
 RARITY_COLOURS: dict[str, str] = _DATA["rarity_colours"]
