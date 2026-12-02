@@ -36,7 +36,6 @@ const filterSharedOrder = [
   "signals_from", "campaign", "mapping", "items", "wanted", "relics", "jewels", "unidentified", "gems", "gold",
   "flasks_and_charms", "jewellery", "chance_bases", "reroll_bases", "crafting_bases",
 ];
-const filterUnitLabels = { exalted: "Exalted Orbs", divine: "Divine Orbs", chaos: "Chaos Orbs" };
 const filterActionLabels = { show: "Show", minimal: "Barely shown", hide: "Hidden" };
 const filterDefenceLabels = { armour: "Base Armour", evasion: "Base Evasion", energy_shield: "Base Energy Shield" };
 
@@ -84,7 +83,7 @@ function filterInput(schema, value, path, context, label) {
     const choices = schema.enum || [true, false];
     return "<select " + attr + ">" + choices.map(option => {
       const defence = path.at(-2) === "allow" && option.split("/").map(part => filterDefenceLabels[part]).join(" / ");
-      const title = context.choiceLabels?.[option] || context.signal.levels[option]?.label || filterUnitLabels[option] || defence ||
+      const title = context.choiceLabels?.[option] || context.signal.levels[option]?.label || defence ||
         (key === "action" ? filterActionLabels[option] : null) ||
         (typeof option === "boolean" ? (option ? "Yes" : "No") : null) || option;
       return '<option value="' + esc(JSON.stringify(option)) + '"' +
@@ -116,9 +115,7 @@ function filterFieldAction(action, path, label, title = label) {
 function filterDefaultText(value, context) {
   if (value === undefined) return "Not set";
   if (Array.isArray(value)) return value.length + (value.length === 1 ? " entry" : " entries");
-  if (typeof value === "object" && value !== null) {
-    return "unit" in value ? value.value + " " + (filterUnitLabels[value.unit] || value.unit) : "Inherited settings";
-  }
+  if (typeof value === "object" && value !== null) return "Inherited settings";
   if (typeof value === "boolean") return value ? "Yes" : "No";
   return context.signal.levels[value]?.label || filterActionLabels[value] || String(value);
 }
@@ -133,55 +130,9 @@ function filterFieldDefault(path, value, inherited, context, required) {
     "</div>";
 }
 
-function filterWorthInputs(schema, value, path, context, label) {
-  return filterInput(schema.properties.value, value?.value, [...path, "value"], context, label + " value") +
-    filterInput(schema.properties.unit, value?.unit, [...path, "unit"], context, label + " unit");
-}
-
-function filterTierSample(tier, signal, unit) {
-  const appearance = signal.levels[tier];
-  if (!appearance || tier === "hidden") return '<small class="fm-tier-hidden">Hidden</small>';
-  // The server sends the generated currency style for each level.
-  const style = signal.samples?.[tier] || { SetFontSize: appearance.font };
-  const name = (filterUnitLabels[unit] || "Exalted Orbs").slice(0, -1);
-  return filterDrop(name, { visibility: "Show", tier, style }, signal, false);
-}
-
-function filterWorthExample(step, signal) {
-  const { value, unit } = step.at || {};
-  if (value == null || !filterUnitLabels[unit]) return "";
-  const currency = filterUnitLabels[unit];
-  const worth = value + " " + (value === 1 ? currency.slice(0, -1) : currency);
-  const tier = signal.levels[step.tier]?.label || step.tier;
-  return "A drop worth " + worth + " meets this threshold and is shown as ‘" + tier + "’.";
-}
-
-function filterLadder(schema, value, path, context) {
-  return '<div class="fm-steps">' + value.map((step, index) => {
-    const row = [...path, index];
-    const label = "Step " + (index + 1);
-    const errors = [row, [...row, "at"], [...row, "at", "value"], [...row, "at", "unit"], [...row, "tier"]]
-      .map(p => filterFieldErrors(p, context)).join("");
-    const worth = filterWorthInputs(schema.items.properties.at, step.at, [...row, "at"], context,
-      context.guided ? "Worth at least" : label + " worth");
-    const tier = filterInput(schema.items.properties.tier, step.tier, [...row, "tier"], context,
-      context.guided ? "Show as" : label + " display tier");
-    return '<div class="fm-step' + (context.guided ? " fm-step-guided" : "") + '">' +
-      (context.guided ? '<div><small>Worth at least</small><div class="fm-step-worth">' + worth +
-        '</div></div><div><small>Show as</small>' + tier + "</div>" :
-        '<div class="fm-step-worth">' + worth + "</div>" + tier +
-        '<div class="fm-step-sample"><small class="fm-example-caption">Example drop</small><div data-fm-tier-sample>' +
-        filterTierSample(step.tier, context.signal, step.at?.unit) + "</div></div>") +
-      filterFieldAction("remove", row, "×", "Remove " + label) +
-      (context.guided ? '<p class="fm-help" data-fm-worth-example>' + esc(filterWorthExample(step, context.signal)) + "</p>" : "") +
-      errors + "</div>";
-  }).join("") + "</div>" + filterFieldAction("append", path, "Add step");
-}
-
 function filterRows(schema, value, path, context, inherited) {
   const key = path.at(-1);
   const fields = schema.items.properties;
-  if (key === "ladder" && fields?.at && fields.tier) return filterLadder(schema, value, path, context);
   const bands = key === "bands";
   const action = bands ? "Add band" : key === "wanted" ? "Add wanted item" :
     key === "wanted_mods" ? "Add modifier" : "Add entry";
@@ -228,18 +179,11 @@ function filterFields(schema, value, path, context, inherited, compact = false) 
   const help = !context.guided && !compact && filterHelp[key] ? '<p class="fm-help">' + esc(filterHelp[key]) + "</p>" : "";
   const editable = value === undefined ? inherited : value;
   const required = context.required.has(path.join("."));
-  const worth = schema.type === "object" && schema.properties?.value && schema.properties?.unit;
-  const fieldDefault = !context.guided && (schema.type !== "object" || worth) ?
+  const fieldDefault = !context.guided && schema.type !== "object" ?
     filterFieldDefault(path, value, inherited, context, required) : "";
   const muted = editable !== undefined && JSON.stringify(editable) === JSON.stringify(inherited) ? " fm-inherited" : "";
   const fieldClass = 'class="fm-field' + muted + '" data-fm-control="' + filterFieldPath(path) + '"';
 
-  if (worth) {
-    if (editable === undefined) return '<div class="fm-optional">' + filterFieldAction("add", path, "Set " + label) + error + "</div>";
-    return "<div " + fieldClass + "><div>" + esc(label) + '</div><div class="fm-worth">' +
-      filterWorthInputs(schema, editable, path, context, label) + "</div>" + help + error +
-      filterFieldErrors([...path, "value"], context) + filterFieldErrors([...path, "unit"], context) + fieldDefault + "</div>";
-  }
   if (schema.type !== "array" && schema.type !== "object") {
     if (editable === undefined && !compact) {
       return '<div class="fm-optional">' + filterFieldAction("add", path, "Set " + label) + error + "</div>";
@@ -271,11 +215,6 @@ function filterFields(schema, value, path, context, inherited, compact = false) 
       help + error + contents + fieldDefault + "</div></details>";
   }
   return '<section class="fm-field-group"><h5>' + esc(label) + "</h5>" + help + error + contents + fieldDefault + "</section>";
-}
-
-function filterSortLadder(rows, units) {
-  return rows.slice().sort((left, right) => units.indexOf(left.at?.unit) - units.indexOf(right.at?.unit) ||
-    (left.at?.value ?? Infinity) - (right.at?.value ?? Infinity));
 }
 
 function filterSchemaAt(schema, path) {

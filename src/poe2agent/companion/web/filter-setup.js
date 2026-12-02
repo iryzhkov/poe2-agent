@@ -302,8 +302,7 @@ function setupRebaseChanges(base, draft, current, path = []) {
     (current !== undefined || base === undefined);
   const sameWaystoneMode = path.slice(-2).join(".") !== "mapping.waystones" ||
     [draft, current].every(value => (value?.min_tier !== undefined) === (base?.min_tier !== undefined));
-  const sameUnit = base?.unit === undefined || (base.unit === draft?.unit && base.unit === current?.unit);
-  const records = objectEdits && sameWaystoneMode && sameUnit;
+  const records = objectEdits && sameWaystoneMode;
   const fields = path.join(".") === "reroll_bases" ? ["class"] : ["from", "to"];
   const alignedRows = ["campaign.defence", "mapping.bands", "reroll_bases"].includes(path.join(".")) &&
     [base, draft, current].every(value => Array.isArray(value) && value.length === base.length) &&
@@ -973,9 +972,8 @@ async function updateSetupSearch(wizard) {
 }
 
 function setupBody(wizard) {
-  const { draft, metadata } = wizard;
+  const { draft } = wizard;
   const campaign = draft.flow === "campaign";
-  sortFilterLadders(metadata.schemas[campaign ? "policy" : "shared"], draft.document);
   if (!campaign) mappingPruneBlankRows(draft.document, draft);
   return campaign ? {
     mode: "campaign-setup", document: draft.document,

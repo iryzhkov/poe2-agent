@@ -299,7 +299,6 @@ function drawFilterDesk(desk) {
 }
 
 async function filterWork(desk, work) {
-  clearTimeout(desk.ladderSort);
   desk.busy = true;
   desk.message = "";
   desk.errors = [];
@@ -434,8 +433,7 @@ function filterDraftParent(desk, path) {
   for (const [index, key] of parentPath.entries()) {
     if (!Object.hasOwn(node, key)) {
       const inherited = filterGet(defaults, parentPath.slice(0, index + 1));
-      const worth = inherited && Object.hasOwn(inherited, "value") && Object.hasOwn(inherited, "unit");
-      node[key] = Array.isArray(inherited) || worth ? structuredClone(inherited) : {};
+      node[key] = Array.isArray(inherited) ? structuredClone(inherited) : {};
     }
     node = node[key];
   }
@@ -459,24 +457,6 @@ function refreshFilterDefaults(desk) {
   }
 }
 
-function sortFilterLadders(schema, node) {
-  if (!node || !schema) return false;
-  let changed = false;
-  for (const [key, value] of Object.entries(node)) {
-    const spec = schema.items || schema.properties?.[key] || schema.additionalProperties;
-    if (key === "ladder" && Array.isArray(value) && spec?.items?.properties?.at) {
-      const sorted = filterSortLadder(value, spec.items.properties.at.properties.unit.enum);
-      if (sorted.some((step, index) => step !== value[index])) {
-        node[key] = sorted;
-        changed = true;
-      }
-    } else if (typeof value === "object") {
-      changed = sortFilterLadders(spec, value) || changed;
-    }
-  }
-  return changed;
-}
-
 function filterEditorSchema(desk) {
   return desk.metadata.schemas[desk.profile === null ? "shared" : "policy"];
 }
@@ -495,21 +475,7 @@ function filterDeskInput(desk, event) {
     parent[key] = input.tagName === "SELECT" ? JSON.parse(input.value) ?? undefined :
       input.type === "number" ? (input.value === "" ? undefined : input.valueAsNumber) : input.value;
     if (parent[key] === undefined) delete parent[key];
-    const step = input.closest(".fm-step");
-    if (step && ["tier", "unit", "value"].includes(key)) {
-      const row = filterGet(desk.document, path.slice(0, key === "tier" ? -1 : -2));
-      const example = step.querySelector("[data-fm-worth-example]");
-      const sample = step.querySelector("[data-fm-tier-sample]");
-      if (example) example.textContent = filterWorthExample(row, desk.metadata.signal);
-      if (sample) sample.innerHTML = filterTierSample(row.tier, desk.metadata.signal, row.at?.unit);
-    }
     refreshFilterDefaults(desk);
-    if (step && key !== "tier" && event.type === "change") {
-      clearTimeout(desk.ladderSort);
-      desk.ladderSort = setTimeout(() => {
-        if (desk.view === "editor" && sortFilterLadders(filterEditorSchema(desk), desk.document)) drawFilterDesk(desk);
-      }, 150);
-    }
   }
   if (input.dataset.fmForm) {
     desk.form[input.dataset.fmForm] = input.value;
@@ -558,12 +524,7 @@ function changeFilterField(desk, button) {
     case "remove": parent.splice(key, 1); break;
     case "append": {
       const rows = present || filterFieldValue(spec, inherited);
-      const entry = filterFieldValue(spec.items);
-      if (key === "ladder" && rows.length) {
-        const last = rows.at(-1);
-        entry.at = { ...last.at, value: (last.at.value ?? 0) + 1 };
-      }
-      rows.push(entry);
+      rows.push(filterFieldValue(spec.items));
       parent[key] = rows;
       break;
     }
@@ -578,8 +539,6 @@ function changeFilterField(desk, button) {
       break;
     }
   }
-  clearTimeout(desk.ladderSort);
-  sortFilterLadders(schema, desk.document);
   desk.errors = [];
   (desk.render || drawFilterDesk)(desk);
 }
@@ -614,7 +573,6 @@ function filterDeskClick(desk, event) {
     case "shared": return openFilterEditor(desk, null);
     case "wanted": return openFilterWanted(desk, value);
     case "preview":
-      sortFilterLadders(filterEditorSchema(desk), desk.document);
       return previewFilterChange(desk, { document: desk.document, baseDocument: desk.baseDocument,
         ...(desk.profile == null ? {} : { baseFilter: desk.baseFilter }) });
     case "history":

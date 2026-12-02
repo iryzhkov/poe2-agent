@@ -8,29 +8,6 @@
 .filter-stale { padding: .35em .75em; font-size: max(.8125rem, 1.4em); }
 .filter-stale .lab { margin-inline-end: .5em; }
 
-.price-reload:not([hidden]) {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: .4em .8em;
-  padding: .35em .75em;
-  font-size: max(.8125rem, 1.4em);
-  line-height: 1.35;
-  color: var(--ink);
-  border-bottom: 1px solid var(--rule);
-}
-.price-reload button {
-  min-height: 44px;
-  padding: 0 .6em;
-  color: inherit;
-  background: transparent;
-  border: 1px solid var(--rule);
-  border-radius: 6px;
-  font: inherit;
-  cursor: pointer;
-}
-
 :root {
   --bg: #0a0a0a;
   --panel: #101010;

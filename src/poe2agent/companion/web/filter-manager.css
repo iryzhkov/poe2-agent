@@ -11,9 +11,7 @@
 .fm-delete-action { margin-inline-start: auto; }
 .fm-stack button.fm-danger { color: #ffad9f; border-color: var(--bad); }
 .fm-stack button.fm-danger:disabled { color: var(--dim); border-color: var(--rule); }
-.fm-refresh { margin-top: 8px; min-width: 0; overflow-wrap: anywhere; }
-.fm-stack .fm-refresh p { margin: 0 0 4px; color: var(--dim); }
-.fm-stack .fm-refresh p.warn, .fm-stack .fm-profiles li > span.warn, .fm-stack > p.warn { color: var(--here); }
+.fm-stack .fm-profiles li > span.warn, .fm-stack > p.warn { color: var(--here); }
 .fm-preview-actions { justify-content: space-between; }
 .fm-stack .fm-preview-summary { color: var(--ink); font-weight: 600; }
 .fm-stack button, .fm-stack input, .fm-stack select, .fm-stack summary {
@@ -41,8 +39,6 @@
 .fm-stack label { display: grid; gap: 4px; min-width: 0; }
 .fm-stack input, .fm-stack select { width: 100%; min-width: 0; }
 .fm-stack select { color-scheme: dark; }
-.fm-worth { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); }
-.fm-worth > button { grid-column: 1 / -1; justify-self: start; }
 .fm-group { border: 1px solid var(--rule); border-radius: 8px; padding: 0 10px; min-width: 0; }
 .fm-group > summary, .fm-more > summary { padding: 10px 0; cursor: pointer; color: var(--ink); }
 .fm-group[open] { padding-bottom: 10px; }
@@ -75,7 +71,7 @@
 }
 .fm-icon { display: inline-block; aspect-ratio: 1; vertical-align: .1em; }
 
-.fm-section-body, .fm-field-group, .fm-row-fields, .fm-steps {
+.fm-section-body, .fm-field-group, .fm-row-fields {
   display: grid;
   gap: 8px;
   min-width: 0;
@@ -94,41 +90,15 @@
   font-size: 14px;
   text-decoration: underline;
 }
-.fm-step, .fm-row { display: grid; gap: 8px; align-items: start; min-width: 0; }
-.fm-step {
-  grid-template-columns: minmax(13.25rem, 1.2fr) minmax(0, 1.5fr) minmax(0, 8.25rem) 44px;
-  align-items: center;
-  padding-block: 6px;
-}
-.fm-step-worth { display: grid; gap: 8px; grid-template-columns: minmax(4.75rem, .75fr) minmax(8rem, 1.25fr); }
-.fm-step-guided {
-  grid-template-columns: minmax(13.25rem, 1.2fr) minmax(0, 1.5fr) 44px;
-  align-items: end;
-}
-.fm-step-guided [data-fm-worth-example] { grid-column: 1 / -1; }
-.fm-step-worth select { padding-inline: 6px; }
-.fm-step-sample { display: grid; justify-items: start; gap: 3px; min-width: 0; }
-.fm-example-caption { white-space: nowrap; }
-.fm-step-sample .fm-drop { font-weight: 600; font-size: clamp(10px, var(--fm-drop-size), 17px); }
-.fm-step .fm-error, .fm-list-value .fm-error { grid-column: 1 / -1; }
+.fm-row { display: grid; gap: 8px; align-items: start; min-width: 0; }
+.fm-list-value .fm-error { grid-column: 1 / -1; }
 .fm-row { grid-template-columns: minmax(0, 1fr) 44px; }
 .fm-object-row { padding-block: 8px; border-top: 1px solid var(--rule); }
 .fm-row-fields { grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); }
 .fm-row-fields > :is(.fm-field-group, .fm-error) { grid-column: 1 / -1; }
 .fm-stack button[data-fm-field="remove"] { width: 44px; text-align: center; }
-@media (max-width: 680px) {
-  .fm-step { grid-template-columns: minmax(0, 1fr) 44px; }
-  .fm-step-worth { grid-column: 1; }
-  .fm-step > select { grid-column: 1; }
-  .fm-step-sample { grid-column: 1; }
-  .fm-step > button { grid-row: 1; grid-column: 2; }
-}
-
-@media (max-width: 360px) {
-  .fm-step-worth { grid-template-columns: minmax(0, 1fr); }
-}
 @media (max-width: 450px) {
-  .fm-worth, .fm-diff-pair { grid-template-columns: minmax(0, 1fr); }
+  .fm-diff-pair { grid-template-columns: minmax(0, 1fr); }
 }
 .desk-grid:has(#desk-setup[data-setup-open="yes"]) > .desk-card:not(:has(#desk-setup)) { display: none; }
 .desk-card:has(#desk-setup[data-setup-open="yes"]) { grid-column: 1 / -1; }
@@ -347,9 +317,7 @@
 .fm-mapping-band :is(label, .fm-band-title) { min-width: 0; font-size: 13px; }
 .fm-mapping-band h5 { margin: 0; font-size: 15px; }
 .fm-mapping-band .desk-icon { margin-inline-end: 5px; }
-.fm-mapping-pair, .fm-band-edges { display: flex; flex-wrap: wrap; gap: 4px; }
-.fm-mapping-pair { flex-wrap: nowrap; }
-.fm-mapping-pair > :is(input, select) { min-width: 0; width: 50%; }
+.fm-band-edges { display: flex; flex-wrap: wrap; gap: 4px; }
 .fm-band-title { grid-area: title; align-self: center; }
 .fm-stack .fm-mapping-band > label { gap: 3px; }
 .fm-mapping-band > label:first-of-type { grid-area: currency; }
