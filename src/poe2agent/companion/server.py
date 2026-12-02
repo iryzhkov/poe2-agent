@@ -103,7 +103,6 @@ class Companion:
         self._saved: tuple[int, float | None] = (self.tailer.offset or 0, self.tracker.last_line)
         self._observed = tuple(getattr(self.tracker, key) for key in PERSISTED_OBSERVATION)
         self._running = self.tracker.is_running()
-        # Refreshes price-based filters when the game starts (POE2AGENT_FILTER_WATCHDOG=0 turns it off).
         self._live = True  # False while catch_up reads the backlog
         self._tasks: set[asyncio.Task[Any]] = set()
         # vendor.auto_copy in the settings; POE2AGENT_VENDOR_AUTO_COPY=0 turns it off as before.

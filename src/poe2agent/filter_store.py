@@ -1093,6 +1093,11 @@ def route_signals_for_top_only(block: Block) -> Block:
         return block
     if style.get("MinimapIcon", [""])[0] == "0" or style.get("PlayAlertSound", [""])[0] == "6":
         return block
+    return without_route_signals(block)
+
+
+def without_route_signals(block: Block) -> Block:
+    """A copy of the block without an alert sound, beam or minimap icon."""
     quieted = copy.deepcopy(block)
     for keyword in ROUTE_SIGNAL_ACTIONS:
         quieted.remove(keyword)
@@ -1161,11 +1166,11 @@ def restyle_base(blocks: list[Block], game, effective: dict) -> tuple[list[Block
     types the mapping settings always show and the currency always_show entries. NeverSink's Hide
     blocks stay hidden, but the always-shown types get a Show copy in front in maps. Uniques get
     one in the campaign as well, and in front of every Hide block that could catch them, because
-    a Unique was never hidden by the base filter. Blocks without
-    tags, and tiers or types the file does not map, keep NeverSink's look apart from route
-    signals below the apex (see route_signals_for_top_only); the report lists the unmapped ones
-    and NeverSink's unknown items (tier restex). The base filter is shared, so changed blocks are
-    copies.
+    a Unique was never hidden by the base filter. Continue blocks lose their route signals,
+    which would otherwise carry over to a drop below signals_from. Blocks without tags, and tiers
+    or types the file does not map, keep NeverSink's look apart from route signals below the apex
+    (see route_signals_for_top_only); the report lists the unmapped ones and NeverSink's unknown
+    items (tier restex). The base filter is shared, so changed blocks are copies.
     """
     styles = loot_policy_styles
     signals_from = effective.get("signals_from", styles.DEFAULT_SIGNALS_FROM)
@@ -1186,11 +1191,13 @@ def restyle_base(blocks: list[Block], game, effective: dict) -> tuple[list[Block
             unique_spans[-1] = (unique_spans[-1][0], end)
         else:
             unique_spans.append((start, end))
-    exempt_bases, exempt_classes = loot_policy.hide_exempt(effective)
+    exempt = {tier: loot_policy.hide_exempt(mapping, tier) for tier in hide_at}
     unmapped: set[str] = set()
     restyled = 0
     out: list[Block] = []
     for block in blocks:
+        if block.continues and set(block.style()) & set(ROUTE_SIGNAL_ACTIONS):
+            block = without_route_signals(block)
         tag = NEVERSINK_TAG.search(block.comment or "")
         spec = styles.NEVERSINK["types"].get(tag.group(1)) if tag else None
         if _hides_uniques(block) and (spec is None or spec["type"] == "unique"):
@@ -1229,22 +1236,60 @@ def restyle_base(blocks: list[Block], game, effective: dict) -> tuple[list[Block
             hidden_tiers = [t for t, hide in hide_at.items()
                             if styles.LEVEL_NAMES.index(level) < styles.LEVEL_NAMES.index(hide)
                             and t not in always_tiers.get(category, ())]
-            hideable = names if names is not None else _exact_names(block, "BaseType")
-            if hideable is not None:
-                hideable = [name for name in hideable if name.casefold() not in exempt_bases
-                            and ((game.base(name) or {}).get("itemClass") if game is not None else None) not in exempt_classes]
-            elif set(_exact_names(block, "Class") or []) & exempt_classes:
-                hideable = []
-            by_level: dict[str, list[int]] = {}
-            for hidden_tier in hidden_tiers if hideable != [] else ():
-                by_level.setdefault(hide_at[hidden_tier], []).append(hidden_tier)
-            for hide_level, tiers in by_level.items():
-                hide = _restyled(block, category, "hidden", hideable, signals_from, "Hide")
-                hide.comment = f"{block.comment} poe2-agent: hidden below {hide_level} in this band"
-                out.extend(_with_area(hide, start, end) for start, end in _tier_spans(tiers))
+            bands: dict[tuple, list[int]] = {}
+            for hidden_tier in hidden_tiers:
+                bands.setdefault((hide_at[hidden_tier], exempt[hidden_tier]), []).append(hidden_tier)
+            for (hide_level, keep), tiers in bands.items():
+                kept, hideable = _split_exempt(block, names, keep, game)
+                copies = [_restyled(part, category, level, None, signals_from, "Show") for part in kept]
+                if hideable is not None:
+                    hide = _restyled(hideable, category, "hidden", None, signals_from, "Hide")
+                    hide.comment = f"{block.comment} poe2-agent: hidden below {hide_level} in this band"
+                    copies.append(hide)
+                    out.extend(_with_area(part, start, end) for part in copies for start, end in _tier_spans(tiers))
             out.append(shown)
     report = {"restyledBlocks": restyled, "unmapped": sorted(unmapped), "unknownItems": _unknown_items(blocks, game)}
     return out, report
+
+
+def _split_exempt(block: Block, names: list[str] | None, exempt: tuple[tuple[str, ...], tuple[str, ...]],
+                  game) -> tuple[list[Block], Block | None]:
+    """Copies of a block for the drops a band must keep, and one for the drops it hides, if any.
+
+    Exempt names leave an exact BaseType list. A block that matches by name pattern or class also
+    catches exempt drops it does not name, so those come back as copies to show in front.
+    """
+    bases, classes = ({value.casefold() for value in values} for values in exempt)
+    block = copy.deepcopy(block)
+    base = block.get("BaseType")
+    if names is not None:
+        base.values = list(names)
+    if base is not None and base.op == "==":
+        base.values = [name for name in base.values if name.casefold() not in bases
+                       and ((game.base(name) if game is not None else None) or {}).get("itemClass", "").casefold() not in classes]
+        return [], block if base.values else None
+
+    def matches(keyword: str, item: FilterItem) -> bool:
+        return all(condition_holds(line, item) for line in block.lines if line.keyword == keyword)
+
+    known = [(info["itemClass"], info["name"]) for info in game.bases] if game is not None else []
+    caught = [(item_class, name) for item_class, name in known
+              if matches("Class", item := FilterItem(item_class, name)) and matches("BaseType", item)]
+    if known:
+        kept_classes = {item_class for item_class, _ in caught if item_class.casefold() in classes}
+        kept_names = {name for item_class, name in caught if name.casefold() in bases and item_class not in kept_classes}
+        if caught and all(item_class in kept_classes or name in kept_names for item_class, name in caught):
+            return [], None
+    else:
+        kept_classes = {name for name in exempt[1] if matches("Class", FilterItem(name, ""))}
+        kept_names = {name for name in exempt[0] if matches("BaseType", FilterItem("", name))}
+    kept = []
+    for keyword, values in (("Class", kept_classes), ("BaseType", kept_names)):
+        if values:
+            part = copy.deepcopy(block)
+            part.lines = [Line(keyword, "==", sorted(values)), *(line for line in part.lines if line.keyword != keyword)]
+            kept.append(part)
+    return kept, block
 
 
 def _hides_uniques(block: Block) -> bool:

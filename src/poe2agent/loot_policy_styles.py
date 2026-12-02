@@ -122,9 +122,8 @@ def filter_style(category: str, level: str, rarity: str = "Normal",
     if has_signals(level, signals_from):
         signal = tier["signal"]
         style["PlayAlertSound"] = f"{signal['sound']} {signal['volume']}"
-        if "colour" in palette:
-            style["PlayEffect"] = palette["colour"]
-            style["MinimapIcon"] = f"{signal['size']} {palette['colour']} {palette['shape']}"
+        style["PlayEffect"] = palette["colour"]
+        style["MinimapIcon"] = f"{signal['size']} {palette['colour']} {palette['shape']}"
     elif level == "quiet":
         style["DisableDropSound"] = ""
     return style
@@ -170,9 +169,15 @@ def _rule_matches(rule: dict, item_class: str, name: str) -> bool:
     return True
 
 
+def level_name(level: str) -> str:
+    """A level's short name with the letter of its NeverSink tier, such as Detour (C)."""
+    letter = next((f" ({tier.upper()})" for tier, name in NEVERSINK["tiers"].items() if name == level), "")
+    return level.replace("_", " ").capitalize() + letter
+
+
 def style_ladder(signals_from: str = DEFAULT_SIGNALS_FROM) -> dict:
     """The display levels and palette for the companion, with a currency sample per level."""
-    return {"levels": LEVELS, "categories": CATEGORIES, "rarities": RARITY_COLOURS, "signalsFrom": signals_from,
+    return {"levels": LEVELS, "names": {level: level_name(level) for level in LEVELS}, "categories": CATEGORIES, "rarities": RARITY_COLOURS, "signalsFrom": signals_from,
             "samples": {level: filter_style("currency", level, signals_from=signals_from) for level in LEVELS}}
 
 
@@ -295,10 +300,9 @@ def validate_loot_types(data: Any) -> list[str]:
         gear = isinstance(palette, dict) and palette.get("gear") is True
         # filter_style() gives quest items a fixed look, so they need no background.
         needed = ("text",) if name == "quest" else ("border", "background") if gear else ("text", "background")
-        palette = _checked(problems, key, palette, TYPE_FIELDS, ("label", *needed))
-        if ("colour" in palette) != ("shape" in palette):
-            problems.append(f"{key} needs both colour and shape, or neither")
-        elif "colour" in palette and name != "quest":
+        # The beam and the icon always come with the sound, so every type needs a colour and shape.
+        palette = _checked(problems, key, palette, TYPE_FIELDS, ("label", *needed, "colour", "shape"))
+        if {"colour", "shape"} <= set(palette) and name != "quest":
             same = markers.setdefault((palette["colour"], palette["shape"]), name)
             if same != name:
                 problems.append(f"{key} has the same colour and shape as types.{same}")

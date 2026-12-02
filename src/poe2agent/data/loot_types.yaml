@@ -92,7 +92,8 @@ types:
                    colour: Yellow, shape: Pentagon}
   high_tier_or_exceptional: {label: High tier or exceptional gear, gear: true, border: 255 50 180 255,
                              background: 80 0 55 255, colour: Pink, shape: UpsideDownHouse}
-  salvage: {label: Salvage, gear: true, border: 105 135 100 255, background: 30 40 30 255}
+  salvage: {label: Salvage, gear: true, border: 105 135 100 255, background: 30 40 30 255, colour: Green,
+            shape: Square}
   # Quest items keep NeverSink Campaign's look; see filter_style().
   quest: {label: Quest items, text: 74 230 58 255, colour: Green, shape: Pentagon}
 

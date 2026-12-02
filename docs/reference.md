@@ -544,7 +544,7 @@ policy has one (the mapping collectables), a one-line summary, and settings:
   Normal, uncorrupted items of each base from the base's drop level, from the first
   campaign area through maps; the campaign wizard's More options links to this list.
 - **Always visible**: the `mapping.always_show` switches.
-- **Currency**: `quality_never_hide`; the floors stay on the first screen.
+- **Currency**: a summary of the hidden levels, which are set on the first screen.
 - **Waystones and tablets**, **Jewels**, **Crafting bases** and **Boot reroll bases**.
 
 A card changes the shared value only. Band overrides stay as saved, and the card
@@ -618,19 +618,24 @@ exported as data in `loot_policy_styles`, and every generated value is one that 
 Exile 2 filter documentation lists, because the game refuses a whole filter for one invalid
 line.
 
+The sound, beam and icon columns are what a level gets when it is at or above `signals_from`
+(`wanted` by default); they always come together. The setup wizard shows each level by its short
+name and NeverSink letter, such as Detour (C).
+
 | Level | NeverSink tier | Display label | Font | Text and background of a plain type | Beam and minimap icon | Sound and volume |
 | --- | --- | --- | ---: | --- | --- | --- |
 | `hidden` | | Hidden | | | | |
 | `quiet` | | Barely shown | 26 | type colour, no background | none | none |
-| `on_the_way` | E | Pick up if on the way | 34 | type colour and border, no background | none | none (the game's drop sound only) |
-| `notable` | D | Worth a look | 38 | black on a pale shade, type border | none | 3 at 60 |
-| `detour` | C | Go out of the way | 42 | black on a light shade | type colour, size 1 | 2 at 180 |
-| `valuable` | B | Valuable: go out of the way | 42 | black on the full colour | type colour, size 1 | 2 at 220 |
+| `on_the_way` | E | Pick up if on the way | 34 | type colour and border, no background | type colour, size 2 | 4 at 160 |
+| `notable` | D | Worth a look | 38 | black on a pale shade, type border | type colour, size 2 | 4 at 180 |
+| `detour` | C | Go out of the way | 42 | black on a light shade | type colour, size 1 | 3 at 200 |
+| `valuable` | B | Valuable: go out of the way | 43 | black on the full colour | type colour, size 1 | 2 at 220 |
 | `wanted` | A | Go out of the way for a wanted item | 44 | white on the full colour, white border | type colour, size 0 | 5 at 240 |
 | `top` | S | Top | 45 | red on white, red border (gear: rarity colour on dark red) | red beam, red star, size 0 | 6 at 300 |
 
-Only `detour` and higher carry a beam and a minimap icon, because those drops are worth changing
-the route for. Lower levels stay readable on the ground without pulling the route.
+Drops below `signals_from` stay readable on the ground without pulling the route. They keep only
+the game's own drop sound. In plans with a loot policy, base filter blocks with `Continue` lose
+their sound, beam and icon, so a drop's signals come only from its own level.
 
 | Type | Text | Background | Beam and icon |
 | --- | --- | --- | --- |
@@ -653,7 +658,7 @@ the route for. Lower levels stay readable on the ground without pulling the rout
 | Wanted gear | rarity colour, border 0 200 150 | 0 70 55 | Green Kite |
 | Crafting and chance bases | rarity colour, border 145 215 40 | 45 70 0 | Yellow Pentagon |
 | High-tier and Exceptional gear | rarity colour, border 255 50 180 | 80 0 55 | Pink UpsideDownHouse |
-| Salvage | rarity colour, border 105 135 100 | 30 40 30 | none |
+| Salvage | rarity colour, border 105 135 100 | 30 40 30 | Green Square |
 | Quest items | 74 230 58, game border and background | | Green Pentagon |
 
 #### Levels from NeverSink tiers

@@ -98,10 +98,10 @@ def game(tmp_path: Path) -> GameItems:
     return GameItems(repoe)
 
 
-def compiler_for(game, ladder, tmp_path, shared=None):  # noqa: F811
+def compiler_for(game, ladder, tmp_path, shared=None, base=BASE):  # noqa: F811
     folder = tmp_path / "filters"
     folder.mkdir(exist_ok=True)
-    (folder / "NS Test.filter").write_text(BASE, encoding="utf-8")
+    (folder / "NS Test.filter").write_text(base, encoding="utf-8")
     return PlanCompiler(FilterStore(folder, game), ladder, shared_policy=shared or loot_policy.default_shared_policy(),
                         unique_source=lambda: [])
 
@@ -391,6 +391,95 @@ def test_uniques_are_always_shown_unless_switched_off(game, ladder, tmp_path):  
         # With the switch off the campaign still shows every Unique.
         assert look(off_filter, name, 30) == on_the_way
     assert look(off_filter, "Topaz Ring", T1) == on_the_way
+
+
+def test_currency_always_show_exempts_only_its_own_band(game, ladder, tmp_path):  # noqa: F811
+    shared = loot_policy.default_shared_policy()
+    band = next(band for band in shared["mapping"]["bands"] if band["from"] == 11)
+    band["overrides"]["currency"] = {"always_show": {"bases": ["breach splinter"]}}
+    compiled, *_ = compiler_for(game, ladder, tmp_path, shared).build(tagged_plan())
+    shown = [evaluate(compiled, item(game, "Breach Splinter", area))["shown"] for area in (T11, T11 + 3, T15, T15 + 1)]
+    assert shown == [True, True, False, False]
+    # The band's list replaces the shipped one there, so it no longer keeps Exalted Orbs.
+    shown = [evaluate(compiled, item(game, "Exalted Orb", area))["shown"] for area in (T11, T15)]
+    assert shown == [False, True]
+
+
+@pytest.mark.parametrize("condition", ['BaseType "Orb" "Scroll"', 'Class "Currency"', 'BaseType "Orb" "Scroll"\n\tClass "Currency"'])
+def test_hide_below_keeps_exempt_drops_of_pattern_blocks(game, ladder, tmp_path, condition):  # noqa: F811
+    base = f"Show # $type->currency $tier->e\n\t{condition}\n"
+    compiled, *_ = compiler_for(game, ladder, tmp_path, base=base).build(tagged_plan())
+    for area in (T1, T15):
+        exalted = evaluate(compiled, item(game, "Exalted Orb", area))
+        assert exalted["shown"] and exalted["style"] == styles.filter_style("currency", "on_the_way"), area
+        for name in ("Orb of Augmentation", "Scroll of Wisdom"):
+            assert evaluate(compiled, item(game, name, area))["shown"] == (area == T1), (name, area)
+
+
+def test_hide_below_keeps_exempt_classes_of_pattern_blocks(game, ladder, tmp_path):  # noqa: F811
+    shared = loot_policy.default_shared_policy()
+    shared["mapping"]["currency"] = {"always_show": {"classes": ["Omen"]}}
+    base = 'Show # $type->currency $tier->e\n\tClass "Omen" "Currency" "Augment"\n'
+    compiled, *_ = compiler_for(game, ladder, tmp_path, shared, base).build(tagged_plan())
+    # Runes are kept by the always_show switch for socketables.
+    assert [evaluate(compiled, item(game, name))["shown"] for name in ("Omen of Light", "Iron Rune", "Chaos Orb")] == [
+        True, True, False]
+
+
+def test_salvage_gets_the_sound_beam_and_icon_together(game, ladder, tmp_path):  # noqa: F811
+    plan = tagged_plan()
+    plan["policy"]["campaign"]["crafting"].update(action="show")
+    gear = FilterItem("Bows", "Basic Bow", rarity="Rare", quality=10, area_level=16)
+    for signals_from in ("on_the_way", "wanted"):
+        shared = {**loot_policy.default_shared_policy(), "signals_from": signals_from}
+        result = evaluate(compiler_for(game, ladder, tmp_path, shared).build(plan)[0], gear)
+        assert result["style"]["SetBorderColor"] == styles.CATEGORIES["salvage"]["border"]
+        signals = {"PlayAlertSound", "PlayEffect", "MinimapIcon"} & result["style"].keys()
+        assert len(signals) == (3 if signals_from == "on_the_way" else 0), signals
+
+
+def test_continue_blocks_do_not_lend_their_signals(game, ladder, tmp_path):  # noqa: F811
+    base = ("Show # $type->decorators $tier->apex\n\tBaseType == \"Chaos Orb\" \"Divine Orb\"\n\tPlayAlertSound 6 300\n"
+            "\tPlayEffect Red\n\tMinimapIcon 0 Red Star\n\tContinue\n\n" + BASE)
+    compiled, *_ = compiler_for(game, ladder, tmp_path, base=base).build(tagged_plan())
+    assert evaluate(compiled, item(game, "Chaos Orb"))["style"] == styles.filter_style("currency", "valuable")
+    assert evaluate(compiled, item(game, "Divine Orb"))["style"] == styles.TOP_STYLE
+
+
+def test_account_item_levels_override_the_file_whatever_the_case(game, ladder, tmp_path, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(styles, "ITEM_LEVELS", {"Chaos Orb": "top", "Breach Splinter": "wanted"})
+    shared = {**loot_policy.default_shared_policy(), "items": {"chaos orb": "notable", "BREACH SPLINTER": "hidden"}}
+    compiled, *_ = compiler_for(game, ladder, tmp_path, shared).build(tagged_plan())
+    assert evaluate(compiled, item(game, "Chaos Orb"))["style"] == styles.filter_style("currency", "notable")
+    assert not evaluate(compiled, item(game, "Breach Splinter", T1))["shown"]
+
+
+def test_a_chase_mod_is_top_whatever_else_the_item_rolled(stash_repoe, ladder, tmp_path):  # noqa: F811
+    game = GameItems(stash_repoe)
+    shared = loot_policy.default_shared_policy()
+    shared["mapping"]["spell_levels"] = 1
+    shared["wanted"] = [{"class": "Amulets"}]
+    compiled, ranges, _ = compiler_for(game, ladder, tmp_path, shared).build(tagged_plan())
+    rules = [entry["rule"] for entry in ranges if entry["rule"]["name"].startswith("policy-jewellery-mod-")]
+    seen = set()
+    for rule in rules:
+        item_class, base = rule["match"]["Class"]["values"][0], rule["match"]["BaseType"]["values"][0]
+        if rule["tier"] != "top" or item_class in seen:
+            continue
+        seen.add(item_class)
+        chase = rule["match"]["HasExplicitMod"]["values"][1]
+        others = [other for other in rules if other["match"]["BaseType"]["values"] == [base] and other["tier"] != "top"
+                  and chase in other["match"]["HasExplicitMod"]["values"]]
+        assert others, base
+        for other in others:
+            # The chase mod with enough of the other rule's mods that both rules match.
+            mods = [chase, *(mod for mod in other["match"]["HasExplicitMod"]["values"][1:] if mod != chase)]
+            drop = FilterItem(item_class, base, rarity="Rare", identified=True, item_level=86, area_level=T15,
+                              explicit_mods=mods)
+            result = evaluate(compiled, drop)
+            assert result["style"]["MinimapIcon"] == styles.TOP_STYLE["MinimapIcon"], (base, other["name"])
+            assert result["style"]["PlayAlertSound"] == styles.TOP_STYLE["PlayAlertSound"], (base, other["name"])
+    assert {"Amulets", "Rings"} <= seen
 
 
 def test_compiling_never_looks_up_prices(game, ladder, tmp_path, monkeypatch):  # noqa: F811

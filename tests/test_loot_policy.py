@@ -299,11 +299,10 @@ def test_tier_signals_and_category_accents():
     categories = loot_policy_styles.CATEGORIES
     # The beam and minimap icon colour with the icon shape names the type.
     markers = [(values["colour"], values["shape"]) for name, values in categories.items()
-               if "shape" in values and name != "quest"]
+               if name != "quest"]
     assert len(markers) == len(set(markers))
     backgrounds = [values["background"] for name, values in categories.items() if "background" in values]
     assert len(backgrounds) == len(set(backgrounds))
-    assert "shape" not in categories["salvage"]
     tiers = loot_policy_styles.LEVELS
     assert list(tiers) == ["hidden", "quiet", "on_the_way", "notable", "detour", "valuable", "wanted", "top"]
     assert sorted(tier["font"] for tier in tiers.values()) == [tier["font"] for tier in tiers.values()]

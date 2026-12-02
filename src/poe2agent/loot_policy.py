@@ -676,14 +676,17 @@ def effective_policy(profile: dict, shared: dict) -> dict:
     validate_policy(profile)
     validate_shared_policy(shared)
     overrides = profile.get("overrides", {})
+    # YAML item levels, then the account's, then the profile's; item names ignore case.
+    items = {name.casefold(): (name, level)
+             for source in (styles.ITEM_LEVELS, shared.get("items", {}), overrides.get("items", {}))
+             for name, level in source.items()}
     profile = {**overrides, "wanted": profile.get("wanted", []),
                **({"campaign": _overlay(overrides.get("campaign", {}), profile["campaign"])}
                   if "campaign" in profile else {})}
     effective = {
         "wanted": [*profile.get("wanted", []), *shared.get("wanted", [])],
         "signals_from": profile.get("signals_from", shared.get("signals_from", styles.DEFAULT_SIGNALS_FROM)),
-        # YAML item levels, then the account's, then the profile's.
-        "items": {**styles.ITEM_LEVELS, **shared.get("items", {}), **profile.get("items", {})},
+        "items": dict(items.values()),
         "relics": {**shared.get("relics", {}), **profile.get("relics", {})},
         "jewellery": {
             "bases": {**shared.get("jewellery", {}).get("bases", {}), **profile.get("jewellery", {}).get("bases", {})},
@@ -880,14 +883,16 @@ def hide_below_windows(effective: dict) -> list[tuple[int, int | None, str]]:
     return windows
 
 
-def hide_exempt(effective: dict) -> tuple[set[str], set[str]]:
-    """Base types and item classes the waystone bands never hide: currency always_show entries."""
-    bases, classes = set(), set()
-    for currency, _, _ in currency_windows(effective):
-        always = currency.get("always_show", {"bases": list(CRAFTING_CURRENCY)})
-        bases.update(name.casefold() for name in always.get("bases", []))
-        classes.update(always.get("classes", []))
-    return bases, classes
+def hide_exempt(mapping: dict, tier: int) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """Base types and item classes hide_below never hides at a waystone tier.
+
+    They are the currency always_show entries and the classes the always_show switches cover there.
+    """
+    settings = mapping_settings_at(mapping, tier)
+    always = settings.get("currency", {}).get("always_show", {"bases": list(CRAFTING_CURRENCY)})
+    switched = [name for key, (names, _) in MAPPING_ALWAYS_SHOW.items()
+                if settings.get("always_show", {}).get(key, True) for name in names]
+    return tuple(always.get("bases", [])), (*always.get("classes", []), *switched)
 
 
 def mapping_rules(mapping: dict) -> list[dict]:
@@ -1215,14 +1220,13 @@ def jewellery_rules(config: dict, game) -> list[dict]:
                     selected.append((entry, affix, level))
         allowed = unambiguous_affixes({affix for _, affix, _ in selected}, all_names)
         selected = [row for row in selected if row[1] in allowed]
-        choices = []
+        # A chase mod makes the item top whatever else it rolled, so it is checked first.
+        chase = {(affix, level) for entry, affix, level in selected if entry.get("chase")}
+        choices = [("top", [affix], 1, level) for affix, level in sorted(chase)]
         if item_class == "Amulets":
             skills = [(affix, level) for entry, affix, level in selected if "Skills" in entry["text"]]
             spirit = [(affix, level) for entry, affix, level in selected if entry["text"] == "+# to Spirit"]
             choices.extend(("wanted", [a, b], 2, max(x, y)) for a, x in skills for b, y in spirit if a != b)
-        chase = [(affix, level) for entry, affix, level in selected if entry.get("chase")]
-        # A chase mod makes the item top whatever else it rolled.
-        choices.extend(("top", [affix], 1, level) for affix, level in sorted(set(chase)))
         pool = sorted({affix for _, affix, _ in selected})
         # A wanted modifier never lowers a base below its own level: a Breach ring stays wanted.
         base_rank = SHOW_LEVELS.index(config["bases"][name]) if name in config["bases"] else 0
@@ -1567,8 +1571,11 @@ def rules_for(effective: dict, resolve: Callable, catalogue=None, game=None) -> 
         mapping_collectable_rules([rule], disabled["jewels"]) if rule["name"].startswith("policy-jewels-") else
         mapping_collectable_rules([rule], disabled["high_tier"]) if rule["kind"] == "unidentified" else [rule]
     )]
+    # Top jewellery comes before every rule that would give it a lower level.
+    top_jewellery = [rule for rule in jewellery if rule["tier"] == "top"]
+    jewellery = [rule for rule in jewellery if rule["tier"] != "top"]
     # Drops nothing here decides fall through to the base filter, whose tiers set their level.
-    rules = [*quests, *essentials, *items, *wanted, *relic_uniques, *relics,
+    rules = [*quests, *essentials, *items, *top_jewellery, *wanted, *relic_uniques, *relics,
              *mapping_spell_rules(mapping, game), *jewellery, *crafts, *chances, *rerolls,
              *weapon_highlights, *currency_overrides, *mapping_rules(mapping),
              *extras, *campaign, *reroll_hides,

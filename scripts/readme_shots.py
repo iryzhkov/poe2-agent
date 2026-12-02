@@ -71,7 +71,6 @@ def start_server(scratch: Path, port: int):
         "POE2AGENT_CLIENT_LOG": str(scratch / "Client.txt"),
         "POE2AGENT_VENDOR_AUTO_COPY": "0",
         "POE2AGENT_FILTER_DIR": str(scratch / "filters"),
-        "POE2AGENT_FILTER_WATCHDOG": "0",
     })
     (scratch / "Client.txt").write_text("", encoding="utf-8")
     import uvicorn
