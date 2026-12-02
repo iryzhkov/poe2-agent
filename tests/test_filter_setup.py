@@ -354,7 +354,7 @@ def test_campaign_essentials_and_riverbank_with_optional_choices_off(store, ladd
             gem = evaluate(compiled, FilterItem(cls, "Uncut Gem", area_level=area))
             assert gem["visibility"] == "Show"
             assert gem["style"].keys() >= {"SetFontSize", "PlayEffect", "PlayAlertSound", "MinimapIcon"}
-            assert gem["style"]["SetFontSize"] == "42"
+            assert gem["style"]["SetFontSize"] == "44"
     assert evaluate(compiled, FilterItem("Bows", "Unique Bow", rarity="Unique", area_level=50))["shown"]
     for rarity in ("Normal", "Magic", "Rare"):
         item = FilterItem("Bows", "Socketed Bow", rarity=rarity, sockets=1, area_level=1)
@@ -382,9 +382,10 @@ def test_default_mapping_rules_match_main_golden():
     mapping = loot_policy.effective_policy({"overrides": {"mapping": {}}}, shared)["mapping"]
     rules = loot_policy.mapping_rules(mapping, [])
     rendered = Filter(blocks=[block for _, block in loot_policy.decision_blocks(rules)]).render()
-    # Rendered with the NeverSink-like colour language from the same shipped policy. The rules
-    # themselves are unchanged from main at bbf1ec2; only their styles differ.
-    assert sha256(rendered.encode()).hexdigest() == "33f4984277526eccd42f95f7ff0e7925c111c3f99492131e6dae536f08b2df93"
+    # Rendered with the NeverSink-like colour language from the same shipped policy, with route
+    # signals only on wanted and top drops. The rules themselves are unchanged from main at
+    # bbf1ec2; only their styles differ.
+    assert sha256(rendered.encode()).hexdigest() == "37e955b8d3c3d22ba583eeefe0f5d174a6637d4c766b701709080a3f74586b83"
 
 
 def test_untouched_mapping_setup_keeps_compiled_filter_bytes(desk):

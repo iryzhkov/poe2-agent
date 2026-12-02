@@ -162,7 +162,7 @@ def test_compiled_filter_agrees_with_policy_for_quality_currency(game, ladder, t
     # NeverSink's B tier starts at 6 Exalted Orbs.
     assert [row["tier"] for row in rows] == ["valuable", "hidden"]
     assert all(not row["disagreements"] for row in rows), rows
-    assert rows[0]["filter"]["style"]["SetFontSize"] == "42" and rows[1]["filter"]["visibility"] == "Hide"
+    assert rows[0]["filter"]["style"]["SetFontSize"] == "43" and rows[1]["filter"]["visibility"] == "Hide"
 
 
 def test_exalted_orbs_follow_the_floor_unless_pinned_with_a_level(game):

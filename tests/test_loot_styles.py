@@ -80,10 +80,11 @@ def test_value_levels_look_different_and_only_route_levels_carry_markers():
         looks = [styles.filter_style(category, level) for level in shown]
         assert len({json.dumps(look, sort_keys=True) for look in looks}) == len(shown), category
         for level, look in zip(shown, looks):
-            route = level in ("detour", "valuable", "wanted", "top")
+            route = level in ("wanted", "top")
             assert ("MinimapIcon" in look) == (route and ("colour" in palette or level == "top")), (category, level)
-            # Ordinary pickups are silent; only quiet also drops the game's drop sound.
-            assert ("PlayAlertSound" in look) == (level not in ("quiet", "on_the_way")), (category, level)
+            assert ("PlayEffect" in look) == ("MinimapIcon" in look), (category, level)
+            # A sound always comes with the minimap icon; only quiet also drops the game's drop sound.
+            assert ("PlayAlertSound" in look) == route, (category, level)
             assert ("DisableDropSound" in look) == (level == "quiet"), (category, level)
     currency = {level: styles.filter_style("currency", level) for level in shown}
     # Like NeverSink's currency tiers: the background grows stronger with value.
@@ -138,10 +139,13 @@ def test_compiled_filter_shows_type_by_hue_and_value_by_intensity(game, ladder, 
     # A Saga no longer looks like currency of the same worth.
     saga = evaluate(compiled, item(game, "Medved's Saga"))["style"]
     orb = styles.filter_style("currency", "valuable")
-    assert saga["SetBackgroundColor"] != orb["SetBackgroundColor"] and saga["MinimapIcon"] != orb["MinimapIcon"]
-    # The Saga is worth more than the Scrap, so it is louder as well as differently coloured.
+    assert saga["SetBackgroundColor"] != orb["SetBackgroundColor"]
+    assert styles.filter_style("sagas", "wanted")["MinimapIcon"] != styles.filter_style("currency", "wanted")["MinimapIcon"]
+    # The Saga is worth more than the Scrap, so it is larger and on a stronger background. Neither
+    # is worth a route change, so neither sounds an alert or shows a minimap icon.
     scrap = evaluate(compiled, item(game, "Armourer's Scrap"))["style"]
-    assert saga["PlayAlertSound"] != scrap["PlayAlertSound"]
+    assert int(saga["SetFontSize"]) > int(scrap["SetFontSize"])
+    assert not {"PlayAlertSound", "MinimapIcon"} & (saga.keys() | scrap.keys())
     # Below the T15 floor of 2 Exalted Orbs a live price hides the drop.
     assert not evaluate(compiled, item(game, "Breach Splinter"))["shown"]
     # At Waystone Tier 6 the floor is 0.05 Exalted Orbs and the same splinter is notable.

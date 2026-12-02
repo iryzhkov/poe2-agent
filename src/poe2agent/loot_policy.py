@@ -1637,8 +1637,9 @@ def rules_for(effective: dict, resolve: Callable, catalogue=None, game=None) -> 
             category="quest", level="detour"))
     quests = quest_slots.get(("quest",), [])
     essentials = [] if campaign_settings is None else [
+        # Every uncut gem is a pickup in the campaign, so it carries the route signals.
         make_rule("campaign-uncut-gems", {"Class": exact(UNCUT_GEM_CLASSES)}, 1, MAPS_AREA_LEVEL,
-                  category="gems", level="detour"),
+                  category="gems", level="wanted"),
     ]
     # Crafting materials by type: Sagas are Omens to the game, so they come before other Omens.
     materials = [] if campaign_settings is None else [

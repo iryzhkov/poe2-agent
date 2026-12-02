@@ -368,8 +368,9 @@ def test_tier_signals_and_category_accents():
     assert list(tiers) == ["hidden", "quiet", "on_the_way", "notable", "detour", "valuable", "wanted", "top"]
     assert sorted(tier["font"] for tier in tiers.values()) == [tier["font"] for tier in tiers.values()]
     assert sorted(tier["volume"] for tier in tiers.values()) == [tier["volume"] for tier in tiers.values()]
-    # Only the levels worth changing the route for carry a beam and a minimap icon.
-    assert [level for level, tier in tiers.items() if "size" in tier] == ["detour", "valuable", "wanted", "top"]
+    # Only the levels worth changing the route for carry a beam, a minimap icon and an alert sound.
+    assert [level for level, tier in tiers.items() if "size" in tier] == ["wanted", "top"]
+    assert [level for level, tier in tiers.items() if tier["volume"]] == ["wanted", "top"]
     for category, colors in categories.items():
         if category == "quest":
             continue
@@ -588,7 +589,7 @@ def test_map_collection_and_crafting_flows(store, ladder, game):
     ]
     rows = compare_policy(plan, compiler, [_sample(item) for item in specs])
     assert [row["tier"] for row in rows] == [
-        "detour", "on_the_way", "detour", "on_the_way", "detour", "detour", "quiet", "on_the_way", "hidden",
+        "detour", "on_the_way", "detour", "on_the_way", "wanted", "detour", "quiet", "on_the_way", "hidden",
         "detour", "hidden", "wanted", "hidden", "wanted", "top",
     ]
     for index, flow in ((2, "unidentified"), (11, "reroll"), (13, "crafting")):

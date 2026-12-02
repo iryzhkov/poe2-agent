@@ -7,19 +7,18 @@ currency tiers S to E.
 - top (S): red text and border on a white background, the largest font, a red beam, a large red
   star on the minimap and the loudest sound. It is the same for every type, so it always stands
   out from everything else.
-- wanted (A): white text and border on the type's strong background, a beam and a large minimap
-  icon in the type's colour.
-- valuable (B): black text and border on the type's strong background, a beam and a medium icon.
-- detour (C): black text and border on a lighter shade of that background, a beam and a medium
-  icon.
-- notable (D): black text on a pale shade, with the type's border and a soft sound, without a
-  beam or a minimap icon.
-- on_the_way (E): the type's text colour and border, without an alert sound, background, beam
-  or minimap icon, so drops worth picking up on the way stay readable without pulling the route.
+- wanted (A): white text and border on the type's strong background, an alert sound, a beam and
+  a large minimap icon in the type's colour.
+- valuable (B): black text and border on the type's strong background.
+- detour (C): black text and border on a lighter shade of that background.
+- notable (D): black text on a pale shade, with the type's border.
+- on_the_way (E): the type's text colour and border, without a background.
 - quiet: the type's text colour only, in a small font and without a drop sound.
 
-Only top, wanted, valuable and detour drops carry a beam and a minimap icon, because those are
-the drops worth changing the route for.
+The colours tell the type and the worth of a drop at a glance. The route signals (an alert
+sound, a beam and a minimap icon) always come together and only for top and wanted drops and
+quest items, so a sound or an icon always means a drop worth changing the route for. Every
+other shown drop keeps only the game's own drop sound.
 
 Gear categories, and items with a rarity, keep the rarity colour as text, so a Rare stays yellow,
 and show their category through the border and a dark background instead.
@@ -29,15 +28,14 @@ shapes, sound numbers and font sizes documented for Path of Exile 2 are used her
 style_problems().
 """
 
-# NeverSink uses sounds 6, 2 and 3 for its apex, currency and gear signals.
+# NeverSink uses sound 6 for its apex drops. Only top and wanted drops sound an alert.
 LEVELS = {
     "hidden": {"label": "Hidden", "font": 0, "volume": 0},
     "quiet": {"label": "Barely shown", "font": 26, "volume": 0},
     "on_the_way": {"label": "Pick up if on the way", "font": 34, "volume": 0},
-    "notable": {"label": "Worth a look", "font": 38, "volume": 60, "sound": 3, "shade": 0.5},
-    "detour": {"label": "Go out of the way", "font": 42, "volume": 180, "sound": 2, "size": 1, "shade": 0.25},
-    "valuable": {"label": "Valuable: go out of the way", "font": 42, "volume": 220, "sound": 2, "size": 1,
-                 "shade": 0},
+    "notable": {"label": "Worth a look", "font": 38, "volume": 0, "shade": 0.5},
+    "detour": {"label": "Go out of the way", "font": 42, "volume": 0, "shade": 0.25},
+    "valuable": {"label": "Valuable: go out of the way", "font": 43, "volume": 0, "shade": 0},
     "wanted": {"label": "Go out of the way for a wanted item", "font": 44, "volume": 240, "sound": 5, "size": 0,
                "shade": 0},
     "top": {"label": "Top", "font": 45, "volume": 300, "sound": 6, "size": 0},
@@ -64,20 +62,20 @@ CATEGORIES = {
                  "colour": "Yellow", "shape": "Circle"},
     "sagas": {"label": "Sagas", "text": "130 205 255 255", "background": "60 145 255 255",
               "colour": "Blue", "shape": "Cross"},
-    "ritual": {"label": "Omens", "text": "255 125 125 255", "background": "225 60 75 255",
-               "colour": "Orange", "shape": "Moon"},
+    "ritual": {"label": "Omens", "text": "255 130 190 255", "background": "235 60 150 255",
+               "colour": "Pink", "shape": "Moon"},
     "delirium": {"label": "Delirium", "text": "225 225 240 255", "background": "160 160 195 255",
                  "colour": "Grey", "shape": "Raindrop"},
     "breach": {"label": "Breach", "text": "195 145 255 255", "background": "165 85 255 255",
                "colour": "Purple", "shape": "Kite"},
-    "expedition": {"label": "Expedition", "text": "230 190 130 255", "background": "205 140 65 255",
+    "expedition": {"label": "Expedition", "text": "225 205 160 255", "background": "190 160 110 255",
                    "colour": "Brown", "shape": "Kite"},
     "abyss": {"label": "Abyss", "text": "140 235 140 255", "background": "80 195 100 255",
               "colour": "Green", "shape": "Moon"},
     "fragments": {"label": "Fragments and splinters", "text": "240 130 255 255", "background": "220 0 255 255",
                   "colour": "Pink", "shape": "Hexagon"},
-    "socketables": {"label": "Runes, soul cores and idols", "text": "110 230 210 255",
-                     "background": "45 190 170 255", "colour": "Cyan", "shape": "Hexagon"},
+    "socketables": {"label": "Runes, soul cores and idols", "text": "240 230 140 255",
+                     "background": "215 200 60 255", "colour": "Yellow", "shape": "Hexagon"},
     "gems": {"label": "Gems", "text": "20 240 240 255", "background": "20 190 225 255",
              "colour": "Cyan", "shape": "Triangle"},
     "unique": {"label": "Uniques", "text": RARITY_COLOURS["Unique"], "background": "188 96 37 255",
@@ -164,7 +162,7 @@ def filter_style(category: str, level: str, rarity: str = "Normal") -> dict[str,
             style["SetBackgroundColor"] = palette["background"] if gear else _dark(palette["background"])
     elif level == "on_the_way":
         style["SetBorderColor"] = border
-    # Ordinary pickups are silent: on_the_way keeps only the game's drop sound and quiet has none.
+    # Only route levels sound an alert. Other shown drops keep the game's drop sound; quiet has none.
     if tier["volume"]:
         style["PlayAlertSound"] = f"{tier['sound']} {tier['volume']}"
     elif level == "quiet":
