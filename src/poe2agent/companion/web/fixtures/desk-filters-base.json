@@ -28,7 +28,7 @@
             "newlyHidden": {"count": 1, "items": [{"item": "Unique Iron Ring", "from": "On the way (E)", "to": "Hidden", "where": ["T16"]}]},
             "newlyShown": {"count": 1, "items": [{"item": "Iron Rune", "from": "Hidden", "to": "On the way (E)", "where": ["Campaign"]}]},
             "up": {"count": 1, "items": [{"item": "Ancient Concentrated Liquid Suffering", "from": "Valuable (B)", "to": "Top (S)", "where": ["T1", "T11", "T16"]}]},
-            "down": {"count": 1, "items": [{"item": "Omen of Light", "from": "Wanted (A)", "to": "Detour (C)"}]}
+            "down": {"count": 1, "items": [{"item": "Omen of Light", "from": "Wanted (A)", "to": "Detour (C)", "stacks": [9, 10]}]}
           }
         }
       ],

@@ -463,8 +463,10 @@ on an `online:` base have nothing to update here: the game updates the subscript
 the plan picks it up.
 
 Versions are compared without FilterBlade's build date, so `0.10.4a.2026.327.17` counts as `0.10.4a`.
-The release is looked up when Desk's filters open or `status` runs, at most every 12 hours, and
-nothing is reported without a connection. A download that is too large, cut off, does not parse or has
+An official file of the same release replaces the item lists FilterBlade refreshed since. A base older
+than the current one is marked "Older than your base" and needs a separate confirmation in Desk, or
+`--allow-older`. The release is looked up when Desk's filters open or `status` runs, at most every 12
+hours, or 15 minutes after a failed check, and nothing is reported without a connection. A download that is too large, cut off, does not parse or has
 no NeverSink version and tier tags is refused.
 
 The preview compiles each plan on the old and the new base with your settings, and compares the level
@@ -473,7 +475,8 @@ the campaign (area level 30) and at waystone tiers 1, 11 and 16. It lists newly 
 raised and lowered drops; new and removed item names; NeverSink tiers `loot_types.yaml` does not map;
 and blocks one base shows, hides or has commented out and the other does not. The official file does
 not have choices made in FilterBlade, so check those blocks before you replace a FilterBlade export.
-Stack size, quality, item mods and other conditions are not varied. When the new base names items the
+Items are also compared at and next to the stack sizes either base tells apart. Quality, item mods and
+other conditions are not varied. When the new base names items the
 game data lacks, run `poe2 data update` first.
 
 An update compiles every plan on the new base in memory first. If one has an error, nothing is
@@ -482,14 +485,16 @@ poe2-agent home. Undo is offered until the base is changed again.
 
 ### Did the game load it
 
-Desk shows one status for each compiled filter, from the game's `poe2_production_Config.ini`:
+Desk shows one status for each compiled filter, from the game's log and its
+`poe2_production_Config.ini`:
 
-- **Loaded in game**: the file was written after the compile and names the filter as the last one
-  loaded (`item_filter_loaded_successfully`).
+- **Loaded in game**: the game started after the compile, with the filter chosen (`item_filter`) and
+  named as the last one loaded (`item_filter_loaded_successfully`).
 - **Selected but not loaded**: the filter is chosen (`item_filter`), but the last one loaded is
   another, or none.
-- **Reload needed** or **Load not confirmed**: the file is older than the compile. The game does not
-  write it on every reload, so this does not mean that loading failed.
+- **Reload needed**: the file and the last game start are older than the compile.
+- **Selected in game**: the file is newer than the compile, but any changed option writes it, so it
+  does not prove a reload. Reload the filter if you have not since the last compile.
 
 The log reports online filters only. When the game refuses one, Desk shows its message. A local
 filter leaves no line in the log, so Desk cannot say why the game refused it.

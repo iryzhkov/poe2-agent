@@ -425,7 +425,8 @@ def test_plan_rules_leave_out_names_the_game_does_not_know(store, ladder, monkey
     assert store.game.any_base_names >= store.game.base_names
     assert "poe2-agent rule: unknown-only" not in rules, "an emptied list would match everything"
     report = compiler.compile_built(plan, built)
-    assert any("Lesser Exalted Orb" in warning and "Sanctum Relics" in warning for warning in report["warnings"])
+    for rule, name in (("mixed", "Lesser Exalted Orb"), ("unknown-only", "Sanctum Relics")):
+        assert any(repr(rule) in warning and name in warning for warning in report["warnings"])
 
 
 def test_minimal_rule_without_style_is_quiet(store, ladder):

@@ -945,7 +945,8 @@ def filter_undo(name: str) -> dict[str, Any]:
 
 
 @mcp.tool()
-def filter_base_update(action: str = "status", base: str | None = None, source: str | None = None, token: str | None = None) -> dict[str, Any]:
+def filter_base_update(action: str = "status", base: str | None = None, source: str | None = None, token: str | None = None,
+                       allow_older: bool = False) -> dict[str, Any]:
     """Update the local NeverSink base filter that filter plans are compiled on.
 
     action: status (versions, the latest NeverSink release and the sources), preview (what a new base
@@ -953,8 +954,9 @@ def filter_base_update(action: str = "status", base: str | None = None, source: 
     base and source; show the user the preview first), or undo (the base from before the last update).
     update and undo also compile every plan on that base, or change nothing. source is official:STRICTNESS
     (default: the base's own strictness) or filter:NAME for an installed filter.
+    A base older than the current one needs allow_older, only after the user confirmed exactly that.
     """
-    return filter_base.run(action, base, source, token)
+    return filter_base.run(action, base, source, token, allow_older)
 
 
 @mcp.tool()

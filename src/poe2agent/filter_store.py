@@ -412,7 +412,7 @@ class FilterStore:
             else:
                 older.append(entry)
         kept.reverse()
-        (folder / "index.json").write_text(json.dumps(kept, indent=1), encoding="utf-8")
+        _replace(folder / "index.json", json.dumps(kept, indent=1).encode())
         for entry in older:
             (folder / entry["file"]).unlink(missing_ok=True)
 
@@ -1589,6 +1589,12 @@ def plan_rules(plan: dict, milestones: Milestones, shared: dict | None = None, *
     return rules
 
 
+def _listed_names(filter_: Filter) -> dict[tuple[str, str], tuple[str, str | None]]:
+    """The item classes and exact base types a filter names: value and operator by keyword and lower-case name."""
+    return {(line.keyword, value.lower()): (value, line.op) for block in filter_.blocks for line in block.lines
+            if line.keyword == "Class" or (line.keyword == "BaseType" and line.op == "==") for value in line.values}
+
+
 class PlanCompiler:
     def __init__(
         self,
@@ -1606,7 +1612,7 @@ class PlanCompiler:
         self._ladder = ladder
         self._shared_policy = shared_policy
         self.unique_source = unique_source
-        self.dropped_names: set[str] = set()
+        self.dropped_names: dict[str, list[str]] = {}  # names left out, by rule
         self.policy_block_count = 0
         self._compiled_shared: dict | None = None
         self._allow_refresh = False
@@ -1692,7 +1698,7 @@ class PlanCompiler:
               bases: dict[str, tuple[Filter, str]] | None = None) -> tuple[Filter, list[dict[str, Any]], dict[str, Any]]:
         self._allow_refresh = write
         self._known_uniques = None
-        self.dropped_names = set()
+        self.dropped_names = {}
         try:
             return self._build(plan, {} if bases is None else bases)
         finally:
@@ -1724,6 +1730,8 @@ class PlanCompiler:
         else:
             base = Filter()
             header.append("# No base filter: items that match no rule are shown.")
+        self._validation_base = base
+        base_names = set(_listed_names(base))
         blocks = []
         self.skipped_rules = []
         self.neversink = {}
@@ -1733,7 +1741,7 @@ class PlanCompiler:
                 # Rules that selected items by price are not compiled: filters no longer use prices.
                 self.skipped_rules.append(rule["name"])
                 continue
-            block = self._known_names_only(rule_block(rule, entry["from"], entry["to"]))
+            block = self._known_names_only(rule["name"], rule_block(rule, entry["from"], entry["to"]), base_names)
             if block is None:
                 continue
             span = f"area level {entry['from'] or 1} to {entry['to'] - 1 if entry['to'] else 'end'}"
@@ -1742,7 +1750,6 @@ class PlanCompiler:
             blocks.append(block)
         if blocks:
             blocks[0].leading = header + ["", "# ===== poe2-agent plan rules (checked before the base filter) ====="] + blocks[0].leading[1:]
-        self._validation_base = base
         base_blocks, trailer = base.blocks, base.trailer
         if "policy" in plan:
             effective = loot_policy.effective_policy(plan["policy"], self._compiled_shared or {})
@@ -1758,8 +1765,8 @@ class PlanCompiler:
         return compiled, ranges, base_info
 
 
-    def _known_names_only(self, block: Block) -> Block | None:
-        """Drop exact BaseType and Class values the game data does not know.
+    def _known_names_only(self, rule: str, block: Block, base_names: set[tuple[str, str]]) -> Block | None:
+        """Drop exact BaseType and Class values neither the game data nor the base filter knows.
 
         The game refuses to load a filter that names an item base or class that does not exist,
         for example "Lesser Exalted Orb" or "Sanctum Relics", so a plan rule must not write one.
@@ -1774,8 +1781,10 @@ class PlanCompiler:
         for line in block.lines:
             names = known.get(line.keyword)
             if names and line.op == "==":
-                kept = [value for value in line.values if value.lower() in names]
-                self.dropped_names.update(value for value in line.values if value.lower() not in names)
+                kept = [value for value in line.values
+                        if value.lower() in names or (line.keyword, value.lower()) in base_names]
+                if dropped := [value for value in line.values if value not in kept]:
+                    self.dropped_names.setdefault(rule, []).extend(dropped)
                 if not kept:
                     return None
                 line = dataclasses.replace(line, values=kept)
@@ -1790,13 +1799,8 @@ class PlanCompiler:
             return []
         known = {"BaseType": {name.lower() for name in self.store.game.any_base_names},
                  "Class": {name.lower() for name in self.store.game.class_names}}
-
-        def names(filter_: Filter) -> dict[tuple[str, str], tuple[str, str | None]]:
-            return {(line.keyword, value.lower()): (value, line.op) for block in filter_.blocks for line in block.lines
-                    if line.keyword == "Class" or (line.keyword == "BaseType" and line.op == "==") for value in line.values}
-
-        added = names(compiled)
-        for key in names(self._validation_base):
+        added = _listed_names(compiled)
+        for key in _listed_names(self._validation_base):
             added.pop(key, None)
         return [f"{keyword} {value!r} is neither in the game data nor in the base filter; the game would refuse the filter."
                 for (keyword, lowered), (value, op) in added.items()
@@ -1839,9 +1843,9 @@ class PlanCompiler:
         if self.skipped_rules:
             report["warnings"].append("Left out rules that choose items by price, which filters no longer use: " +
                                       ", ".join(self.skipped_rules) + ".")
-        if self.dropped_names:
-            report["warnings"].append("Left out names the game data does not know: " +
-                                      ", ".join(sorted(self.dropped_names)) + ".")
+        for rule, names in self.dropped_names.items():
+            report["warnings"].append(f"Rule {rule!r} left out names neither the game data nor the base filter knows: " +
+                                      ", ".join(dict.fromkeys(names)) + ".")
         if self.neversink:
             report["neversink"] = self.neversink
             if self.neversink["unmapped"]:

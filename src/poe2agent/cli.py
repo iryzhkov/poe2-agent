@@ -195,6 +195,7 @@ def _add_filter_parser(sub: Any) -> None:
             command.add_argument("--source", help="official:STRICTNESS or filter:NAME, from status (default: official, same strictness)")
         if name == "update":
             command.add_argument("token", help="the token preview printed, for the same base and source")
+            command.add_argument("--allow-older", action="store_true", help="confirm a base that is older than the current one")
 
     plan = fsub.add_parser("plan", help="staged filters that change with area level")
     psub = plan.add_subparsers(dest="plan_command", required=True)
@@ -265,7 +266,7 @@ def _run_filters(args: argparse.Namespace, session: Session) -> Any:
     sub = args.filter_command
     if sub == "base":
         return filter_base.run(args.base_command, getattr(args, "base", None), getattr(args, "source", None),
-                               getattr(args, "token", None))
+                               getattr(args, "token", None), getattr(args, "allow_older", False))
     store = filter_store.FilterStore()
     if sub == "list":
         result = store.list()

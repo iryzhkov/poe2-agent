@@ -112,7 +112,8 @@ async function mountFilterDesk(root) {
 function filterLoadText(plan) {
   if (plan.load?.state === "loaded") return " · Loaded in game";
   if (plan.load?.state === "not-loaded") return " · Selected but not loaded";
-  return plan.needsReload ? " · Reload needed" : plan.selected ? " · Load not confirmed" : "";
+  return plan.needsReload ? " · Reload needed" :
+    plan.selected ? " · Selected in game. Reload it if you have not since the last compile." : "";
 }
 
 function filterListMarkup(desk) {
@@ -140,6 +141,7 @@ function baseFilterMarkup(desk) {
       esc([base.version || "Unknown version", base.strictness].filter(Boolean).join(" · ")) + "</p>" +
       (base.updateAvailable ? '<p class="fm-reload">Update available: NeverSink ' + esc(desk.base.latest) + "</p>" :
         desk.base.latest ? '<p class="fm-help">Latest NeverSink release: ' + esc(desk.base.latest) + "</p>" : "") +
+      (base.releaseNote ? '<p class="fm-help">' + esc(base.releaseNote) + "</p>" : "") +
       '<p class="fm-help">Used by ' + esc(base.plans.join(", ")) + "</p>" +
       '<label>New base from<select data-fm-base-source="' + esc(base.name) + '">' +
       Object.entries(base.sources).map(([value, label]) => '<option value="' + esc(value) + '"' +
@@ -163,13 +165,15 @@ function basePreviewMarkup(desk) {
     (preview.identical ? "<p>The new base has the same rules as the current one.</p>" : "") +
     preview.errors.map(error => '<p class="fm-error">' + esc(error.plan + ": " + error.message) + "</p>").join("") +
     preview.warnings.map(message => '<p class="warn">' + esc(message) + "</p>").join("") +
-    (preview.token ? '<div class="fm-controls">' + filterButton("base-apply", "Apply and compile", undefined, true) + "</div>" :
+    (preview.token ? '<div class="fm-controls">' + (preview.older ?
+      filterButton("base-older", "Replace with this older filter…") :
+      filterButton("base-apply", "Apply and compile", undefined, true)) + "</div>" :
       "<p>This base cannot be applied. Nothing was changed.</p>") +
     preview.plans.filter(plan => plan.changes).map(plan => "<h4>" + esc(plan.plan) + "</h4>" +
       '<p class="fm-preview-summary">' + Object.entries(groups).map(([key, label]) =>
         esc(label + " " + plan.changes[key].count)).join(" · ") + "</p>" +
       Object.entries(groups).map(([key, label]) => basePreviewList(label, plan.changes[key].items.map(row =>
-        row.item + ": " + row.from + " → " + row.to + (row.where ? " (" + row.where.join(", ") + ")" : "")))).join("")).join("") +
+        row.item + (row.stacks ? " (stack of " + row.stacks.join(", ") + ")" : "") + ": " + row.from + " → " + row.to + (row.where ? " (" + row.where.join(", ") + ")" : "")))).join("")).join("") +
     basePreviewList("New item names", preview.newItems) + basePreviewList("Removed item names", preview.removedItems) +
     basePreviewList("Blocks shown, hidden or off differently", preview.blocks.map(row =>
       row.block + ": " + row.current + " → " + row.new)) +
@@ -286,6 +290,12 @@ function filterDialogMarkup(desk) {
       '<div class="fm-controls">' +
       filterButton("confirm-delete-filter", "Delete filter", undefined, true) + filterButton("cancel-dialog", "Cancel") +
       "</div></div>";
+  }
+  if (desk.dialog === "base-older") {
+    return '<div class="fm-dialog"><h3>Replace your base with an older one?</h3><p>Your base is ' +
+      esc(desk.basePreview.current.version) + ". The new one is " + esc(desk.basePreview.new.version) +
+      ', which is older.</p><div class="fm-controls">' + filterButton("base-apply", "Use the older filter", undefined, true) +
+      filterButton("cancel-dialog", "Cancel") + "</div></div>";
   }
   if (desk.dialog === "rename") {
     return '<form class="fm-dialog fm-rename-form"><h3>Rename ' + esc(desk.dialogValue) + '</h3>' +
@@ -616,7 +626,7 @@ function filterDeskClick(desk, event) {
   if (button.dataset.fmField) return changeFilterField(desk, button);
   const value = button.dataset.value;
   switch (button.dataset.fmAction) {
-    case "new": case "copy": case "delete": case "rename": case "delete-filter":
+    case "new": case "copy": case "delete": case "rename": case "delete-filter": case "base-older":
       desk.dialog = button.dataset.fmAction;
       desk.dialogValue = value;
       drawFilterDesk(desk);
@@ -645,7 +655,8 @@ function filterDeskClick(desk, event) {
     }
     case "base-apply": {
       const { base, source, token } = desk.basePreview;
-      return writeFilterChange(desk, { path: "base/update", body: { base, source, token } });
+      return writeFilterChange(desk, { path: "base/update",
+        body: { base, source, token, allowOlder: desk.dialog === "base-older" } });
     }
     case "base-undo": return writeFilterChange(desk, { path: "base/undo", body: { base: value } });
     case "edit": return openFilterEditor(desk, value);

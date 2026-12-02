@@ -179,10 +179,16 @@ def test_the_release_is_asked_every_twelve_hours_and_fails_quietly(setup, ladder
     setup.tag = "../../evil/main"
     assert BaseUpdater(ladder).status()["latest"] == "1.0.0a"
     (paths.home() / "neversink-release.json").unlink()
+    setup.calls.clear()
     status = BaseUpdater(ladder, offline).status()
     assert status["latest"] is None and not status["bases"][0]["updateAvailable"]
     with pytest.raises(FilterError, match="latest release"):
         BaseUpdater(ladder, offline).preview()
+    setup.tag = "1.0.0a"
+    assert BaseUpdater(ladder).status()["latest"] is None and not setup.calls, "the failure is remembered"
+    later = now + filter_base.CHECK_SECONDS + 2 + filter_base.RETRY_SECONDS
+    monkeypatch.setattr(time, "time", lambda: later)
+    assert BaseUpdater(ladder).status()["latest"] == "1.0.0a" and setup.calls == [filter_base.RELEASE_URL]
 
 
 def test_preview_groups_the_changes_and_writes_nothing(setup, full_data, ladder):  # noqa: F811
@@ -208,6 +214,37 @@ def test_preview_groups_the_changes_and_writes_nothing(setup, full_data, ladder)
     assert preview["unknownNames"] == ["Orb of 1.0"]
     warnings = " ".join(preview["warnings"])
     assert "FilterBlade" in warnings and "poe2 data update" in warnings
+
+
+def test_preview_sees_changes_of_larger_stacks_only(setup, ladder):  # noqa: F811
+    stacked = 'Show # $type->currency->splinter $tier->{}\n\tBaseType == "Breach Splinter"\n\tStackSize >= 20\n\n'
+    (paths.filter_dir() / "NS Test.filter").write_text(base_text("0.9.4", stacked.format("t3") + BASE), encoding="utf-8")
+    setup.files = {"3-STRICT": base_text("1.0.0", stacked.format("t2") + BASE)}
+    plan = next(plan for plan in BaseUpdater(ladder).preview()["plans"] if plan["plan"] == "Colours")
+    assert plan["changes"]["up"] == {"count": 1, "items": [
+        {"item": "Breach Splinter", "from": "Detour (C)", "to": "Valuable (B)", "stacks": [20]}]}
+    assert sum(group["count"] for group in plan["changes"].values()) == 1
+
+
+def test_an_older_base_needs_an_explicit_confirmation(setup, ladder):  # noqa: F811
+    path = paths.filter_dir() / "NS Test.filter"
+    path.write_text(OLD.replace("0.9.4.2026", "1.0.1.2026"), encoding="utf-8")
+    updater = BaseUpdater(ladder)
+    note = "Older than your base (1.0.1.2026.327.17)."
+    status = updater.status()["bases"][0]
+    assert not status["updateAvailable"] and status["releaseNote"] == note
+    preview = updater.preview()
+    assert preview["older"] and preview["warnings"][0] == note
+    before = files()
+    with pytest.raises(FilterError, match="older than your base.*--allow-older"):
+        updater.prepare_update(preview["token"])
+    assert files() == before
+    assert updater.prepare_update(preview["token"], allow_older=True).text.endswith(NEW)
+    # The same release, refreshed by FilterBlade later.
+    path.write_text(OLD.replace("0.9.4.2026", "1.0.0a.2026"), encoding="utf-8")
+    preview = updater.preview()
+    assert not preview["older"] and "replaces those refreshed item lists" in preview["warnings"][0]
+    assert updater.prepare_update(preview["token"])
 
 
 def test_update_writes_the_base_and_its_plans_and_undo_brings_them_back(setup, ladder):  # noqa: F811
@@ -274,6 +311,40 @@ def test_a_change_between_the_check_and_the_write_is_refused(setup, ladder):  # 
     with pytest.raises(BaseChanged):
         updater.commit(change)
     assert files() == before
+
+
+@pytest.mark.parametrize("change", ["added", "moved"])
+def test_the_plans_that_use_the_base_are_checked_again_at_the_write(setup, ladder, change):  # noqa: F811
+    updater = BaseUpdater(ladder)
+    prepared = updater.prepare_update(updater.preview()["token"])
+    PlanStore().save({"name": "Other", "base": "NS Test", "rules": []} if change == "added" else {"name": "Plain", "rules": []})
+    before = files()
+    with pytest.raises(BaseChanged):
+        updater.commit(prepared)
+    assert files() == before
+
+
+def test_two_plans_that_write_the_same_file_are_refused(setup, ladder):  # noqa: F811
+    PlanStore().save({"name": "Other", "base": "NS Test", "output": "COLOURS.filter", "rules": []})
+    updater = BaseUpdater(ladder)
+    assert "same filter" in updater.preview()["errors"][0]["message"]
+    assert not any(source.casefold() == "filter:colours" for source in updater.status()["bases"][0]["sources"])
+
+
+def test_a_failed_index_write_keeps_the_old_index(setup, monkeypatch):
+    store = FilterStore()
+    store.write("NS Test", NEW, "first")
+    history, replaced = store.history("NS Test"), os.replace
+
+    def fail(source, target):
+        if str(target).endswith("index.json"):
+            raise OSError("disk full")
+        return replaced(source, target)
+
+    monkeypatch.setattr(os, "replace", fail)
+    with pytest.raises(OSError, match="disk full"):
+        store.write("NS Test", OLD, "second")
+    assert store.history("NS Test") == history and history
 
 
 def test_one_plan_with_an_error_leaves_every_file_untouched(setup, ladder):  # noqa: F811
@@ -368,6 +439,12 @@ def test_desk_base_card(desk):
     assert post("update", {**body, "token": "0" * 64}).status_code == 409
     assert post("update", {**body, "token": 5}).status_code == 422
     assert files() == before
+    base = paths.filter_dir() / "NS Test.filter"
+    base.write_bytes(OLD.replace("0.9.4.2026", "2.0.0.2026").encode())
+    older = {**body, "token": post("preview", {"base": "NS Test"}, {}).json()["token"]}
+    for answer in (None, "yes", False):
+        assert post("update", {**older, "allowOlder": answer}).status_code == 422
+    base.write_bytes(OLD.encode())
     updated = post("update", body)
     assert updated.status_code == 200 and "Reload Colours, Plain" in updated.json()["inGame"], updated.text
     assert client.get("/api/filter/base").json()["bases"][0]["canUndo"]
@@ -391,15 +468,19 @@ def test_load_states(setup):
     stage = FilterStage()
 
     def status(log=None, start=None):
-        return stage.load_status("Colours", stage.loaded(log, start))
+        return stage.load_status("Colours", stage.loaded(log, start), start)
 
     assert status() == {"state": "unknown", "selected": False, "needsReload": False}
-    assert stage.load_status("Never compiled", None) is None
+    assert stage.load_status("Never compiled", None, None) is None
     game_settings("Colours.filter", "Colours.filter", 2100)
-    assert status() == {"state": "loaded", "time": 2100}
+    for start in (None, 1500):
+        assert status(start=start) == {"state": "unknown", "selected": True, "needsReload": False}, "any option writes the file"
+    assert status(start=2050) == {"state": "loaded", "time": 2050}
     game_settings("Colours.filter", "Colours.filter", 1900)
-    assert status() == {"state": "unknown", "selected": True, "needsReload": True}
-    assert status(start=2200) == {"state": "unknown", "selected": True, "needsReload": False}, "the file says nothing about this start"
+    assert status(start=1500) == {"state": "unknown", "selected": True, "needsReload": True}
+    assert status(start=2200) == {"state": "loaded", "time": 2200}
+    game_settings("Old one.filter", "Colours.filter", 1900)
+    assert status(start=2200)["state"] == "unknown", "another filter is chosen"
     game_settings("Colours.filter", "Old one.filter", 2300)
     assert status() == {"state": "not-loaded", "lastLoaded": "Old one"}
     game_settings("Colours.filter", "", 2400)
@@ -409,6 +490,7 @@ def test_load_states(setup):
     # The log names an online filter loaded after the settings were written.
     game_settings("Colours.filter", "Colours.filter", 2600)
     assert status({"filter": "AbCd", "ok": True, "time": 2700.0})["state"] == "unknown"
+    assert status({"filter": "Colours", "ok": True, "time": 2700.0}) == {"state": "loaded", "time": 2700.0}
 
 
 def test_a_failed_online_filter_says_why(desk):
@@ -443,6 +525,17 @@ def test_names_neither_the_data_nor_the_base_has_stop_the_write(setup, full_data
     with pytest.raises(FilterError, match=refused):
         compiler.compile(plan)
     assert files() == before
+
+
+def test_a_rule_keeps_names_only_the_base_knows_and_names_what_it_drops(setup, full_data, ladder):  # noqa: F811
+    plan = PlanStore().save({"name": "Plain", "base": "NS Test", "rules": [
+        {"name": "mine", "match": {"BaseType": {"op": "==", "values": ["Orb of 1.0", "Typo Orb", "Chaos Orb"]}}}]})
+    (paths.filter_dir() / "NS Test.filter").write_text(NEW, encoding="utf-8")
+    compiler = PlanCompiler(FilterStore(), ladder)
+    report = compiler.compile(plan)
+    rule = compiler.build(plan)[0].blocks[0]
+    assert rule.get("BaseType").values == ["Orb of 1.0", "Chaos Orb"]
+    assert "Rule 'mine' left out names neither the game data nor the base filter knows: Typo Orb." in report["warnings"]
 
 
 def test_names_of_the_base_filter_stay_warnings(setup, full_data, ladder):  # noqa: F811

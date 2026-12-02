@@ -52,6 +52,7 @@ USER_AGENT = "poe2-agent"
 TIMEOUT = 15
 MAX_BYTES = 2_000_000  # the official files are about 250 KB
 CHECK_SECONDS = 12 * 3600
+RETRY_SECONDS = 900  # after a failed check
 # Sources are "official:3-STRICT" or "filter:NAME" (a local name or online:ID).
 OFFICIAL, INSTALLED = "official:", "filter:"
 
@@ -102,6 +103,17 @@ def newer(release: str | None, version: str | None) -> bool:
     return left is not None and right is not None and left > right
 
 
+def release_note(new: dict[str, Any], current: dict[str, Any]) -> str | None:
+    """What to say about a new base that is no newer release than the current one."""
+    if newer(current["version"], new["version"]):
+        return f"Older than your base ({current['version']})."
+    if (version_key(new["version"]) is not None and version_key(new["version"]) == version_key(current["version"])
+            and current["filterBlade"] and not new["filterBlade"]):
+        return ("The same release as your base, which FilterBlade refreshed later. "
+                "Applying the official file replaces those refreshed item lists.")
+    return None
+
+
 def describe(text: str) -> dict[str, Any]:
     info = Filter.read_header(text.splitlines())
     release = _RELEASE_LINE.search(text[:1000])
@@ -127,22 +139,25 @@ def checked_text(data: bytes, label: str) -> str:
 
 
 def latest_release(fetch: Callable[[str], bytes]) -> dict[str, Any]:
-    """{tag, checked} of NeverSink's latest release, asked at most every 12 hours. Without a
-    connection it is the last known answer, or {}."""
+    """{tag, checked} of NeverSink's latest release, asked at most every 12 hours, or 15 minutes after
+    a failed check. Without a connection it is the last known answer, without a tag if there is none."""
     cache = paths.home() / "neversink-release.json"
+    now = int(time.time())
     try:
         known = json.loads(cache.read_text(encoding="utf-8"))
-        if 0 <= time.time() - known["checked"] < CHECK_SECONDS and _TAG.fullmatch(known["tag"]):
+        if not _TAG.fullmatch(known.get("tag", "0")):
+            known = {}
+        if 0 <= now - known.get("checked", 0) < CHECK_SECONDS or 0 <= now - known.get("failed", 0) < RETRY_SECONDS:
             return known
-    except (OSError, ValueError, KeyError, TypeError):
+    except (OSError, ValueError, AttributeError, TypeError):
         known = {}
     try:
         tag = json.loads(fetch(RELEASE_URL))["tag_name"]
         if not _TAG.fullmatch(tag):
-            return known
+            raise ValueError(tag)
+        known = {"tag": tag, "checked": now}
     except (OSError, ValueError, KeyError, TypeError):
-        return known
-    known = {"tag": tag, "checked": int(time.time())}
+        known = {**known, "failed": now}
     with suppress(OSError):
         _replace(cache, json.dumps(known).encode())
     return known
@@ -161,7 +176,7 @@ class BaseChange:
 
     @property
     def token(self) -> str:
-        content = [self.path.name, self.inputs[self.path], self.text, self.outputs]
+        content = [self.path.name, {path.name: digest for path, digest in self.inputs.items()}, self.text, self.outputs]
         return hashlib.sha256(json.dumps(content, sort_keys=True).encode()).hexdigest()
 
 
@@ -182,8 +197,7 @@ class BaseUpdater:
 
     # Which files
 
-    @cached_property
-    def bases(self) -> dict[Path, list[dict[str, Any]]]:
+    def _read_bases(self) -> dict[Path, list[dict[str, Any]]]:
         """Local filters that plans use as their base, with those plans."""
         found: dict[Path, list[dict[str, Any]]] = {}
         for plan in self.plans.all():
@@ -192,6 +206,15 @@ class BaseUpdater:
                 if kind == "local" and _check_name(path.stem) == path.stem:
                     found.setdefault(path, []).append(plan)
         return found
+
+    @cached_property
+    def bases(self) -> dict[Path, list[dict[str, Any]]]:
+        return self._read_bases()
+
+    def _inputs(self, path: Path) -> dict[Path, str | None]:
+        """The current hashes of a base, the shared settings and every plan that uses the base now."""
+        plans = [self.plans._path(plan["name"]) for plan in self._read_bases().get(path, [])]
+        return {file: _file_hash(file) for file in (path, self.plans.dir / self.plans.SHARED_FILE, *plans)}
 
     def base_path(self, name: str | None = None) -> Path:
         bases = list(self.bases)
@@ -207,7 +230,7 @@ class BaseUpdater:
         return bases[0]
 
     def _sources(self, path: Path) -> dict[str, str]:
-        outputs = {(plan.get("output") or plan["name"]).casefold() for plan in self.plans.all()}
+        outputs = {_name_stem(plan.get("output") or plan["name"]).casefold() for plan in self.plans.all()}
         options = {f"{OFFICIAL}{name}": f"Official {name}" for name in STRICTNESS}
         for name, label in self.store.base_options().items():
             if name != path.stem and name.casefold() not in outputs:
@@ -229,7 +252,7 @@ class BaseUpdater:
             return source, f"# Copied by poe2-agent from {options[source]}\n{text}"
         tag = latest_release(self.fetch).get("tag")
         if not tag:
-            raise FilterError("Could not find NeverSink's latest release. Check the connection and try again.")
+            raise FilterError("Could not find NeverSink's latest release. Check the connection and try again in 15 minutes.")
         strictness = source.removeprefix(OFFICIAL)
         name = f"NeverSink's filter 2 - {strictness}.filter"
         text = checked_text(self.fetch(f"{RAW_URL}{urllib.parse.quote(tag)}/{urllib.parse.quote(name)}"), "The downloaded file")
@@ -247,16 +270,17 @@ class BaseUpdater:
 
     def _change(self, path: Path, text: str) -> tuple[BaseChange, dict[str, tuple], list[dict[str, str]]]:
         """The plans compiled on a new base text, with the errors of those that do not compile."""
-        plans = self.bases[path]
-        change = BaseChange(path, text, {}, [], {file: _file_hash(file) for file in (
-            path, self.plans.dir / self.plans.SHARED_FILE, *(self.plans._path(plan["name"]) for plan in plans))})
+        # The hashes come first: a plan saved after them no longer matches when commit() checks again.
+        change = BaseChange(path, text, {}, [], self._inputs(path))
         built, errors = {}, []
         base = Filter.parse(text)
-        for plan in plans:
-            output = plan.get("output") or plan["name"]
+        written: set[str] = set()
+        for plan in self._read_bases().get(path, []):
+            output = _name_stem(plan.get("output") or plan["name"])
             try:
-                if output in change.outputs:
+                if output.casefold() in written:
                     raise FilterError("More than one plan writes the same filter.")
+                written.add(output.casefold())
                 compiled, ranges, report, compiled_text = self._compile(plan, base)
             except FilterError as exc:
                 errors.append({"plan": plan["name"], "message": str(exc)})
@@ -276,12 +300,14 @@ class BaseUpdater:
     def status(self) -> dict[str, Any]:
         bases = self.bases
         release = latest_release(self.fetch) if bases else {}
+        official = {"version": release.get("tag"), "filterBlade": False}
         rows = []
         for path, plans in bases.items():
             info = describe(path.read_text(encoding="utf-8", errors="replace"))
             undo = _UPDATE_REASON.match(next((row["reason"] for row in self.store.history(path.stem)), ""))
             rows.append({"name": path.stem, **info, "plans": [plan["name"] for plan in plans],
-                         "updateAvailable": newer(release.get("tag"), info["version"]), "canUndo": bool(undo),
+                         "updateAvailable": newer(release.get("tag"), info["version"]),
+                         "releaseNote": release_note(official, info), "canUndo": bool(undo),
                          "sources": self._sources(path)})
         return {"bases": rows, "latest": release.get("tag"), "checked": release.get("checked")}
 
@@ -304,7 +330,8 @@ class BaseUpdater:
             plans.append(row)
         known = {name.casefold() for name in self.store.game.any_base_names}
         unknown = sorted(name for name in new_names.values() if name.casefold() not in known) if self.store.game.complete else []
-        warnings = []
+        note = release_note(describe(text), describe(current_text))
+        warnings = [note] if note else []
         if describe(current_text)["filterBlade"] and source.startswith(OFFICIAL):
             warnings.append("The current base is a FilterBlade export. Choices made there are not in the official file and "
                             "are lost; the changed blocks below show them. To keep them, use an updated FilterBlade filter as the source.")
@@ -315,6 +342,7 @@ class BaseUpdater:
                             "Run `poe2 data update` first, so our own rules know them too.")
         return {
             "base": path.stem, "source": source, "current": describe(current_text), "new": describe(text),
+            "older": newer(describe(current_text)["version"], describe(text)["version"]),
             "identical": [block.render() for block in current.blocks] == [block.render() for block in new.blocks],
             "plans": plans, "errors": errors, "warnings": warnings,
             "newItems": sorted(name for key, name in new_names.items() if key not in old_names),
@@ -326,10 +354,16 @@ class BaseUpdater:
 
     # Writing
 
-    def prepare_update(self, token: str, base: str | None = None, source: str | None = None) -> BaseChange:
+    def prepare_update(self, token: str, base: str | None = None, source: str | None = None, *,
+                       allow_older: bool = False) -> BaseChange:
         """The previewed change, compiled again. A FilterError or BaseChanged means nothing may be written."""
         path = self.base_path(base)
-        change, _, errors = self._change(path, self._source_text(path, source)[1])
+        text = self._source_text(path, source)[1]
+        current = describe(path.read_text(encoding="utf-8", errors="replace"))["version"]
+        if newer(current, describe(text)["version"]) and not allow_older:
+            raise FilterError(f"Nothing was changed. The new base is older than your base ({current}). "
+                              "Confirm that you want the older one (--allow-older).")
+        change, _, errors = self._change(path, text)
         self._refuse(errors)
         if token != change.token:
             raise BaseChanged("The new base, the settings or a filter changed since the preview. Preview the update again.")
@@ -350,9 +384,10 @@ class BaseUpdater:
         return change
 
     def commit(self, change: BaseChange) -> dict[str, Any]:
-        """Write the base and the filters compiled on it, or put every file back."""
-        if any(_file_hash(path) != digest for path, digest in change.inputs.items()):
-            raise BaseChanged("The settings or the base filter changed. Preview the update again.")
+        """Write the base and the filters compiled on it, or put every file back. Desk holds its write
+        lock here, so the plans that use the base are looked up again now."""
+        if self._inputs(change.path) != change.inputs:
+            raise BaseChanged("The settings, the base filter or the plans that use it changed. Preview the update again.")
         stem = change.path.stem
         version = describe(change.text)["version"]
         folders = [self.store._backup_dir(name) for name in (stem, *change.outputs)]
@@ -375,7 +410,8 @@ class BaseUpdater:
                           f"Reload {', '.join(change.outputs)} in Options → Game → Item Filter."}
 
 
-def run(action: str, base: str | None = None, source: str | None = None, token: str | None = None) -> dict[str, Any]:
+def run(action: str, base: str | None = None, source: str | None = None, token: str | None = None,
+        allow_older: bool = False) -> dict[str, Any]:
     """status, preview, update or undo, for the command line and the MCP tool."""
     updater = BaseUpdater()
     if action == "status":
@@ -383,7 +419,7 @@ def run(action: str, base: str | None = None, source: str | None = None, token: 
     if action == "preview":
         return updater.preview(base, source)
     if action == "update":
-        return updater.commit(updater.prepare_update(token or "", base, source))
+        return updater.commit(updater.prepare_update(token or "", base, source, allow_older=allow_older))
     if action == "undo":
         return updater.commit(updater.prepare_undo(base))
     raise FilterError("action must be status, preview, update or undo.")
@@ -401,9 +437,22 @@ def _names(base: Filter) -> dict[str, str]:
     return {name.casefold(): name for block in base.blocks for name in _exact_names(block)}
 
 
+def _stack_sizes(item: FilterItem, stacked: list[Block]) -> list[int]:
+    """1, and the stack sizes at and next to each StackSize limit the bases have for this item."""
+    sizes = {1}
+    for block in stacked:
+        if all(condition_holds(line, item) for line in block.lines if line.keyword in ("Class", "BaseType")):
+            for line in block.lines:
+                if line.keyword == "StackSize":
+                    for limit in (int(value) for value in line.values if value.isdigit()):
+                        sizes |= {limit - 1, limit} if line.op in (">=", "<") else {limit, limit + 1} if line.op in (">", "<=") \
+                            else {limit - 1, limit, limit + 1}
+    return sorted(size for size in sizes if size > 0)
+
+
 def _samples(compiler: PlanCompiler, area: int, *bases: Filter) -> list[FilterItem]:
-    """Drops to compare at an area: every item either base lists by name, for gear also its Unique,
-    and the best gear of each class and defence in every rarity.
+    """Drops to compare at an area: every item either base lists by name, in the stack sizes the bases
+    tell apart, for gear also its Unique, and the best gear of each class and defence in every rarity.
 
     An item the game data lacks takes the class of the items listed next to it.
     """
@@ -418,6 +467,7 @@ def _samples(compiler: PlanCompiler, area: int, *bases: Filter) -> list[FilterIt
                 for name in names:
                     classes.setdefault(name, known[name]["itemClass"] if name in known else common)
     names = {key: name for base in bases for key, name in _names(base).items()}
+    stacked = [block for base in bases for block in base.blocks if block.get("StackSize")]
     items = []
     for key, name in sorted(names.items()):
         if key not in classes:
@@ -425,7 +475,8 @@ def _samples(compiler: PlanCompiler, area: int, *bases: Filter) -> list[FilterIt
         fields = {"item_level": area, **(base_fields(known[key]) if key in known else {})}
         if fields.get("drop_level", 1) > area:
             continue
-        items.append(FilterItem(classes[key], name, label=name, **fields))
+        item = FilterItem(classes[key], name, label=name, **fields)
+        items.extend(replace(item, stack_size=size) for size in _stack_sizes(item, stacked))
         if classes[key] in GEAR_CLASSES:
             items.append(FilterItem(classes[key], name, rarity="Unique", label=f"Unique {name}", **fields))
     for item in compiler.sample_items(area, sorted(GEAR_CLASSES)):
@@ -468,20 +519,25 @@ class _Levels:
 
 
 def _level_changes(before: tuple, after: tuple, items: dict[str, list[FilterItem]]) -> dict[str, Any]:
-    """Drops whose level differs, grouped, with the stages where it does."""
-    moves: dict[tuple[str, str, str], list[str]] = {}
+    """Drops whose level differs, grouped, with the stages and stack sizes where it does."""
+    moves: dict[tuple[str, str, str, tuple[int, ...]], list[str]] = {}
     for stage, area in STAGES.items():
         old, new = _Levels(*before, area), _Levels(*after, area)
+        stacks: dict[str, dict[tuple[str, str], list[int]]] = {}
         for item in items[stage]:
-            levels = old.level(item), new.level(item)
-            if levels[0] != levels[1]:
-                moves.setdefault((item.name, *levels), []).append(stage)
+            stacks.setdefault(item.name, {}).setdefault((old.level(item), new.level(item)), []).append(item.stack_size)
+        for name, found in stacks.items():
+            for levels, sizes in found.items():
+                if levels[0] != levels[1]:
+                    # Without stack sizes the change applies to every stack.
+                    moves.setdefault((name, *levels, tuple(sizes) if len(found) > 1 else ()), []).append(stage)
     rank = styles.LEVEL_NAMES.index
     groups: dict[str, list[dict[str, Any]]] = {"newlyHidden": [], "newlyShown": [], "up": [], "down": []}
-    for (name, old_level, new_level), where in moves.items():
+    for (name, old_level, new_level, sizes), where in moves.items():
         group = ("newlyHidden" if new_level == "hidden" else "newlyShown" if old_level == "hidden" else
                  "up" if rank(new_level) > rank(old_level) else "down")
         groups[group].append({"item": name, "from": styles.level_name(old_level), "to": styles.level_name(new_level),
+                              **({"stacks": list(sizes)} if sizes else {}),
                               **({} if where == list(STAGES) else {"where": where})})
     return {group: {"count": len({row["item"] for row in rows}), "items": sorted(rows, key=lambda row: row["item"])}
             for group, rows in groups.items()}

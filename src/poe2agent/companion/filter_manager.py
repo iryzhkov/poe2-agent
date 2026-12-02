@@ -699,7 +699,7 @@ def manager_routes(companion, write, read_body):
                     names = {p["name"] for p in desk.plans.all() if "policy" in p}
                     profiles = [p for p in desk.stage.plan_summaries(selection) if p["name"] in names]
                     for profile in profiles:
-                        profile["load"] = desk.stage.load_status(profile["output"], selection)
+                        profile["load"] = desk.stage.load_status(profile["output"], selection, companion.tracker.game_start)
                         if profile["selected"]:
                             profile["staleReason"] = desk.stage.stale_reason(profile["name"], profile["compiledAt"], profile["output"])
                     response = {"active": active["name"] if active else None, "profiles": profiles,
@@ -738,7 +738,8 @@ def manager_routes(companion, write, read_body):
                     updater = BaseUpdater(desk.stage.ladder())
                     if action == "base-preview":
                         return updater.preview(base, source)
-                    change = updater.prepare_undo(base) if action == "base-undo" else updater.prepare_update(token or "", base, source)
+                    change = (updater.prepare_undo(base) if action == "base-undo" else
+                              updater.prepare_update(token or "", base, source, allow_older=body.get("allowOlder") is True))
                     with companion.previews.lock:
                         return updater.commit(change)
 
