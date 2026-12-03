@@ -20,9 +20,13 @@ No account, no overlay on the game and nothing to install on the second screen.
 
 ### What it shows
 
+**It moves on by itself.** With a controller in your hands nobody taps a page, so it only leads with what
+the game's log can confirm: a boss, a permanent reward, an item to kill for, the way out. When the log
+confirms one, the next takes its place; nothing waits for a tap.
+
 **This zone at a glance.** Whether the zone has a permanent upgrade (passive points, resistances,
-Spirit, life, charm slots, ascendancy) and which, led by what to do for it ("Check building bases for
-the Fallen Dekhara") with the reward on one line above it, how many exits are still to find, and the
+Spirit, life, charm slots, ascendancy) and which, led by what to do for it ("Follow the blood trails
+to The Crowbell and kill it") with the reward on one line above it, how many exits are still to find, and the
 run's pace against your best run ("Run 0:35 ahead"). The strip under the zone name is the act: one segment per zone, coloured by how
 each went against your baseline, with the upgrade icons on the zones that have one.
 
@@ -35,7 +39,7 @@ Path of Mourning") with its compass point and how the notes say to find it; with
 an objective is done. With every open exit found and one still locked, the exit the route takes now
 leads ("Exit to Infested Barrens", or "Open exit · Infested Barrens" while something in the zone is
 still to do) with the locked one in a line under it ("Matlan Waterways locked ·
-return later: use the Large Soul Core on the Stone Altar"); when no open exit is the way on, what
+return later: bring the Large Soul Core to the Stone Altar"); when no open exit is the way on, what
 opens the locked one leads in amber ("Use the Soul Core altar", "Opens Matlan Waterways").
 
 **The next trial.** A small chip in the header: grey until its level is reached, then amber with the

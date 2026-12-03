@@ -131,7 +131,7 @@ a suggestion for a likely typo.
 | `companion.under_level_margin` | `3` | | Levels below the zone that count as under-levelled |
 | `companion.projection_factor` | `1.2` | | The projected finish assumes the rest goes this much slower than the baseline run |
 | `companion.afk_idle_seconds` | `90` | | No controller input for this long counts as AFK, from the last input |
-| `companion.silence_seconds` | `600` | | A log silence this long is an unknown gap: not counted |
+| `companion.silence_seconds` | `600` | | A log silence this long is an unknown gap: not counted beyond its first minute |
 | `companion.sound.enabled` | `true` | | Sound for a device that has not chosen yet |
 | `companion.sound.volume` | `0.5` | | Volume (0 to 1) for a device that has not chosen yet |
 | `filters.watchdog` | `true` | `POE2AGENT_FILTER_WATCHDOG` | No longer used; kept so older settings files load |
@@ -1413,30 +1413,36 @@ Open `http://<this computer>:8099/` on the tablet and add it to the home screen 
 screen. `POE2AGENT_CLIENT_LOG` overrides the log location (default: the Steam install on Linux).
 
 Runs are timed from the log. A run starts when a character enters The Riverbank with no run
-active, or by hand from the page, and ends when that character first enters an endgame map.
+active, or by hand from the page, and ends when that character first enters an endgame map (a run at
+level 40 or more that has left Act I). A map entered during an earlier run is another character's: the
+run pauses, the page shows the map, its time and deaths go to the endgame's history, and the next
+campaign zone takes the run up again.
 Walking back onto The Riverbank does not end a run by itself: the run is marked uncertain until
 the next level-up shows whether a new character (level 2 or 3, or a level reset) is playing. A run
 started by hand in the middle of the campaign begins in the zone you are in and is marked partial.
 
-Time counts while the log moves. A silence of ten minutes or more (`SILENCE_SECONDS` in
-`tracker.py`) is an unknown gap: the game may have been closed or left idle, the log cannot tell
-which, so the gap is not counted, the live clocks drop back to the last line, and the report lists
-it as uncertain. After a run, the report lists where the time went per act (zones, towns and their
+Time counts while the log moves. A minute after its last line (`QUIET_SECONDS` in `tracker.py`) the live
+clocks wait; the next line gives them the time in between, so they never go back. A silence of ten
+minutes or more (`SILENCE_SECONDS`) is an unknown gap: the game may have been closed or left idle, the
+log cannot tell which, so beyond that minute it is not counted, and the report lists it as uncertain.
+Chat keeps the log moving while nobody plays, so two things stop the clocks whatever the log does: the
+game's own AFK flag, until it goes off or a zone is entered, and the game starting again, until a zone is
+entered. After a run, the report lists where the time went per act (zones, towns and their
 total, the same figure as the live act clock), per zone against one baseline run, re-entries,
 town trips, deaths and loading screens (which happen inside zone time, not on top of it). The sum
 of best is listed apart: the fastest time per zone over all runs, which no single run played. Runs
 are kept in `companion.db` under the poe2-agent home.
 
-Time away from the game is shown, not hidden. AFK means the game's own AFK flag or, when a gamepad
-is connected, no controller input for three minutes (`AFK_IDLE_SECONDS` in `tracker.py`). AFK time
-still counts in the zone, act and run timers; the page shows it as a small figure under each timer
-("AFK 3:40") and the Run view lists it per act. Only time with the game closed is left out, as
-before. The controller is read from the `/dev/input/event*` devices your user can already read,
+A gamepad left alone for 90 seconds (`AFK_IDLE_SECONDS` in `tracker.py`) also shows as AFK, but that time
+still counts in the zone, act and run timers, since you may have gone over to the keyboard; the page
+shows it as a small figure under each timer ("AFK 3:40") and the Run view lists it per act. The controller is read from the `/dev/input/event*` devices your user can already read,
 and only the time of the last input is kept, never which button.
 
 Under the timers an act strip shows the act's zones in route order against one baseline run: the
 fastest other run that finished this act, a full run before a partial practice run (its id is
-`run.baselineRun` in the state; the zone figures and the act best come from the same run). Every
+`run.baselineRun` in the state; the zone figures and the act best come from the same run). An act is
+finished when the log shows its boss beaten or the run playing on in a later act; a run given up in the
+act, and time in hideouts, trials and maps, is never a baseline. Every
 zone is one segment of the same width with no text in it, except the current zone, which is framed
 in white, carries its name and fills as you play (red past its best time). Finished zones are a
 neutral grey with a thin racing-colour edge along the bottom; zones ahead are dim. A zone with a
@@ -1472,6 +1478,26 @@ written for (`patch`, `contentRevision`), and every run stores that revision. Lo
 key written twice or a zone id claimed twice. Steps that lead into another zone complete by
 themselves when you enter that zone after entering this one; any step can be tapped done or not
 done, and that mark wins over the log.
+
+A step says what else in the log shows it done in `doneWhen`: `{boss: name}` (the line that proves the
+boss beaten, from `actBoss`, a side boss's `defeat` or the act's `defeats`), `{upgrade: name}` (the
+reward was announced) or `{zone: id}` (you went straight from this zone to that one, such as a portal to
+town to talk to somebody). Finishing one finishes the story steps that lead to it. A boss whose last words
+nobody has noted is only heard, and counts as beaten once you go on as after a win.
+
+The state's `goal` (`views.zone_goal`) is the one instruction for a visit to a zone: the next of those
+steps, a boss, a way out, or an item to kill for until the zone's boss is met. The glasses show it and the
+tablet marks the same step as the current one. The other steps ("Follow a wall toward the far side", "Take
+the waypoint") are hints: they stay in the list and never lead, because the log cannot tick them off. A
+zone with nothing to confirm shows its `objective`, and one with everything done the next zone. `goal.note`
+is one thing to know beside it: what comes next when the log has no word for the end of this one ("Then:
+kill Kabala, Constrictor Queen"), an item that may still be missing, or a quest item to pick up here.
+
+A zone nobody has written notes for (a later patch's, or a league's) shows its name from the loading
+screen, its level against yours and the clocks, and counts in the run like any other. `areas.place` alone
+decides what an area id is (campaign, town, hideout, map, expedition, trial, hub or other) and which act it
+belongs to: `G5_*` is Act V, and an id of an unknown kind belongs to none. `poe2 content unknown` lists
+those zones.
 
 **Desk mode.** Auto opens Desk when the game closes and follows Field or Items again when the
 client starts. Tap Desk to pin it while the game is running. Tap Auto to resume automatic view
@@ -1570,7 +1596,7 @@ at most four, then "+n"). With every open exit found and a locked one left, the 
 goes on through (its next zone) leads ("Exit to Infested Barrens", labelled "Exit now"; while
 something in the zone is still to do, a level to farm here, an upgrade or an item to collect, it is
 "Open exit · Infested Barrens", labelled "Exit found") and the locked one is a line
-under it in the route's words ("Matlan Waterways locked · return later: use the Large Soul Core on
+under it in the route's words ("Matlan Waterways locked · return later: bring the Large Soul Core to
 the Stone Altar"); when no open exit is the way on, what opens the locked one leads in amber at an
 exit name's size ("Use the Soul Core altar", or "Exit locked"), where it leads under it ("Opens
 Matlan Waterways"), and the count is a small grey note; "All found"
@@ -1597,8 +1623,9 @@ are near-white, the zone's larger when no pace chip sits beside it; their figure
 (two 1s never stand apart) and each clock holds the width of its widest figures, so it never
 changes width as it ticks; the projected finish is in the Run view. Within ten seconds of the baseline is on pace: neutral when level or ahead, a dim red
 when slightly behind (on the strip and the pace bar too). An exit that opens only after an
-objective (`opensAfter: {text, step, boss}` on its step in the act files) is shown locked with what
-opens it and is not counted until that step is done, the boss is heard, or the exit is entered.
+objective (`opensAfter: {text, step, boss, zone}` on its step in the act files) is shown locked with what
+opens it and is not counted until that step is done, the boss is beaten, the zone the key comes from was
+entered, or the exit is.
 
 Display text that sits in a box that clips keeps room for its descenders ("Kingsmarch" keeps the
 tail of its g). `scripts/check_text_clipping.py` renders the example fixtures at phone and iPad sizes
@@ -1622,12 +1649,11 @@ one amber line between the level band and the tiles. The exit card is left align
 on the headline's row; with nothing to collect it is the card that leads and its type scales with
 its height.
 
-Every state has one primary instruction, chosen by one rule in route order (app.js, "the one thing
-to do now"): the current step is the first step of the zone's route that is not done and can be done
-now (a step through an exit that is still locked, and the step that unlocks it, come later and are
-marked so in the list). The amber zone card says it; when the card's upgrade or drop is earned at a
-later step it says the sequence ("Cross the empty first section, then check building bases for the
-Fallen Dekhara"). Everything else is secondary: the warning about a zone left behind is one line
+Every state has one primary instruction (app.js, "the one thing to do now"): the current step is the
+zone's `goal` (a step through an exit that is still locked, and the step that unlocks it, are marked
+"later" in the list). The amber zone card says it; when the card's upgrade is earned at a later step it
+says the sequence ("Kill Captain Hartlin and loot the Verisium, then return to Freya, use the totem, kill
+Omniphobia"). Everything else is secondary: the warning about a zone left behind is one line
 (the loss, the zone and "+2 more", the rest in its tooltip), the level band is a slim strip with
 near-white subtext, boss prep and the trial are a compact strip under the cards, and the exit card
 beside an amber card is an outline with a smaller headline. In town every errand to collect is an
@@ -1753,12 +1779,11 @@ act's upgrades only, the same set as the footer's "1 of 5 this act" (done + open
 total; the state carries them as `upgrades.open`, `missed` and `total`); what earlier acts left is a
 separate count after them (`upgrades.earlierMissing`). A missed count is grey, and amber only while a
 trip back for one is recommended. Where the line is narrow it says "Act II" instead of "Act II
-upgrades". In a zone the notes do not know, one grey line ("Zone guide
-unavailable · upgrades and exits unknown") takes the place of the tiles and the list is open.
+upgrades". In a zone the notes do not know, one grey line with its level against yours takes
+the place of the tiles and the list is open.
 
-The upgrade card in a zone leads with what to do for the upgrade, in the route's words ("Check
-building bases for the Fallen Dekhara"), after the current step when that comes first ("Cross the
-empty first section, then check building bases…"), with the reward as one line above it ("+2
+The upgrade card in a zone leads with what to do for the upgrade, in the route's words ("Follow the
+blood trails to The Crowbell and kill it"), after the current step when that comes first, with the reward as one line above it ("+2
 passives · +2 weapon set"). A single exit to find shows its compass point and how the notes say to find it, and
 every step's compass point leads its words as a chip.
 
@@ -1814,22 +1839,27 @@ not stored. It has no login, so expose it only on a trusted home network.
 `/glasses` shows the companion on Meta Ray-Ban Display glasses: a black 600 by 600 page (black is
 see-through) made for the corner of the eye. It is one screen, always laid out the same way:
 
-- an arrow to the next step, where the notes know the way
+- an arrow to the goal, where the notes know the way
 - the time in the zone, with your best run's under it (your best in this zone where that run has none)
 - the character's level against the zone's, and the time it took to get to the zone's boss (grey: the
   best time, until you have reached it)
-- one short instruction
+- one instruction: the zone's goal (see the zone notes above), the same step the tablet marks, or the
+  advice to farm here. It moves on when the log confirms it, and never shows a route hint the log cannot
+  tick off
 - a note, only when something needs attention or has just happened: an upgrade in this zone, one left
-  behind, the act boss's gaps, the time to a boss as you reach it
+  behind, an errand of the route not done, the act boss's gaps, the time to a boss as you reach it, a boss
+  beaten, or what stands beside the goal. In town an exit left behind gives way to what is to be handed in
 
 White is what is so, grey is what to compare it with, and amber needs attention: a time over its best,
 a level further under the zone's than `companion.under_level_margin`. In town the large time is how far the run is behind (+) or ahead
 of (−) your best, and the note says what to spend, or that the filter needs a reload. Maps show the time
-against your average, trials the room or round against your usual time and the newest danger.
+against your average, trials the room or round against your usual time and the newest danger. A
+finished trial's result stands for half a minute, or until you leave the trial's lobby.
 
 The time to a boss is the time played in its zone, every visit together, until the boss first speaks in
 the log. Bosses that say nothing have none, and a boss that speaks as you enter its zone (Count Geonor)
-has an early one. Map bosses have none yet. Earlier runs count too.
+has an early one; one heard outside its zone does not count. A boss the log shows beaten without having
+heard it before has no time either. Map bosses have none yet. Earlier runs count too.
 
 The page takes no input: the Neural Band reads the hand that holds the controller, so most of what it
 would send is not meant. The glasses' own gestures, such as Back and the menu, are handled before a page
@@ -1895,10 +1925,11 @@ Claude Code can instead watch `poe2 runs follow` with its Monitor tool, one line
 
 ### Mapping mode
 
-After the campaign the same page follows the endgame (`companion/maps.py`). The log has the area of
+After the campaign, and whenever a map is entered during a run, the same page follows the endgame
+(`companion/maps.py`). The log has the area of
 every map (`MapAugury`, `MapUberBoss_JadeCitadel`, `MapUniqueUntaintedParadise`), the hideout, hubs
 and the Sanctum, plus level-ups, deaths and AFK; it has no map modifiers and no loot, so the page
-never claims either. Outside a run the companion keeps those visits, deaths and AFK under run 0 (the
+never claims either. Outside a run, or while a map has paused one, the companion keeps those visits, deaths and AFK under run 0 (the
 endgame's own history) and every level-up in the `levels` table.
 
 - **In a map** the Field view is a map card: the map's name (Path of Building's world area data,
