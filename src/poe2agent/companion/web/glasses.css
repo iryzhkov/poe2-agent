@@ -1,52 +1,26 @@
-/* Display glasses: light is added to what the wearer sees, so the background stays pure black (clear)
-   and only text carries colour. Nothing is a filled block, which would glare over the game. */
+/* Display glasses, seen from the corner of the eye: few things, large, always in the same place.
+   Light is added to what the wearer sees, so the background stays pure black (clear). White is what is
+   so, grey is what to compare it with, and amber is only for what needs attention. */
 * { box-sizing: border-box; margin: 0; padding: 0; }
-[hidden] { display: none !important; }
-:root { --calm: #fff; --todo: #ffc34d; --bad: #ff7a6e; --good: #6fe39a; --dim: #b4b4b4; }
+:root { --warn: #ffb52e; --dim: #a8a8a8; }
 html, body { width: 600px; height: 600px; overflow: hidden; background: #000; color: #fff; }
-body { display: flex; flex-direction: column; padding: 28px 32px 20px; font: 600 30px/1.25 system-ui, -apple-system, Roboto, "Segoe UI", sans-serif; }
+body { display: flex; flex-direction: column; padding: 20px 28px; font: 700 44px/1.15 system-ui, -apple-system, Roboto, "Segoe UI", sans-serif; font-variant-numeric: tabular-nums; pointer-events: none; user-select: none; }
+.warn { color: var(--warn); }
+.dim { color: var(--dim); }
 
-main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
-header { flex: none; font-size: 24px; color: var(--dim); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-
-/* The figures: a time against its best, the level against the zone's. */
-#stats { flex: none; display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 24px; font-variant-numeric: tabular-nums; }
-#stats:not(:empty) { margin-top: 6px; }
-#stats p { white-space: nowrap; font-size: 24px; color: var(--dim); }
-#stats b { margin: 0 6px 0 8px; font-size: 36px; font-weight: 700; color: #fff; }
-#stats [data-tone="todo"] b { color: var(--todo); }
-#stats [data-tone="bad"] b { color: var(--bad); }
-#stats [data-tone="good"] b { color: var(--good); }
-
-#head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 18px; margin: 14px 0 18px; }
-h1 { font-size: 52px; line-height: 1.1; font-weight: 700; color: var(--calm); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }
-h1.long { font-size: 42px; }
-[data-tone="todo"] h1 { color: var(--todo); }
-[data-tone="bad"] h1 { color: var(--bad); }
-[data-tone="good"] h1 { color: var(--good); }
-
-/* The way to go: an arrow and its compass letters. */
-#way { flex: none; display: flex; flex-direction: column; align-items: center; font-size: 26px; line-height: 1.1; }
-svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+#top { flex: none; display: flex; justify-content: space-between; height: 190px; }
+#way { width: 160px; height: 160px; }
+svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round; }
 circle { fill: currentColor; }
-#way i { width: 84px; height: 84px; margin-bottom: 6px; }
-li i { width: 26px; height: 26px; }
+#time { display: flex; flex-direction: column; align-items: flex-end; white-space: nowrap; }
+#clock { font-size: 132px; line-height: 1; }
+#clock.long { font-size: 92px; line-height: 132px; }
+#target { font-size: 40px; color: var(--dim); }
 
-ul { list-style: none; display: flex; flex-direction: column; gap: 12px; }
-li { display: flex; gap: 14px; }
-li span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
-li[data-tone="todo"] { color: var(--todo); }
-li[data-tone="bad"] { color: var(--bad); }
-li[data-tone="good"] { color: var(--good); }
-li:not(:has(em)) span { -webkit-line-clamp: 3; }
-li em { flex: none; display: flex; align-items: center; gap: 6px; width: 76px; height: 38px; font-style: normal; font-size: 26px; color: var(--dim); }
+#facts { flex: none; display: flex; justify-content: space-between; height: 84px; padding-top: 16px; font-size: 52px; white-space: nowrap; }
+#facts small { margin-right: 12px; font-size: 40px; color: var(--dim); }
 
-button { align-self: flex-start; margin-top: 24px; padding: 14px 26px; border: 3px solid #fff; border-radius: 16px; background: #000; color: #fff; font: inherit; outline: none; }
-
-footer { flex: none; padding-top: 12px; }
-#alert { margin-bottom: 14px; padding: 8px 0 0; border-top: 2px solid currentColor; font-size: 26px; color: var(--todo); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-#alert[data-tone="bad"] { color: var(--bad); }
-#alert[data-tone="good"] { color: var(--good); }
-#dots { display: flex; justify-content: center; gap: 12px; height: 10px; }
-#dots i { width: 10px; height: 10px; border: 2px solid var(--dim); border-radius: 50%; }
-#dots i.on { background: #fff; border-color: #fff; }
+h1, #note { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+h1 { flex: none; margin-top: 16px; font-size: 50px; -webkit-line-clamp: 3; }
+#note { margin-top: auto; font-size: 40px; -webkit-line-clamp: 2; }
+#note:empty { display: none; }

@@ -463,12 +463,6 @@ def zone_split(content: Content, area: str | None, mine: dict[str, Any], best: d
     return {"name": content.short_name(key), "seconds": mine[key]["seconds"], "best": (best.get(key) or {}).get("seconds") or None, "record": records.get(key)}
 
 
-def last_zone(content: Content, area: str, visits: list[Any]) -> str | None:
-    """The zone played before the current one; towns and returns to the current zone do not count."""
-    here = content.canonical(area)
-    return next((v["area"] for v in reversed(visits) if v["left"] is not None and not is_town(v["area"]) and content.canonical(v["area"]) != here), None)
-
-
 # The live page
 
 
@@ -1915,9 +1909,8 @@ def live_state(
         "passivePoints": passive_points(tracker, content, run, seen),
         "versusBest": versus_best(content, mine, best, area),
         "splits": act_splits(content, area, mine, baseline["run"], best, pieces, zone_records(tracker, content, run), played_zones(content, visits)),
-        # This zone and the one before it against the baseline (zone_split).
+        # This zone against the baseline (zone_split).
         "zone": zone_split(content, area, mine, best, zone_records(tracker, content, run)),
-        "lastZone": zone_split(content, last_zone(content, area, visits), mine, best, zone_records(tracker, content, run)),
         # How long it took to get to this zone's bosses (zone_bosses).
         "bosses": zone_bosses(tracker, content, run, area, visits, seen) if area else [],
         # same-class when the baseline is a run of this character's base class, else any-class.

@@ -1,7 +1,6 @@
-// The companion on display glasses (Meta Ray-Ban Display). The server decides what the cards say
-// (companion/glasses.py); this page shows one at a time. The Neural Band and the touchpad arrive as
-// arrow keys and Enter: left and right change the card, up goes back to the first one, and Enter
-// presses the button on the last card.
+// The companion on display glasses (Meta Ray-Ban Display). The server decides what to show
+// (companion/glasses.py); this page only draws it. It takes no input on purpose: the Neural Band reads
+// the hand that holds the controller, so a key, a tap or a swipe here would mostly be a false one.
 "use strict";
 
 const $ = (id) => document.getElementById(id);
@@ -12,14 +11,7 @@ const POLL_MS = 3000;
 
 let view = null;
 let receivedAt = 0;
-let at = 0;
 let lost = false;
-let alerted = null; // the key of the last alert, so one that goes and comes back is said once
-let speech = stored();
-
-function stored() {
-  try { return localStorage.getItem("glasses-speech") === "on"; } catch (_) { return false; }
-}
 
 function clock(seconds) {
   const total = Math.max(0, Math.floor(seconds));
@@ -30,101 +22,48 @@ function clock(seconds) {
 
 // ---------- drawing ----------
 
-function cards() {
-  return [...view.cards, { id: "speech", label: "Speech", title: speech ? "Reminders are spoken" : "Reminders are silent", tone: "calm", lines: [] }];
-}
-
-function element(tag, text) {
-  const el = document.createElement(tag);
-  if (text != null) el.textContent = text;
-  return el;
-}
-
 // Drawn, not a character: fonts differ in how large and how centred their arrows are.
 function arrow(point) {
-  const el = element("i");
-  el.innerHTML = point === "C" ? '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/></svg>'
-    : `<svg viewBox="0 0 24 24" style="transform:rotate(${TURN[point]}deg)"><path d="M12 22V3M4 11l8-8 8 8"/></svg>`;
-  return el;
+  if (!point) return "";
+  return point === "C" ? '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/></svg>'
+    : `<svg viewBox="0 0 24 24"><path transform="rotate(${TURN[point]} 12 12)" d="M12 21V3M4 11l8-8 8 8"/></svg>`;
 }
 
 function render() {
-  if (!view) {
-    $("title").textContent = lost ? "The companion does not answer" : "Connecting…";
-    return;
-  }
-  const all = cards();
-  at = Math.min(at, all.length - 1);
-  const card = all[at];
-  $("card").dataset.tone = card.tone;
-  $("label").textContent = card.label;
-  $("title").textContent = card.title;
-  $("title").classList.toggle("long", card.title.length > 34);
-  $("way").hidden = !card.at;
-  $("way").replaceChildren(...(card.at ? [arrow(card.at), element("span", card.at === "C" ? "middle" : card.at)] : []));
-  $("lines").replaceChildren(...card.lines.map((line) => {
-    const li = element("li");
-    if (line.tone) li.dataset.tone = line.tone;
-    if (line.at) {
-      const where = element("em");
-      where.append(arrow(line.at), line.at === "C" ? "" : line.at);
-      li.append(where);
-    }
-    li.append(element("span", line.text));
-    return li;
-  }));
-  const button = $("speech");
-  button.hidden = card.id !== "speech";
-  button.textContent = speech ? "Turn speech off" : "Turn speech on";
-  if (button.hidden) button.blur(); else button.focus();
-  const alert = lost ? { text: "No connection. Trying again…", tone: "bad" } : view.alert;
-  $("alert").hidden = !alert;
-  $("alert").textContent = alert ? alert.text : "";
-  $("alert").dataset.tone = alert ? alert.tone : "";
-  $("dots").replaceChildren(...all.map((_, k) => Object.assign(element("i"), { className: k === at ? "on" : "" })));
+  $("do").textContent = view ? view.do : lost ? "The companion does not answer" : "Connecting…";
+  $("way").innerHTML = arrow(view && view.at);
+  const note = lost && view ? { text: "No connection", warn: true } : view && view.note;
+  $("note").textContent = note ? note.text : "";
+  $("note").className = note && note.warn ? "warn" : "";
   tick();
-  // A line that does not fit is left out, never cut in half.
-  const bottom = $("card").getBoundingClientRect().bottom + 1;
-  while ($("lines").lastChild && $("lines").lastChild.getBoundingClientRect().bottom > bottom) $("lines").lastChild.remove();
 }
 
-// The figures above the title; the clocks among them count on between two messages.
+// A time counts on between two messages. It is amber once it is over its target.
+function put(el, time) {
+  const seconds = time.seconds == null ? null : time.seconds + (time.running && !lost ? (Date.now() - receivedAt) / 1000 : 0);
+  const over = seconds != null && time.target != null && Math.floor(seconds) > Math.floor(time.target); // the seconds shown
+  el.textContent = time.text || clock(seconds);
+  el.className = over || time.tone === "warn" ? "warn" : time.tone || "";
+  el.classList.toggle("long", el.textContent.length > 5);
+}
+
 function tick() {
-  const stats = view ? cards()[at].stats || [] : [];
-  $("stats").replaceChildren(...stats.map((stat) => {
-    const row = element("p", stat.label);
-    const time = stat.seconds == null ? null : stat.seconds + (stat.running && !lost ? (Date.now() - receivedAt) / 1000 : 0);
-    row.append(element("b", stat.text || (time == null ? "–" : clock(time))));
-    if (stat.word) row.append(stat.target == null ? stat.word : `${stat.word} ${clock(stat.target)}`);
-    const over = time != null && stat.target != null && Math.floor(time) > Math.floor(stat.target); // the seconds shown
-    row.dataset.tone = stat.tone || (over ? "bad" : time != null && stat.target != null && !stat.running ? "good" : "");
-    return row;
+  const time = view && view.clock;
+  if (time) put($("clock"), time); else $("clock").textContent = "";
+  $("target").textContent = time ? time.target == null ? time.word : `${time.word} ${clock(time.target)}` : "";
+  $("facts").replaceChildren(...(view ? view.facts : []).map((fact) => {
+    const cell = document.createElement("div"), label = document.createElement("small"), value = document.createElement("span");
+    label.textContent = fact.label;
+    put(value, fact);
+    cell.append(label, value);
+    return cell;
   }));
-}
-
-// ---------- speech ----------
-
-function say(text) {
-  if (!speech || !window.speechSynthesis) return;
-  speechSynthesis.cancel(); // only the newest reminder matters
-  speechSynthesis.speak(new SpeechSynthesisUtterance(text));
 }
 
 function accept(next) {
-  const before = view;
-  const shown = before && (cards()[at] || {}).id;
   view = next;
   receivedAt = Date.now();
   lost = false;
-  // A new place starts at its first card; otherwise the card on screen stays, wherever it is now.
-  at = !before || before.place !== next.place ? 0 : Math.max(0, cards().findIndex((card) => card.id === shown));
-  const words = [];
-  if (next.alert && next.alert.key !== alerted) {
-    words.push(next.alert.text);
-    alerted = next.alert.key;
-  }
-  if (before && before.place !== next.place && next.say) words.push(next.say);
-  if (before && words.length) say(words.join(". "));
   render();
 }
 
@@ -184,27 +123,6 @@ function watch() {
   if (!streamed && Date.now() - opened > FIRST_MS) { polling = true; connect(); }
   else if (streamed && Date.now() - Math.max(receivedAt, opened) > SILENCE_MS) { drop(); connect(); }
 }
-
-// ---------- input ----------
-
-document.addEventListener("keydown", (event) => {
-  if (!view) return;
-  const count = cards().length;
-  if (event.key === "ArrowRight") at = (at + 1) % count;
-  else if (event.key === "ArrowLeft") at = (at + count - 1) % count;
-  else if (event.key === "ArrowUp") at = 0;
-  else return;
-  event.preventDefault();
-  render();
-});
-
-$("speech").addEventListener("click", () => {
-  speech = !speech;
-  try { localStorage.setItem("glasses-speech", speech ? "on" : "off"); } catch (_) { /* this visit only */ }
-  if (speech) say("Speech is on");
-  else if (window.speechSynthesis) speechSynthesis.cancel();
-  render();
-});
 
 // Keep the display on where the browser can; the glasses may still turn it off.
 async function keepAwake() {

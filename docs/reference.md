@@ -1800,24 +1800,29 @@ not stored. It has no login, so expose it only on a trusted home network.
 ### Display glasses
 
 `/glasses` shows the companion on Meta Ray-Ban Display glasses: a black 600 by 600 page (black is
-see-through) with one card of a few short lines. The first card is the thing to do now, with an arrow
-where the notes know the way. Above it are the time in the zone against the best run, the character's
-level against the zone's, and the time it took to get to the zone's boss (the best time until you have).
-A time turns red once it is over the best.
+see-through) made for the corner of the eye. It is one screen, always laid out the same way:
 
-The other cards are the timing (ahead or behind the best run, the act and the run, each boss here and
-the last zone), the level and what comes next, the act boss, the zone's layout, the act's upgrades and
-the build plan; in maps the map and the session; in a trial the room or round and its dangers. A line at
-the bottom says what was left behind, the time to a boss when you reach it and, in town, that the filter
-needs a reload.
+- an arrow to the next step, where the notes know the way
+- the time in the zone, with the best one under it
+- the character's level against the zone's, and the time it took to get to the zone's boss (grey: the
+  best time, until you have reached it)
+- one short instruction
+- a note, only when something needs attention or has just happened: an upgrade in this zone, one left
+  behind, the act boss's gaps, the time to a boss as you reach it
+
+White is what is so, grey is what to compare it with, and amber needs attention: a time over its best,
+a level more than two under the zone's. In town the large time is how far the run is behind (+) or ahead
+of (−) your best, and the note says what to spend, or that the filter needs a reload. Maps show the time
+against your average, trials the room or round against your usual time and the newest danger.
 
 The time to a boss is the time played in its zone, every visit together, until the boss first speaks in
 the log. Bosses that say nothing have none, and a boss that speaks as you enter its zone (Count Geonor)
 has an early one. Map bosses have none yet. Earlier runs count too.
 
-The Neural Band and the touchpad move between cards (left and right) and back to the first card (up).
-Entering a new place also goes back to the first card. The last card turns speech on, which reads out
-the first card on entering a place and each new reminder. It is off at first.
+The page takes no input: the Neural Band reads the hand that holds the controller, so most of what it
+would send is not meant. The glasses' own gestures, such as Back and the menu, are handled before a page
+sees them. If they get in the way, take the band off while you play; Meta calls it optional, and the
+touchpad on the glasses works without it.
 
 The glasses open only HTTPS pages with a valid certificate, so put a reverse proxy in front of the
 companion and add its name to `companion.allowed_hosts`. Then, in the Meta AI app:

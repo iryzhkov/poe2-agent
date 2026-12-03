@@ -817,7 +817,7 @@ def create_app(companion: Companion | None = None) -> Starlette:
         return JSONResponse(glasses.view(companion.state()), headers={"Cache-Control": "no-store"})
 
     async def glasses_stream(request: Request) -> Response:
-        """The glasses' cards, sent on every change and again on each heartbeat: a page that hears
+        """The glasses' screen, sent on every change and again on each heartbeat: a page that hears
         nothing for longer knows its link is dead, and its clocks are set right."""
         queue: asyncio.Queue[str] = asyncio.Queue()
         companion.listeners.add(queue)

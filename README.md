@@ -134,8 +134,8 @@ renders them again.
 5. **Sound:** browsers play nothing before the first tap, so the page asks once, full screen, for a tap
    to start. After that a speaker in the top bar opens mute and volume.
 
-**Display glasses:** `/glasses` is the same companion for Meta Ray-Ban Display glasses, one short card
-at a time. It needs the page behind HTTPS; [how to set it up](docs/reference.md#display-glasses).
+**Display glasses:** `/glasses` is the same companion for Meta Ray-Ban Display glasses: one screen to
+take in from the corner of the eye, with nothing to press. It needs the page behind HTTPS; [how to set it up](docs/reference.md#display-glasses).
 
 **Windows firewall:** the first time the companion starts, Windows asks whether Python may accept
 connections. Allow it on **Private networks**. If you dismissed the prompt, allow it from an

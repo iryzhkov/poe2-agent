@@ -1,7 +1,8 @@
-"""The glasses' cards (companion.glasses) over the example states, and their routes."""
+"""The glasses' screen (companion.glasses) over the example states, and its routes."""
 
 import asyncio
 import json
+import re
 import sqlite3
 
 import pytest
@@ -22,25 +23,25 @@ STATES = {
 }
 
 
-def cards(name, **changes):
-    return {card["id"]: card for card in glasses.view({**STATES[name], **changes})["cards"]}
+def shown(name, **changes):
+    return glasses.view({**STATES[name], **changes})
 
 
-def texts(card):
-    return [line["text"] for line in card["lines"]]
+def facts(view):
+    return {fact["label"]: (fact["text"] or fact["seconds"], fact["tone"]) for fact in view["facts"]}
+
+
+def note(view):
+    return view["note"] and view["note"]["text"]
 
 
 @pytest.mark.parametrize("name", STATES)
-def test_every_example_state_makes_cards_that_fit(name):
-    view = glasses.view(STATES[name])
-    ids = [card["id"] for card in view["cards"]]
-    assert ids and len(ids) == len(set(ids))
-    for card in view["cards"]:
-        assert card["title"] and card["tone"] in ("calm", "todo", "bad", "good")
-        assert len(card["lines"]) <= glasses.LINES
-        for line in card["lines"]:
-            assert line["text"] and "None" not in line["text"] and "{" not in line["text"]
-            assert line["at"] is None or line["at"] in glasses.COMPASS
+def test_every_example_state_makes_a_screen_that_fits(name):
+    view = shown(name)
+    assert view["do"] and len(view["do"]) <= 60 and "None" not in json.dumps(view)
+    assert view["at"] is None or view["at"] in glasses.COMPASS
+    assert len(view["facts"]) <= 2 and all(fact["text"] or fact["seconds"] is not None for fact in view["facts"])
+    assert len(note(view) or "") <= 60
 
 
 @pytest.mark.parametrize("name", STATES)
@@ -62,18 +63,32 @@ def test_no_names_paths_or_searches_are_sent(name):
     assert private not in json.dumps(glasses.view(state))
 
 
-def test_an_empty_state_still_has_a_card():
-    assert glasses.view({})["cards"][0]["title"] == "Push on"
+def test_an_empty_state_still_has_an_instruction():
+    assert glasses.view({})["do"] == "Push on"
 
 
-def test_the_first_card_is_the_thing_to_do():
-    now = cards("cemetery")["now"]
-    assert (now["title"], now["at"], now["label"]) == ("Talk to Lachlann the Lost", "S", "Cemetery of the Eternals")
-    now = cards("upgrades")["now"]
-    assert (now["title"], now["tone"]) == ("+2 passives", "todo")
-    assert "Farm here · good XP here" in texts(cards("under-level")["now"])
-    assert cards("halls-of-the-dead")["now"]["title"] == "3 upgrades left here"
-    assert cards("boss-prep")["boss"]["tone"] == "bad"
+def test_the_page_takes_no_input():
+    """The Neural Band reads the hand that holds the controller, so nothing on the page may answer it."""
+    script = (WEB_DIR / "glasses.js").read_text(encoding="utf-8")
+    assert set(re.findall(r"addEventListener\(\"(\w+)\"", script)) == {"visibilitychange"}
+    assert not re.search(r"onkey|onclick|onpointer|ontouch|focus\(", script)
+    assert not re.search(r"<(button|a|input|select|textarea)\b|tabindex", (WEB_DIR / "glasses.html").read_text(encoding="utf-8"))
+
+
+def test_the_instruction_is_the_step_to_do_now():
+    view = shown("cemetery")
+    assert (view["do"], view["at"], view["note"]) == ("Talk to Lachlann the Lost", "S", None)
+    assert shown("no-layout")["do"] == "Clear the Mausoleum of the Praetor", "a long step stops where it can"
+    assert shown("drop-prison")["do"] == "Kill for Chapel Key"
+    assert (shown("levelling-none")["do"], note(shown("levelling-ahead"))) == ("Farm here", "Farm at Keth")
+
+
+def test_the_note_says_what_needs_attention():
+    assert note(shown("upgrades")) == "Here: +2 passives"
+    assert note(shown("halls-of-the-dead")) == "3 upgrades here"
+    assert note(shown("left-behind")) == "Left behind: +1 charm slot in Valley of the Titans"
+    gap = shown("boss-prep", leftBehind=None, verdict={"kind": "push", "headline": "Push on"})
+    assert note(gap) == "Get cold resistance before Count Geonor"
 
 
 def test_steps_that_wait_on_a_locked_exit_are_left_out():
@@ -86,86 +101,70 @@ def test_the_routes_current_step_comes_before_one_passed_by():
     assert [step["text"] for step in glasses.open_steps({"steps": steps})] == ["Go on", "Take the waypoint"]
 
 
-def test_several_upgrades_without_steps_are_named():
-    now = cards("halls-of-the-dead", steps=[])["now"]
-    assert now["title"] == "3 upgrades left here" and len(texts(now)) >= 3
-
-
-def test_a_trial_of_chaos_between_rounds_and_at_its_end():
+def test_a_trial_shows_the_round_and_its_danger():
+    view = shown("trial-chaos-round")
+    assert (view["do"], note(view), facts(view)["Round"]) == ("Kill all", "Lightning runes", ("3/4", None))
+    assert (view["clock"]["seconds"], view["clock"]["word"], view["clock"]["target"]) == (40, "usual", 105)
     live = STATES["trial-chaos-round"]["trial"]
-    between = {**live, "round": None, "next": 4}
-    assert cards("trial-chaos-round", trial=between)["now"]["title"] == "Round 4 next"
-    ended = {**live, "round": None, "result": "won", "resultWords": "Won"}
-    assert cards("trial-chaos-round", trial=ended)["now"]["title"] == "Won"
-    places = {glasses.view({"trial": trial})["place"] for trial in (live, between, ended)}
-    assert len(places) == 3, "each is a new place, so the page goes back to the first card"
+    assert shown("trial-chaos-round", trial={**live, "round": None, "next": 4})["do"] == "Round 4 next"
+    assert shown("trial-chaos-round", trial={**live, "round": None, "result": "won", "resultWords": "Won"})["do"] == "Won"
+    assert facts(shown("trial-escape"))["Left"] == ("3", None)
 
 
-def test_town_names_an_errand_once():
-    now = cards("go-back-town")["now"]
-    assert now["title"] == "Before you leave: Give the letter to Shambrin"
-    assert not any("Shambrin" in text for text in texts(now))
-    assert any(text.startswith("Collect +10% Cold Resistance") for text in texts(cards("town")["now"]))
+def test_town_says_the_errand_and_the_time_against_the_best_run():
+    view = shown("go-back-town")
+    assert view["do"] == "Give the letter to Shambrin"
+    assert (view["clock"]["text"], view["clock"]["tone"]) == ("+6:20", "warn")
+    view = shown("town")
+    assert (view["do"], note(view)) == ("Collect +10% Cold Resistance", "1 passive point to spend")
+    assert (view["clock"]["text"], view["clock"]["tone"]) == ("−1:15", None)
 
 
-def test_the_filter_alert_waits_for_town():
+def test_the_filter_note_waits_for_town():
     warning = {"kind": "reload", "filter": "Example.filter"}
-    assert glasses.view({**STATES["town"], "filterWarning": warning})["alert"]["text"] == "Reload your item filter"
-    assert glasses.view({**STATES["cemetery"], "filterWarning": warning})["alert"] is None
+    assert note(shown("town", filterWarning=warning)) == "Reload your item filter"
+    assert note(shown("cemetery", filterWarning=warning)) is None
 
 
-def test_what_was_left_behind_is_the_alert_and_the_first_card_is_spoken():
-    view = glasses.view(STATES["left-behind"])
-    assert view["alert"]["text"] == "Left behind: +1 charm slot in Valley of the Titans"
-    assert view["alert"]["key"]
-    assert glasses.view(STATES["cemetery"])["say"] == "Talk to Lachlann the Lost, south"
+def test_a_closed_game_says_only_that():
+    view = shown("map-card", game={"offline": True})
+    assert view == {"at": None, "clock": None, "facts": [], "do": "The game is not running", "note": None}
+    clock = shown("map-card")["clock"]
+    assert (clock["seconds"], clock["running"], clock["word"], clock["target"]) == (190.0, True, "average", 240)
 
 
-def test_a_closed_game_is_said_first_and_stops_the_clocks():
-    view = glasses.view({**STATES["map-card"], "game": {"offline": True}})
-    assert view["cards"][0]["id"] == "off" and view["say"] is None
-    assert not any(stat["running"] for card in view["cards"] for stat in card["stats"])
-    clock = cards("map-card")["now"]["stats"][0]
-    assert (clock["label"], clock["seconds"], clock["running"], clock["word"], clock["target"]) == ("Map", 190.0, True, "average", 240)
-
-
-def test_the_first_card_has_the_zones_time_and_the_level():
-    zone_time, level = cards("upgrades")["now"]["stats"]
-    assert (zone_time["label"], zone_time["seconds"], zone_time["running"], zone_time["target"]) == ("Zone", 140.0, True, 170)
-    assert (level["text"], level["word"], level["tone"]) == ("28", "zone 28", None)
-    level = cards("under-level")["now"]["stats"][1]
-    assert (level["text"], level["word"], level["tone"]) == ("18", "zone 23", "bad")
+def test_the_zones_time_and_the_level():
+    view = shown("upgrades")
+    assert (view["clock"]["seconds"], view["clock"]["running"], view["clock"]["target"]) == (140.0, True, 170)
+    assert facts(view)["Lv"] == ("28/28", None)
+    assert facts(shown("under-level"))["Lv"] == ("18/23", "warn")
     run = {**STATES["under-level"]["run"], "identity": {"status": "uncertain"}}
-    assert cards("under-level", run=run)["now"]["stats"][1]["label"] == "Zone level", "another character's level says nothing here"
-    assert "level" not in cards("under-level", run=run)
+    assert facts(shown("under-level", run=run)) == {"Zone": ("23", None)}, "another character's level says nothing here"
 
 
-def test_the_timing_card_compares_with_the_best_run():
-    time = cards("upgrades")["time"]
-    assert (time["title"], time["tone"]) == ("0:35 ahead", "good")
+def test_the_difference_to_the_best_run_counts_the_zone_so_far():
     run = json.loads(json.dumps(STATES["upgrades"]["run"]))
-    last = {"name": "Titan Grotto", "seconds": 360.4, "best": 270.9, "record": 240}
-    assert "Titan Grotto took 6:00 · 1:30 slower" in texts(cards("upgrades", run={**run, "lastZone": last})["time"])
+    assert glasses.live_delta({"run": run}) == -35
     here = next(split for split in run["splits"]["zones"] if split["status"] == "current")
     here["seconds"] = here["best"] + 95  # 35 ahead on entering, 95 lost since
-    assert cards("upgrades", run=run)["time"]["title"] == "1:00 behind"
+    assert glasses.live_delta({"run": run}) == 60
 
 
-def test_the_time_to_a_boss_is_shown_against_the_best_and_said_once_reached():
+def test_the_time_to_a_boss_is_the_best_until_it_is_reached():
     now = STATES["upgrades"]["now"]
     king = {"name": "The Rust King", "seconds": None, "at": None, "best": 219.0}
     beira = {"name": "Beira of the Rotten Pack", "seconds": 94.0, "at": now - 5, "best": 88.0}
 
-    def shown(*bosses):
-        state = {**STATES["upgrades"], "run": {**STATES["upgrades"]["run"], "bosses": list(bosses)}}
-        view = glasses.view(state)
-        stat = view["cards"][0]["stats"][2]
-        return stat["label"], stat["seconds"], stat["target"], (view["alert"] or {}).get("text")
+    def boss(*bosses):
+        view = shown("upgrades", run={**STATES["upgrades"]["run"], "bosses": list(bosses)})
+        return facts(view)["Boss"], note(view)
 
-    assert shown(king) == ("The Rust King", None, 219.0, None)
-    assert shown(beira, king) == ("Beira", 94.0, 88.0, "Beira at 1:34 · 0:06 slower")
-    assert shown({**beira, "at": now - 60}, king) == ("The Rust King", None, 219.0, None), "then the next one"
-    assert shown({**beira, "at": now - 60}) == ("Beira", 94.0, 88.0, None)
+    assert boss(king) == ((219.0, "dim"), "Here: +2 passives")
+    assert boss(beira, king) == ((94.0, "warn"), "Boss 0:06 slower")
+    assert boss({**beira, "seconds": 80.0}) == ((80.0, None), "Boss 0:08 faster")
+    assert boss({**beira, "best": None}) == ((94.0, None), "Boss reached")
+    assert boss({**beira, "at": now - 60}, king) == ((219.0, "dim"), "Here: +2 passives"), "then the next one"
+    assert boss({**beira, "at": now - 60})[0] == (94.0, "warn")
 
 
 def test_boss_times_come_from_the_log(tmp_path):
@@ -191,7 +190,6 @@ def test_boss_times_come_from_the_log(tmp_path):
     assert (boss["seconds"], boss["best"]) == (100, 150)
     run = live_state(tracker, content, now=tracker.entered + 110)["run"]
     assert (run["zone"]["seconds"], run["zone"]["best"] or run["zone"]["record"]) == (110, 360)
-    assert run["lastZone"]["name"] == "Riverbank"
     # A tap, and taking it back, change nothing about when it was heard.
     for status in ("confirmed", "open"):
         tracker.set_boss(first["id"], "The Rust King", status)
@@ -235,7 +233,7 @@ def test_routes(tmp_path):
     with TestClient(app) as client:
         page = client.get("/glasses")
         assert page.status_code == 200 and "mrbd-web-app-capable" in page.text
-        assert client.get("/api/glasses").json()["cards"]
+        assert client.get("/api/glasses").json()["do"]
         assert client.post("/api/glasses", json={}).status_code == 405, "the glasses only read"
 
     async def first_messages():
@@ -251,4 +249,4 @@ def test_routes(tmp_path):
         return sent
 
     for message in asyncio.run(first_messages()):
-        assert json.loads(message.removeprefix("data: "))["cards"]
+        assert json.loads(message.removeprefix("data: "))["do"]
