@@ -102,7 +102,7 @@ def campaign() -> Log:
     log.zone("G4_4_1", 48).got("5% increased maximum Mana")
     log.zone("G4_4_2", 49).got("+5% to [Resistances|Cold Resistance]").got("+5% to [Resistances|Fire Resistance]").got("+5% to [Resistances|Lightning Resistance]")
     log.zone("G4_4_3", 49).points()
-    log.zone("G4_2_2", 51).line("Captain Hartlin: None may leave this accursed island!").zone("G4_town", 51).zone("G4_2_2", 51)
+    log.zone("G4_2_2", 51).line("Captain Hartlin: Do not... believe his lies...").zone("G4_town", 51).zone("G4_2_2", 51)
     log.zone("G4_town", 51).points()  # Omniphobia's reward from Tujen
     log.zone("G4_11_2", 53).line("Tavakai: What... what have I done?").line("The Hooded One: It is over, Tavakai.")
     log.zone("G4_town", 53).zone("P1_Town", 64, stay=30)
@@ -215,7 +215,7 @@ def test_drop_objectives_lead_the_zone_until_the_log_shows_the_item_used(tmp_pat
     log = begun().zone("G4_town", 45).zone("G4_5_1", 46)
     state = live_state(companion_for(tmp_path / "a", log).tracker, SHIPPED)
     assert state["drop"]["item"] == "Chapel Key" and state["verdict"]["kind"] == "drop"
-    assert state["verdict"]["headline"] == "Kill for Chapel Key" and state["hero"]["kind"] == "drop"
+    assert state["verdict"]["headline"] == "Kill monsters until the Chapel Key drops" and state["hero"]["kind"] == "drop"
     # Leaving without the key: the warning names it.
     left = begun().zone("G4_town", 45).zone("G4_5_1", 46).zone("G4_5_2", 47, stay=30)
     state = live_state(companion_for(tmp_path / "b", left).tracker, SHIPPED)
@@ -227,25 +227,25 @@ def test_drop_objectives_lead_the_zone_until_the_log_shows_the_item_used(tmp_pat
     # Keth's relic, before Kabala.
     keth = begun().zone("G2_town", 16).zone("G2_4_1", 22)
     state = live_state(companion_for(tmp_path / "d", keth).tracker, SHIPPED)
-    assert state["drop"]["item"] == "Kabala Clan Relic" and state["verdict"]["headline"] == "Kill for Kabala Clan Relic"
+    assert state["drop"]["item"] == "Kabala Clan Relic" and state["verdict"]["headline"] == "Kill snakes until the Kabala Clan Relic drops"
 
 
 def test_a_round_trip_says_what_is_due_where_and_warns_on_leaving_town(tmp_path):
-    start = begun().zone("G4_town", 50).zone("G4_2_1", 51).zone("G4_2_2", 51).line("Captain Hartlin: None may leave this accursed island!")
+    start = begun().zone("G4_town", 50).zone("G4_2_1", 51).zone("G4_2_2", 51).line("Captain Hartlin: Do not... believe his lies...")
     state = live_state(companion_for(tmp_path / "a", start).tracker, SHIPPED)
     assert state["chainLink"]["when"] == "then" and state["chainLink"]["words"] == "Then: return to Kingsmarch"
     assert (state["chainLink"]["index"], state["chainLink"]["total"]) == (2, 4)
-    in_town = begun().zone("G4_town", 50).zone("G4_2_2", 51).line("Captain Hartlin: None may leave this accursed island!").zone("G4_town", 51)
+    in_town = begun().zone("G4_town", 50).zone("G4_2_2", 51).line("Captain Hartlin: Do not... believe his lies...").zone("G4_town", 51)
     state = live_state(companion_for(tmp_path / "b", in_town).tracker, SHIPPED)
     assert state["chainLink"]["words"] == "Before you leave: Get the Verisium Spikes from Dannig"
     assert any(item.get("chain") == "omniphobia" for item in state["rewardsToCollect"])
     assert state["verdict"]["kind"] == "chain"
     # Leaving town for somewhere else first: the link is still due and the warning says so.
-    wrong = begun().zone("G4_town", 50).zone("G4_2_2", 51).line("Captain Hartlin: None may leave this accursed island!").zone("G4_town", 51).zone("G4_5_1", 46, stay=30)
+    wrong = begun().zone("G4_town", 50).zone("G4_2_2", 51).line("Captain Hartlin: Do not... believe his lies...").zone("G4_town", 51).zone("G4_5_1", 46, stay=30)
     state = live_state(companion_for(tmp_path / "c", wrong).tracker, SHIPPED)
     assert state["leftBehind"]["links"][0]["do"] == "Get the Verisium Spikes from Dannig"
     # Going back to Freya counts the town link done; an untouched optional chain never shows.
-    right = begun().zone("G4_town", 50).zone("G4_2_2", 51).line("Captain Hartlin: None may leave this accursed island!").zone("G4_town", 51).zone("G4_2_2", 51)
+    right = begun().zone("G4_town", 50).zone("G4_2_2", 51).line("Captain Hartlin: Do not... believe his lies...").zone("G4_town", 51).zone("G4_2_2", 51)
     state = live_state(companion_for(tmp_path / "d", right).tracker, SHIPPED)
     assert state["chainLink"]["words"] == "Return to Freya and kill Omniphobia" and state["chainLink"]["index"] == 3
     quiet = live_state(companion_for(tmp_path / "e", begun().zone("G4_town", 50)).tracker, SHIPPED)
@@ -264,14 +264,14 @@ def test_an_unknown_zone_an_unknown_act_and_an_unknown_reward_degrade_calmly(tmp
     log.got("12% increased [Example|Example Effect]")
     state = live_state(companion_for(tmp_path / "a", log).tracker, SHIPPED)
     assert state["noNotes"] and state["zoneName"] == "The Example Shore" and state["areaLevel"] == 52
-    assert state["verdict"]["kind"] == "unknown" and state["verdict"]["headline"] == "No notes for this zone yet"
+    assert state["verdict"]["kind"] == "unknown" and state["verdict"]["headline"] == "The Example Shore"
     assert state["actDots"][-1]["unknown"] and state["actDots"][-1]["zone"] == "G4_77", "appended, not inserted"
     assert [item["text"] for item in state["upgrades"]["unrecognised"]] == ["12% increased Example Effect"]
     assert state["unrecognisedRewards"][0]["area"] == "G4_77"
     future = begun().zone("G4_town", 53).zone("G9_1", 66).zone("G9_2", 67)
     state = live_state(companion_for(tmp_path / "b", future).tracker, SHIPPED)
-    assert state["act"] == "Act 9 (no notes)" and state["noNotes"]
+    assert state["act"] == "Act IX" and state["noNotes"]
     splits = state["run"]["splits"]
-    assert splits["act"] == "Act 9 (no notes)" and [zone["area"] for zone in splits["zones"]] == ["G9_1", "G9_2"]
+    assert splits["act"] == "Act IX" and [zone["area"] for zone in splits["zones"]] == ["G9_1", "G9_2"]
     report = run_report(companion_for(tmp_path / "c", future).tracker, SHIPPED, 1)
     assert report["splits"][-1]["title"] == "Act 9 (no notes)"

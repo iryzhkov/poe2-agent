@@ -10,6 +10,7 @@
     "act": "Act I",
     "areaLevel": 2,
     "zoneSeconds": 301,
+    "goal": {"text": "Go to The Grelwood", "at": null, "step": null, "note": null},
     "objective": "Open both exits and take their waypoints before moving on.",
     "yourNote": null,
     "tips": ["Follow the road: both exits sit at the end of a dirt track.", "The checkpoint in the middle is a quick way back after the boss."],

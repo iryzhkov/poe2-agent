@@ -10,6 +10,12 @@
   "areaLevel": 52,
   "zoneSeconds": 40.0,
   "objective": "Follow Lorandis, break the shield and kill Torvian.",
+  "goal": {
+   "text": "Kill Torvian and enter The Excavation",
+   "at": "N",
+   "step": 4,
+   "note": null
+  },
   "steps": [
    {
     "text": "Talk to Missionary Lorandis and follow him",
@@ -18,7 +24,7 @@
     "atConfidence": "medium",
     "index": 0,
     "id": "0",
-    "status": "current",
+    "status": "todo",
     "auto": false,
     "marked": null
    },
@@ -51,7 +57,7 @@
     "zone": "G4_10",
     "index": 4,
     "id": "4",
-    "status": "todo",
+    "status": "current",
     "auto": false,
     "marked": null,
     "zoneName": "The Excavation"

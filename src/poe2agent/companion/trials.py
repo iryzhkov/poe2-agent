@@ -42,7 +42,8 @@ from pathlib import Path
 from typing import Any
 
 from .content import CONTENT_DIR, load_yaml
-from .logwatch import _PREFIX, Event, is_town
+from .areas import is_town
+from .logwatch import _PREFIX, Event
 from .plan import base_class
 
 LINES_FILE = CONTENT_DIR / "trials.yaml"

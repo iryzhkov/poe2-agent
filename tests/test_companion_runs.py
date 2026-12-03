@@ -90,11 +90,11 @@ def test_baseline_prefers_full_runs_and_never_the_run_itself(tmp_path, content):
     companion, slow, fast, current = practice_history(tmp_path, content)
     tracker = companion.tracker
     assert tracker.run(fast)["partial"] == 1 and len({slow, fast, current}) == 3
-    choice = choose_baseline(tracker, current, "Act 1")
+    choice = choose_baseline(tracker, content, current, "Act 1")
     assert (choice["run"], choice["seconds"], choice["chosen"]) == (slow, 15 * 60, "auto"), "the full run, though slower"
-    assert choose_baseline(tracker, slow, "Act 1")["run"] == fast, "partial runs only when no full run finished the act"
+    assert choose_baseline(tracker, content, slow, "Act 1")["run"] == fast, "partial runs only when no full run finished the act"
     with pytest.raises(ValueError):
-        choose_baseline(tracker, current, "Act 1", explicit=current)
+        choose_baseline(tracker, content, current, "Act 1", explicit=current)
     state = live_state(tracker, content, now=tracker.entered + 30)
     assert state["run"]["baselineRun"] == slow and state["run"]["splits"]["baselineRun"] == slow
     assert state["run"]["versusBest"]["zoneBest"] == 5 * 60 and state["run"]["best"] == 15 * 60, "zone and act from the same run"
@@ -157,7 +157,7 @@ def test_steps_by_canonical_zone_after_entering_and_marked_by_hand(tmp_path, con
         client.post("/api/steps", json={"area": "G1_2", "step": 2, "done": True})
         assert [s["status"] for s in client.get("/api/state").json()["steps"]] == ["current", "todo", "done"]
         client.post("/api/steps", json={"area": "G1_2", "step": "0", "done": None})
-        assert [s["status"] for s in client.get("/api/state").json()["steps"]] == ["done", "current", "done"], "back to automatic"
+        assert [s["status"] for s in client.get("/api/state").json()["steps"]] == ["done", "todo", "done"], "back to automatic"
         assert client.post("/api/steps", json={"area": "G1_2", "step": "9", "done": True}).status_code == 400
         assert client.post("/api/steps", json={"area": "G1_2", "step": "1", "done": "yes"}).status_code == 400
 
@@ -167,19 +167,20 @@ def test_one_silence_rule_for_clocks_and_reports(tmp_path, content):
     tracker = companion.tracker
     last = tracker.last_line
     short = live_state(tracker, content, now=last + SILENCE_SECONDS - 60)
-    assert short["game"]["running"] is True and short["zoneSeconds"] == 60 + SILENCE_SECONDS - 60, "a short silence counts"
+    assert short["game"]["running"] is True and short["game"]["ticking"] is False and short["zoneSeconds"] == 120, "the clocks wait after a minute"
     long = live_state(tracker, content, now=last + SILENCE_SECONDS + 100)
-    assert long["game"]["running"] is False and long["zoneSeconds"] == 60 and long["game"]["quietSeconds"] == SILENCE_SECONDS + 100
+    assert long["game"]["running"] is False and long["zoneSeconds"] == 120, "and never go back"
+    assert long["game"]["quietSeconds"] == SILENCE_SECONDS + 100
     append(tmp_path, info(5, "back after four quiet minutes"))
     companion.poll()
     run_id = tracker.runs()[0]["id"]
-    assert tracker.played_seconds(run_id, tracker.last_line) == 5 * 60, "the same short silence still counts afterwards"
+    assert tracker.played_seconds(run_id, tracker.last_line) == 5 * 60, "a short silence counts in full once the log goes on"
     append(tmp_path, info(20, "back after fifteen quiet minutes"), zone(21, "G1_2", 2))
     companion.poll()
     report = run_report(tracker, content, run_id)
-    assert report["unknownGaps"] == {"seconds": 15 * 60, "count": 1, "counted": False}
+    assert report["unknownGaps"] == {"seconds": 14 * 60, "count": 1, "counted": False}
     riverbank = next(row for row in report["zones"] if row["area"] == "G1_1")
-    assert (riverbank["seconds"], riverbank["entries"], riverbank["resumes"]) == (6 * 60, 1, 1), "a resume is not a re-entry"
+    assert (riverbank["seconds"], riverbank["entries"], riverbank["resumes"]) == (7 * 60, 1, 1), "a resume is not a re-entry"
     assert report["reentries"] == []
 
 
@@ -203,14 +204,14 @@ def test_the_run_being_played_has_one_time_in_the_state_the_list_and_the_report(
     # never shows an older time beside Now.
     companion = make(tmp_path, content, [zone(0, "G1_1", 1), zone(3, "G1_town", 15), zone(5, "G1_2", 2), info(7, "noise")])
     tracker = companion.tracker
-    later = tracker.last_line + SILENCE_SECONDS + 600  # the log is quiet, so every clock stops at its last line
+    later = tracker.last_line + SILENCE_SECONDS + 600  # the log is quiet, so every clock stops a minute after its last line
     state = live_state(tracker, content, now=later)
     listed = next(run for run in tracker.runs() if run["status"] == "active")
     report = run_report(tracker, content, listed["id"])
     assert state["run"]["id"] == listed["id"] == report["run"]["id"]
-    assert state["run"]["seconds"] == listed["seconds"] == report["run"]["seconds"] == 7 * 60
+    assert state["run"]["seconds"] == listed["seconds"] == report["run"]["seconds"] == 8 * 60
     act = next(split for split in report["splits"] if not split.get("finished"))
-    assert state["run"]["actSeconds"] == act["seconds"] == 7 * 60, "the act being played: the same figure as its row"
+    assert state["run"]["actSeconds"] == act["seconds"] == 8 * 60, "the act being played: the same figure as its row"
 
 
 def test_live_state_reuses_history_and_skips_work_without_listeners(tmp_path, content):

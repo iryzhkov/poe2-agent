@@ -17,6 +17,8 @@ from typing import Any
 
 import yaml
 
+from .areas import place
+
 CONTENT_DIR = Path(__file__).parent / "content"
 
 COMPASS = {"N", "NE", "E", "SE", "S", "SW", "W", "NW", "C"}
@@ -29,6 +31,13 @@ KIND = {"zone-exit", "exit", "waypoint", "checkpoint", "boss", "sideboss", "ques
 # announced or it was confirmed), {boss: name} (heard or confirmed), {zone: id} (entered after this
 # zone) or {step: index} (a later step of this zone done); any one of them is enough.
 DROP_DONE_KEYS = {"upgrade", "boss", "zone", "step"}
+# What in the log shows any other step done, as its own doneWhen: {upgrade: side boss name, or a list of
+# them} (the game announced its reward), {boss: name} (its defeat line; a boss without one is only heard,
+# and going on to the next of these steps shows it beaten) or {zone: id} (the run went straight from this
+# zone to that one, after the bosses before this step: a portal to town and talk to somebody). A step with
+# zone, the zone it leads into, needs none. Only such a step, a boss or a drop can lead the page
+# (views.zone_goal); every other step is a hint for the way there.
+STEP_DONE_KEYS = {"upgrade", "boss", "zone"}
 # A round trip (an act's chains): a quest done in order between places, each link {at, do, detect}.
 CHAIN_DETECT = {"upgrade", "boss", "zone"}
 SHAPE = {"open", "corridor", "branching", "ring", "maze", "linear", "arena", "multilevel"}
@@ -205,6 +214,8 @@ class Content:
                     raise ContentError(f"{act['_file']}: side boss {boss['name']!r} is listed twice")
                 side_bosses[boss.get("name")] = (act, boss)
         self.acts, self.zones, self.side_bosses = acts, zones, side_bosses
+        # The bosses a line in the log proves beaten; any other is only ever heard.
+        self.defeat_names = {boss["name"] for boss in self.defeat_lines().values()}
         # Each campaign zone's fixed area level (area-levels.yaml, from PoB's world area data).
         levels_path = self.dir / "area-levels.yaml"
         levels = (load_yaml(levels_path.read_text(encoding="utf-8")) or {}).get("levels") if levels_path.exists() else None
@@ -281,10 +292,13 @@ class Content:
         for act in self.acts:
             if act.get("town") == area or area in (act.get("towns") or {}):
                 return act
-        number = re.match(r"^G(\d+)_", area or "")
-        if number:
-            return next((act for act in self.acts if act.get("act") == int(number.group(1))), None)
-        return None
+        wanted = place(area).act
+        return next((act for act in self.acts if self.act_key(act) == wanted), None) if wanted else None
+
+    @staticmethod
+    def act_key(act: dict[str, Any]) -> str | None:
+        """The act as areas.act_of names it: "Act 3", or "Interludes"."""
+        return place(next(iter(act.get("zones") or {}), act.get("town"))).act
 
     def final_act(self) -> dict[str, Any] | None:
         """The last act with a route: the campaign's end as far as the notes go (interludes have
@@ -293,16 +307,28 @@ class Content:
         return max(routed, key=lambda act: act["act"]) if routed else None
 
     def defeat_lines(self) -> dict[tuple[str, str], dict[str, Any]]:
-        """The lines that prove a boss beaten: (speaker, start of the line) to {name, zones}, from each
-        act's actBoss and each side boss's defeat list. zones are the boss's zone with its aliases,
+        """The lines that prove a boss beaten: (speaker, start of the line) to {name, zones}, from the defeat
+        lists of each act's actBoss, its side bosses and its defeats (the other bosses of its zones). zones are the boss's zone with its aliases,
         so the same words heard elsewhere do not count."""
         out: dict[tuple[str, str], dict[str, Any]] = {}
-        bosses: list[dict[str, Any]] = [act["actBoss"] for act in self.acts if isinstance(act.get("actBoss"), dict)] + [boss for act in self.acts for boss in act.get("sideBosses") or []]
+        bosses: list[dict[str, Any]] = [act["actBoss"] for act in self.acts if isinstance(act.get("actBoss"), dict)]
+        bosses += [boss for act in self.acts for boss in [*(act.get("sideBosses") or []), *(act.get("defeats") or [])]]
         for boss in bosses:
             zone = self.zone(boss.get("zone")) if boss.get("zone") else None
             zones = {zone["id"], *(zone.get("aliases") or [])} if zone else set()
             for line in boss.get("defeat") or []:
                 out[(str(line["speaker"]), str(line["line"]))] = {"name": boss["name"], "zones": zones}
+        return out
+
+    def boss_zones(self) -> dict[str, set[str]]:
+        """Every boss of the notes with the zones it is in, aliases included."""
+        out: dict[str, set[str]] = {}
+        for act in self.acts:
+            placed = [(boss["name"], boss.get("zone")) for boss in [*(act.get("sideBosses") or []), act.get("actBoss") or {}] if boss.get("name")]
+            placed += [(name, zone_id) for zone_id, zone in (act.get("zones") or {}).items() for name in (zone or {}).get("bosses") or []]
+            for name, zone_id in placed:
+                if zone := self.zone(zone_id):
+                    out.setdefault(name, set()).update([zone["id"], *(zone.get("aliases") or [])])
         return out
 
     def zone_name(self, area: str) -> str:
@@ -396,6 +422,7 @@ class Content:
         out: list[str] = []
         towns = {act.get("town") for act in self.acts} | {town for act in self.acts for town in act.get("towns") or {}}
         boss_ids = {boss.get("id") for act in self.acts for boss in act.get("sideBosses") or []}
+        bosses = self.boss_zones()
 
         def check(where: str, value: Any, allowed: set[str], optional: bool = True) -> None:
             if value is None and optional:
@@ -426,6 +453,11 @@ class Content:
                         out.append(f"{where} link {index}: detect must name one of {sorted(CHAIN_DETECT)}")
                     elif detect and detect.get("upgrade") and detect["upgrade"] not in self.side_bosses:
                         out.append(f"{where} link {index}: detect upgrade {detect['upgrade']!r} is not a side boss")
+            for boss in act.get("defeats") or []:
+                if not isinstance(boss, dict) or not boss.get("defeat") or self.canonical(boss.get("zone") or "") not in bosses.get(boss.get("name"), set()):
+                    out.append(f"{name}: defeats needs a boss of one of the zones, its zone and its lines")
+                else:
+                    out += self._defeat_problems(f"{name}: defeats", boss)
             boss = act.get("actBoss")
             if boss is not None:
                 if not isinstance(boss, dict) or not boss.get("name") or not boss.get("zone") or not boss.get("defeat"):
@@ -525,6 +557,16 @@ class Content:
                             out.append(f"{where} step {index}: drop doneWhen must name one of {sorted(DROP_DONE_KEYS)}")
                         elif done_when.get("upgrade") and done_when["upgrade"] not in self.side_bosses:
                             out.append(f"{where} step {index}: drop doneWhen upgrade {done_when['upgrade']!r} is not a side boss")
+                    when = step.get("doneWhen")
+                    if when is not None:
+                        upgrades = (when.get("upgrade") if isinstance(when.get("upgrade"), list) else [when["upgrade"]] if when.get("upgrade") else []) if isinstance(when, dict) else []
+                        if not isinstance(when, dict) or len(when) != 1 or set(when) - STEP_DONE_KEYS:
+                            out.append(f"{where} step {index}: doneWhen must name one of {sorted(STEP_DONE_KEYS)}")
+                        elif when.get("zone") and not known_zone(when["zone"]):
+                            out.append(f"{where} step {index}: doneWhen zone {when['zone']} is unknown")
+                        elif when.get("boss") and zone_id not in bosses.get(when["boss"], set()):
+                            out.append(f"{where} step {index}: doneWhen boss {when['boss']!r} is not in this zone")
+                        out += [f"{where} step {index}: doneWhen upgrade {name!r} is not a side boss" for name in upgrades if name not in self.side_bosses]
                     check(f"{where} step {index} at", step.get("at"), COMPASS)
                     check(f"{where} step {index} atConfidence", step.get("atConfidence"), CONFIDENCE)
                     if step.get("zone") is not None and not known_zone(step["zone"]):
@@ -536,6 +578,8 @@ class Content:
                             out.append(f"{where} step {index}: opensAfter needs text, on a step that leads into a zone")
                         elif gate.get("step") is not None and not (isinstance(gate["step"], int) and 0 <= gate["step"] < count and gate["step"] != index):
                             out.append(f"{where} step {index}: opensAfter step must be another step of this zone")
+                        elif gate.get("zone") and not known_zone(gate["zone"]):
+                            out.append(f"{where} step {index}: opensAfter zone {gate['zone']} is unknown")
                 levelling = zone.get("levelling")
                 if levelling is not None:
                     if not isinstance(levelling, dict):

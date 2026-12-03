@@ -10,6 +10,7 @@
     "act": "Act I",
     "areaLevel": 2,
     "zoneSeconds": 252,
+    "goal": {"text": "Find the Grelwood gate and take its waypoint", "at": "NE", "step": 2, "note": null},
     "objective": "Open both exits and take their waypoints before moving on.",
     "yourNote": "Grelwood gate was past the broken cart last time.",
     "tips": [

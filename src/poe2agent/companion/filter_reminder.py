@@ -13,7 +13,7 @@ class FilterReminder:
         character = tracker._meta("char")
         if not character:
             return False
-        run = tracker.active_run()
+        run = tracker.playing_run()
         if run and (run["character"] != character or tracker.identity(run["id"])["status"] != "confirmed"):
             return False
         loaded = self.stage.loaded(tracker.last_filter, tracker.game_start)

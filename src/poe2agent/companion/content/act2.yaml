@@ -42,6 +42,10 @@ actBoss:
   defeat:
   - {speaker: 'Jamanra, the Abomination', line: 'You have accomplished... nothing.'}
   - {speaker: Sekhema Asala, line: 'Jamanra! I return you to the embrace of death!'}
+# Other bosses whose last words are known (from a 0.5.5 Client.txt); any other is only heard.
+defeats:
+- {name: 'Jamanra, the Risen King', zone: G2_3, defeat: [{speaker: 'Jamanra, the Risen King', line: 'We will finish this, but not today'}]}
+- {name: 'Azarian, the Forsaken Son', zone: G2_4_3, defeat: [{speaker: 'Azarian, the Forsaken Son', line: "She didn't... want me..."}]}
 sideBosses:
 - id: balbala
   name: Balbala, the Traitor
@@ -225,6 +229,7 @@ zones:
     objective: Visit once to talk to Asala, return later to open the gates and kill Jamanra.
     steps:
     - text: 'First visit: talk to Sekhema Asala, then back to the caravan'
+      doneWhen: {zone: G2_town}
       kind: quest
       at: S
       atConfidence: medium
@@ -235,7 +240,8 @@ zones:
       kind: quest
       at: C
       atConfidence: medium
-    - text: Kill Jamanra, the Risen King
+    - text: Summon Asala, open each gate lever and kill Jamanra, the Risen King
+      doneWhen: {boss: 'Jamanra, the Risen King'}
       kind: boss
       at: N
       atConfidence: high
@@ -243,7 +249,8 @@ zones:
       kind: quest
       at: N
       atConfidence: medium
-    - text: Portal to the caravan and talk to Shambrin, Zarka and Asala
+    - text: Go down the arena stairs, portal to the caravan, talk to Shambrin, Zarka and Asala
+      doneWhen: {zone: G2_town}
     waypoint: false
     bosses:
     - Jamanra, the Risen King
@@ -337,16 +344,17 @@ zones:
       at: C
       atConfidence: high
     - text: Kill Rudja, Dread Engineer
+      doneWhen: {boss: 'Rudja, Dread Engineer'}
       kind: boss
       at: N
       atConfidence: high
     - text: Free Risu from the cage, then portal to the caravan
+      doneWhen: {zone: G2_town}
       kind: quest
       at: N
       atConfidence: high
     - text: Talk to Risu and Asala in the caravan
       kind: quest
-      zone: G2_town
     waypoint: true
     bosses:
     - Rudja, Dread Engineer
@@ -444,6 +452,7 @@ zones:
     - text: Pick the level 28 Djinn Barya, not the level 22 one
     - text: Prefer Ritual, then Chalice, Hourglass, Gauntlet rooms
     - text: Finish the trial and ascend
+      doneWhen: {upgrade: Trial of the Sekhemas}
     waypoint: true
     layout:
       shape: branching
@@ -514,10 +523,12 @@ zones:
       at: C
       atConfidence: high
     - text: Kill Iktab and Ekbab and loot the Mastodon Tusks
+      doneWhen: {boss: 'Iktab, the Deathlord'}
       kind: boss
       at: N
       atConfidence: high
     - text: Portal to the caravan and talk to Zarka
+      doneWhen: {zone: G2_town}
     waypoint: true
     bosses:
     - Iktab, the Deathlord
@@ -567,6 +578,7 @@ zones:
         doneWhen: {upgrade: Relic Altar (Ancient Vows)}}
     - text: Run one outer edge looking for the Venom Pit
     - text: Kill Kabala, Constrictor Queen
+      doneWhen: {upgrade: 'Kabala, Constrictor Queen'}
       kind: sideboss
       at: C
       atConfidence: medium
@@ -670,10 +682,11 @@ zones:
       at: C
       atConfidence: medium
     - text: Find the crown-shaped boss tile
-      kind: boss
+      kind: quest
       at: N
       atConfidence: medium
     - text: Kill Azarian, the Forsaken Son
+      doneWhen: {boss: 'Azarian, the Forsaken Son'}
       kind: boss
       at: N
       atConfidence: low
@@ -682,10 +695,11 @@ zones:
       at: N
       atConfidence: low
     - text: Pick up the Essence of Water
-      kind: loot
+      kind: quest
       at: N
       atConfidence: low
-    - text: Portal to the caravan and talk to Zarka
+    - text: Use the Cinders on the Water Goddess, take the Essence of Water, portal to the caravan
+      doneWhen: {zone: G2_town}
     waypoint: true
     bosses:
     - Azarian, the Forsaken Son
@@ -731,17 +745,18 @@ zones:
       kind: waypoint
       at: E
       atConfidence: low
-    - text: Run the outer edge and touch the 3 Ancient Seals
+    - text: Run the outer edge to find the 3 Ancient Seals
       kind: quest
       at: W
       atConfidence: low
     - text: Follow each titan head to its seal canyon; portal back out
       kind: quest
     - text: Place both relics on the Relic Altar next to the waypoint
+      doneWhen: {upgrade: Relic Altar (Ancient Vows)}
       kind: quest
       at: E
       atConfidence: medium
-    - text: Enter The Titan Grotto
+    - text: Touch the 3 Ancient Seals, then enter The Titan Grotto
       # The Grotto entrance is sealed until the three Ancient Seals are broken (the zone's objective).
       opensAfter: {text: the 3 seals, step: 1}
       kind: zone-exit
@@ -795,12 +810,12 @@ zones:
       at: N
       atConfidence: medium
     - text: Take the Flame Ruby he drops and portal to the caravan
+      doneWhen: {zone: G2_town}
       kind: quest
       at: N
       atConfidence: medium
     - text: Get the horn from Zarka in the caravan
       kind: quest
-      zone: G2_town
     - text: Travel to the sandstorm and sound the horn
       kind: quest
     - text: Talk to Asala, then travel to Deshar
@@ -861,7 +876,6 @@ zones:
       zone: G2_9_1
     - text: Later in the caravan, give the letter to Shambrin
       kind: quest
-      zone: G2_town
     waypoint: true
     sideBoss: fallen-dekhara
     layout:
@@ -944,7 +958,9 @@ zones:
       at: N
       atConfidence: medium
     - text: Go back and use the Sisters of Garukhan shrine
+      doneWhen: {upgrade: Sisters of Garukhan}
     - text: Portal to the caravan and talk to Asala twice
+      doneWhen: {zone: G2_town}
     waypoint: true
     bosses:
     - Tor Gul, the Defiler
@@ -980,7 +996,7 @@ zones:
     name: The Dreadnought's Wake
     aliases: []
     route: skip
-    objective: Not on the 0.5 route; the caravan travels straight to the Dreadnought (G2_12).
+    objective: Not on the route; the caravan travels straight to the Dreadnought.
     steps:
     - text: Not needed in 0.5; travel from the caravan to the Dreadnought
       kind: skip
@@ -1019,10 +1035,12 @@ zones:
       kind: quest
     - text: Weave forward to the far end
     - text: Kill Jamanra, the Abomination (act boss)
+      doneWhen: {boss: 'Jamanra, the Abomination'}
       kind: boss
       at: N
       atConfidence: high
     - text: Portal to the caravan and talk to The Hooded One
+      doneWhen: {zone: G2_town}
     - text: 'Talk to Asala: travel to the Sandswept Marsh'
       kind: zone-exit
       zone: G3_1

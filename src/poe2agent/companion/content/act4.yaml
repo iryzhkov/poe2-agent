@@ -50,6 +50,9 @@ actBoss:
   defeat:
   - {speaker: Tavakai, line: 'What... what have I done?'}
   - {speaker: The Hooded One, line: 'It is over, Tavakai.'}
+# Other bosses whose last words are known (from a 0.5.5 Client.txt); any other is only heard.
+defeats:
+- {name: Captain Hartlin, zone: G4_2_2, defeat: [{speaker: Captain Hartlin, line: 'Do not... believe his lies'}]}
 sideBosses:
 - id: great-white-one
   name: The Great White One
@@ -261,6 +264,7 @@ zones:
       at: N
       atConfidence: medium
     - text: Talk to The Hooded One and portal to town
+      doneWhen: {zone: G4_town}
       kind: quest
       at: N
       atConfidence: medium
@@ -306,6 +310,7 @@ zones:
       at: N
       atConfidence: high
     - text: Talk to The Hooded One and sail on
+      doneWhen: {zone: G4_town}
       kind: quest
       at: N
       atConfidence: high
@@ -351,6 +356,7 @@ zones:
     - text: Open the Chapel and kill Forael, the Soulkeeper
       kind: boss
     - text: Use the Goddess of Justice for the flask blessing
+      doneWhen: {upgrade: Goddess of Justice (Chapel)}
       kind: quest
     - text: Find the Solitary Confinement entrance
       kind: zone-exit
@@ -382,10 +388,12 @@ zones:
     steps:
     - text: Hug the wall the waves crash into
     - text: Kill The Prisoner
+      doneWhen: {boss: The Prisoner}
       kind: boss
       at: N
       atConfidence: high
     - text: Talk to The Hooded One and sail on
+      doneWhen: {zone: G4_town}
       kind: quest
       at: N
       atConfidence: high
@@ -471,6 +479,7 @@ zones:
     steps:
     - text: Push to the side opposite the entrance
     - text: Kill Krutog, Lord of Kin
+      doneWhen: {boss: 'Krutog, Lord of Kin'}
       kind: boss
       at: N
       atConfidence: low
@@ -522,7 +531,8 @@ zones:
     - text: At the fork, take the Silent Hall branch first
       at: NW
       atConfidence: low
-    - text: Pay respects at the altar for +5% mana
+    - text: Clear the 3 challenge rooms, then pay respects at the Silent Hall's altar for +5% mana
+      doneWhen: {upgrade: The Silent Hall (Navali's Gift)}
       kind: quest
       at: NW
       atConfidence: low
@@ -582,11 +592,13 @@ zones:
     steps:
     - text: Hug the left-hand wall from the entrance
     - text: Complete each Hinekora totem test at the corners
+      doneWhen: {upgrade: [Tawhoa's Test (Hinekora totem), Tasalio's Test (Hinekora totem), Ngamahu's Test (Hinekora totem)]}
       kind: quest
       at: NW
       atConfidence: medium
     - text: Pick resistance tattoos for most builds
     - text: Kill Yama, the White
+      doneWhen: {boss: 'Yama, the White'}
       kind: sideboss
       at: SE
       atConfidence: medium
@@ -639,7 +651,8 @@ zones:
       kind: quest
       at: N
       atConfidence: medium
-    - text: Talk to Hinekora for +2 Weapon Set points
+    - text: Talk to Navali, then to Hinekora for +2 Weapon Set points
+      doneWhen: {upgrade: 'Yama, the White'}
       kind: quest
       at: N
       atConfidence: low
@@ -711,6 +724,7 @@ zones:
       at: S
       atConfidence: low
     - text: Kill Captain Hartlin and loot the Verisium
+      doneWhen: {boss: Captain Hartlin}
       kind: boss
       at: N
       atConfidence: low
@@ -719,11 +733,13 @@ zones:
       at: N
       atConfidence: low
     - text: 'Town: get Verisium Spikes from Dannig'
+      doneWhen: {zone: G4_town}
     - text: Return to Freya, use the totem, kill Omniphobia
       kind: boss
       at: N
       atConfidence: low
     - text: Talk to Tujen in town for the reward
+      doneWhen: {zone: G4_town}
     waypoint: true
     bosses:
     - Captain Hartlin
@@ -756,7 +772,7 @@ zones:
     name: Plunder's Point
     aliases: []
     route: skip
-    objective: Expedition area; finishes the Runeseeker quest (Verisium Anvil).
+    objective: Run Dannig's expedition to finish the Runeseeker quest (Verisium Anvil).
     steps:
     - text: Hand all 4 Torn Map pieces to Makoru first
     - text: Talk to Dannig and run the expedition
@@ -851,6 +867,7 @@ zones:
       atConfidence: medium
     - text: Hug one wall through the second block
     - text: Kill Benedictus in the corner opposite the entrance
+      doneWhen: {boss: 'Benedictus, First Herald of Utopia'}
       kind: boss
       at: NE
       atConfidence: medium
@@ -944,10 +961,12 @@ zones:
     steps:
     - text: Keep heading north
     - text: Kill Tavakai, the Chieftain (act boss)
+      doneWhen: {boss: Tavakai}
       kind: boss
       at: N
       atConfidence: medium
     - text: Talk to Tavakai, then The Hooded One
+      doneWhen: {zone: G4_town}
       kind: quest
       at: N
       atConfidence: high
@@ -981,7 +1000,7 @@ zones:
     name: Isle of Decay
     aliases: []
     route: skip
-    objective: No guide covers this area.
+    objective: Not on the route; nothing here needs doing.
     steps:
     - text: No route guidance found; skip
       kind: skip
@@ -994,7 +1013,7 @@ zones:
     name: Brinerot Cove
     aliases: []
     route: skip
-    objective: No guide covers this area.
+    objective: Not on the route; nothing here needs doing.
     steps:
     - text: No route guidance found; skip
       kind: skip

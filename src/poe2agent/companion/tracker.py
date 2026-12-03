@@ -2,21 +2,24 @@
 
 A run is one character's trip through the campaign. It starts when a character enters The
 Riverbank (G1_1) with no run active, when a new character is seen on The Riverbank, or when started
-by hand, and finishes when the character first enters an endgame map. Everything is stored in one
-SQLite file so runs survive restarts and can be compared.
+by hand, and finishes when the character first enters an endgame map. Another character's maps during
+a run only pause it (playing_run): they go to the endgame's history, and the next campaign zone takes
+the run up again. Everything is stored in one SQLite file so runs survive restarts and can be compared.
 
 Time model, used by the live clocks and the reports alike:
 
-- Observed play time is the time between log lines while the log keeps moving. A silence shorter
-  than SILENCE_SECONDS counts; the clocks keep running through it.
+- Observed play time is the time between log lines while the log keeps moving. The live clocks run on
+  for QUIET_SECONDS after the last line and then wait, so they never have to go back. A silence
+  shorter than SILENCE_SECONDS counts in full once the next line has come: a zone can be played for
+  minutes without one.
 - A silence of SILENCE_SECONDS or more is an unknown gap: the game may have been closed, or left
-  running with nothing happening. It is not counted, and it is recorded (table gaps) and shown as
-  uncertain rather than as proof the game was closed. Once the log has been quiet that long the
-  live clocks drop back to the last line, and they never gain the gap back later. The threshold is
-  long because a zone can be played for minutes without a log line, and dropping real play is worse
-  than a clock that steps back once after the game was closed.
-- AFK (the game's flag, or an untouched controller) is a breakdown of observed time: it still
-  counts in every timer.
+  running with nothing happening. Beyond its first QUIET_SECONDS, which the clocks had shown, it is
+  not counted, and it is recorded (table gaps) and shown as uncertain.
+- While the game's own AFK flag is on nothing is played: the visit ends there and goes on when the flag
+  goes off. It ends as well when the game starts again, until a zone is entered. The log alone does not
+  stop for either, because chat keeps coming.
+- A controller left alone (AFK_IDLE_SECONDS) is a breakdown of observed time: it still counts in every
+  timer, because the player may have gone over to the keyboard.
 
 SILENCE_SECONDS, AFK_IDLE_SECONDS and UNDER_LEVEL_MARGIN are defaults: the settings file can change
 them (companion.silence_seconds, companion.afk_idle_seconds, companion.under_level_margin).
@@ -25,7 +28,6 @@ them (companion.silence_seconds, companion.afk_idle_seconds, companion.under_lev
 from __future__ import annotations
 
 import json
-import re
 import secrets
 import sqlite3
 import time
@@ -33,13 +35,14 @@ from pathlib import Path
 from typing import Any
 
 from .. import settings
-from .logwatch import Event, is_campaign, is_town
+from .areas import act_of, is_campaign, is_endgame, is_town, place
+from .logwatch import Event
 
 FIRST_ZONE = "G1_1"
 EARLY_ZONES = frozenset({FIRST_ZONE, "G1_2", "G1_town"})  # where a character a few minutes old can be
-MAP_AREA_LEVEL = 65
 UNDER_LEVEL_MARGIN = 3  # character more than this many levels below the zone counts as under-levelled
-SILENCE_SECONDS = 600  # a log silence this long is an unknown gap: not counted, clocks stop at the last line
+SILENCE_SECONDS = 600  # a log silence this long is an unknown gap: not counted
+QUIET_SECONDS = 60  # the live clocks run on this long after the last line, then wait for the next one
 STALE_SECONDS = IDLE_GAP_SECONDS = SILENCE_SECONDS  # older names for the same rule
 AFK_IDLE_SECONDS = 90  # no controller input for this long counts as AFK, like the game's own AFK flag
 HEARTBEAT_SECONDS = 30  # how often a running server says so in the database
@@ -116,17 +119,8 @@ _ADDED_COLUMNS = {
 }
 
 
-def is_map(area: str, level: int) -> bool:
-    return level >= MAP_AREA_LEVEL and not is_campaign(area) and not is_town(area)
-
-
-def act_of(area: str) -> str:
-    match = re.match(r"^G(\d+)_", area)
-    if match:
-        return f"Act {match.group(1)}"
-    if area.startswith("P"):
-        return "Interludes"
-    return "Other"
+def quiet_seconds() -> int:
+    return min(QUIET_SECONDS, silence_seconds())
 
 
 def boss_status(row: Any) -> str:
@@ -147,7 +141,7 @@ def boss_status(row: Any) -> str:
 
 
 # What the server keeps in memory about the game, and the part independent readers need.
-REMEMBERED = ("area", "area_level", "entered", "seed", "last_filter", "game_start", "last_line", "afk_flag", "idle", "afk", "controller", "last_action")
+REMEMBERED = ("area", "area_level", "entered", "seed", "last_filter", "game_start", "last_line", "line_before", "others", "afk_flag", "idle", "afk", "controller", "last_action")
 PERSISTED_OBSERVATION = ("afk_flag", "idle", "afk", "controller", "last_action")
 _RETIRED: list[sqlite3.Connection] = []  # connections to replaced files that must not be closed
 
@@ -174,14 +168,17 @@ class Tracker:
         self.game_start: float | None = float(saved_start) if saved_start else None
         saved_line = self._meta("last_line")
         self.last_line: float | None = float(saved_line) if saved_line else None
-        # AFK is the game's own flag or a controller left alone; the time still counts in every
-        # timer and is recorded as intervals so it can be shown as a breakdown.
+        self.line_before: float | None = None  # the line before it: the last one before the game started
+        self.others: frozenset[str] = frozenset()  # players the log said joined the area: never the character playing
+        # AFK is the game's own flag, which stops the clocks, or a controller left alone, whose time
+        # still counts. Both are recorded as intervals.
         self.afk_flag = False  # the game said "AFK mode is now ON"
         self.idle = False  # no controller input for AFK_IDLE_SECONDS
         self.afk = False  # either of the two
         self.controller = False  # whether a controller is being watched at all
         self.last_action: float | None = None  # last log line that only a present player causes
         self.content_revision: str | None = None  # stored with each new run, set by the server
+        self.boss_zones: dict[str, set[str]] = {}  # where each boss is (Content.boss_zones), set by the server
         # Independent readers (the MCP tools and the CLI) see what the server last observed.
         saved = self._meta("observation")
         if saved:
@@ -275,6 +272,13 @@ class Tracker:
     def active_run(self) -> sqlite3.Row | None:
         return self.db.execute("select * from runs where status = 'active' order by id desc limit 1").fetchone()
 
+    def playing_run(self) -> sqlite3.Row | None:
+        """The active run while it is being played: None when none is active, and while a map has paused
+        it, from that map until the next campaign zone."""
+        return self.db.execute(
+            "select * from runs where status = 'active' and not exists (select 1 from meta where key = 'mapping' and value = '1') order by id desc limit 1"
+        ).fetchone()
+
     def last_run(self) -> sqlite3.Row | None:
         """The run the page falls back on while none is active (stopped by hand, finished, between
         sessions): the active one if any, else the latest one that was not abandoned, else the latest."""
@@ -285,10 +289,9 @@ class Tracker:
         )
 
     def mapping(self) -> bool:
-        area = self.area or ""
-        if is_map(area, self.area_level or 0):
+        if is_endgame(self.area):
             return True
-        if "hideout" not in area.casefold() or self.active_run() is not None:
+        if place(self.area).kind != "hideout" or self.playing_run() is not None:
             return False
         mapped = self._meta("mapping")
         if mapped is not None:
@@ -297,7 +300,7 @@ class Tracker:
         return latest is not None and latest["status"] == "finished"
 
     def mapping_area_level(self) -> int | None:
-        if is_map(self.area or "", self.area_level or 0):
+        if is_endgame(self.area):
             return self.area_level
         if self.mapping() and (level := self._meta("mapping_area_level")):
             return int(level)
@@ -323,12 +326,30 @@ class Tracker:
         return bool(self.last_line and now - self.last_line < silence_seconds())
 
     def cutoff(self, now: float | None = None) -> float:
-        """The moment played time runs up to: now while the log moves, otherwise its last line.
-        Used everywhere an open visit is measured, so an unknown gap never counts."""
+        """The moment played time runs up to: now while the log moves, otherwise QUIET_SECONDS after its
+        last line. Used everywhere an open visit is measured, so an unknown gap never counts."""
         now = now or time.time()
-        if self.last_line and not self.is_running(now):
-            return min(now, max(self.last_line, self.entered or 0))
-        return now
+        return min(now, max(self.last_line, self.entered or 0) + quiet_seconds()) if self.last_line else now
+
+    def ticking(self, now: float | None = None) -> bool:
+        """Whether the clocks run: not once the log is quiet (cutoff), while the game says the player is
+        away, or after the game started and before a zone is entered."""
+        now = now or time.time()
+        return self.cutoff(now) >= now and not self.afk_flag and (self.game_start or 0) <= (self.entered or 0)
+
+    def stay_seconds(self, now: float | None = None, visits: list[Any] | None = None) -> float | None:
+        """The time played in the zone since it was entered: its visit and the ones that took it up again.
+        visits are those of the run being played; without one, the endgame's are read."""
+        if not self.entered:
+            return None
+        end, total = self.cutoff(now), 0.0
+        for visit in reversed(visits) if visits else self.db.execute("select * from visits where run_id = 0 order by id desc"):
+            if visit["entered"] < self.entered:
+                break
+            total += max((visit["left"] if visit["left"] is not None else end) - visit["entered"], 0)
+            if visit["reason"] != "resume":
+                return total
+        return end - self.entered  # no visit is kept after a run was stopped by hand
 
     def observation(self, now: float | None = None) -> dict[str, Any]:
         """How fresh the data is: the last log line, its age, and whether a server is following the log."""
@@ -360,38 +381,32 @@ class Tracker:
         unknown gap: the open zone visit ends at the last line before it, the gap is recorded, and
         a resume visit in the same zone starts now."""
         last = self.last_line
-        self.last_line = when
+        self.line_before, self.last_line = last, when
         if last is None or when - last < silence_seconds():
             return False
-        # The game may have been closed: an AFK interval ends with the last line, and the game's flag starts off again.
-        self.close_afk(last)
-        self.afk_flag = False
-        self.afk = self.idle
+        end = last + quiet_seconds()
+        self.close_afk(end)
         if self.afk:
-            self._open_afk(when, "idle")
-        open_visit = self.db.execute("select * from visits where left is null order by id desc limit 1").fetchone()
+            self._open_afk(when, "flag" if self.afk_flag else "idle")
+        open_visit = self.db.execute("select run_id from visits where left is null order by id desc limit 1").fetchone()
         if open_visit is None:
             return False
-        self.db.execute("update visits set left = max(entered, ?) where id = ?", (last, open_visit["id"]))
-        run = self.active_run()
-        if run is not None and run["id"] == open_visit["run_id"]:
-            self.db.execute("insert into gaps (run_id, started, ended) values (?, ?, ?)", (run["id"], last, when))
-            self.db.execute(
-                "insert into visits (run_id, area, area_level, seed, entered, char_level, reason) values (?, ?, ?, ?, ?, ?, 'resume')",
-                (run["id"], open_visit["area"], open_visit["area_level"], open_visit["seed"], when, run["level"]),
-            )
-            self.entered = when
-            self.set_meta("entered", when)
-        elif run is None and open_visit["run_id"] == 0:
-            # The endgame's history (run 0) gets the same unknown gap and resume visit.
-            self.db.execute("insert into gaps (run_id, started, ended) values (0, ?, ?)", (last, when))
-            self.db.execute(
-                "insert into visits (run_id, area, area_level, seed, entered, char_level, reason) values (0, ?, ?, ?, ?, ?, 'resume')",
-                (open_visit["area"], open_visit["area_level"], open_visit["seed"], when, open_visit["char_level"]),
-            )
-            self.entered = when
-            self.set_meta("entered", when)
+        self._close_visit(end)
+        self.db.execute("insert into gaps (run_id, started, ended) values (?, ?, ?)", (open_visit["run_id"], end, when))
+        self._resume_visit(when)
         return True
+
+    def _resume_visit(self, when: float) -> None:
+        """Go on with the visit that was interrupted by a gap or the AFK flag, in the same zone. Not after
+        the game has started again: the character is in no zone until the log names one."""
+        run = self.playing_run()
+        visit = self.db.execute("select * from visits where run_id = ? order by id desc limit 1", (run["id"] if run is not None else 0,)).fetchone()
+        if visit is None or visit["left"] is None or visit["area"] != self.area or (self.game_start or 0) >= visit["left"]:
+            return
+        self.db.execute(
+            "insert into visits (run_id, area, area_level, seed, entered, char_level, reason) values (?, ?, ?, ?, ?, ?, 'resume')",
+            (visit["run_id"], visit["area"], visit["area_level"], visit["seed"], when, run["level"] if run is not None else visit["char_level"]),
+        )
 
     # Runs
 
@@ -444,8 +459,11 @@ class Tracker:
 
     def stop_run(self, when: float | None = None) -> None:
         when = self.cutoff(when)
-        self._close_visit(when)
-        self.close_afk(when)
+        if self.playing_run() is not None:
+            self._close_visit(when)
+            self.close_afk(when)
+        elif (run := self.active_run()) is not None:  # paused by a map, which goes on
+            when = self._last_activity(run["id"]) or run["started"]
         self.db.execute("update runs set status = 'stopped', ended = ? where status = 'active'", (when,))
         self._clear_identity_check()
         self.history_version += 1
@@ -508,32 +526,42 @@ class Tracker:
                 self.set_meta("identity_check", json.dumps({"run": run["id"], "since": when}))
         elif area not in EARLY_ZONES:
             self._clear_identity_check()  # a character a few minutes old cannot be here
-        map_zone = is_map(area, area_level)
-        if map_zone:
+        paused = self._meta("mapping") == "1"
+        if is_endgame(area):
+            if (
+                run is not None
+                and place(area).kind == "map"
+                and any(act_of(name) != "Act 1" for name in self._run_areas(run["id"]) if is_campaign(name))
+                and (run["level"] or 1) >= 40
+            ):
+                self.db.execute("update runs set status = 'finished', ended = ? where id = ?", (when, run["id"]))
+                self.close_afk(when)
+                self.history_version += 1
+                self.set_meta("endgame_character", json.dumps([run["character"], run["class"], run["level"]]))
+                run = None
+            if run is not None and not paused:
+                # Another character's map: the run waits for the next campaign zone. Which character
+                # it is shows at its next level-up or death; until then it is the one that mapped last.
+                self.close_afk(when)
+                self._set_character(*json.loads(self._meta("endgame_character") or "[null, null, null]"))
             self.set_meta("mapping", "1")
             self.set_meta("mapping_area_level", area_level)
-        elif is_campaign(area):
+        elif is_campaign(area) or (run is not None and place(area).act):
+            if run is not None and paused:
+                self.close_afk(when)
+                self._set_character(run["character"], run["class"], run["level"])
             self.set_meta("mapping", "0")
-        if (
-            run is not None
-            and map_zone
-            and any(not name.startswith("G1_") for name in self._run_areas(run["id"]) if is_campaign(name))
-            and (run["level"] or 1) >= 40
-        ):
-            self.db.execute("update runs set status = 'finished', ended = ? where id = ?", (when, run["id"]))
-            self.close_afk(when)
-            self.history_version += 1
-            run = None
-        if run is not None and (is_campaign(area) or is_town(area)):
-            if run["start_area"] is None and not self._run_areas(run["id"]):  # started by hand while the game was closed
+        run = run and self.playing_run()
+        if run is not None:
+            if run["start_area"] is None and (is_campaign(area) or is_town(area)) and not self._run_areas(run["id"]):  # started by hand while the game was closed
                 self.db.execute("update runs set start_area = ?, partial = ? where id = ?", (area, int(area != FIRST_ZONE), run["id"]))
             self.db.execute(
                 "insert into visits (run_id, area, area_level, seed, entered, char_level) values (?, ?, ?, ?, ?, ?)",
                 (run["id"], area, area_level, event.data.get("seed"), when, run["level"]),
             )
-        elif run is None:
-            # Outside a run (mapping after the campaign, hideouts, hubs): the visit is kept under run 0,
-            # the endgame's own history, so maps can be timed and counted (companion.maps).
+        else:
+            # Outside a run (mapping, hideouts, hubs): the visit is kept under run 0, the endgame's own
+            # history, so maps can be timed and counted (companion.maps).
             level = self._meta("char_level")
             self.db.execute(
                 "insert into visits (run_id, area, area_level, seed, entered, char_level) values (0, ?, ?, ?, ?, ?)",
@@ -546,15 +574,24 @@ class Tracker:
         self.set_meta("seed", self.seed or "")
         return True
 
+    def _set_character(self, name: str | None, role: str | None, level: int | None) -> None:
+        """The character playing, as far as the log has said."""
+        for key, value in (("char", name), ("char_class", role), ("char_level", level)):
+            if value is None:
+                self.db.execute("delete from meta where key = ?", (key,))
+            else:
+                self.set_meta(key, value)
+
     def _on_level(self, event: Event) -> bool:
-        run = self.active_run()
+        run = self.playing_run()
         name, level = event.data["character"], event.data["level"]
         self.db.execute("insert into levels (time, character, class, level) values (?, ?, ?, ?)", (event.time, name, event.data["class"], level))
         if run is None:
-            # Mapping: the character the log last levelled is the one playing (no party filter here).
-            self.set_meta("char", name)
-            self.set_meta("char_class", event.data["class"])
-            self.set_meta("char_level", level)
+            # Mapping: the character the log last levelled is the one playing.
+            if name in self.others:
+                return False
+            self._set_character(name, event.data["class"], level)
+            self.set_meta("endgame_character", json.dumps([name, event.data["class"], level]))
             return True
         check = self._identity_check()
         if check and check["run"] == run["id"]:
@@ -574,10 +611,12 @@ class Tracker:
             "update runs set character = ?, class = ?, level = ? where id = ?",
             (name, event.data["class"], level, run["id"]),
         )
-        self.set_meta("char", name)
-        self.set_meta("char_class", event.data["class"])
-        self.set_meta("char_level", level)
+        self._set_character(name, event.data["class"], level)
         return True
+
+    def _on_joined(self, event: Event) -> bool:
+        self.others |= {event.data["character"]}
+        return False
 
     def _on_naming(self, event: Event) -> bool:
         """The character-creation name prompt: the next Riverbank entry is a new character."""
@@ -603,11 +642,16 @@ class Tracker:
         return self.db.execute("select * from runs where id = ?", (new_id,)).fetchone()
 
     def _on_death(self, event: Event) -> bool:
-        run = self.active_run()
+        run = self.playing_run()
         if run is None:
-            # Outside a run the death is the endgame's (run 0) when it is the character playing.
-            if self._meta("char") not in (None, event.data["character"]):
+            # Outside a run the death is the endgame's (run 0), unless it is another player's. A name not
+            # known yet is a character that was chosen without the log saying so.
+            name = event.data["character"]
+            if name in self.others:
                 return False
+            if self._meta("char") != name:
+                self._set_character(name, None, None)
+                self.set_meta("endgame_character", json.dumps([name, None, None]))
             level = self._meta("char_level")
             self.db.execute(
                 "insert into deaths (run_id, time, area, char_level) values (0, ?, ?, ?)",
@@ -635,15 +679,17 @@ class Tracker:
             names = json.loads(saved) if saved else {}
             names[self.area] = name
             self.set_meta("area_names", json.dumps(names))
-        run = self.active_run()
+        run = self.playing_run()
         if run is not None:
             self.db.execute("insert into loads (run_id, time, seconds) values (?, ?, ?)", (run["id"], event.time, event.data["seconds"]))
         return False
 
     def _on_speech(self, event: Event) -> bool:
-        """A boss's lines in the log prove an encounter, not a kill or a collected reward."""
-        run = self.active_run()
-        if run is None:
+        """A boss's lines in the log prove an encounter, not a kill or a collected reward. Some also talk
+        in the zones around their own, which proves nothing."""
+        run = self.playing_run()
+        zones = self.boss_zones.get(event.data["speaker"])
+        if run is None or (zones and self.area not in zones):
             return False
         before = self.db.execute("select first_seen from bosses where run_id = ? and name = ?", (run["id"], event.data["speaker"])).fetchone()
         if before is not None and before["first_seen"] is not None:
@@ -661,7 +707,7 @@ class Tracker:
         the log's own words, so it counts as confirmed without a tap. Heard outside the boss's zone
         (zones, when the content gives them) it proves nothing. The player's word that the boss is
         not beaten (confirmed = 0) still wins."""
-        run = self.active_run()
+        run = self.playing_run()
         zones = event.data.get("zones") or []
         if run is None or (zones and self.area not in zones):
             return False
@@ -692,7 +738,7 @@ class Tracker:
         )
 
     def _on_passive(self, event: Event) -> bool:
-        run = self.active_run()
+        run = self.playing_run()
         if run is None:
             return False
         self.last_action = event.time
@@ -704,7 +750,7 @@ class Tracker:
 
     def _on_reward(self, event: Event) -> bool:
         """A permanent reward the game announced, kept with the zone it came in."""
-        run = self.active_run()
+        run = self.playing_run()
         if run is None:
             return False
         return self._store_reward(run["id"], self.area, event)
@@ -809,6 +855,12 @@ class Tracker:
         return True
 
     def _on_game_start(self, event: Event) -> bool:
+        """The game was closed before this, so nothing was played from its last line until a zone is entered."""
+        closed = min(event.time, (self.line_before or event.time) + quiet_seconds())
+        self._close_visit(closed)
+        self.close_afk(closed)
+        self.afk_flag = False
+        self.afk = self.idle
         self.game_start = event.time
         self.set_meta("game_start", event.time)
         return True
@@ -879,6 +931,10 @@ class Tracker:
     def _on_afk(self, event: Event) -> bool:
         self.afk_flag = bool(event.data["on"])
         self._sync_afk(event.time, "flag")
+        if self.afk_flag:
+            self._close_visit(event.time)
+        else:
+            self._resume_visit(event.time)
         return True
 
     def note_input(self, last_input: float | None, now: float | None = None) -> bool:
@@ -915,7 +971,7 @@ class Tracker:
     def _open_afk(self, when: float, reason: str) -> None:
         if self.afk_since() is not None:
             return
-        run = self.active_run()
+        run = self.playing_run()
         # Outside a run AFK still counts, for the endgame (run 0): mapping's XP per hour leaves it out.
         self.db.execute("insert into afk (run_id, started, reason) values (?, ?, ?)", (run["id"] if run is not None else 0, when, reason))
 

@@ -127,9 +127,9 @@ def test_baseline_and_records_prefer_the_same_base_class(tmp_path):
         (4, "Monk", "finished", [("G1_1", 700, 900), ("G2_1", 900, 910)]),
     ])
     tracker.history_version += 1
-    sorc = choose_baseline(tracker, 3, "Act 1")
+    sorc = choose_baseline(tracker, content, 3, "Act 1")
     assert (sorc["run"], sorc["seconds"], sorc["match"], sorc["class"]) == (2, 150, "same-class", "Sorceress"), "the slower Sorceress run, not the Witch"
-    monk = choose_baseline(tracker, 4, "Act 1")
+    monk = choose_baseline(tracker, content, 4, "Act 1")
     assert (monk["run"], monk["match"], monk["class"]) == (1, "any-class", "Witch"), "no other Monk: the fastest of any class"
     assert sum_of_best(tracker, content)["G1_1"] == 100
     assert sum_of_best(tracker, content, "Sorceress")["G1_1"] == 150

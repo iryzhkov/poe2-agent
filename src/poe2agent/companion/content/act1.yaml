@@ -54,6 +54,9 @@ actBoss:
   defeat:
   - {speaker: 'Geonor, the Putrid Wolf', line: 'The madness... It consumed my being.'}
   - {speaker: The Hooded One, line: 'Allow me to clear your mind'}
+# Other bosses whose last words are known (from a 0.5.5 Client.txt); any other is only heard.
+defeats:
+- {name: Lachlann of Endless Lament, zone: G1_7, defeat: [{speaker: Lachlann of Endless Lament, line: 'Together... at last...'}]}
 sideBosses:
 - id: beira
   name: Beira of the Rotten Pack
@@ -190,6 +193,7 @@ zones:
       atConfidence: high
     - text: Loot large chests on the way for early gear
     - text: Kill The Bloated Miller
+      doneWhen: {boss: The Bloated Miller}
       kind: boss
       at: N
       atConfidence: high
@@ -233,6 +237,7 @@ zones:
     objective: Kill Beira for cold resistance and continue to The Grelwood.
     steps:
     - text: Head north and kill Beira of the Rotten Pack
+      doneWhen: {upgrade: Beira of the Rotten Pack}
       kind: sideboss
       at: N
       atConfidence: high
@@ -330,11 +335,12 @@ zones:
       at: E
       atConfidence: low
       zone: G1_5
-    - text: 'Return later: activate 3 Runic Seals at the Tree of Souls'
+    - text: 'Return with the Runed Spikes: talk to Una at the Tree of Souls'
       kind: quest
       at: NW
       atConfidence: low
-    - text: Talk to Una, then go to town and talk to Una again
+    - text: Activate the 3 Runic Seals at the Tree of Souls, then go to town and talk to Una
+      doneWhen: {zone: G1_town}
       kind: quest
       at: NW
       atConfidence: low
@@ -394,17 +400,19 @@ zones:
       kind: waypoint
       at: S
       atConfidence: medium
-    - text: Find and activate 3 Obelisks of Rust
+    - text: Find the obelisks on a loop around the zone
       kind: quest
       at: N
       atConfidence: low
-    - text: Kill The Rust King when he spawns at the last obelisk
+    - text: Activate the 3 Obelisks of Rust and kill The Rust King at the last one
+      doneWhen: {boss: The Rust King}
       kind: boss
       at: N
       atConfidence: medium
     - text: Make sure you hold all three Runed Girdles
       kind: quest
     - text: Portal to town and talk to Renly for Runed Spikes
+      doneWhen: {zone: G1_town}
     waypoint: true
     bosses:
     - The Rust King
@@ -448,9 +456,9 @@ zones:
       kind: waypoint
       at: S
       atConfidence: medium
-    - text: Summon Una at the blocking roots to open the path
+    - text: Find the roots that block the way
       kind: quest
-    - text: Follow the trail of caskets toward the Cemetery
+    - text: Summon Una at the blocking roots, then follow the trail of caskets to the Cemetery
       # The roots block the way until Una is summoned (the step before).
       opensAfter: {text: Una clears the roots, step: 1}
       kind: zone-exit
@@ -513,17 +521,18 @@ zones:
       at: W
       atConfidence: low
       zone: G1_9
-    - text: Back at the entrance, open the Memorial Gate next to the waypoint
+    - text: Go back to the entrance with both key pieces
       kind: quest
       at: S
       atConfidence: high
-    - text: Kill Lachlann of Endless Lament and take his ring
+    - text: Open the Memorial Gate by the waypoint, kill Lachlann and take his ring
+      doneWhen: {boss: Lachlann of Endless Lament}
       kind: boss
       at: S
       atConfidence: medium
     - text: Waypoint to town, give Una the ring, revive the Hooded One
       kind: quest
-      zone: G1_town
+      doneWhen: {zone: G1_town}
     - text: Exit to the Hunting Grounds through Lachlann's arena and take its waypoint
       # The way on is through Lachlann's arena, behind the Memorial Gate.
       opensAfter: {text: Lachlann, step: 4, boss: Lachlann of Endless Lament}
@@ -586,14 +595,16 @@ zones:
       at: C
       atConfidence: medium
     - text: Continue in a straight line past it to Draven's arena
-      kind: boss
+      kind: quest
       at: NE
       atConfidence: medium
     - text: Kill Draven, the Eternal Praetor and loot the key piece
+      doneWhen: {boss: 'Draven, the Eternal Praetor'}
       kind: boss
       at: NE
       atConfidence: medium
-    - text: Portal back to the Cemetery
+    - text: Take the key piece and portal back to the Cemetery
+      doneWhen: {zone: G1_7}
     waypoint: true
     bosses:
     - Draven, the Eternal Praetor
@@ -638,10 +649,12 @@ zones:
       at: S
       atConfidence: medium
     - text: Kill Asinia, the Praetor's Consort and loot the key piece
+      doneWhen: {boss: "Asinia, the Praetor's Consort"}
       kind: boss
       at: N
       atConfidence: low
-    - text: Portal back to the Cemetery
+    - text: Take the key piece and portal back to the Cemetery
+      doneWhen: {zone: G1_7}
     waypoint: true
     bosses:
     - Asinia, the Praetor's Consort
@@ -673,7 +686,7 @@ zones:
     name: Root Hollow
     aliases: []
     route: skip
-    objective: Not part of the speed route; no guide covers it.
+    objective: Not on the route; nothing here needs doing.
     steps:
     - text: No route guidance found; skip
       kind: skip
@@ -701,6 +714,7 @@ zones:
       at: S
       atConfidence: high
     - text: Follow the blood trails to The Crowbell and kill it
+      doneWhen: {upgrade: The Crowbell}
       kind: sideboss
       at: NW
       atConfidence: low
@@ -775,8 +789,9 @@ zones:
     - text: Follow smoke tendrils from the big altar to each small altar
       at: C
       atConfidence: medium
-    - text: Activate all 3 small Ritual Altars
-    - text: Use the big altar and kill The King in the Mists
+    - text: Go back to the big altar once all 3 are lit
+    - text: Activate the 3 small Ritual Altars, then use the big one and kill The King in the Mists
+      doneWhen: {upgrade: The King in the Mists}
       kind: sideboss
       at: C
       atConfidence: medium
@@ -885,14 +900,15 @@ zones:
       at: NE
       atConfidence: low
     - text: Kill The Executioner
+      doneWhen: {boss: The Executioner}
       kind: boss
       at: N
       atConfidence: high
-    - text: Go upstairs, pull the lever and talk to Leitis
+    - text: Go upstairs and talk to Leitis
       kind: quest
       at: N
       atConfidence: high
-    - text: Enter The Manor Ramparts
+    - text: Pull the lever upstairs and enter The Manor Ramparts
       kind: zone-exit
       at: N
       atConfidence: high
@@ -979,6 +995,7 @@ zones:
     objective: Kill Candlemass on the first floor, then descend and kill Count Geonor.
     steps:
     - text: 'Floor 1: cross the bridge and kill Candlemass'
+      doneWhen: {upgrade: 'Candlemass, the Living Rite'}
       kind: sideboss
       at: N
       atConfidence: medium
@@ -989,10 +1006,12 @@ zones:
       at: N
       atConfidence: low
     - text: Kill Count Geonor (act boss)
+      doneWhen: {boss: Count Geonor}
       kind: boss
       at: N
       atConfidence: low
     - text: Portal to town and talk to The Hooded One
+      doneWhen: {zone: G1_town}
     waypoint: true
     bosses:
     - Candlemass, the Living Rite

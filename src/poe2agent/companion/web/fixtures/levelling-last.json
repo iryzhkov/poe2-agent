@@ -10,12 +10,18 @@
   "areaLevel": 21,
   "zoneSeconds": 140.0,
   "objective": "Kill Kabala and get the Kabala Clan Relic, then reach The Lost City.",
+  "goal": {
+   "text": "Kill Kabala, Constrictor Queen",
+   "at": "C",
+   "step": 2,
+   "note": null
+  },
   "steps": [
    {
     "text": "Kill snakes until the Kabala Clan Relic drops",
     "index": 0,
     "id": "0",
-    "status": "current",
+    "status": "todo",
     "auto": false,
     "marked": null,
     "reward": "+2 passives",
@@ -36,7 +42,7 @@
     "atConfidence": "medium",
     "index": 2,
     "id": "2",
-    "status": "todo",
+    "status": "current",
     "auto": false,
     "marked": null,
     "reward": "+2 passives",

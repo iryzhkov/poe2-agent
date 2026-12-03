@@ -10,6 +10,12 @@
   "areaLevel": 21,
   "zoneSeconds": 140.0,
   "objective": "Cross to The Bone Pits (run before Keth).",
+  "goal": {
+   "text": "Enter The Bone Pits, diagonally across from the entrance",
+   "at": "NE",
+   "step": 2,
+   "note": null
+  },
   "steps": [
    {
     "text": "Enter The Bone Pits, diagonally across from the entrance",

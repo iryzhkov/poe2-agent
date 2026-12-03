@@ -71,7 +71,7 @@ def test_unknown_zones_and_rewards(tracker, content):
     first = found["zones"][0]
     assert first == {"area": NEW_ZONE, "name": "The Example Reach", "areaLevel": 61, "firstSeen": START + 200,
                      "visits": 2, "act": 9}
-    assert found["zones"][2]["act"] == "interlude" and found["zones"][2]["name"] is None
+    assert found["zones"][2]["act"] is None and found["zones"][2]["name"] is None
     assert found["rewards"] == [{"text": REWARD, "kind": "other", "area": NEW_ZONE, "firstSeen": START + 410, "count": 2}]
     later = unknown.unknown_content(tracker, content, since=START + 450)
     assert [zone["area"] for zone in later["zones"]] == ["P9_2"]

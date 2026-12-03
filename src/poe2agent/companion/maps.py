@@ -31,7 +31,7 @@ from pathlib import Path
 from typing import Any
 
 from .content import CONTENT_DIR, Content, ContentError, load_yaml
-from .logwatch import is_campaign, is_town
+from .areas import place
 
 MAP_TIER_OFFSET = 64  # a waystone of tier N opens a map of area level 64 + N
 SESSION_BREAK_SECONDS = 1800  # a pause this long between endgame visits starts a new session
@@ -68,26 +68,6 @@ def xp_for_level(level: int | None) -> int | None:
 
 
 # Areas
-
-
-def area_kind(area: str | None) -> str:
-    """map, hideout, hub (the Abyss hub and the like), sanctum, town, campaign or other."""
-    if not area:
-        return "other"
-    lowered = area.casefold()
-    if "hideout" in lowered:
-        return "hideout"
-    if area.startswith("Map"):
-        return "map"
-    if "sanctum" in lowered:
-        return "sanctum"
-    if lowered.endswith("_hub") or lowered.startswith("abyss_hub"):
-        return "hub"
-    if is_town(area):
-        return "town"
-    if is_campaign(area):
-        return "campaign"
-    return "other"
 
 
 def special(area: str | None) -> str | None:
@@ -336,14 +316,14 @@ def instances(visits: list[Any], deaths: list[Any], end: float) -> list[dict[str
     current: dict[str, Any] | None = None
     between = 0.0
     for visit in visits:
-        if area_kind(visit["area"]) != "map":
+        if place(visit["area"]).kind != "map":
             between += _seconds(visit, end)
             continue
         key = (visit["area"], visit["seed"] or "")
         if current is None or current["key"] != key:
             current = {
                 "key": key, "area": visit["area"], "areaLevel": visit["area_level"], "entered": visit["entered"],
-                "seconds": 0.0, "entries": 0, "deaths": 0, "open": False, "hideoutBefore": between if out else None,
+                "seconds": 0.0, "entries": 0, "deaths": 0, "hideoutBefore": between if out else None,
                 "visits": [],
             }
             out.append(current)
@@ -352,7 +332,6 @@ def instances(visits: list[Any], deaths: list[Any], end: float) -> list[dict[str
         between = 0.0
         current["seconds"] += _seconds(visit, end)
         current["entries"] += 0 if visit["reason"] == "resume" else 1
-        current["open"] = visit["left"] is None
         current["visits"].append((visit["entered"], visit["left"] if visit["left"] is not None else end))
     for death in deaths:
         for instance in out:
@@ -517,14 +496,14 @@ def mapping_state(tracker: Any, content: Content, now: float) -> dict[str, Any]:
     visits = tracker.db.execute("select * from visits where run_id = 0 and entered >= ? order by entered, id", (since,)).fetchall()
     deaths = tracker.db.execute("select time, area from deaths where run_id = 0 and time >= ?", (since,)).fetchall()
     area = tracker.area or ""
-    kind = area_kind(area)
+    kind = place(area).kind
     sessions = split_sessions(list(visits))
     session_visits = sessions[-1] if sessions else []
     session_start = session_visits[0]["entered"] if session_visits else None
     everything = instances(list(visits), deaths, clock)
     in_session = [instance for instance in everything if session_start is not None and instance["entered"] >= session_start]
     latest = everything[-1] if everything else None
-    in_map = kind == "map" and latest is not None and latest["area"] == area and latest["open"]
+    in_map = kind == "map" and latest is not None and latest["key"] == (area, tracker.seed or "")
     # The latest instance may still be returned to through its portals: it counts in no average yet.
     finished = everything[:-1] if everything else []
     past = history(finished)
@@ -546,7 +525,7 @@ def mapping_state(tracker: Any, content: Content, now: float) -> dict[str, Any]:
     character = tracker._meta("char")
     return {
         "kind": kind,
-        "place": map_name(area) if area else None,
+        "place": (tracker.area_name(area) or map_name(area)) if area else None,
         "character": {"name": character, "class": tracker._meta("char_class"), "level": int(tracker._meta("char_level") or 0) or None},
         "map": map_card(content, latest, past.get(latest["area"])) if in_map and latest is not None else None,
         "session": session,

@@ -94,8 +94,8 @@ KEYS: tuple[Key, ...] = (
         "this much slower than the baseline run (1.2 is 20% slower).", minimum=0.5, maximum=5),
     Key("companion.afk_idle_seconds", 90, "int", "No controller input for this long counts as AFK.",
         minimum=10, maximum=86400),
-    Key("companion.silence_seconds", 600, "int", "A log silence this long is an unknown gap: not counted, and "
-        "the clocks stop at the last line.", minimum=60, maximum=86400),
+    Key("companion.silence_seconds", 600, "int", "A log silence this long is an unknown gap: not counted "
+        "beyond its first minute.", minimum=60, maximum=86400),
     Key("companion.hideout_summary_seconds", 20, "int", "On entering the hideout while mapping, the session "
         "summary leads for this long, then the Trade panel takes over (a tap switches any time).",
         minimum=0, maximum=600),

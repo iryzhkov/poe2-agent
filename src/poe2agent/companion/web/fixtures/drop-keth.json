@@ -10,6 +10,12 @@
   "areaLevel": 22,
   "zoneSeconds": 25.0,
   "objective": "Kill Kabala and get the Kabala Clan Relic, then reach The Lost City.",
+  "goal": {
+   "text": "Kill snakes until the Kabala Clan Relic drops",
+   "at": null,
+   "step": 0,
+   "note": "Then: kill Kabala, Constrictor Queen"
+  },
   "steps": [
    {
     "text": "Kill snakes until the Kabala Clan Relic drops",
@@ -825,10 +831,8 @@
    "from": "snakes in Keth",
    "neededFor": "Relic Altar (+1 charm slot)",
    "count": 1,
-   "optional": false,
    "step": "0",
-   "words": "Kill for Kabala Clan Relic",
-   "long": "Kill until: Kabala Clan Relic drops"
+   "words": "Kill snakes until the Kabala Clan Relic drops"
   },
   "chains": [
    {
@@ -1016,7 +1020,7 @@
   },
   "verdict": {
    "kind": "drop",
-   "headline": "Kill for Kabala Clan Relic",
+   "headline": "Kill snakes until the Kabala Clan Relic drops",
    "tone": "todo",
    "upgrade": {
     "upgrade": "+2 passives",
@@ -1040,10 +1044,8 @@
     "from": "snakes in Keth",
     "neededFor": "Relic Altar (+1 charm slot)",
     "count": 1,
-    "optional": false,
     "step": "0",
-    "words": "Kill for Kabala Clan Relic",
-    "long": "Kill until: Kabala Clan Relic drops"
+    "words": "Kill snakes until the Kabala Clan Relic drops"
    }
   }
  }

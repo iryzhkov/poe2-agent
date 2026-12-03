@@ -10,6 +10,12 @@
   "areaLevel": 33,
   "zoneSeconds": 140.0,
   "objective": "Kill Silverfist, find the Venom Crypts, exit to the Infested Barrens; later raise the Waterways.",
+  "goal": {
+   "text": "Kill Mighty Silverfist",
+   "at": "NW",
+   "step": 1,
+   "note": null
+  },
   "steps": [
    {
     "text": "Follow a wall toward the far side",
@@ -27,7 +33,7 @@
     "atConfidence": "low",
     "index": 1,
     "id": "1",
-    "status": "todo",
+    "status": "current",
     "auto": false,
     "marked": null,
     "reward": "+2 passives",
@@ -58,15 +64,15 @@
     "zoneName": "Infested Barrens"
    },
    {
-    "text": "Return later: use the Large Soul Core on the Stone Altar",
+    "text": "Return later: bring the Large Soul Core to the Stone Altar",
     "index": 4,
     "id": "4",
-    "status": "current",
+    "status": "todo",
     "auto": false,
     "marked": null
    },
    {
-    "text": "Enter The Matlan Waterways",
+    "text": "Use the Large Soul Core on the Stone Altar and enter The Matlan Waterways",
     "opensAfter": {
      "text": "the Soul Core altar",
      "step": 4

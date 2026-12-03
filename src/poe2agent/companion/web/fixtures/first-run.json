@@ -10,6 +10,7 @@
     "act": "Act I",
     "areaLevel": 4,
     "zoneSeconds": 188,
+    "goal": {"text": "Find the entrance to the Red Vale", "at": "E", "step": 1, "note": null},
     "objective": "Find the waypoint, then the way to the Red Vale.",
     "yourNote": null,
     "tips": ["The waypoint is usually near the middle of the wood."],

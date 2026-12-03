@@ -221,7 +221,7 @@ def test_hints_are_short_facts(tmp_path, home, content):
         "Must-do side bosses not met: Beira of the Rotten Pack",
     ]
     finished = by_kind["run_finished"][0]
-    assert finished["hints"][0] == "Played 20:00 to level 40 with 1 death" and finished["snapshot"]["status"] == "finished"
+    assert finished["hints"][0] == "Played 19:00 to level 40 with 1 death" and finished["snapshot"]["status"] == "finished"
     assert by_kind["boss_encountered"][0]["boss"] == "Beira of the Rotten Pack" and by_kind["boss_encountered"][0]["verdict"] == "must"
 
 

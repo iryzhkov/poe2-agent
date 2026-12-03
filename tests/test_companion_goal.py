@@ -1,0 +1,264 @@
+"""The companion leads by itself: the zone's goal (views.zone_goal), runs paused by maps, clocks that stop
+with the game, baselines that need proof, and zones nobody has written notes for. Every log line here is
+synthetic and every name invented."""
+
+import pytest
+
+from poe2agent.companion import glasses, unknown
+from poe2agent.companion.areas import act_of, act_title, place
+from poe2agent.companion.logwatch import parse_line
+from poe2agent.companion.plan import base_class
+from poe2agent.companion.tracker import QUIET_SECONDS
+from poe2agent.companion.views import act_seconds, choose_baseline, live_state, route_steps, with_side_rewards, zone_exits, zone_goal
+from test_companion_campaign_signals import HERO, SHIPPED, begun, companion_for
+
+MAPPER = "ExampleMonk"
+
+
+def state_of(tmp_path, log, after=0):
+    tracker = companion_for(tmp_path, log).tracker
+    return live_state(tracker, SHIPPED, now=tracker.last_line + after)
+
+
+def goal_of(tmp_path, log):
+    state = state_of(tmp_path, log)
+    assert [step["index"] for step in state["steps"] if step["status"] == "current"] == ([] if state["goal"]["step"] is None else [state["goal"]["step"]])
+    assert glasses.view(state)["do"] == state["goal"]["text"], "the tablet's current step and the glasses say the same"
+    return state["goal"]["text"]
+
+
+# ---------- the goal ----------
+
+
+@pytest.mark.parametrize("zone_id", [zone_id for act in SHIPPED.acts if act.get("route") for zone_id in act["zones"]])
+def test_no_zone_leads_with_a_hint_the_log_cannot_confirm(zone_id):
+    zone = SHIPPED.zone(zone_id)
+    steps = with_side_rewards(route_steps(None, SHIPPED, zone, None), SHIPPED.act(zone_id))
+    goal = zone_goal(SHIPPED, zone, steps, zone_exits(SHIPPED, zone, [], steps))
+    if goal["step"] is None:
+        assert goal["text"] == zone["objective"]
+        return
+    step = zone["steps"][goal["step"]]
+    assert step.get("zone") or step.get("doneWhen") or step.get("drop") or step.get("kind") == "boss"
+    assert step.get("kind") != "waypoint" and goal["text"] == step["text"]
+
+
+def test_a_boss_beaten_moves_the_goal_to_what_follows(tmp_path):
+    log = begun().zone("G3_town", 44).zone("G3_17", 44)
+    assert goal_of(tmp_path / "a", log) == "Kill Doryani, Royal Thaumaturge (act boss)"
+    log.line("Doryani: The power of the Vaal!")
+    assert goal_of(tmp_path / "b", log) == "Kill Doryani, Royal Thaumaturge (act boss)", "his voice is the fight, not its end"
+    log.line("Doryani: Ugh... how could this happen...?")
+    state = state_of(tmp_path / "c", log)
+    assert state["goal"]["text"] == "Portal to town and talk to Doryani to trigger the Cataclysm"
+    assert [step["status"] for step in state["steps"]][:4] == ["done", "done", "done", "current"], "the way to him is done with him"
+
+
+def test_a_boss_beaten_without_a_word_before_is_confirmed_without_a_time(tmp_path):
+    log = begun().zone("G4_town", 50).zone("G4_4_2", 52).line("Yama The White: Ahhh! Okay, okay. Yama sees you.")
+    state = state_of(tmp_path, log, after=5)
+    boss = next(boss for boss in state["run"]["bosses"] if boss["name"] == "Yama, the White")
+    assert boss["defeated"] and boss["seconds"] is None and boss["at"] is None
+    assert glasses.view(state)["note"]["text"] == "Boss defeated"
+
+
+def test_a_reward_moves_the_goal_on(tmp_path):
+    chapel = begun().zone("G4_town", 45).zone("G4_5_1", 46)
+    assert goal_of(tmp_path / "a", chapel) == "Kill monsters until the Chapel Key drops"
+    chapel.got("30% increased Life Recovery from [Flask|Flasks]")
+    assert goal_of(tmp_path / "b", chapel) == "Find the Solitary Confinement entrance"
+    altar = begun().zone("G3_town", 44).zone("G3_16", 44)
+    assert goal_of(tmp_path / "c", altar) == "Place the heart on the Sacrificial Altar and stab it"
+    altar.points()
+    assert goal_of(tmp_path / "d", altar) == "Find the long stairs to The Black Chambers"
+
+
+def test_an_item_to_kill_for_leads_first_and_is_a_note_after_the_boss(tmp_path):
+    log = begun().zone("G2_town", 16).zone("G2_4_1", 22)
+    state = state_of(tmp_path / "a", log)
+    assert (state["goal"]["text"], state["goal"]["note"]) == ("Kill snakes until the Kabala Clan Relic drops", "Then: kill Kabala, Constrictor Queen")
+    log.points()
+    state = state_of(tmp_path / "b", log)
+    assert state["goal"]["text"] == "Take the exit tile, usually the far corner"
+    assert state["drop"] is None and state["verdict"]["kind"] != "drop", "nothing is left to tap away"
+    assert glasses.view(state)["note"]["text"] == "If it has not dropped: Kabala Clan Relic"
+
+
+def test_a_trip_to_town_proves_no_boss_beaten(tmp_path):
+    log = begun().zone("G1_8", 10).zone("G1_town", 15).zone("G1_8", 10)
+    assert goal_of(tmp_path / "a", log) == "Kill Draven, the Eternal Praetor and loot the key piece"
+    # Draven has no known last words: going on as after a win is what shows it.
+    log.line("Draven, the Eternal Praetor: Perish!").zone("G1_7", 9).zone("G1_8", 10)
+    assert goal_of(tmp_path / "b", log) == "Go to Tomb of the Consort"
+
+
+def test_a_boss_heard_outside_its_zone_is_not_met(tmp_path):
+    log = begun().zone("G1_8", 10).line("Asinia, the Praetor's Consort: I am here, my beloved...")
+    assert companion_for(tmp_path, log).tracker.bosses_seen(1) == {}
+
+
+def test_a_way_out_opened_elsewhere_waits(tmp_path):
+    log = begun().zone("G3_town", 33).zone("G3_3", 34).points().zone("G3_2_1", 35).zone("G3_3", 34)
+    assert "Matlan" not in goal_of(tmp_path / "a", log)
+    log.zone("G3_6_2", 38).zone("G3_3", 34)
+    assert goal_of(tmp_path / "b", log) == "Use the Large Soul Core on the Stone Altar and enter The Matlan Waterways"
+
+
+def test_what_cannot_be_confirmed_here_stands_beside_the_goal(tmp_path):
+    state = state_of(tmp_path, begun().zone("G1_town", 15).zone("G1_13_1", 12), after=130)
+    assert state["goal"]["text"] == "Continue to the far wall and follow it to the Village exit"
+    assert glasses.view(state)["note"]["text"] == "Take the lute from Una's hut"
+
+
+def test_reminders_on_the_glasses(tmp_path):
+    spikes = begun().zone("G1_5", 5).line("The Rust King: For the clan!").zone("G1_town", 15)
+    town = glasses.view(state_of(tmp_path / "a", spikes))
+    assert town["do"] == "Talk to Renly for the Runed Spikes" and "Left" not in town["note"]["text"]
+    left = glasses.view(state_of(tmp_path / "b", spikes.zone("G1_6", 5)))
+    assert left["note"]["text"] == "Not done: Talk to Renly for the Runed Spikes"
+    errand = {"verdict": {"kind": "chain", "headline": "Give it back", "chain": {"detect": {"upgrade": "The Lute"}}}, "mode": "items"}
+    behind = {"zoneName": "Farmlands", "upgrades": [], "exits": ["Village"], "links": []}
+    assert glasses.view({**errand, "leftBehind": behind})["note"] is None, "an exit does not compete with a hand-in"
+    assert glasses.view({"mode": "items", "leftBehind": behind})["note"]["text"] == "Left behind: an exit in Farmlands"
+    lute = {**behind, "upgrades": [{"name": "The Lute", "upgrade": "+2 passives"}]}
+    assert glasses.view({**errand, "leftBehind": lute})["note"] is None, "the errand brings that very reward"
+
+
+# ---------- maps while a run is open ----------
+
+
+def test_a_map_pauses_the_run_until_the_next_campaign_zone(tmp_path):
+    log = begun().zone("G1_2", 2)
+    log.lines[1] = log.lines[1].replace("level 70", "level 17")
+    log.zone("HideoutExample", 65, stay=60).zone("MapExampleGrove", 74, stay=30)
+    log.line(f": {MAPPER} has been slain.").line(f": {MAPPER} (Monk) is now level 83")
+    log.line(": ExampleFriend has joined the area.").line(": ExampleFriend has been slain.")
+    companion = companion_for(tmp_path / "a", log)
+    tracker = companion.tracker
+    state = live_state(tracker, SHIPPED, now=tracker.last_line + 5)
+    assert state["run"] is None and state["maps"]["map"]["deaths"] == 1 and state["maps"]["character"]["level"] == 83
+    assert glasses.view(state)["do"] != "Push on"
+    run = tracker.active_run()
+    assert (run["status"], run["character"], run["level"]) == ("active", HERO, 17)
+    log.zone("HideoutExample", 65, stay=300).zone("G1_2", 2, stay=100).line(f": {HERO} (Sorceress) is now level 18")
+    tracker = companion_for(tmp_path / "b", log).tracker
+    assert tracker.active_run()["id"] == run["id"] and tracker.active_run()["level"] == 18
+    assert [visit["area"] for visit in tracker.visits(run["id"])] == ["G1_1", "G1_2", "HideoutExample", "G1_2"]
+    assert tracker.db.execute("select count(*) from deaths where run_id = ?", (run["id"],)).fetchone()[0] == 0
+    assert tracker.played_seconds(run["id"], tracker.last_line) == 20 + 120 + 60 + 30 + 20, "no second of the map or of its hideout"
+
+
+def test_only_a_real_map_finishes_a_run(tmp_path):
+    future = begun().zone("G4_11_2", 54).zone("G6_3", 70).zone("Z9_1", 72)
+    tracker = companion_for(tmp_path / "a", future).tracker
+    assert tracker.active_run() is not None and [visit["area"] for visit in tracker.visits(1)][-2:] == ["G6_3", "Z9_1"]
+    assert companion_for(tmp_path / "b", future.zone("MapExampleGrove", 65)).tracker.run(1)["status"] == "finished"
+
+
+# ---------- baselines ----------
+
+
+def test_an_act_is_a_baseline_only_with_proof_that_it_was_finished(tmp_path):
+    log = begun().zone("G1_2", 2).zone("HideoutExample", 65)  # gave up, and idled in the hideout
+    tracker = companion_for(tmp_path / "a", log).tracker
+    assert act_seconds(tracker, SHIPPED, 1, "Act 1") is None and act_seconds(tracker, SHIPPED, 1, "Other") is None
+    boss = begun().zone("G1_15", 15).line("The Hooded One: Allow me to clear your mind", gap=40)
+    tracker = companion_for(tmp_path / "b", boss.zone("G1_town", 15)).tracker
+    assert act_seconds(tracker, SHIPPED, 1, "Act 1") == 20 + 120 + 40, "up to the act boss's defeat"
+    tracker.stop_run(tracker.last_line)
+    assert choose_baseline(tracker, SHIPPED, -1, "Act 1")["run"] == 1
+    moved = companion_for(tmp_path / "c", begun().zone("G2_1", 16)).tracker
+    assert act_seconds(moved, SHIPPED, 1, "Act 1") == 20 + 120 and act_seconds(moved, SHIPPED, 1, "Act 2") is None
+
+
+# ---------- clocks ----------
+
+
+def test_the_afk_line_is_read_whatever_follows_it():
+    stamp = "2026/11/24 10:00:00 123456 abcd1234 [INFO Client 1] "
+    on = parse_line(stamp + ': AFK mode is now ON. Autoreply "back when the next patch is ON or OFF"')
+    assert on.kind == "afk" and on.data == {"on": True}
+    assert parse_line(stamp + ": AFK mode is now OFF.").data == {"on": False}
+
+
+def test_chat_does_not_keep_the_clocks_going_while_away_or_after_the_game_was_closed(tmp_path):
+    log = begun().zone("G1_3", 3)
+    log.line(': AFK mode is now ON. Autoreply "away"', gap=300)
+    for _ in range(60):  # ten hours of global chat, without a pause long enough to be a gap
+        log.line("#ExampleTrader: selling", gap=595)
+    companion = companion_for(tmp_path, log)
+    tracker = companion.tracker
+    state = live_state(tracker, SHIPPED, now=tracker.last_line + 5)
+    assert state["zoneSeconds"] == 300 and state["run"]["seconds"] == 20 + 120 + 300 and state["game"]["ticking"] is False
+    assert glasses.view(state)["clock"]["running"] is False
+    log.line("#ExampleTrader: selling", gap=595)
+    log.lines.append(log.lines[-1].split(" 123456")[0] + " ***** LOG FILE OPENING *****")
+    log.line("#ExampleTrader: selling", gap=300).line("Precalc", gap=300)
+    tracker = companion_for(tmp_path / "started", log).tracker
+    assert tracker.played_seconds(1, tracker.last_line) == 20 + 120 + 300, "the character is in no zone until the log names one"
+
+
+def test_a_game_start_without_the_flag_ends_the_visit_where_the_log_stopped(tmp_path):
+    log = begun().zone("G1_3", 3).line("noise", gap=100)
+    log.seconds += 400  # closed, and started again before the silence became a gap
+    log.line("noise", gap=0)
+    log.lines[-1] = log.lines[-1].split(" 123456")[0] + " ***** LOG FILE OPENING *****"
+    log.zone("G1_3", 3, stay=50).line("noise", gap=10)
+    tracker = companion_for(tmp_path, log).tracker
+    assert tracker.played_seconds(1, tracker.last_line) == 20 + 120 + 100 + QUIET_SECONDS + 10
+
+
+def test_no_clock_ever_goes_back(tmp_path):
+    log = begun().zone("G1_3", 3).line("noise", gap=40)
+    companion = companion_for(tmp_path, log)
+    tracker = companion.tracker
+    last, shown = tracker.last_line, []
+    for after in (0, 30, 59, 61, 300, 599, 601, 5000):
+        state = live_state(tracker, SHIPPED, now=last + after)
+        shown.append((state["zoneSeconds"], state["run"]["seconds"], state["run"]["actSeconds"]))
+    log.line("noise", gap=5000)
+    with companion.tailer.path.open("a", encoding="utf-8") as handle:
+        handle.write(log.lines[-1] + "\n")
+    companion.poll()
+    for after in (0, 30):
+        state = live_state(tracker, SHIPPED, now=tracker.last_line + after)
+        shown.append((state["zoneSeconds"], state["run"]["seconds"], state["run"]["actSeconds"]))
+    assert shown == sorted(shown) and shown[-1][0] == 40 + QUIET_SECONDS + 30
+    assert tracker.unknown_gaps(1)[0]["seconds"] == 5000 - QUIET_SECONDS
+
+
+# ---------- zones without notes ----------
+
+
+def test_one_function_places_every_area():
+    areas = {
+        "G1_1": ("campaign", "Act 1"), "G4_town": ("town", "Act 4"), "G5_1": ("campaign", "Act 5"), "G6_town": ("town", "Act 6"),
+        "P1_1": ("campaign", "Interludes"), "P3_Town": ("town", "Interludes"), "P4_1": ("campaign", None),
+        "HideoutExample": ("hideout", None), "G_Endgame_Town": ("town", None), "MapExampleGrove": ("map", None),
+        "ExpeditionLogBook_Reef": ("expedition", None), "Sanctum_1_Foyer_1": ("sanctum", None),
+        "Abyss_Hub": ("hub", None), "IncursionHub": ("hub", None), "Abyss_Intro": ("other", None), "Z5_2": ("other", None), None: ("other", None),
+    }
+    assert {area: tuple(place(area)) for area in areas} == areas
+    assert (act_of("G5_1"), act_of("Z5_2"), act_title("G6_2"), act_title("P2_1"), act_title("Z5_2")) == ("Act 5", "Other", "Act VI", "Interludes", None)
+
+
+@pytest.mark.parametrize(("area", "act"), [("G5_1", "Act V"), ("G6_1", "Act VI"), ("Z5_2", None), ("Abyss_Intro", None)])
+def test_a_zone_without_notes_shows_its_name_level_and_clocks(tmp_path, area, act):
+    log = begun().zone("G4_11_2", 54).line("The Hooded One: It is over, Tavakai.").zone(area, 74)
+    log.line("[LOADING SCREEN] (The Example Reach) Duration = 1.5 seconds", gap=2)
+    companion = companion_for(tmp_path, log)
+    tracker = companion.tracker
+    state = live_state(tracker, SHIPPED, now=tracker.last_line + 10)
+    assert (state["zoneName"], state["act"], state["noNotes"], state["goal"]) == ("The Example Reach", act, True, None)
+    view = glasses.view(state)
+    assert view["do"] == "The Example Reach" and view["clock"]["seconds"] == 12 and view["facts"][0]["text"] == "70/74"
+    assert "notes" not in f"{state['hero']}{state['verdict']['headline']}{view}"
+    assert tracker.visits(1)[-1]["area"] == area, "it is part of the run"
+    found = unknown.unknown_content(tracker, SHIPPED)["zones"]
+    assert [(zone["area"], zone["name"]) for zone in found] == [(area, "The Example Reach")]
+
+
+def test_the_classes_of_1_0():
+    assert [base_class(name) for name in ("Shadow", "Assassin", "Infiltrator", "Duelist", "Knight", "Master-at-Arms")] == ["Shadow"] * 3 + ["Duelist"] * 3
+    line = "2026/11/24 10:00:00 123456 abcd1234 [INFO Client 1] : Example (Master-at-Arms) is now level 40"
+    assert parse_line(line).data["class"] == "Master-at-Arms"

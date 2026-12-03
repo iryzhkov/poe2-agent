@@ -31,7 +31,7 @@ chains:
 - id: blood-sacrifice
   quest: Blood Sacrifice
   links:
-  - {at: G3_14, do: Kill Vaal Goliaths for a Sacrificial Heart}
+  - {at: G3_14, do: Kill Vaal Goliaths until a Sacrificial Heart drops}
   - {at: G3_16, do: Place the heart on the Sacrificial Dais, detect: {upgrade: Sacrificial Dais (Aggorat)}}
 # The act's last boss and his words on losing (from a 0.5.5 Client.txt).
 actBoss:
@@ -39,6 +39,9 @@ actBoss:
   zone: G3_17
   defeat:
   - {speaker: Doryani, line: 'Ugh... how could this happen'}
+# Other bosses whose last words are known (from a 0.5.5 Client.txt); any other is only heard.
+defeats:
+- {name: 'Ketzuli, High Priest of the Sun', zone: G3_12, defeat: [{speaker: 'Ketzuli, High Priest of the Sun', line: 'Your flame... extinguished'}]}
 sideBosses:
 - id: rootdredge
   name: Rootdredge
@@ -199,6 +202,7 @@ zones:
     steps:
     - text: Follow a wall toward the far side
     - text: Kill Mighty Silverfist
+      doneWhen: {upgrade: Mighty Silverfist}
       kind: sideboss
       at: NW
       atConfidence: low
@@ -211,10 +215,10 @@ zones:
       at: N
       atConfidence: medium
       zone: G3_2_1
-    - text: 'Return later: use the Large Soul Core on the Stone Altar'
-    - text: Enter The Matlan Waterways
+    - text: 'Return later: bring the Large Soul Core to the Stone Altar'
+    - text: Use the Large Soul Core on the Stone Altar and enter The Matlan Waterways
       # Opens on the return visit, once the Large Soul Core is on the Stone Altar (the step before).
-      opensAfter: {text: the Soul Core altar, step: 4}
+      opensAfter: {text: the Soul Core altar, step: 4, zone: G3_6_2}
       kind: zone-exit
       zone: G3_2_2
     waypoint: true
@@ -268,7 +272,8 @@ zones:
     objective: Loot the Orok poison for Servi's permanent buff.
     steps:
     - text: Find the corpse and loot the Corpse-snake Venom
-    - text: Portal to town and give it to Servi
+    - text: Loot the Corpse-snake Venom, portal to town and give it to Servi
+      doneWhen: {zone: G3_town}
     - text: Pick the buff carefully; it is permanent
     sideBoss: orok-venom
     layout:
@@ -383,7 +388,7 @@ zones:
     name: The Temple of Chaos
     aliases: []
     route: optional
-    objective: Entrance hub for the Trial of Chaos (second Ascendancy).
+    objective: Use an Inscribed Ultimatum to start the Trial of Chaos (second Ascendancy).
     steps:
     - text: Take the waypoint
       kind: waypoint
@@ -406,6 +411,7 @@ zones:
     - text: Avoid lightning runes if lightning resistance is low
       kind: skip
     - text: Complete the trial and ascend
+      doneWhen: {upgrade: The Trial of Chaos}
     waypoint: true
     bosses:
     - The Trialmaster
@@ -445,6 +451,7 @@ zones:
       at: NW
       atConfidence: medium
     - text: Kill Blackjaw, the Remnant
+      doneWhen: {upgrade: 'Blackjaw, the Remnant'}
       kind: sideboss
       at: NW
       atConfidence: medium
@@ -518,7 +525,7 @@ zones:
       kind: quest
       at: S
       atConfidence: high
-    - text: Kill Zicoatl, Warden of the Core and loot the core
+    - text: Power both generators, kill Zicoatl, Warden of the Core and loot the core
       kind: boss
       at: S
       atConfidence: high
@@ -572,7 +579,9 @@ zones:
     - text: Enter Azak Bog from its side entrance
       kind: zone-exit
       zone: G3_7
-    - text: Finish the pre-drained final canal
+    - text: Finish the pre-drained final canal to The Drowned City
+      kind: zone-exit
+      zone: G3_8
       at: N
       atConfidence: medium
     layout:
@@ -610,15 +619,18 @@ zones:
     objective: Kill Ignagduk for +30 Spirit.
     steps:
     - text: Head for the top-right quadrant
-    - text: Kill Ignagduk, the Bog Witch
+    - text: Kill Ignagduk, the Bog Witch and use her skull for +30 Spirit
+      doneWhen: {upgrade: 'Ignagduk, the Bog Witch'}
       kind: sideboss
       at: NE
       atConfidence: medium
     - text: Use the skull for +30 Spirit
+      doneWhen: {upgrade: 'Ignagduk, the Bog Witch'}
       kind: quest
       at: NE
       atConfidence: high
     - text: Return the spear to Servi in town for a charm
+      doneWhen: {zone: G3_town}
     waypoint: true
     bosses:
     - Ignagduk, the Bog Witch
@@ -710,11 +722,12 @@ zones:
     - text: Skip on a speed route
       kind: skip
     - text: 'First character only: kill Mektul before the flood timer'
+      doneWhen: {boss: 'Mektul, the Forgemaster'}
     - text: Loot the Hammer of Kamasa
       kind: loot
-    - text: Give the hammer to Oswald to unlock the Reforging Bench
+    - text: Give the hammer to Oswald in town to unlock the Reforging Bench
       kind: quest
-      zone: G3_town
+      doneWhen: {zone: G3_town}
     waypoint: true
     bosses:
     - Mektul, the Forgemaster
@@ -754,7 +767,7 @@ zones:
       atConfidence: medium
     - text: In town, take the idol to Alva downstairs to open the temple
       kind: quest
-      zone: G3_town
+      doneWhen: {zone: G3_town}
     waypoint: true
     bosses:
     - The Queen of Filth
@@ -804,10 +817,12 @@ zones:
       at: N
       atConfidence: medium
     - text: Kill Ketzuli, High Priest of the Sun
+      doneWhen: {boss: 'Ketzuli, High Priest of the Sun'}
       kind: boss
       at: N
       atConfidence: medium
     - text: Talk to Alva, then take the Gateway in town
+      doneWhen: {zone: G3_town}
     waypoint: false
     bosses:
     - Ketzuli, High Priest of the Sun
@@ -852,6 +867,7 @@ zones:
       at: C
       atConfidence: medium
     - text: Kill Viper Napuatzi
+      doneWhen: {boss: Viper Napuatzi}
       kind: boss
       at: C
       atConfidence: medium
@@ -860,7 +876,7 @@ zones:
       at: NW
       atConfidence: low
       zone: G3_16
-    - text: Kill Vaal Goliaths for a Sacrificial Heart
+    - text: Kill Vaal Goliaths until a Sacrificial Heart drops
       kind: drop
       drop: {item: Sacrificial Heart, from: Vaal Goliaths with a shoulder canister, neededFor: Sacrificial Dais (+2 passives),
         count: 1, doneWhen: {upgrade: Sacrificial Dais (Aggorat)}}
@@ -898,7 +914,7 @@ zones:
     name: Library of Kamasa
     aliases: []
     route: skip
-    objective: Not on any guide's route; no information found.
+    objective: Not on the route; nothing here needs doing.
     steps:
     - text: No route guidance found; skip
       kind: skip
@@ -920,10 +936,11 @@ zones:
       at: N
       atConfidence: high
     - text: Pick up the Sacrificial Dagger near the altar
-      kind: loot
+      kind: quest
       at: NE
       atConfidence: medium
     - text: Place the heart on the Sacrificial Altar and stab it
+      doneWhen: {upgrade: Sacrificial Dais (Aggorat)}
       kind: sideboss
       at: NE
       atConfidence: medium
@@ -980,10 +997,12 @@ zones:
       at: C
       atConfidence: medium
     - text: Kill Doryani, Royal Thaumaturge (act boss)
+      doneWhen: {boss: Doryani}
       kind: boss
       at: N
       atConfidence: high
     - text: Portal to town and talk to Doryani to trigger the Cataclysm
+      doneWhen: {zone: G3_town}
       kind: quest
     - text: Talk to Doryani again, then The Hooded One
       kind: quest

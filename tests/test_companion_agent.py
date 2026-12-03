@@ -67,7 +67,7 @@ def test_compact_report_ranks_differences_against_the_baseline(tmp_path, monkeyp
     assert report["baselineRuns"] == {"Act 1": earlier} and report["baselineRun"] is None
     assert report["totals"]["deaths"] == 1 and report["totals"]["townSeconds"] == 60
     act = report["acts"][0]
-    assert (act["act"], act["field"], act["town"], act["total"]) == ("Act 1", 14 * 60, 60, 15 * 60)
+    assert (act["act"], act["field"], act["town"], act["total"]) == ("Act 1", 15 * 60, 60, 16 * 60)
     top = report["differences"][0]
     assert (top["area"], top["seconds"], top["baselineSeconds"], top["lost"]) == ("G1_2", 9 * 60, 120, 7 * 60)
     assert top["evidence"] == {"reentries": 1, "deaths": 1}

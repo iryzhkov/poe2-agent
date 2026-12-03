@@ -75,11 +75,13 @@ def test_the_page_takes_no_input():
     assert not re.search(r"<(button|a|input|select|textarea)\b|tabindex", (WEB_DIR / "glasses.html").read_text(encoding="utf-8"))
 
 
-def test_the_instruction_is_the_step_to_do_now():
+def test_the_instruction_is_the_zones_goal():
     view = shown("cemetery")
-    assert (view["do"], view["at"], view["note"]) == ("Talk to Lachlann the Lost", "S", None)
+    assert (view["do"], view["at"], view["note"]) == ("Enter the Mausoleum of the Praetor and kill Draven", "NE", None)
     assert shown("boss-prep")["do"] == "Floor 1: cross the bridge and kill Candlemass", "a step is never cut"
-    assert shown("drop-prison")["do"] == "Kill for Chapel Key"
+    assert shown("drop-prison")["do"] == "Kill monsters until the Chapel Key drops"
+    assert note(shown("drop-prison")) == "Then: open the Chapel and kill Forael, the Soulkeeper"
+    assert (shown("unknown-zone")["do"], shown("unknown-zone")["note"]) == ("The Example Shore", None)
     assert (shown("levelling-none")["do"], note(shown("levelling-ahead"))) == ("Farm here", "Farm at Keth")
 
 
@@ -92,14 +94,14 @@ def test_the_note_says_what_needs_attention():
     assert note(shown("boss-prep", bossPrep=before)).startswith("Left behind"), "that one is there for two minutes only"
 
 
-def test_steps_that_wait_on_a_locked_exit_are_left_out():
-    words = [step["text"] for step in glasses.open_steps(STATES["jungle-locked"])]
-    assert words and not any("Matlan Waterways" in text or "Return later" in text for text in words)
+def test_a_note_too_long_for_its_lines_is_left_out():
+    goal = {"text": "Go on", "at": None, "step": 1, "note": "x" * 61}
+    assert note(shown("cemetery", goal=goal)) is None
 
 
-def test_the_routes_current_step_comes_before_one_passed_by():
-    steps = [{"index": 0, "text": "Take the waypoint", "status": "todo"}, {"index": 1, "text": "Side cave", "status": "done"}, {"index": 2, "text": "Go on", "status": "current"}]
-    assert [step["text"] for step in glasses.open_steps({"steps": steps})] == ["Go on", "Take the waypoint"]
+def test_the_clocks_wait_with_the_log():
+    view = shown("cemetery", game={"offline": False, "ticking": False})
+    assert view["clock"]["running"] is False
 
 
 def test_a_trial_shows_the_round_and_its_danger():
@@ -114,8 +116,10 @@ def test_a_trial_shows_the_round_and_its_danger():
 
 def test_a_finished_trial_gives_way_in_town():
     summary = STATES["trial-summary"]["trial"]
-    assert shown("trial-summary")["do"] == "Completed"
+    assert shown("trial-summary")["do"] == "Completed", "in the trial's lobby"
     assert shown("town", trial=summary) == shown("town")
+    assert shown("cemetery", trial={**summary, "ended": STATES["cemetery"]["now"] - 20})["do"] == "Completed"
+    assert shown("cemetery", trial={**summary, "ended": STATES["cemetery"]["now"] - 40}) == shown("cemetery"), "then the goal again"
 
 
 def test_town_says_the_errand_and_the_time_against_the_best_run():
@@ -174,6 +178,8 @@ def test_the_time_to_a_boss_is_the_best_until_it_is_reached():
     assert boss({**beira, "best": None}) == ((94.0, None), "Boss reached")
     assert boss({**beira, "at": now - 60}, king) == ((219.0, "dim"), "Here: +2 passives"), "then the next one"
     assert boss({**beira, "at": now - 60})[0] == (94.0, "warn")
+    view = shown("upgrades", run={**STATES["upgrades"]["run"], "bosses": [{**king, "defeated": now - 5}]})
+    assert note(view) == "Boss defeated" and "Boss" not in facts(view), "it was never heard, so there is no time to it"
 
 
 def test_boss_times_come_from_the_log(tmp_path):
@@ -191,7 +197,7 @@ def test_boss_times_come_from_the_log(tmp_path):
     companion.poll()
     assert tracker.active_run()["id"] != first["id"]
     bosses = live_state(tracker, content, now=tracker.entered + 10)["run"]["bosses"]
-    assert bosses == [{"name": "The Rust King", "seconds": None, "at": None, "best": 150.0}]
+    assert bosses == [{"name": "The Rust King", "seconds": None, "at": None, "best": 150.0, "defeated": None}]
     with companion.tailer.path.open("a", encoding="utf-8") as log:
         log.write(info(22, "The Rust King: Mine!", 40) + "\n")
     companion.poll()

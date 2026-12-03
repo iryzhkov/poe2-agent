@@ -23,8 +23,11 @@ from typing import Any, Iterator
 _PREFIX = re.compile(r"^(\d{4})/(\d\d)/(\d\d) (\d\d):(\d\d):(\d\d) \d+ \w+ \[(\w+) Client \d+\] (.*)$")
 _ZONE = re.compile(r'^Generating level (\d+) area "([^"]+)" with seed (\d+)')
 _LOADING = re.compile(r"^\[LOADING SCREEN\] \((.*)\) Duration = ([\d.]+) seconds")
-_LEVEL = re.compile(r"^: (.+) \(([\w ]+)\) is now level (\d+)$")
+_LEVEL = re.compile(r"^: (.+) \(([\w -]+)\) is now level (\d+)$")
 _SLAIN = re.compile(r"^: (.+) has been slain\.$")
+_JOINED = re.compile(r"^: (.+) has joined the area\.$")  # written for other players only
+# ": AFK mode is now ON. Autoreply ...": the reply the player set follows the flag.
+_AFK = re.compile(r"^: AFK mode is now (ON|OFF)\b")
 _PASSIVE = re.compile(r"^Successfully (allocated|unallocated) passive skill id: ([^,]+), name: (.+)$")
 # "... Result: false. Hash: 1b46. Type: Normal. Message: why the game refused it"
 _FILTER = re.compile(r"^\[Item Filter\] Finished reloading (?:online filter )?(.+?)\. Result: (\w+)"
@@ -123,15 +126,6 @@ def is_chat(line: str, known_speakers: set[str] | None = None) -> bool:
     return bool(_CHARACTER.match(speaker)) and speaker not in (known_speakers or set())
 
 
-def is_town(area_id: str) -> bool:
-    lowered = area_id.lower()
-    return "town" in lowered or "hideout" in lowered
-
-
-def is_campaign(area_id: str) -> bool:
-    return bool(re.match(r"^[GP]\d+_", area_id)) and not is_town(area_id)
-
-
 @dataclass
 class Event:
     kind: str
@@ -167,6 +161,8 @@ def parse_line(
         return Event("level", when, {"character": found.group(1), "class": found.group(2), "level": int(found.group(3))})
     if found := _SLAIN.match(body):
         return Event("death", when, {"character": found.group(1)})
+    if found := _JOINED.match(body):
+        return Event("joined", when, {"character": found.group(1)})
     if found := _PASSIVE.match(body):
         return Event("passive", when, {"allocated": found.group(1) == "allocated", "id": found.group(2), "name": found.group(3)})
     if found := _FILTER.match(body):
@@ -186,8 +182,8 @@ def parse_line(
         return Event("reward", when, {"kind": kind, "amount": amount, "text": words, "character": found.group(1), "lost": True})
     if body.startswith(TRIAL_REWARD_LINE):
         return Event("reward", when, {"kind": "ascendancy", "amount": 2, "text": body, "character": None})
-    if body.startswith(": AFK mode is now"):
-        return Event("afk", when, {"on": body.rstrip(".").endswith("ON")})
+    if found := _AFK.match(body):
+        return Event("afk", when, {"on": found.group(1) == "ON"})
     if body.strip() == NEW_CHARACTER_LINE:
         return Event("new_character", when, {})
     if NAMING_LINE.search(body):

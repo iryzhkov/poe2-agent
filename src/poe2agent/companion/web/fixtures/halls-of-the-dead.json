@@ -10,12 +10,18 @@
   "areaLevel": 47,
   "zoneSeconds": 200.0,
   "objective": "Complete three totem tests for tattoos and kill Yama.",
+  "goal": {
+   "text": "Complete each Hinekora totem test at the corners",
+   "at": "NW",
+   "step": 1,
+   "note": null
+  },
   "steps": [
    {
     "text": "Hug the left-hand wall from the entrance",
     "index": 0,
     "id": "0",
-    "status": "current",
+    "status": "todo",
     "auto": false,
     "marked": null
    },
@@ -26,7 +32,7 @@
     "atConfidence": "medium",
     "index": 1,
     "id": "1",
-    "status": "todo",
+    "status": "current",
     "auto": false,
     "marked": null
    },

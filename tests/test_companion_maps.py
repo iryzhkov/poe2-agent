@@ -7,6 +7,7 @@ from __future__ import annotations
 import pytest
 
 from poe2agent.companion import maps, trade
+from poe2agent.companion.areas import place
 from poe2agent.companion.views import live_state
 from test_companion_campaign_signals import HERO, SHIPPED, Log, begun, companion_for
 
@@ -149,7 +150,7 @@ def test_xp_per_hour_leaves_out_afk_and_gaps():
 
 
 def test_area_kinds_names_and_tiers():
-    assert [maps.area_kind(a) for a in ("MapAugury", "HideoutCanal", "MapHideoutPrison_Claimable", "Abyss_Hub", "SanctumFoyer_1_1", "G4_town", "G2_3")] == [
+    assert [place(a).kind for a in ("MapAugury", "HideoutCanal", "MapHideoutPrison_Claimable", "Abyss_Hub", "SanctumFoyer_1_1", "G4_town", "G2_3")] == [
         "map", "hideout", "hideout", "hub", "sanctum", "town", "campaign"]
     assert maps.special("MapUberBoss_JadeCitadel") == "pinnacle" and maps.special("MapUniqueUntaintedParadise") == "unique"
     assert maps.special("MapAugury") is None

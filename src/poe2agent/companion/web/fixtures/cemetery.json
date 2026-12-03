@@ -9,6 +9,7 @@
     "act": "Act I",
     "areaLevel": 7,
     "zoneSeconds": 539,
+    "goal": {"text": "Enter the Mausoleum of the Praetor and kill Draven", "at": "NE", "step": 1, "note": null},
     "objective": "Collect both memorial key pieces and kill Lachlann.",
     "steps": [
       {
@@ -49,7 +50,7 @@
         "zoneName": "Tomb of the Consort"
       },
       {
-        "text": "Back at the entrance, open the Memorial Gate next to the waypoint",
+        "text": "Go back to the entrance with both key pieces",
         "kind": "quest",
         "at": "S",
         "atConfidence": "high",

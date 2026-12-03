@@ -320,7 +320,7 @@ def test_new_character_starts_new_run_and_idle_gap_is_not_counted(tmp_path, cont
     assert [run["character"] for run in runs] == ["Other", None]
     first = run_report(companion.tracker, companion.content, runs[1]["id"])
     by_area = {row["area"]: row for row in first["zones"]}
-    assert by_area["G1_2"]["seconds"] == 60 + 60, "time up to the last line before the break, then from the return"
+    assert by_area["G1_2"]["seconds"] == 60 + 60 + 60, "time up to the last line before the break, the minute the clocks ran on, then from the return"
     assert runs[1]["status"] == "abandoned"
 
 
@@ -392,7 +392,7 @@ def test_coming_back_carries_on_from_the_furthest_step_done(tmp_path):
     steps = (
         "    steps:\n"
         "      - {text: Take the waypoint, kind: waypoint}\n"
-        "      - {text: Side trip, zone: G1_1}\n"
+        "      - {text: Side trip, zone: G1_9}\n"
         "      - {text: Go to the Red Vale, zone: G1_3}\n"
         "      - {text: Activate the seals, kind: quest}\n"
         "      - {text: Talk to Una, kind: quest}\n"
@@ -401,12 +401,13 @@ def test_coming_back_carries_on_from_the_furthest_step_done(tmp_path):
     (folder / "act1.yaml").write_text(clearfell)
     content = Content(folder)
     walked = make(tmp_path, content, [zone(0, "G1_1", 1), zone(1, "G1_2", 2)])
-    assert [step["status"] for step in live_state(walked.tracker, content)["steps"]] == ["current", "todo", "todo", "todo", "todo"], "walking in proves nothing"
+    assert [step["status"] for step in live_state(walked.tracker, content)["steps"]] == ["todo", "current", "todo", "todo", "todo"], "walking in proves nothing, and a waypoint never leads"
 
     (tmp_path / "back").mkdir()
     back = make(tmp_path / "back", content, [zone(0, "G1_1", 1), zone(1, "G1_2", 2), zone(3, "G1_3", 3), zone(5, "G1_town", 15), zone(6, "G1_2", 2)])
-    statuses = [step["status"] for step in live_state(back.tracker, content)["steps"]]
-    assert statuses == ["done", "todo", "done", "current", "todo"], "in from town proves the waypoint; the list carries on past the Red Vale"
+    state = live_state(back.tracker, content)
+    assert [step["status"] for step in state["steps"]] == ["done", "todo", "done", "todo", "todo"], "in from town proves the waypoint"
+    assert state["goal"]["step"] is None, "the side trip was passed by, and nothing left here can be confirmed"
 
 
 def test_a_story_step_done_implies_the_story_steps_before_it(tmp_path):
@@ -427,7 +428,7 @@ def test_a_story_step_done_implies_the_story_steps_before_it(tmp_path):
     run_id = companion.tracker.active_run()["id"]
     companion.tracker.set_step(run_id, "G1_2", "4", True)  # the seals, tapped
     statuses = lambda: [step["status"] for step in live_state(companion.tracker, content)["steps"]]
-    assert statuses() == ["done", "todo", "todo", "done", "done", "current"], "story steps before the seals are done; side content is not"
+    assert statuses() == ["done", "todo", "todo", "done", "done", "todo"], "story steps before the seals are done; side content is not"
     companion.tracker.set_step(run_id, "G1_2", "0", False)  # the player says Una was not found
     assert statuses()[0] == "todo", "a step unticked by hand stays open"
 
@@ -444,19 +445,17 @@ def test_steps_show_side_rewards_and_drop_worthless_side_content():
     }
     steps = [
         {"index": 0, "text": "Skip the side paths", "kind": "skip", "status": "done"},
-        {"index": 1, "text": "Kill Gerung in his arena", "kind": "sideboss", "status": "current"},
+        {"index": 1, "text": "Kill Gerung in his arena", "kind": "sideboss", "status": "todo"},
         {"index": 2, "text": "Kill Beira of the Rotten Pack, then use her head", "kind": "sideboss", "status": "todo"},
         {"index": 3, "text": "Kill Ervig for a gem", "kind": "sideboss", "status": "todo"},
         {"index": 4, "text": "Leave north", "kind": "zone-exit", "status": "todo"},
     ]
     shown = with_side_rewards(steps, act)
     assert [(step["index"], step["status"], step.get("reward")) for step in shown] == [
-        (2, "current", "+10% Cold Resistance"),
+        (2, "todo", "+10% Cold Resistance"),
         (3, "todo", "Uncut support gem"),
         (4, "todo", None),
-    ], "skip advice and a side boss with nothing lasting are left out; the next step becomes current"
-    beaten = with_side_rewards([dict(step) for step in steps], act, {"Beira of the Rotten Pack": {"status": "confirmed"}})
-    assert [(step["index"], step["status"]) for step in beaten] == [(2, "done"), (3, "current"), (4, "todo")], "a side boss confirmed from its box is its step done"
+    ], "skip advice and a side boss with nothing lasting are left out"
 
 
 def test_steps_complete_by_zone_and_by_tap(tmp_path, content):
@@ -466,11 +465,11 @@ def test_steps_complete_by_zone_and_by_tap(tmp_path, content):
     with (tmp_path / "Client.txt").open("a") as handle:
         handle.write(zone(5, "G1_3", 3) + "\n" + zone(6, "G1_2", 2) + "\n")
     companion.poll()
-    assert statuses() == ["done", "current", "todo"], "entering the zone a step leads to completes it"
+    assert statuses() == ["done", "todo", "todo"], "entering the zone a step leads to completes it"
     with TestClient(create_app(companion)) as client:
         assert client.post("/api/steps", json={"area": "G1_2", "done": 2}).json() == {"ok": True}
         steps = client.get("/api/state").json()["steps"]
-    assert [step["status"] for step in steps] == ["done", "done", "current"]
+    assert [step["status"] for step in steps] == ["done", "done", "todo"]
     assert steps[1]["at"] == "C" and steps[2]["text"] == "Head to the Grelwood"
 
 
@@ -739,21 +738,21 @@ def test_bad_requests_change_nothing(tmp_path, content):
     assert len(runs) == 1 and runs[0]["status"] == "active", "a rejected request must not end the run"
 
 
-def test_played_time_stops_at_the_last_log_line_everywhere(tmp_path, content):
+def test_played_time_stops_a_minute_after_the_last_log_line_everywhere(tmp_path, content):
     companion = make(tmp_path, content, [zone(0, "G1_1", 1), info(1, "noise")])
     tracker = companion.tracker
     later = tracker.last_line + 3600  # an hour later, nothing new in the log
     assert not tracker.is_running(later)
     run_id = tracker.runs()[0]["id"]
-    assert tracker.played_seconds(run_id, later) == 60
-    assert live_state(tracker, companion.content, now=later)["run"]["seconds"] == 60
+    assert tracker.played_seconds(run_id, later) == 120
+    assert live_state(tracker, companion.content, now=later)["run"]["seconds"] == 120
     tracker.stop_run(later)
-    assert run_report(tracker, companion.content, run_id)["run"]["seconds"] == 60, "stopping during a break must not count it"
+    assert run_report(tracker, companion.content, run_id)["run"]["seconds"] == 120, "stopping during a break must not count it"
 
 
 def test_quiet_game_is_pushed_to_the_page(tmp_path, content):
     companion = make(tmp_path, content, [zone(0, "G1_1", 1)])
-    companion._running = True  # the page last heard that the game was running
+    companion._running = (True, True)  # the page last heard that the game was running
     assert companion.poll() is True, "the switch to not running must reach the page"
     assert companion.poll() is False, "and is sent once"
 
@@ -800,7 +799,7 @@ def test_best_act_time_leaves_out_breaks(tmp_path, content):
             info(46, ": Other (Witch) is now level 2"),
         ],
     )
-    assert best_split(companion.tracker, "Act 1", exclude=companion.tracker.runs()[0]["id"]) == 5 * 60 + 60 + 120
+    assert best_split(companion.tracker, content, "Act 1", exclude=companion.tracker.runs()[0]["id"]) == 5 * 60 + 60 + 60 + 120
 
 
 def test_corrections_in_an_alias_zone_are_found_again(tmp_path):
@@ -821,7 +820,7 @@ def append(tmp_path: Path, *lines: str) -> None:
         handle.write("\n".join(lines) + "\n")
 
 
-def test_afk_flag_is_a_breakdown_of_time_that_still_counts(tmp_path, content):
+def test_time_with_the_afk_flag_on_counts_nowhere(tmp_path, content):
     companion = make(
         tmp_path,
         content,
@@ -840,26 +839,20 @@ def test_afk_flag_is_a_breakdown_of_time_that_still_counts(tmp_path, content):
     run_id = tracker.runs()[0]["id"]
     report = run_report(tracker, companion.content, run_id)
     by_area = {row["area"]: row for row in report["zones"]}
-    assert by_area["G1_1"]["seconds"] == 360, "AFK time still counts in the zone's time"
-    assert by_area["G1_1"]["afkSeconds"] == 180 and by_area["G1_2"]["afkSeconds"] == 60
-    assert report["actAfk"] == {"Act 1": 240} and report["acts"]["Act 1"] == 360 + 120 + 60, "zones and town, like the live act clock"
-    assert report["actBreakdown"]["Act 1"] == {"field": 480, "town": 60, "total": 540, "afk": 240}
-    assert report["run"]["afkSeconds"] == 240 and report["afk"]["seconds"] == 240 and report["afk"]["townSeconds"] == 0
-    assert [(piece["zone"], piece["seconds"], piece["reason"]) for piece in report["afk"]["intervals"]] == [
-        ("The Riverbank", 180, "flag"),
-        ("Clearfell", 60, "flag"),
-    ]
+    assert by_area["G1_1"]["seconds"] == 180 and by_area["G1_1"]["entries"] == 1, "two minutes, then one after coming back"
+    assert by_area["G1_2"]["seconds"] == 60 + 60, "a minute before the flag, and one since coming back"
+    assert report["acts"]["Act 1"] == 180 + 120 + 60 and report["run"]["afkSeconds"] == 0
+    assert report["actBreakdown"]["Act 1"] == {"field": 300, "town": 60, "total": 360, "afk": 0}
     split = report["splits"][0]
-    assert (split["act"], split["title"], split["seconds"], split["fieldSeconds"], split["afkSeconds"]) == ("Act 1", "Act I", 540, 480, 240)
-    assert [(z["area"], z["status"], z["seconds"], z["afkSeconds"], z["best"]) for z in split["zones"]] == [
-        ("G1_1", "done", 360, 180, None),
-        ("G1_2", "done", 120, 60, None),
-        ("G1_3", "todo", None, 0, None),
+    assert (split["act"], split["title"], split["seconds"], split["fieldSeconds"]) == ("Act 1", "Act I", 360, 300)
+    assert [(z["area"], z["status"], z["seconds"], z["best"]) for z in split["zones"]] == [
+        ("G1_1", "done", 180, None),
+        ("G1_2", "done", 120, None),
+        ("G1_3", "todo", None, None),
     ], "the act's route in order, with no colour to give when there is no other run"
     state = live_state(tracker, companion.content, now=tracker.entered + 30)
     assert state["afk"] is False and state["afkSince"] is None and state["zoneAfkSeconds"] == 0
-    assert state["run"]["afkSeconds"] == 240 and state["run"]["actAfkSeconds"] == 240
-    assert state["run"]["seconds"] == 9 * 60 + 30, "the run timer includes the AFK minutes"
+    assert state["run"]["seconds"] == 5 * 60 + 30 and state["game"]["ticking"] is True
 
 
 def test_open_afk_interval_ends_at_the_cutoff(tmp_path, content, monkeypatch):
@@ -874,16 +867,15 @@ def test_open_afk_interval_ends_at_the_cutoff(tmp_path, content, monkeypatch):
     last = tracker.last_line
     state = live_state(tracker, companion.content, now=last + 30)
     assert state["afk"] is True and state["afkReason"] == "flag" and state["afkSince"] == last - 60
-    assert state["zoneAfkSeconds"] == 90 and state["run"]["afkSeconds"] == 90, "an open interval runs up to now"
-    quiet = live_state(tracker, companion.content, now=last + 3600)
-    assert quiet["zoneAfkSeconds"] == 60 and quiet["zoneSeconds"] == 120, "and stops with the timers when the game goes quiet"
+    assert state["zoneSeconds"] == state["run"]["seconds"] == 60 and state["game"]["ticking"] is False, "the clocks stopped at the flag"
+    assert live_state(tracker, companion.content, now=last + 3600)["zoneSeconds"] == 60
 
     # A server restarted while the game is closed ends the interval where played time ends.
     now[0] = last + 3600  # an hour later, the game is no longer writing
     again = Companion(db_path=tmp_path / "companion.db", log=tmp_path / "Client.txt", content=content)
     again.catch_up()
     rows = again.tracker.db.execute("select started, ended from afk").fetchall()
-    assert [(row["started"], row["ended"]) for row in rows] == [(last - 60, last)]
+    assert [(row["started"], row["ended"]) for row in rows] == [(last - 60, last + 60)]
     again.tracker.db.close()
 
 
@@ -891,12 +883,12 @@ def test_afk_interval_is_closed_when_the_game_was_closed(tmp_path, content):
     companion = make(tmp_path, content, [zone(0, "G1_1", 1), info(1, ": AFK mode is now ON."), info(2, "noise")])
     tracker = companion.tracker
     last = tracker.last_line
-    append(tmp_path, info(40, "back after a long break"))
+    append(tmp_path, "2026/11/24 10:40:00 ***** LOG FILE OPENING *****", info(41, "noise"))
     companion.poll()
     assert tracker.afk is False, "a restarted game is not AFK"
     row = tracker.db.execute("select started, ended from afk").fetchone()
-    assert (row["started"], row["ended"]) == (last - 60, last)
-    assert tracker.afk_seconds(tracker.runs()[0]["id"]) == 60
+    assert (row["started"], row["ended"]) == (last - 60, last + 60)
+    assert tracker.played_seconds(tracker.runs()[0]["id"], tracker.last_line) == 60
 
 
 class FakeController:
@@ -1013,8 +1005,8 @@ def test_delta_bar_data_against_the_best_earlier_run(tmp_path, content):
     keys = ("area", "name", "status", "seconds", "afkSeconds", "atEntry", "best", "bestAtEntry")
     assert [tuple(z[key] for key in keys) for z in splits["zones"]] == [
         ("G1_1", "The Riverbank", "done", 300, 0, 0, 120, 0),
-        ("G1_2", "Clearfell", "done", 180, 60, 300, 120, 120),
-        ("G1_3", "The Red Vale", "current", 30, 0, 480, 120, 240),
+        ("G1_2", "Clearfell", "done", 120, 0, 300, 120, 120),
+        ("G1_3", "The Red Vale", "current", 30, 0, 420, 120, 240),
     ]
     append(tmp_path, zone(20, "G1_town", 15))
     companion.poll()
@@ -1022,7 +1014,7 @@ def test_delta_bar_data_against_the_best_earlier_run(tmp_path, content):
     assert in_town["current"] is None and [z["status"] for z in in_town["zones"]] == ["done", "done", "done"]
     assert in_town["zones"][2]["seconds"] == 120
     report = run_report(tracker, companion.content, tracker.runs()[0]["id"])
-    assert [(z["area"], z["seconds"], z["best"]) for z in report["splits"][0]["zones"]] == [("G1_1", 300, 120), ("G1_2", 180, 120), ("G1_3", 120, 120)]
+    assert [(z["area"], z["seconds"], z["best"]) for z in report["splits"][0]["zones"]] == [("G1_1", 300, 120), ("G1_2", 120, 120), ("G1_3", 120, 120)]
     assert report["splits"][0]["hasBest"] is True and report["splits"][0]["baselineRun"] == earlier_run
 
     # The earlier run has nothing to be compared with: the other run has not finished the act, and
@@ -1036,7 +1028,7 @@ def test_delta_bar_data_against_the_best_earlier_run(tmp_path, content):
     companion.poll()
     first = run_report(tracker, companion.content, earlier_run)
     assert first["splits"][0]["baselineRun"] == current_run
-    assert [(z["seconds"], z["best"]) for z in first["splits"][0]["zones"]] == [(120, 300), (120, 180), (120, 120)]
+    assert [(z["seconds"], z["best"]) for z in first["splits"][0]["zones"]] == [(120, 300), (120, 120), (120, 120)]
 
 
 def test_first_run_has_splits_without_a_best(tmp_path, content):
@@ -1160,7 +1152,7 @@ def test_review_round_2_fixes(tmp_path, content):
     companion._apply_line = failing
     companion.poll(inputs=False)
     run_id = companion.tracker.active_run()["id"]
-    assert companion.tracker.played_seconds(run_id, companion.tracker.last_line) == 60, "the 20-minute silence is not play"
+    assert companion.tracker.played_seconds(run_id, companion.tracker.last_line) == 120, "the 20-minute silence is not play"
 
     # Independent readers see the server's AFK observation.
     companion.tracker.afk_flag = companion.tracker.afk = True
@@ -1200,7 +1192,7 @@ def test_afk_keeps_counting_across_a_server_restart(tmp_path, content, monkeypat
     tracker = restarted.tracker
     run_id = tracker.active_run()["id"]
     assert tracker.afk is True and tracker.afk_since() is not None
-    assert tracker.afk_seconds(run_id, tracker.last_line) == 120
+    assert tracker.played_seconds(run_id, tracker.last_line) == 60
     tracker.close()
 
 
@@ -1224,7 +1216,7 @@ def test_afk_keeps_counting_after_a_long_server_downtime(tmp_path, content, monk
     tracker = restarted.tracker
     run_id = tracker.active_run()["id"]
     assert tracker.afk_since() is not None
-    assert tracker.afk_seconds(run_id, tracker.last_line) == 22 * 60, "AFK from 10:01 to the last line at 10:23"
+    assert tracker.played_seconds(run_id, tracker.last_line) == 60, "nothing since the flag at 10:01"
     tracker.close()
 
 

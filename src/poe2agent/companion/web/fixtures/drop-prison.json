@@ -10,6 +10,12 @@
   "areaLevel": 46,
   "zoneSeconds": 25.0,
   "objective": "Reach Solitary Confinement; use the Goddess of Justice on the way.",
+  "goal": {
+   "text": "Kill monsters until the Chapel Key drops",
+   "at": null,
+   "step": 0,
+   "note": "Then: open the Chapel and kill Forael, the Soulkeeper"
+  },
   "steps": [
    {
     "text": "Kill monsters until the Chapel Key drops",
@@ -839,10 +845,8 @@
    "from": "monsters in the prison",
    "neededFor": "Goddess of Justice (+30% flask recovery)",
    "count": 1,
-   "optional": false,
    "step": "0",
-   "words": "Kill for Chapel Key",
-   "long": "Kill until: Chapel Key drops"
+   "words": "Kill monsters until the Chapel Key drops"
   },
   "chains": [],
   "chainLink": null,
@@ -933,7 +937,7 @@
   },
   "verdict": {
    "kind": "drop",
-   "headline": "Kill for Chapel Key",
+   "headline": "Kill monsters until the Chapel Key drops",
    "tone": "todo",
    "upgrade": {
     "upgrade": "+30% flask recovery",
@@ -957,10 +961,8 @@
     "from": "monsters in the prison",
     "neededFor": "Goddess of Justice (+30% flask recovery)",
     "count": 1,
-    "optional": false,
     "step": "0",
-    "words": "Kill for Chapel Key",
-    "long": "Kill until: Chapel Key drops"
+    "words": "Kill monsters until the Chapel Key drops"
    }
   }
  }

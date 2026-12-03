@@ -5,7 +5,7 @@
 // signed, icon, post, render, state) come from app.js, which loads after this file.
 "use strict";
 
-const MAP_KINDS = ["map", "hideout", "hub", "sanctum"];
+const MAP_KINDS = ["map", "expedition", "hideout", "hub", "sanctum"];
 const TRADE_REFRESH_MS = 120000; // the Trade panel's data is read again at most this often
 const MAP_EVEN = 10; // within this many seconds of the average a map time is level with it
 const UNIT_WORDS = { exalted: "ex", divine: "div" };
@@ -175,7 +175,7 @@ function tradeExpanded(lead) {
 
 function hideoutHeadHtml(m) {
   const who = m.character && m.character.name ? [m.character.name, m.character.level ? `level ${m.character.level}` : ""].filter(Boolean).join(" · ") : "";
-  const place = { hideout: "Hideout", hub: "Hub", sanctum: "Sanctum" }[m.kind] || "Between maps";
+  const place = { hideout: "Hideout", hub: "Hub", sanctum: "Sanctum", expedition: "Expedition" }[m.kind] || "Between maps";
   return `<header class="mhero hhead"><div class="mzb"><div class="labrow"><span class="lab">Mapping · ${esc(place)}</span></div><div class="mname">${esc(m.place || place)}</div></div>${keepSwitchHtml(m)}<div class="mstat"><div class="lab">${esc(who)}</div></div></header>`;
 }
 

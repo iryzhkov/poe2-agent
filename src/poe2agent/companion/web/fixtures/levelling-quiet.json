@@ -10,12 +10,18 @@
   "areaLevel": 22,
   "zoneSeconds": 140.0,
   "objective": "Kill Zalmarath and take the Flame Ruby.",
+  "goal": {
+   "text": "Find the long stair bridge and kill Zalmarath",
+   "at": "N",
+   "step": 2,
+   "note": "Then: take the Flame Ruby he drops and portal to the caravan"
+  },
   "steps": [
    {
     "text": "Note which way the zone opens from the start",
     "index": 0,
     "id": "0",
-    "status": "current",
+    "status": "todo",
     "auto": false,
     "marked": null
    },
@@ -34,7 +40,7 @@
     "atConfidence": "medium",
     "index": 2,
     "id": "2",
-    "status": "todo",
+    "status": "current",
     "auto": false,
     "marked": null
    },

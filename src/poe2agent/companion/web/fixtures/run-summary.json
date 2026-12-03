@@ -11,6 +11,12 @@
   "areaLevel": 37,
   "zoneSeconds": 205.0,
   "objective": "Use small soul cores to open doors, kill Blackjaw, reach the Sanctum.",
+  "goal": {
+   "text": "Open the Sanctum door straight ahead",
+   "at": "N",
+   "step": 5,
+   "note": null
+  },
   "steps": [
    {
     "text": "Talk to Alva in the first room",
@@ -19,7 +25,7 @@
     "atConfidence": "medium",
     "index": 0,
     "id": "0",
-    "status": "current",
+    "status": "todo",
     "auto": false,
     "marked": null
    },
@@ -83,7 +89,7 @@
     "zone": "G3_6_2",
     "index": 5,
     "id": "5",
-    "status": "todo",
+    "status": "current",
     "auto": false,
     "marked": null,
     "zoneName": "Jiquani's Sanctum"

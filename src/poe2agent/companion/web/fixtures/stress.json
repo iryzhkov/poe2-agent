@@ -10,6 +10,7 @@
     "act": "Act III",
     "areaLevel": 38,
     "zoneSeconds": 3725,
+    "goal": {"text": "Drop into the Example Temple", "at": "SE", "step": 7, "note": null},
     "objective": "Work around the flooded ring clockwise, pulling each lever, then drop into the temple.",
     "yourNote": "Second lever hides behind the collapsed bridge.",
     "tips": ["Levers glow on the minimap once you are within a screen of them.", "The temple door only opens after all three levers."],

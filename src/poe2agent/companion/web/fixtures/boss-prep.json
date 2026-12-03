@@ -9,6 +9,7 @@
   "act": "Act I",
   "areaLevel": 15,
   "zoneSeconds": 5.0,
+  "goal": {"text": "Floor 1: cross the bridge and kill Candlemass", "at": "N", "step": 0, "note": null},
   "objective": "Kill Candlemass on the first floor, then descend and kill Count Geonor.",
   "steps": [
    {

@@ -846,14 +846,14 @@
   ],
   "hero": {
    "kind": "unknown",
-   "big": "No notes",
-   "label": "for this zone yet",
+   "big": "The Example Shore",
+   "label": "level 52",
    "icon": "onlevel",
    "tone": "calm"
   },
   "verdict": {
    "kind": "unknown",
-   "headline": "No notes for this zone yet",
+   "headline": "The Example Shore",
    "tone": "calm",
    "upgrade": null,
    "level": null,

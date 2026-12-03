@@ -14,21 +14,35 @@ from __future__ import annotations
 
 from typing import Any
 
+from .trials import CHAOS_LOBBIES, SEKHEMA_LOBBIES
+
 EVEN_SECONDS = 10  # within this much of the best run is level with it
-MET_SECONDS = 30  # how long the time to a boss is said after reaching it
+MET_SECONDS = 30  # how long the time to a boss is said after reaching it, and that it is beaten
+RESULT_SECONDS = 30  # how long a trial's result stands once the player is out of it and its lobby
+NOTE_LENGTH = 60  # what fits the note's two lines; a longer one is left out, never cut
 COMPASS = ("N", "NE", "E", "SE", "S", "SW", "W", "NW", "C")
 
 
 def view(state: dict[str, Any]) -> dict[str, Any]:
     """What the glasses show: at (the compass point to go to), clock (the large time), facts (up to two
     smaller figures), do (the instruction) and note (one line, or None)."""
-    if (state.get("game") or {}).get("offline"):
+    game = state.get("game") or {}
+    if game.get("offline"):
         return _screen("The game is not running")
+    out = _view(state)
+    if game.get("ticking") is False:
+        for time in (out["clock"], *out["facts"]):
+            if time:
+                time["running"] = False
+    return out
+
+
+def _view(state: dict[str, Any]) -> dict[str, Any]:
     trial = state.get("trial") or {}
     maps = state.get("maps") or {}
     if trial.get("phase") == "live":
         return _trial(trial)
-    if trial and state.get("mode") != "items":  # a finished one is still in the state back in town
+    if trial.get("phase") == "plan" or (trial and _result_stands(state, trial)):
         return _trial_outside(trial)
     if maps:
         return _map(maps, _filter_note(state))
@@ -71,24 +85,6 @@ def _count(number: int, word: str) -> str:
 # ---------- the campaign ----------
 
 
-def open_steps(state: dict[str, Any]) -> list[dict[str, Any]]:
-    """The zone's steps still to do, the current one first. Left out: advice to skip something, and the
-    steps that wait on a locked exit (the step through it and the step that opens it), which the
-    route does later. The tablet page marks the same steps (laterSteps in app.js)."""
-    steps = [step for step in state.get("steps") or [] if isinstance(step, dict)]
-    locked = {item.get("zone") for item in (state.get("exits") or {}).get("items") or [] if item.get("locked") and not item.get("found")}
-    later: set[Any] = set()
-    for step in steps:
-        gate = step.get("opensAfter")
-        if gate and step.get("status") != "done" and step.get("zone") in locked:
-            later.add(step.get("index"))
-            if isinstance(gate, dict) and gate.get("step") is not None:
-                later.add(gate["step"])
-    left = [step for step in steps if step.get("status") != "done" and step.get("kind") != "skip" and step.get("index") not in later]
-    # The server's current step can come after one passed by without a sign in the log.
-    return sorted(left, key=lambda step: step.get("status") != "current")
-
-
 def _level(state: dict[str, Any]) -> dict[str, Any] | None:
     """The character's level against the zone's, while the log is sure which character it is."""
     run = state.get("run") or {}
@@ -105,7 +101,7 @@ def _boss(state: dict[str, Any]) -> dict[str, Any] | None:
     one, else the last one reached."""
     bosses = (state.get("run") or {}).get("bosses") or []
     met = sorted((boss for boss in bosses if boss.get("seconds") is not None), key=lambda boss: boss["at"])
-    ahead = [boss for boss in bosses if boss.get("seconds") is None]
+    ahead = [boss for boss in bosses if boss.get("seconds") is None and not boss.get("defeated")]
     if met and (not ahead or _just_met(state)):
         return _fact("Boss", seconds=met[-1]["seconds"], tone="warn" if _slower(met[-1]) else None)
     return _fact("Boss", seconds=ahead[0]["best"], tone="dim") if ahead and ahead[0].get("best") is not None else None
@@ -125,12 +121,14 @@ def _slower(boss: dict[str, Any]) -> bool:
 def _zone(state: dict[str, Any]) -> dict[str, Any]:
     verdict = state.get("verdict") or {}
     kind = verdict.get("kind")
-    step = next(iter(open_steps(state)), {})
-    # The step says where to go. Something to wait or farm for comes before it, and stays in place.
-    if kind in ("drop", "farm-here", "chain", "unknown", "campaign") or not step:
-        do, at = verdict.get("headline") or state.get("objective") or "Push on", None
+    goal = state.get("goal")
+    # The goal says where to go. Experience to farm for comes before it, and stays in place.
+    if goal and kind not in ("farm-here", "campaign"):
+        do, at = goal["text"], goal["at"]
     else:
-        do, at = step["text"], step.get("at")
+        # A new zone has only its id until the loading screen names it.
+        name = state.get("zoneName") if state.get("zoneName") != state.get("area") else None
+        do, at = (None if kind in ("push", "unknown") else verdict.get("headline")) or name or "Push on", None
     run = state.get("run") or {}
     # Every visit of the run together, as the best time counts them.
     splits = (run.get("splits") or {}).get("zones") or []
@@ -142,7 +140,9 @@ def _zone(state: dict[str, Any]) -> dict[str, Any]:
 
 
 def _zone_note(state: dict[str, Any], do: str) -> dict[str, Any] | None:
-    # First, because it is there for half a minute only; what was left behind is there for two.
+    # First, because they are there for half a minute only; what was left behind is there for two.
+    if any(0 <= (state.get("now") or 0) - (boss.get("defeated") or 0) <= MET_SECONDS for boss in (state.get("run") or {}).get("bosses") or []):
+        return _note("Boss defeated", False)
     if boss := _just_met(state):
         if boss.get("best") is None:
             return _note("Boss reached", False)
@@ -154,6 +154,9 @@ def _zone_note(state: dict[str, Any], do: str) -> dict[str, Any] | None:
         return gap
     if note := _left_note(state) or gap:
         return note
+    beside = (state.get("goal") or {}).get("note")
+    if beside and len(beside) <= NOTE_LENGTH:
+        return _note(beside, False)
     verdict = state.get("verdict") or {}
     if verdict.get("kind") == "collect":
         several = verdict.get("several")
@@ -165,12 +168,17 @@ def _zone_note(state: dict[str, Any], do: str) -> dict[str, Any] | None:
     return None
 
 
-def _left_note(state: dict[str, Any]) -> dict[str, Any] | None:
-    left = state.get("leftBehind")
-    if not left or not (left.get("upgrades") or left.get("exits")):
-        return None
-    what = left["upgrades"][0]["upgrade"] if left.get("upgrades") else "an exit"
-    return _note(f"Left behind: {what} in {left['zoneName']}")
+def _left_note(state: dict[str, Any], errand: dict[str, Any] | None = None) -> dict[str, Any] | None:
+    """What the zone just left still had to do. While town has an errand of the route (errand), not an
+    exit left there, and not the reward the errand is about to bring."""
+    left = state.get("leftBehind") or {}
+    bringing = (errand.get("detect") or {}).get("upgrade") if errand else None
+    upgrades = [item for item in left.get("upgrades") or [] if not bringing or item.get("name") != bringing]
+    if upgrades:
+        return _note(f"Left behind: {upgrades[0]['upgrade']} in {left['zoneName']}")
+    if left.get("links"):
+        return _note(f"Not done: {left['links'][0]['do']}")
+    return _note(f"Left behind: an exit in {left['zoneName']}") if left.get("exits") and not errand else None
 
 
 def _town(state: dict[str, Any]) -> dict[str, Any]:
@@ -178,7 +186,8 @@ def _town(state: dict[str, Any]) -> dict[str, Any]:
     run = state.get("run") or {}
     following = (state.get("nextZones") or [None])[0]
     rewards = [item for item in state.get("rewardsToCollect") or [] if item.get("reward")]
-    if verdict.get("kind") in ("chain", "drop", "campaign"):
+    errand = verdict.get("chain") or next((item for item in rewards if item.get("chain")), None)
+    if verdict.get("kind") in ("chain", "campaign"):
         do = verdict["headline"]
     elif rewards:
         do = rewards[0]["reward"] if rewards[0].get("chain") else f"Collect {rewards[0]['reward']}"
@@ -192,7 +201,7 @@ def _town(state: dict[str, Any]) -> dict[str, Any]:
         clock = _clock(run.get("actSeconds"), "this act", running=True)
     points = (run.get("passivePoints") or {}).get("unspent") or 0
     gems = len((((state.get("buildPlan") or {}).get("gems")) or {}).get("new") or [])
-    note = _left_note(state) or _filter_note(state)
+    note = _left_note(state, errand) or _filter_note(state)
     if not note and points > 0:
         note = _note(f"{_count(points, 'passive point')} to spend")
     if not note and gems:
@@ -264,6 +273,13 @@ def _trial(trial: dict[str, Any]) -> dict[str, Any]:
     danger = next((modifier["warning"] for modifier in trial.get("modifiers") or [] if modifier.get("warning")), None)  # the newest is first
     clock = _clock(here.get("seconds"), "usual" if usual else "in this round" if trial.get("round") else "in this room", usual, running=bool(here.get("running")))
     return _screen(do, clock=clock, facts=[where, whole], note=_note(danger) if danger else None)
+
+
+def _result_stands(state: dict[str, Any], trial: dict[str, Any]) -> bool:
+    """Whether a finished trial's result is still worth the screen. Town has its own things to say."""
+    if state.get("mode") == "items":
+        return False
+    return state.get("area") in SEKHEMA_LOBBIES | CHAOS_LOBBIES or (state.get("now") or 0) - trial["ended"] <= RESULT_SECONDS
 
 
 def _trial_outside(trial: dict[str, Any]) -> dict[str, Any]:

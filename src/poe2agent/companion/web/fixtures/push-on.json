@@ -10,6 +10,12 @@
   "areaLevel": 27,
   "zoneSeconds": 140.0,
   "objective": "Kill Zalmarath and take the Flame Ruby.",
+  "goal": {
+   "text": "Go to Deshar",
+   "at": null,
+   "step": null,
+   "note": null
+  },
   "steps": [
    {
     "text": "Note which way the zone opens from the start",
@@ -59,7 +65,7 @@
     "zone": "G2_town",
     "index": 4,
     "id": "4",
-    "status": "current",
+    "status": "todo",
     "auto": false,
     "marked": null,
     "zoneName": "town"

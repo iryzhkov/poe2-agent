@@ -10,6 +10,7 @@
     "act": "Act I",
     "areaLevel": 9,
     "zoneSeconds": 611,
+    "goal": {"text": "Clear the Mausoleum of the Praetor and take the key piece", "at": null, "step": 1, "note": null},
     "objective": "Collect both key pieces, then open the gate.",
     "yourNote": null,
     "tips": ["Each tomb has its own checkpoint just inside the door.", "The gate is where you first came in, so finish with a portal instead of walking back."],

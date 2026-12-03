@@ -37,6 +37,7 @@ from . import glasses
 from . import maps as maps_view
 from . import plan as build_plan_view
 from . import trade as trade_panel
+from .areas import is_town
 from .content import Content
 from .filter_manager import PreviewTokens, manager_routes
 from .filter_reminder import FilterReminder
@@ -44,7 +45,7 @@ from .game_process import GameProcess
 from .trusted_hosts import TrustedHosts
 from .inputwatch import ControllerWatch
 from .journal import Journal
-from .logwatch import LogTailer, is_chat, is_town, line_time, parse_line
+from .logwatch import LogTailer, is_chat, line_time, parse_line
 from .stage import FilterStage
 from .tracker import BOSS_STATUSES, PERSISTED_OBSERVATION, Tracker
 from .trials import for_tracker as trials_for
@@ -80,6 +81,7 @@ class Companion:
         # only the backlog says whether the game kept running while the server was stopped.
         self.content = content or Content()
         self.tracker.content_revision = self.content.revision
+        self.tracker.boss_zones = self.content.boss_zones()
         self.speakers = self.content.known_speakers()
         self.defeats = self.content.defeat_lines()
         offset = self.tracker._meta("log_offset")
@@ -103,7 +105,7 @@ class Companion:
         self.game_process = GameProcess()
         self._saved: tuple[int, float | None] = (self.tailer.offset or 0, self.tracker.last_line)
         self._observed = tuple(getattr(self.tracker, key) for key in PERSISTED_OBSERVATION)
-        self._running = self.tracker.is_running()
+        self._running = self._clocks()
         self._live = True  # False while catch_up reads the backlog
         self._tasks: set[asyncio.Task[Any]] = set()
         # vendor.auto_copy in the settings; POE2AGENT_VENDOR_AUTO_COPY=0 turns it off as before.
@@ -170,10 +172,13 @@ class Companion:
             changed = self.filter_reminder.observe(self.tracker) or changed
         if self.tracker.db.in_transaction:
             self.tracker.commit()
-        running = self.tracker.is_running(now)
-        if running != self._running:  # the game went quiet or came back: the page must know
+        running = self._clocks(now)
+        if running != self._running:  # the game went quiet or came back, or its clocks did: the page must know
             self._running, changed = running, True
         return changed
+
+    def _clocks(self, now: float | None = None) -> tuple[bool, bool]:
+        return self.tracker.is_running(now), self.tracker.ticking(now)
 
     def _apply_line(self, line: str) -> bool:
         changed = False
@@ -328,12 +333,12 @@ class Companion:
 
     def vendor_class(self) -> str | None:
         """The base class whose vendor targets apply: the run's character, else the last one seen."""
-        run = self.tracker.active_run()
+        run = self.tracker.playing_run()
         name = run["class"] if run is not None else self.tracker._meta("char_class")
         return build_plan_view.base_class(name) or name or None
 
     def vendor_level(self) -> int:
-        run = self.tracker.active_run()
+        run = self.tracker.playing_run()
         return (run["level"] if run is not None else self.tracker.last_character_level()) or 1
 
     def campaign_vendor_families(self) -> frozenset[str] | None:
@@ -356,7 +361,7 @@ class Companion:
         or in town; None while mapping."""
         if self.tracker.mapping():
             return None
-        if self.tracker.active_run() is not None or is_town(self.tracker.area or ""):
+        if self.tracker.playing_run() is not None or is_town(self.tracker.area or ""):
             return vendor_targets.search(self.vendor_level(), self.vendor_class(), families=self.campaign_vendor_families())
         return None
 
@@ -368,7 +373,7 @@ class Companion:
             if town_entry and "hideout" in (self.tracker.area or "").casefold():
                 self._track_copy(self._auto_copy_mapping_search())
             return
-        run = self.tracker.active_run()
+        run = self.tracker.playing_run()
         if run is None:
             self._vendor_band = None
             if not town_entry:

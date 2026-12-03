@@ -15,35 +15,29 @@ import time
 from typing import Any
 
 from .content import Content
-from .logwatch import is_campaign, is_town
+from .areas import INTERLUDES, place
 from .tracker import Tracker
 
 UNRECOGNISED_KIND = "other"
-_ACT = re.compile(r"^G(\d+)_")
-_INTERLUDE = re.compile(r"^P\d+_")
 # Characters that make a plain YAML scalar mean something else; such names are written quoted.
 _YAML_SPECIAL = re.compile(r"[:#{}\[\],&*!|>'\"%@`]|^[-?\s]|\s$")
 
 
 def act_guess(area: str) -> int | str | None:
     """The act an area id belongs to, from its prefix: G5_1 is act 5, P2_3 an interlude."""
-    match = _ACT.match(area)
-    if match:
-        return int(match.group(1))
-    if _INTERLUDE.match(area):
-        return "interlude"
-    return None
+    act = place(area).act
+    return "interlude" if act == INTERLUDES else int(act[4:]) if act else None
 
 
 def _content_like(area: str) -> bool:
-    """Whether the zone notes would describe the area: a campaign zone, or a town with an act prefix."""
-    if is_campaign(area):
-        return True
-    return is_town(area) and "hideout" not in area.lower() and bool(_ACT.match(area) or _INTERLUDE.match(area))
+    """Whether the zone notes could describe the area: a campaign zone, an act's town, a league's area,
+    or an id of a kind not seen before."""
+    kind, act = place(area)
+    return kind in ("campaign", "hub", "other") or (kind == "town" and act is not None)
 
 
 def unknown_content(tracker: Tracker, content: Content, since: float | None = None) -> dict[str, list[dict[str, Any]]]:
-    """Campaign zones visited that the zone notes do not describe, and reward lines the log reader
+    """Zones visited that the zone notes do not describe (_content_like), and reward lines the log reader
     did not recognise, oldest first. since (epoch seconds) keeps only what was seen from then on."""
     where, params = (" where entered >= ?", (since,)) if since is not None else ("", ())
     zones = []

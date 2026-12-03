@@ -10,6 +10,12 @@
   "areaLevel": 33,
   "zoneSeconds": 5.0,
   "objective": "Reach the Ziggurat Encampment; grab the Jeweller's Orb chest.",
+  "goal": {
+   "text": "Enter the Ziggurat Encampment",
+   "at": "N",
+   "step": 4,
+   "note": null
+  },
   "steps": [
    {
     "text": "Talk to The Hooded One",
@@ -18,7 +24,7 @@
     "atConfidence": "high",
     "index": 0,
     "id": "0",
-    "status": "current",
+    "status": "todo",
     "auto": false,
     "marked": null
    },
@@ -59,7 +65,7 @@
     "zone": "G3_town",
     "index": 4,
     "id": "4",
-    "status": "todo",
+    "status": "current",
     "auto": false,
     "marked": null,
     "zoneName": "town"
@@ -1149,7 +1155,7 @@
      {
       "at": "G3_14",
       "atName": "Utzaal",
-      "do": "Kill Vaal Goliaths for a Sacrificial Heart",
+      "do": "Kill Vaal Goliaths until a Sacrificial Heart drops",
       "done": false
      },
      {

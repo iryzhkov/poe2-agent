@@ -10,12 +10,18 @@
   "areaLevel": 29,
   "zoneSeconds": 140.0,
   "objective": "Cross to The Spires of Deshar.",
+  "goal": {
+   "text": "Enter The Spires of Deshar",
+   "at": "E",
+   "step": 2,
+   "note": null
+  },
   "steps": [
    {
     "text": "Follow the chain of round buildings and bridges",
     "index": 0,
     "id": "0",
-    "status": "current",
+    "status": "todo",
     "auto": false,
     "marked": null
    },
@@ -35,7 +41,7 @@
     "zone": "G2_9_2",
     "index": 2,
     "id": "2",
-    "status": "todo",
+    "status": "current",
     "auto": false,
     "marked": null,
     "zoneName": "The Spires of Deshar"

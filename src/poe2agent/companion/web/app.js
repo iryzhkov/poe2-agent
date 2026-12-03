@@ -76,11 +76,12 @@ function zoneName(id) {
 
 // Steps as drawn: `view` is done, current, todo or skip, and `n` numbers the steps that are real work.
 // Advice to skip something (kind "skip") is never the current step and gets no number or marker.
-// A step that cannot be done yet (`later`, see laterSteps) stays in the list as a todo step but is
-// never the current one: the current step is the first step in route order that can be done now.
+// The current step is the server's goal (state.goal, views.zone_goal), the same one the glasses say: the
+// next step the game log can confirm. The hints between two of those are in the list but never current.
 function stepsOf(st) {
-  let found = false, shown = 0;
+  let shown = 0;
   const later = laterSteps(st);
+  const goal = st.goal ? st.goal.step : null;
   return (st.steps || []).map((raw, k) => {
     const step = typeof raw === "string" ? { text: raw } : { ...raw };
     const done = step.status === "done";
@@ -88,9 +89,8 @@ function stepsOf(st) {
       step.view = done ? "done" : "skip";
       step.n = null;
     } else {
-      step.later = !done && later.has(k);
-      step.view = done ? "done" : found || step.later ? "todo" : "current";
-      if (!done && !step.later) found = true;
+      step.view = done ? "done" : goal != null && (step.index ?? k) === goal ? "current" : "todo";
+      step.later = step.view === "todo" && later.has(k);
       step.n = ++shown;
     }
     return step;
@@ -98,8 +98,8 @@ function stepsOf(st) {
 }
 
 // The steps that wait on something the route has not given yet, by their place in st.steps: the step
-// through an exit that is still locked ("Enter The Matlan Waterways"), and the step that unlocks it
-// (opensAfter.step: "Return later: use the Large Soul Core on the Stone Altar") while it stays locked.
+// through an exit that is still locked ("... enter The Matlan Waterways"), and the step that unlocks it
+// (opensAfter.step: "Return later: bring the Large Soul Core to the Stone Altar") while it stays locked.
 // The route goes on elsewhere first, so neither is the thing to do now.
 function laterSteps(st) {
   const later = new Set();
@@ -969,7 +969,7 @@ function stepsHtml(st) {
   // A zone the notes do not know says so once, in the line where the tiles would be.
   if (unknownZone(st) && !st.yourNote) return "";
   if (!steps.length && !st.objective) html += `<div class="empty">No route notes for this zone yet.</div>`;
-  // Under the glance strip the list is cut to the current step and a row that opens the rest.
+  // Under the glance strip the list is cut to the current step, what is around it and a row that opens the rest.
   const short = !!st.upgrades && !stepsOpen;
   const others = work.filter((s) => s.view !== "done" && s.view !== "current").length;
   if (steps.length) {
@@ -1010,12 +1010,13 @@ function stepsHtml(st) {
     // The full list starts with a line that stands for the steps done once fit() folds them away.
     if (!short) html += `<li class="donel" hidden></li>`;
     if (short) {
+      // The hints on the way to the current step stand above it, from the last step done before it.
       const k = steps.findIndex((s) => s.view === "current");
-      if (k >= 0) html += row(steps[k], k, false);
-      for (let i = k + 1; k >= 0 && i < steps.length; i++) {
-        if (steps[i].view !== "todo") continue;
-        html += row(steps[i], i, false, true);
-        peeks++;
+      const from = steps.reduce((found, s, i) => (i < k && s.view === "done" ? i + 1 : found), 0);
+      for (let i = from; i < steps.length; i++) {
+        if (i !== k && (steps[i].view !== "todo" || (i < k && steps[i].later))) continue;
+        html += row(steps[i], i, false, i !== k);
+        if (i !== k) peeks++;
       }
     }
     // Steps that follow each other at the same compass point are one visit: they share a bracket and
@@ -1153,10 +1154,10 @@ function twinHtml(st, line = "") {
     const action = level.kind === "push" || later ? "push" : "farm";
     band = `<section class="uband ${tone} a-${action}" data-news="level" title="${esc([say, detail, deficit].filter(Boolean).join(" · "))}">${icon(action)}<div class="ubx"><b>${esc(say)}</b><span>${esc((later ? [detail, deficit] : [deficit, detail]).filter(Boolean).join(" · "))}</span></div>${gauge}</section>`;
   }
-  // A zone the notes do not know, with nothing here to do: one grey line says so, once, and the room
-  // goes to the act's upgrades (fieldHtml).
+  // A zone the notes do not know: one grey line with its level (the header has its name), and the room goes to the act's
+  // upgrades (fieldHtml).
   if (unknownZone(st)) {
-    return `<div class="twin unk${band ? " banded" : ""}${line ? " lined" : ""}">${band}${line}<section class="unkline" data-news="here">${icon("unknown")}<b>Zone guide unavailable</b><span>upgrades and exits unknown${st.areaLevel ? ` · level ${esc(st.areaLevel)}` : ""}</span></section></div>`;
+    return `<div class="twin unk${band ? " banded" : ""}${line ? " lined" : ""}">${band}${line}<section class="unkline" data-news="here">${icon("unknown")}<b>${esc(levelWords(st))}</b></section></div>`;
   }
   // A zone with no exits recorded gives the upgrade tile the whole width and says so in one line.
   const noExits = !st.noNotes && !(st.exits && st.exits.items && st.exits.items.length);
@@ -1165,10 +1166,17 @@ function twinHtml(st, line = "") {
   return `<div class="twin${band ? " banded" : ""}${noExits ? " noexit" : ""}${noUp ? " noup" : ""}${line ? " lined" : ""}">${band}${line}${zoneTileHtml(st)}${exitTileHtml(st)}</div>`;
 }
 
+// The zone's level against the character's ("Level 46 · you 44").
+function levelWords(st) {
+  const run = st.run || {};
+  const sure = run.level && !(run.identity && run.identity.status === "uncertain");
+  return [st.areaLevel ? `Level ${st.areaLevel}` : "", sure ? `you ${run.level}` : ""].filter(Boolean).join(" · ");
+}
+
 // A zone without notes and with nothing known to do in it: no upgrade here, no item to drop, no trip.
 function unknownZone(st) {
   const here = ((st.upgrades && st.upgrades.items) || []).some((item) => item.here);
-  return !!st.noNotes && !here && !(st.drop && !st.drop.optional) && !st.chainLink && !(st.campaign && st.campaign.show)
+  return !!st.noNotes && !here && !st.drop && !st.chainLink && !(st.campaign && st.campaign.show)
     && !(st.steps || []).length && !st.objective;
 }
 
@@ -1213,7 +1221,7 @@ function zoneTileHtml(st) {
   // past. A tap marks it found.
   // It uses the upgrade card's template: what it is for as the reward line ("+1 charm slot"), the
   // route's own step as the action in sentence case ("Kill snakes until the Kabala Clan Relic drops").
-  const drop = st.drop && !st.drop.optional ? st.drop : null;
+  const drop = st.drop || null;
   if (drop) {
     const at = (st.steps || []).findIndex((step) => step && step.drop && step.status !== "done");
     const step = at >= 0 ? stepsOf(st)[at] : null;
@@ -1221,7 +1229,7 @@ function zoneTileHtml(st) {
     const say = step && step.text ? sequenceWords(st, step) : `Kill until the ${drop.item} drops`;
     const seq = !!step && say !== String(step.text);
     const why = [reward.place ? `${drop.item} for ${reward.place}` : drop.item, say.toLowerCase().includes(String(drop.from || "").split(" ")[0].toLowerCase()) ? "" : drop.from].filter(Boolean).join(" · ");
-    return `<section class="tile tzone todo doing drop${seq ? " seq" : ""}" data-news="here"${at >= 0 ? ` data-step="${at}"` : ""} title="${esc(drop.long)}">${icon("drop")}<div class="tbx"><strong class="rwd">${esc(reward.line || "Item to find")}</strong><b class="say">${esc(say)}</b><span>${esc(why)}<em class="hint"> · tap when found</em></span></div></section>`;
+    return `<section class="tile tzone todo doing drop${seq ? " seq" : ""}" data-news="here"${at >= 0 ? ` data-step="${at}"` : ""} title="${esc(drop.words)}">${icon("drop")}<div class="tbx"><strong class="rwd">${esc(reward.line || "Item to find")}</strong><b class="say">${esc(say)}</b><span>${esc(why)}<em class="hint"> · tap when found</em></span></div></section>`;
   }
   // A round trip with a link due here, or a return to make right after one.
   const link = st.chainLink;
@@ -1243,7 +1251,7 @@ function zoneTileHtml(st) {
     return `<section class="tile tzone clear campaign" data-news="here">${icon("onlevel")}<div class="tbx"><strong>${esc(camp.acts)}</strong><b class="say">Known campaign done</b><span>${esc(camp.later)}</span></div></section>`;
   }
   if (st.noNotes && !ups.length) {
-    return `<section class="tile tzone none unknown" data-news="here">${icon("unknown")}<div class="tbx"><b class="say">No notes</b><span>for this zone yet${st.areaLevel ? ` · level ${st.areaLevel}` : ""}</span></div></section>`;
+    return `<section class="tile tzone none unknown" data-news="here">${icon("unknown")}<div class="tbx"><b class="say">${esc(levelWords(st))}</b></div></section>`;
   }
   // Several upgrades in this zone (the Halls of the Dead's three totem tests and Yama): how many are
   // left as the figure, and a row of their glyphs, one per upgrade, each tapped on its own.
@@ -1301,7 +1309,7 @@ function zoneTileHtml(st) {
 // True when the zone tile is the one grey "No upgrade here" line (zoneTileHtml's last case).
 function noUpgradeLine(st) {
   const ups = ((st.upgrades && st.upgrades.items) || []).filter((item) => item.here);
-  if (ups.length || (st.drop && !st.drop.optional) || st.chainLink || st.noNotes) return false;
+  if (ups.length || st.drop || st.chainLink || st.noNotes) return false;
   return !(st.campaign && st.campaign.show);
 }
 
@@ -1317,11 +1325,11 @@ function dropReward(st, drop, step) {
 
 // ---------- the one thing to do now ----------
 // Every campaign state shows exactly one primary instruction, chosen by one rule in route order:
-//   1. The current step is the first step of the zone's route that is not done and can be done now
-//      (stepsOf; a step waiting on a locked exit comes later, see laterSteps).
+//   1. The current step is the server's goal: the next step the game log can confirm (stepsOf).
 //   2. The amber zone card says it. When the card's upgrade, drop or errand is earned at a later step,
-//      the card says the sequence under its reward line ("Cross the empty first section, then check
-//      building bases for the Fallen Dekhara"), so the card and the highlighted step never disagree.
+//      the card says the sequence under its reward line ("Kill Captain Hartlin and loot the Verisium,
+//      then return to Freya, use the totem, kill Omniphobia"), so the card and the highlighted step
+//      never disagree.
 //   3. With nothing to collect in the zone the exit card is the primary and takes the width.
 // Everything else is secondary, drawn smaller or quieter: the banner about a zone left behind is one
 // line, the level band a slim strip with its subtext near-white, boss prep and the trial a compact
@@ -1338,14 +1346,14 @@ function currentStep(st) {
 function sequenceWords(st, step) {
   const now = currentStep(st);
   const text = String((step && step.text) || "");
-  if (!now || !text || now.text === text) return text;
+  if (!now || !text || now.text === text || now.index > step.index) return text;
   return `${now.text}, then ${text.charAt(0).toLowerCase()}${text.slice(1)}`;
 }
 
 // The single upgrade the zone card leads with (zoneTileHtml), or null when the card is something else:
 // an item to drop, a round trip, several upgrades at once or nothing open.
 function cardUpgrade(st) {
-  if ((st.drop && !st.drop.optional) || st.chainLink) return null;
+  if (st.drop || st.chainLink) return null;
   const ups = ((st.upgrades && st.upgrades.items) || []).filter((item) => item.here);
   const open = ups.filter((item) => item.status !== "done");
   return open.length && ups.length === 1 ? open[0] : null;
@@ -1356,7 +1364,7 @@ function cardUpgrade(st) {
 // at is the step's place in stepsOf(st); null when the card names no step.
 function heroStep(st) {
   const steps = stepsOf(st);
-  const drop = st.drop && !st.drop.optional ? st.drop : null;
+  const drop = st.drop || null;
   if (drop) {
     const at = steps.findIndex((step) => step.drop && step.view !== "done");
     return at >= 0 ? { at, words: dropReward(st, drop, steps[at]).line } : null;
@@ -1406,12 +1414,12 @@ function lockedLine(st, item) {
 }
 
 // Something in this zone still to do before leaving it: levelling advice to farm here, a permanent
-// upgrade here not yet done, or an item to collect (a quest drop that is not optional).
+// upgrade here not yet done, or an item to collect.
 function zoneOutstanding(st) {
   const level = st.verdict && st.verdict.band ? st.verdict.level : null;
   const farm = !!(level && level.kind === "farm-here");
   const upgrade = ((st.upgrades && st.upgrades.items) || []).some((item) => item.here && item.status !== "done");
-  return farm || upgrade || !!(st.drop && !st.drop.optional);
+  return farm || upgrade || !!st.drop;
 }
 
 // Side exits the notes say to skip (Mud Burrow off Clearfell) are not counted, but the tile still
@@ -1436,7 +1444,7 @@ function sideExitsHtml(st) {
 function exitTileHtml(st) {
   const exits = st.exits;
   if (st.noNotes) {
-    return `<section class="tile texit none" data-news="exits"><div class="tbx"><b class="say">Exits unknown</b><span>no notes for this zone yet</span></div></section>`;
+    return `<section class="tile texit none" data-news="exits"><div class="tbx"><b class="say">Exits unknown</b></div></section>`;
   }
   if (!exits || !exits.items || !exits.items.length) {
     return `<section class="tile texit none line" data-news="exits"><div class="tbx"><b class="say">No exits</b><span>none recorded for this zone</span></div></section>`;
@@ -2523,10 +2531,8 @@ function fit() {
     // Still too tall at the last level: nothing scrolls, so the list is cut from the end instead and
     // a line says how many steps are left out. They come back into view as the steps before them are done.
     if (more && !fits()) {
-      // The steps after the current one, in list order; some sit inside a group of their own.
-      const all = [...left.querySelectorAll(".step")];
-      const from = all.findIndex((el) => el.classList.contains("current"));
-      const rows = from < 0 ? [] : all.slice(from + 1).filter((el) => !el.classList.contains("go"));
+      // The steps still to do but the current one, in list order; some sit inside a group of their own.
+      const rows = [...left.querySelectorAll(".step:not(.current):not(.done)")];
       if (!stepx) more.hidden = false;
       let hidden = 0;
       while (rows.length && !fits()) {
@@ -2599,7 +2605,8 @@ function gameQuiet() {
 function tick() {
   if (!state) return;
   if (currentView() === "desk") tickDesk();
-  const drift = gameQuiet() ? 0 : (Date.now() - receivedAt) / 1000;
+  const waits = gameQuiet() || (state.game && state.game.ticking === false);
+  const drift = waits ? 0 : (Date.now() - receivedAt) / 1000;
   paceTick(drift);
   // The page dims again a minute after a tap woke it, and the edge flash ends on its own.
   $("scr").classList.toggle("dim", dimmed());
@@ -2608,7 +2615,7 @@ function tick() {
   const zone = state.zoneSeconds != null ? state.zoneSeconds + drift : null;
   const act = run && run.actSeconds != null ? run.actSeconds + drift : null;
   const total = run && run.seconds != null ? run.seconds + drift : null;
-  // AFK time counts in every timer; while AFK its share grows with them.
+  // Time a controller was left alone counts in every timer; meanwhile its share grows with them.
   const away = state.afk ? drift : 0;
   const afkText = (seconds) => (seconds != null && seconds + away >= 1 ? `AFK ${clock(seconds + away)}` : "");
   const delta = liveDelta(state, drift);
@@ -3126,7 +3133,7 @@ function prefsHtml() {
 function notesHint() {
   const hint = state && state.contentVersion;
   if (!hint || !hint.notesPatch) return "";
-  return `<p class="fine">Notes are for ${esc(hint.notesPatch)}${hint.newer && hint.dataPatch ? ` · game data is ${esc(hint.dataPatch)}; zones and rewards the notes lack show as "no notes"` : ""}.</p>`;
+  return `<p class="fine">Notes are for ${esc(hint.notesPatch)}${hint.newer && hint.dataPatch ? ` · game data is ${esc(hint.dataPatch)}; zones the notes lack show their name and level only` : ""}.</p>`;
 }
 
 // Town, hideouts, AFK and a quiet log dim the page to its timers; a tap wakes it for a minute.

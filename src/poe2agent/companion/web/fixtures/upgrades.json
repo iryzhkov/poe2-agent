@@ -10,12 +10,18 @@
   "areaLevel": 28,
   "zoneSeconds": 140.0,
   "objective": "Find the Fallen Dekhara letter and cross to the Path of Mourning.",
+  "goal": {
+   "text": "Exit on the far edge of the building section",
+   "at": "N",
+   "step": 4,
+   "note": null
+  },
   "steps": [
    {
     "text": "Cross the empty first section",
     "index": 0,
     "id": "0",
-    "status": "current",
+    "status": "todo",
     "auto": false,
     "marked": null
    },
@@ -61,7 +67,7 @@
     "zone": "G2_9_1",
     "index": 4,
     "id": "4",
-    "status": "todo",
+    "status": "current",
     "auto": false,
     "marked": null,
     "zoneName": "Path of Mourning"

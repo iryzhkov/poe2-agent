@@ -10,12 +10,18 @@
   "areaLevel": 47,
   "zoneSeconds": 25.0,
   "objective": "Reach the Singing Caverns.",
+  "goal": {
+   "text": "Find the Singing Caverns entrance",
+   "at": null,
+   "step": 3,
+   "note": null
+  },
   "steps": [
    {
     "text": "Sail from Kingsmarch (talk to Makoru on the ship)",
     "index": 0,
     "id": "0",
-    "status": "current",
+    "status": "todo",
     "auto": false,
     "marked": null
    },
@@ -44,7 +50,7 @@
     "zone": "G4_3_2",
     "index": 3,
     "id": "3",
-    "status": "todo",
+    "status": "current",
     "auto": false,
     "marked": null,
     "zoneName": "Singing Caverns"

@@ -33,8 +33,9 @@ import time
 from typing import Any
 
 from .content import Content
-from .logwatch import Event, is_campaign, is_town
-from .tracker import Tracker, act_of
+from .areas import act_of, is_campaign, is_town
+from .logwatch import Event
+from .tracker import Tracker
 from .views import act_seconds, boss_progress, choose_baseline, live_state, passive_points
 
 PRIORITIES = ("low", "normal", "high")
@@ -63,7 +64,6 @@ def signed(seconds: float) -> str:
 def compact_snapshot(state: dict[str, Any]) -> dict[str, Any]:
     """The few live facts an event carries: where, how far, and what is next."""
     run = state.get("run") or {}
-    current = next((step for step in state.get("steps") or [] if step.get("status") == "current"), None)
     following = (state.get("nextZones") or [None])[0]
     delta = (run.get("versusBest") or {}).get("entryDelta")
     out = {
@@ -79,7 +79,7 @@ def compact_snapshot(state: dict[str, Any]) -> dict[str, Any]:
         "baselineRun": run.get("baselineRun"),
         "deltaAtEntry": round(delta) if delta is not None else None,
         "unspentPassives": (run.get("passivePoints") or {}).get("unspent"),
-        "nextStep": current.get("text") if current else None,
+        "nextStep": (state.get("goal") or {}).get("text"),
         "nextZone": following.get("name") if following else None,
     }
     return {key: value for key, value in out.items() if value is not None}
@@ -149,7 +149,7 @@ class Journal:
             return
         if event is not None or changed:
             self._runs(when)
-        run = self.tracker.active_run() if event is not None else None
+        run = self.tracker.playing_run() if event is not None else None
         if event is not None and run is not None:
             if event.kind == "zone" and (is_campaign(event.data["area"]) or is_town(event.data["area"])):
                 self._zone(run, event, before, when)
@@ -334,8 +334,8 @@ class Journal:
             self.append("boss_skipped", when, "high", [hint], snapshot, boss=boss["name"], bossZone=zone)
 
     def _act_finished(self, run: Any, act: str, when: float, snapshot: dict[str, Any]) -> None:
-        seconds = act_seconds(self.tracker, run["id"], act)
-        baseline = choose_baseline(self.tracker, run["id"], act)
+        seconds = act_seconds(self.tracker, self.content, run["id"], act)
+        baseline = choose_baseline(self.tracker, self.content, run["id"], act)
         hints = []
         if seconds is not None:
             line = f"{act} took {clock(seconds)}"
