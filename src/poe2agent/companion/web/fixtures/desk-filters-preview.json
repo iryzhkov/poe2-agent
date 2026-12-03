@@ -61,22 +61,70 @@
       "signal": {
         "levels": {
           "hidden": {
-            "label": "Hidden"
+            "label": "Hidden",
+            "font": 0
           },
           "quiet": {
-            "label": "Barely shown"
+            "label": "Barely shown",
+            "font": 26
           },
           "on_the_way": {
-            "label": "Pick up if on the way"
+            "label": "Pick up if on the way",
+            "font": 32,
+            "signal": {
+              "sound": 4,
+              "volume": 160,
+              "size": 2
+            }
+          },
+          "notable": {
+            "label": "Worth a look",
+            "font": 35,
+            "fill": 0.25,
+            "signal": {
+              "sound": 4,
+              "volume": 180,
+              "size": 2
+            }
           },
           "detour": {
-            "label": "Go out of the way"
+            "label": "Go out of the way",
+            "font": 38,
+            "fill": 0.5,
+            "signal": {
+              "sound": 3,
+              "volume": 200,
+              "size": 1
+            }
+          },
+          "valuable": {
+            "label": "Valuable: go out of the way",
+            "font": 42,
+            "fill": 1,
+            "signal": {
+              "sound": 2,
+              "volume": 220,
+              "size": 1
+            }
           },
           "wanted": {
-            "label": "Go out of the way for a wanted item"
+            "label": "Go out of the way for a wanted item",
+            "font": 45,
+            "fill": 1,
+            "signal": {
+              "sound": 5,
+              "volume": 240,
+              "size": 0
+            }
           },
           "top": {
-            "label": "Top"
+            "label": "Top",
+            "font": 45,
+            "signal": {
+              "sound": 6,
+              "volume": 300,
+              "size": 0
+            }
           }
         }
       },

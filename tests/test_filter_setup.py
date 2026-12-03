@@ -270,7 +270,7 @@ def test_quick_campaign_armour_windows_and_salvage(store, ladder):
             if action == "show":
                 assert result["style"]["SetBorderColor"] == "105 135 100 255"
         matching = FilterItem("Wands", "Quality Wand", rarity="Rare", area_level=15, quality=15)
-        assert evaluate(compiled, matching)["style"]["SetFontSize"] == "42"
+        assert evaluate(compiled, matching)["style"]["SetFontSize"] == str(loot_policy_styles.LEVELS["detour"]["font"])
 
 
 @pytest.mark.parametrize("show", [False, True])
@@ -292,10 +292,10 @@ def test_campaign_gold_rares_use_quiet_fallback_without_overriding_build(store, 
     for item in (FilterItem("Wands", "Wand", rarity="Rare", area_level=15),
                  FilterItem("Boots", "Hybrid", rarity="Rare", area_level=15, base_armour=5, base_energy_shield=5),
                  FilterItem("Rings", "Iron Ring", rarity="Rare", area_level=15)):
-        assert evaluate(compiled, item)["style"]["SetFontSize"] == "42"
+        assert evaluate(compiled, item)["style"]["SetFontSize"] == str(loot_policy_styles.LEVELS["detour"]["font"])
 
 
-def test_generated_gear_blocks_keep_rarity_text_colours(store, ladder, game):
+def test_generated_gear_blocks_keep_the_rarity_colour(store, ladder, game):
     plan = new_plan("Gear colours", "storm-caster")
     plan["policy"]["wanted"] = [{"class": "Wands"}]
     compiler = PlanCompiler(store, ladder)
@@ -319,8 +319,12 @@ def test_generated_gear_blocks_keep_rarity_text_colours(store, ladder, game):
         rarity = block.get("Rarity")
         assert rarity is not None and rarity.op in (None, "=", "==") and len(rarity.values) == 1, name
         rank, = rarity.values
-        colour = block.get("SetTextColor")
-        assert colour is not None and " ".join(colour.values) == loot_policy_styles.RARITY_COLOURS[rank], name
+        # As text, or as the background once the level fills the label. Top drops all look the same.
+        text, behind = (block.get(key) for key in ("SetTextColor", "SetBackgroundColor"))
+        filled = [loot_policy_styles.filter_style("wanted_gear", level, rank)["SetBackgroundColor"]
+                  for level in ("notable", "detour", "valuable", "top")]
+        assert (text is not None and " ".join(text.values) == loot_policy_styles.RARITY_COLOURS[rank]
+                or behind is not None and " ".join(behind.values) in filled), name
         found.add(rank)
     assert found == set(loot_policy_styles.RARITY_COLOURS)
 
@@ -352,7 +356,7 @@ def test_campaign_essentials_and_riverbank_with_optional_choices_off(store, ladd
             gem = evaluate(compiled, FilterItem(cls, "Uncut Gem", area_level=area))
             assert gem["visibility"] == "Show"
             assert gem["style"].keys() >= {"SetFontSize", "PlayEffect", "PlayAlertSound", "MinimapIcon"}
-            assert gem["style"]["SetFontSize"] == "44"
+            assert gem["style"]["SetFontSize"] == str(loot_policy_styles.LEVELS["wanted"]["font"])
     assert evaluate(compiled, FilterItem("Bows", "Unique Bow", rarity="Unique", area_level=50))["shown"]
     for rarity in ("Normal", "Magic", "Rare"):
         item = FilterItem("Bows", "Socketed Bow", rarity=rarity, sockets=1, area_level=1)
@@ -380,10 +384,9 @@ def test_default_mapping_rules_match_main_golden():
     mapping = loot_policy.effective_policy({"overrides": {"mapping": {}}}, shared)["mapping"]
     rules = loot_policy.mapping_rules(mapping)
     rendered = Filter(blocks=[block for _, block in loot_policy.decision_blocks(rules)]).render()
-    # Rendered with the NeverSink-like colour language from the same shipped policy, with route
-    # signals only on wanted and top drops. The rules themselves are unchanged from main at
-    # bbf1ec2; only their styles differ.
-    assert sha256(rendered.encode()).hexdigest() == "37e955b8d3c3d22ba583eeefe0f5d174a6637d4c766b701709080a3f74586b83"
+    # Rendered from the same shipped policy with the shared value steps of loot_types.yaml. The rules
+    # themselves are unchanged from main at bbf1ec2; only their styles differ.
+    assert sha256(rendered.encode()).hexdigest() == "62949046427320dbb5494487cc2f0df760496480a661a6b41af3464a8331ebb4"
 
 
 def test_untouched_mapping_setup_keeps_compiled_filter_bytes(desk):
@@ -481,7 +484,7 @@ def test_mapping_spell_highlight_preserves_rarity_and_uses_guaranteed_roll(monke
     for rule in rules:
         assert rule["from"] == 65 and rule["to"] is None
         assert rule["match"]["HasExplicitMod"]["values"] == [1, "of the Magus"]
-        assert rule["style"]["SetTextColor"] == loot_policy_styles.RARITY_COLOURS[rule["match"]["Rarity"]]
+        assert rule["style"]["SetBackgroundColor"] == loot_policy_styles.RARITY_COLOURS[rule["match"]["Rarity"]]
 
 
 def test_mapping_spell_minimum_in_vendor_search():

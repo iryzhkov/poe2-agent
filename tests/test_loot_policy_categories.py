@@ -12,6 +12,7 @@ from poe2agent.loot_policy_schema import validate_document
 from test_filters import ladder  # noqa: F401
 
 MAPS = loot_policy.MAPS_AREA_LEVEL
+T1 = loot_policy.WAYSTONE_TIER_OFFSET + 1
 T16 = loot_policy.WAYSTONE_TIER_OFFSET + 16
 
 
@@ -66,6 +67,73 @@ def shared(**changes) -> dict:
 
 def tier(decision) -> str | None:
     return None if decision is None else decision["tier"]
+
+
+def test_the_campaign_never_hides_what_it_does_not_know(game):
+    for area in (2, 25, 60):
+        for rarity in ("Normal", "Magic", "Rare"):
+            # A class of a new patch, and drops of a campaign's end, are the base filter's to decide.
+            for item_class in ("Some New Class", "Waystones", "Tablet", "Pinnacle Keys"):
+                assert decide(shared(), game, FilterItem(item_class, "New Item", rarity=rarity, area_level=area)) is None
+        assert tier(decide(shared(), game, FilterItem("Trial Coins", "Djinn Barya", area_level=area))) == "wanted"
+        assert tier(decide(shared(), game, FilterItem("Inscribed Ultimatum", "Inscribed Ultimatum", area_level=area))) == "wanted"
+    assert tier(decide(shared(), game, FilterItem("Bows", "New Bow", area_level=25))) == "hidden"
+
+
+def test_first_acts_show_any_jewellery(game):
+    act_3 = LEVEL("act:3")
+    for item_class, later in (("Rings", "quiet"), ("Amulets", "quiet"), ("Belts", "hidden")):
+        drop = FilterItem(item_class, "Plain", area_level=act_3 - 1)
+        assert tier(decide(shared(), game, drop)) == "on_the_way"
+        drop.area_level = act_3
+        assert tier(decide(shared(), game, drop)) == later
+
+
+def test_first_maps_of_a_league_keep_the_campaign_gear(game):
+    last = loot_policy.WAYSTONE_TIER_OFFSET + loot_policy.EARLY_GEAR_MAX_TIER
+
+    def gear(area, early=True, item_class="Wands", rarity="Rare", **fields):
+        return tier(decide(shared(early_league=early), game, FilterItem(item_class, "Gear", rarity=rarity, area_level=area, **fields)))
+
+    assert gear(T1) == gear(last) == "on_the_way" and gear(last + 1) == "hidden"
+    assert gear(T1, early=False) == gear(T1, rarity="Magic") == gear(T1, item_class="Bows") == "hidden"
+    assert gear(T1, item_class="Rings") == "on_the_way"
+    # The storm caster ends the campaign in energy shield, alone or with evasion.
+    assert gear(T1, item_class="Boots", base_energy_shield=10) == "on_the_way"
+    assert gear(T1, item_class="Boots", base_armour=10) == "hidden"
+
+
+def test_uncut_gems_in_maps_are_valued_by_their_own_level(game):
+    def gem(level, item_class="Uncut Skill Gems"):
+        return tier(decide(shared(), game, FilterItem(item_class, "Uncut Gem", area_level=T16, item_level=T16, gem_level=level)))
+
+    assert [gem(level) for level in (18, 19, 20)] == ["on_the_way", "valuable", "top"]
+
+
+def test_every_charm_shows_and_flasks_show_the_best_only(tmp_path):
+    repoe = tmp_path / "charms"
+    repoe.mkdir()
+    bases = {name: {"name": name, "item_class": item_class, "drop_level": level, "release_state": "released",
+                    "inventory_width": 1, "inventory_height": 1}
+             for name, item_class, level in (("Ruby Charm", "UtilityFlask", 5), ("Topaz Charm", "UtilityFlask", 5),
+                                             ("Stone Charm", "UtilityFlask", 8), ("Old Life Flask", "LifeFlask", 1),
+                                             ("New Life Flask", "LifeFlask", 10))}
+    (repoe / "base_items.json").write_text(json.dumps(bases))
+    (repoe / "item_classes.json").write_text(json.dumps({"UtilityFlask": {"name": "Charms"}, "LifeFlask": {"name": "Life Flasks"}}))
+    game = GameItems(repoe)
+
+    def drop(name, item_class):
+        return tier(decide(shared(), game, FilterItem(item_class, name, rarity="Magic", area_level=40)))
+
+    assert {drop(name, "Charms") for name in ("Ruby Charm", "Topaz Charm", "Stone Charm")} == {"on_the_way"}
+    assert (drop("Old Life Flask", "Life Flasks"), drop("New Life Flask", "Life Flasks")) == ("hidden", "on_the_way")
+
+
+def test_unique_jewels_and_relics_take_neversinks_tiers(game):
+    for item_class, name in (("Jewels", "Emerald"), ("Relics", "Urn Relic"), ("Tablet", "Breach Tablet")):
+        assert decide(shared(), game, FilterItem(item_class, name, rarity="Unique", area_level=T16)) is None
+    chosen = shared(relics={"levels": {"Unique": "top"}})
+    assert tier(decide(chosen, game, FilterItem("Relics", "Urn Relic", rarity="Unique", area_level=T16))) == "top"
 
 
 def test_small_gold_can_be_hidden_in_maps(game):

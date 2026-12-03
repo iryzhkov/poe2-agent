@@ -1,14 +1,8 @@
 """Representative drops derived from the compiled filter's actual conditions."""
 
 from .filter_store import base_fields
-from .filters import FilterItem, RARITIES, block_matches
+from .filters import FilterItem, NUMERIC_CONDITIONS, RARITIES, block_matches
 
-NUMBERS = {
-    "ItemLevel": "item_level", "AreaLevel": "area_level", "DropLevel": "drop_level",
-    "Quality": "quality", "Sockets": "sockets", "StackSize": "stack_size",
-    "WaystoneTier": "waystone_tier", "UnidentifiedItemTier": "unidentified_tier",
-    "BaseArmour": "base_armour", "BaseEvasion": "base_evasion", "BaseEnergyShield": "base_energy_shield",
-}
 FLAGS = {"Identified": "identified", "Corrupted": "corrupted", "Mirrored": "mirrored"}
 
 
@@ -41,12 +35,12 @@ def generated_samples(compiled, game):
             item.waystone_tier = 1 if item.item_class == "Waystones" else 0
         for line in block.conditions:
             key, values, op = line.keyword, line.values, line.op
-            if key in NUMBERS and values:
+            if key in NUMERIC_CONDITIONS and values:
                 value = int(values[0])
                 amount = value + (1 if op == ">" else -1 if op == "<" else 0)
                 if key == "AreaLevel" and op in (">", ">="):
                     amount = max(item.area_level, amount)
-                setattr(item, NUMBERS[key], amount)
+                setattr(item, NUMERIC_CONDITIONS[key], amount)
             elif key in FLAGS:
                 setattr(item, FLAGS[key], str(values[0]).lower() == "true")
             elif key == "Rarity":

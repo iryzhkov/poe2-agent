@@ -7,21 +7,23 @@ currency tiers S to E.
 - top (S): red text and border on a white background, the largest font, a red beam, a large red
   star on the minimap and the loudest sound. It is the same for every type, so it always stands
   out from everything else.
-- wanted (A): white text and border on the type's strong background, an alert sound, a beam and
+- wanted (A): black text on the type's full colour with a white border, an alert sound, a beam and
   a large minimap icon in the type's colour.
-- valuable (B): black text and border on the type's strong background.
-- detour (C): black text and border on a lighter shade of that background.
-- notable (D): black text on a pale shade, with the type's border.
+- valuable (B): black text and border on the type's full colour.
+- detour (C): white text on half of that colour, with the type's border.
+- notable (D): the type's text and border on a quarter of that colour.
 - on_the_way (E): the type's text colour and border, without a background.
 - quiet: the type's text colour only, in a small font and without a drop sound.
 
-The colours tell the type and the worth of a drop at a glance. The route signals (an alert
+Every step up is larger and brighter against the dark ground, for every type alike, so the worth
+reads before the colour does and without it. The route signals (an alert
 sound, a beam and a minimap icon) always come together and only for top and wanted drops and
 quest items, so a sound or an icon always means a drop worth changing the route for. Every
 other shown drop keeps only the game's own drop sound.
 
-Gear categories, and items with a rarity, keep the rarity colour as text, so a Rare stays yellow,
-and show their category through the border and a dark background instead.
+Gear categories, and items with a rarity, take the same steps in the rarity's colour, so a Rare
+stays yellow, and show their category through the border instead. Wanted gear has a white border
+like every wanted drop; its beam and icon tell the category.
 
 The game refuses a whole filter when one line is invalid, so only colours, effect names, icon
 shapes, sound numbers and font sizes documented for Path of Exile 2 are used here; see
@@ -75,15 +77,9 @@ def has_signals(level: str, signals_from: str = DEFAULT_SIGNALS_FROM) -> bool:
             and LEVEL_NAMES.index(level) >= LEVEL_NAMES.index(signals_from))
 
 
-def _dark(colour: str) -> str:
-    red, green, blue, *_ = (int(part) for part in colour.split())
-    return f"{red * 3 // 10} {green * 3 // 10} {blue * 3 // 10} 255"
-
-
-def _shade(colour: str, towards_white: float) -> str:
-    """The colour moved part of the way to white, for the lower value levels."""
-    channels = [int(part) for part in colour.split()[:3]]
-    return " ".join(str(round(value + (255 - value) * towards_white)) for value in channels) + " 255"
+def _part_of(colour: str, part: float) -> str:
+    """The colour darkened to a part of itself."""
+    return " ".join(str(round(int(value) * part)) for value in colour.split()[:3]) + " 255"
 
 
 def filter_style(category: str, level: str, rarity: str = "Normal",
@@ -96,25 +92,19 @@ def filter_style(category: str, level: str, rarity: str = "Normal",
         # NeverSink Campaign leaves the border and background at their game defaults.
         return {"SetFontSize": "42", "SetTextColor": palette["text"], "PlayAlertSound": "3 300",
                 "PlayEffect": "Green", "MinimapIcon": "0 Green Pentagon"}
-    gear = palette.get("gear", False)
-    # Plain types are coloured through the background. An item with a rarity keeps its rarity
-    # colour as text, on a background dark enough to read it.
-    plain = not gear and rarity == "Normal"
     if level == "top":
-        if plain:
-            return dict(TOP_STYLE)
-        return {**TOP_STYLE, "SetTextColor": RARITY_COLOURS[rarity], "SetBackgroundColor": TOP_DARK}
+        return dict(TOP_STYLE)
+    # The label has the type's colour, or the rarity's for an item with one; its type is then in
+    # the border. The levels are the same steps for both.
+    gear = palette.get("gear", False)
+    plain = not gear and rarity == "Normal"
     text = palette["text"] if plain else RARITY_COLOURS[rarity]
     border = palette["border"] if gear else palette["text"]
     style = {"SetFontSize": str(tier["font"]), "SetTextColor": text}
-    if "shade" in tier:
-        if plain:
-            style["SetTextColor"] = palette.get("wanted_text", WHITE) if level == "wanted" else BLACK
-            style["SetBorderColor"] = {"wanted": WHITE, "notable": border}.get(level, BLACK)
-            style["SetBackgroundColor"] = _shade(palette["background"], tier["shade"])
-        else:
-            style["SetBorderColor"] = WHITE if level == "wanted" else border
-            style["SetBackgroundColor"] = palette["background"] if gear else _dark(palette["background"])
+    if "fill" in tier:
+        style["SetTextColor"] = {"notable": text, "detour": WHITE}.get(level, BLACK)
+        style["SetBorderColor"] = WHITE if level == "wanted" else BLACK if plain and level == "valuable" else border
+        style["SetBackgroundColor"] = _part_of(palette["background"] if plain else text, tier["fill"])
     elif level == "on_the_way":
         style["SetBorderColor"] = border
     # Only levels from signals_from up sound an alert, with a beam and a minimap icon. Other shown
@@ -256,9 +246,9 @@ def _number(low: int, high: int, *kinds: type) -> Callable[[Any], str]:
 
 
 # The fields of each part of the file, with a check that returns why a value is refused.
-LEVEL_FIELDS = {"label": _text, "font": _number(1, 45), "shade": _number(0, 1, float)}
+LEVEL_FIELDS = {"label": _text, "font": _number(1, 45), "fill": _number(0, 1, float)}
 SIGNAL_FIELDS = {"sound": _number(1, 16), "volume": _number(0, MAX_VOLUME), "size": _number(0, 2)}
-TYPE_FIELDS = {"label": _text, "text": _colour, "background": _colour, "border": _colour, "wanted_text": _colour,
+TYPE_FIELDS = {"label": _text, "text": _colour, "background": _colour, "border": _colour,
                "colour": _one_of(EFFECT_COLOURS), "shape": _one_of(ICON_SHAPES), "gear": _flag}
 CONDITION_FIELDS = dict.fromkeys(CLASS_CONDITIONS + NAME_CONDITIONS, _names)
 
@@ -279,7 +269,7 @@ def validate_loot_types(data: Any) -> list[str]:
     """Problems in a loot types document, each naming the key, empty when it is usable."""
     problems: list[str] = []
     fields = {"schema": lambda value: "" if type(value) is int and value == 1 else "must be 1",
-              "levels": _mapping, "rarity_colours": _mapping, "top_style": _mapping, "top_dark": _colour,
+              "levels": _mapping, "rarity_colours": _mapping, "top_style": _mapping,
               "types": _mapping, "classification": _mapping, "early_league": _mapping, "neversink": _mapping}
     data = _checked(problems, "", data, {
         **fields, "items": lambda value: "" if isinstance(value, dict) else "must be a mapping"}, fields)
@@ -308,7 +298,8 @@ def validate_loot_types(data: Any) -> list[str]:
         key = f"types.{name}"
         gear = isinstance(palette, dict) and palette.get("gear") is True
         # filter_style() gives quest items a fixed look, so they need no background.
-        needed = ("text",) if name == "quest" else ("border", "background") if gear else ("text", "background")
+        # Gear is filled with its rarity's colour.
+        needed = ("text",) if name == "quest" else ("border",) if gear else ("text", "background")
         # The beam and the icon always come with the sound, so every type needs a colour and shape.
         palette = _checked(problems, key, palette, TYPE_FIELDS, ("label", *needed, "colour", "shape"))
         if {"colour", "shape"} <= set(palette) and name != "quest":
@@ -346,7 +337,7 @@ def validate_loot_types(data: Any) -> list[str]:
         if isinstance(rule, dict) and not set(rule) & {"types", *CONDITION_FIELDS}:
             problems.append(f"{key} needs a condition")
     neversink = _checked(problems, "neversink", data["neversink"],
-                         {"tiers": _mapping, "types": _mapping, "keep": _names}, ("tiers", "types"))
+                         {"tiers": _mapping, "types": _mapping, "keep": _names, "before_gear": _names}, ("tiers", "types"))
     check_levels("neversink.tiers", neversink.get("tiers", {}), LEVEL_NAMES[1:])
     for name, spec in neversink.get("types", {}).items():
         key = f"neversink.types.{name}"
@@ -378,11 +369,9 @@ _DATA = load_loot_types(files("poe2agent").joinpath("data", LOOT_TYPES_FILE).rea
 LEVELS: dict[str, dict] = _DATA["levels"]
 RARITY_COLOURS: dict[str, str] = _DATA["rarity_colours"]
 TOP_STYLE: dict[str, str] = {keyword: str(value) for keyword, value in _DATA["top_style"].items()}
-TOP_DARK: str = _DATA["top_dark"]
-# Each type has a text colour (also its border), a strong background that black and white text
-# both read on, and a beam and minimap icon colour with an icon shape. Gear categories
-# (gear: True) take their text colour from the item's rarity and use their own border and a
-# dark background.
+# Each type has a text colour (also its border), a strong background that black text reads on
+# and white text on half of it, and a beam and minimap icon colour with an icon shape. Gear categories
+# (gear: True) take their colour from the item's rarity and have their own border.
 CATEGORIES: dict[str, dict] = _DATA["types"]
 CLASSIFICATION: dict = _DATA["classification"]
 SOCKETABLE_CLASSES = _classes_of("socketables")
@@ -390,7 +379,7 @@ FRAGMENT_CLASSES = _classes_of("fragments")
 # Items with a fixed level that wins over NeverSink's tier.
 ITEM_LEVELS: dict[str, str] = _DATA.get("items") or {}
 EARLY_LEAGUE: dict = {"except": [], **_DATA["early_league"]}
-NEVERSINK: dict = {"keep": [], **_DATA["neversink"]}
+NEVERSINK: dict = {"keep": [], "before_gear": [], **_DATA["neversink"]}
 
 
 def fixed_tier(result: dict) -> str:

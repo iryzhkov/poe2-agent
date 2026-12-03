@@ -72,12 +72,14 @@ def test_campaign_invariant(store, ladder, game):
         _sample(make("Rusted Cuirass", rarity="Magic", quality=12, area_level=16)),
         _sample(make("Twig Circlet", rarity="Rare", area_level=16, base_evasion=12)),
         _sample(make("Twig Circlet", rarity="Rare", area_level=15, base_evasion=12)),
-        _sample(make("Twig Circlet", rarity="Rare", area_level=65)),
+        _sample(make("Twig Circlet", rarity="Rare", area_level=69)),
+        _sample(make("Twig Circlet", rarity="Rare", area_level=70)),
     ]
     expected = [
         "keep", "keep", "keep", "keep", "keep", "keep", "keep", "keep", "keep", "keep", "keep", "keep",
-        # Gear no rule picked out is hidden in maps by default.
-        "keep", "keep", "keep", "sell", "salvage", "salvage", "keep", "sell", "ignore",
+        # In a new league the campaign's Rare gear stays up to Waystone Tier 5. After that gear no
+        # rule picked out is hidden.
+        "keep", "keep", "keep", "sell", "salvage", "salvage", "keep", "sell", "keep", "ignore",
     ]
     rows = compare_policy(plan, compiler, samples)
     assert [row["verdict"] for row in rows] == expected
@@ -132,7 +134,7 @@ def test_campaign_crafting_currency_ignores_explicit_hides(store, ladder, game):
         _sample(make_item("Orb of Augmentation", game=game), 0.05, "Currency"),
     ])
     pinned, shown = rows
-    assert pinned["verdict"] == "keep" and pinned["filter"]["style"]["SetFontSize"] == "34"
+    assert pinned["verdict"] == "keep" and pinned["tier"] == "on_the_way"
     assert shown["verdict"] == "keep" and shown["filter"]["visibility"] == "Show"
     assert pinned["searchMatches"] == shown["searchMatches"] == ["keep"]
     assert all(row["noOpinion"] is None and not row["disagreements"] for row in rows), [
@@ -315,7 +317,12 @@ def test_tier_signals_and_category_accents():
             continue
         for level in list(tiers)[1:-1]:
             style = loot_policy_styles.filter_style(category, level, "Rare")
-            assert style["SetTextColor"] == loot_policy_styles.RARITY_COLOURS["Rare"]
+            # The label has the rarity's colour, as text or as background, and the type's border.
+            if "fill" in tiers[level]:
+                fill = [round(int(part) * tiers[level]["fill"]) for part in loot_policy_styles.RARITY_COLOURS["Rare"].split()[:3]]
+                assert style["SetBackgroundColor"] == " ".join(map(str, [*fill, 255]))
+            else:
+                assert style["SetTextColor"] == loot_policy_styles.RARITY_COLOURS["Rare"]
             if level not in ("quiet", "wanted"):
                 assert style["SetBorderColor"] == colors.get("border", colors.get("text"))
             route = loot_policy_styles.has_signals(level)
@@ -407,7 +414,8 @@ def test_relics_and_identified_jewellery(stash_repoe, tmp_path, ladder):
         _sample(FilterItem("Rings", "Breach Ring", rarity="Rare", identified=True, area_level=64)),
     ]
     rows = compare_policy(plan, compiler, samples)
-    assert [row["tier"] for row in rows[:3]] == ["hidden", "detour", "on_the_way"]
+    # A Unique relic is left to NeverSink's Unique tiers.
+    assert [row["tier"] for row in rows[:3]] == ["hidden", "detour", None]
     # A chase mod (spell skill levels) makes the amulet top on its own; Breach rings are wanted.
     assert [row["tier"] for row in rows[3:]] == ["detour", "top", "top", "detour", "wanted"], rows
     assert all(not row["disagreements"] for row in rows), rows
@@ -472,7 +480,7 @@ def test_breach_caster_jewellery_uses_top_two_drop_tiers_on_breach_bases(tmp_pat
             matched = (result["comment"] or "").startswith("poe2-agent rule: policy-jewellery-mod-")
             assert matched == (base == "Breach Ring" and affix in {"Exhausting", "Enervating", "Spirited", "Passionate"})
             if matched:
-                assert result["style"]["SetFontSize"] == "34"
+                assert result["style"]["SetFontSize"] == str(loot_policy_styles.LEVELS["on_the_way"]["font"])
 
 
 def test_shared_base_uniques_and_chance_search(store, ladder, game):

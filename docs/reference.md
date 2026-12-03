@@ -650,7 +650,7 @@ Unique display tiers start at on-the-way.
 | `campaign.defence` | Base Armour, Base Evasion, Base Energy Shield | Exclusive `from`/`to` windows. A mix is written in Armour, Evasion, Energy Shield order |
 | `campaign.rares`, `crafting` | Other Rare items, Quality and Sockets for salvage | `show`, `minimal` or `hide` in the configured windows |
 | `campaign.levels` | Display tier by group | Weapon, off-hand and defence matches default to `detour` |
-| `early_league` | Early league | On by default, also when the settings file lacks the key. Every currency and crafting item is shown and raised to the minimums in `loot_types.yaml` (see Early league below), in the campaign and in all maps. Turn it off when the market settles |
+| `early_league` | Early league | On by default, also when the settings file lacks the key. Every currency and crafting item is shown and raised to the minimums in `loot_types.yaml` (see Early league below), in the campaign and in all maps, and Rare gear of the campaign's last choice stays visible up to Waystone Tier 5. Turn it off when the market settles |
 | `signals_from` | Sound, beam and minimap icon from | `wanted` by default. Drops at this level and above, in generated rules and restyled base filter blocks alike, get an alert sound, a beam and a minimap icon; they always come together. Quest items always carry them |
 | `items` | Item levels | A base name mapped to a level or `hidden`; it wins over the base filter's tier everywhere. `loot_types.yaml` has its own `items` map that these override |
 | `mapping.hide_below` | Hide drops below | A level per band (`quiet` hides nothing extra). Restyled base filter drops below it are hidden in that band, except the mapping `always_show` types and currency `always_show` entries. Older settings with an Exalted Orb floor are converted on load: the floor becomes the level whose old cutoff range holds it (0.2 notable, 1.5 detour, 6 valuable, 40 wanted; below 0.2 nothing extra), and the file is copied next to itself with a UTC stamp before the first save that drops the old keys |
@@ -665,9 +665,9 @@ Unique display tiers start at on-the-way.
 | `relics` | Trial of the Sekhemas Relics | `rarities` and `levels` by rarity. `hide_non_unique_sizes` hides Normal, Magic and Rare relics whose inventory size in cells (width times height from the game data) is listed, from the start of mapping. The default `[3]` hides Amphora and Tapestry Relics in maps. Unique relics and priced top relics are never hidden by size |
 | `jewels.levels` | Magic and Rare Jewels | Magic `on_the_way`, Rare `detour` |
 | `unidentified.rules` | Unidentified Item Tier on gear | Numeric `item_tier`, display `tier`, and optional `classes` and `rarities`. Magic above rare: Tier 5 Magic `wanted`, Tier 4 Magic `detour`, Tier 5 Rare `on_the_way` |
-| `gems` | Uncut and Lineage Support Gems | Uncut gems at `min_gem_level` (default 19) go to `detour`. Lineage Support Gems take NeverSink's `gems->lineage` tiers |
+| `gems` | Uncut and Lineage Support Gems | In the campaign every uncut gem is `wanted`. In maps uncut Skill and Spirit Gems of level 20 are `top`, those from `min_gem_level` (default 19) `valuable`, and the rest are shown `on_the_way`. Lineage Support Gems take NeverSink's `gems->lineage` tiers |
 | `gold` | Gold stack size | 500 is a large stack. Small Gold goes quiet at Waystone Tier 11. `hide_small_from` (a milestone such as `waystone:11`, unset by default) hides stacks below `large_stack` from that point |
-| `flasks_and_charms` | Flask and Charm bases and Quality | Highest drop-level base by class or explicit `bases`, at least 15% Quality, hide other drops from Waystone Tier 6 |
+| `flasks_and_charms` | Flask and Charm bases and Quality | In the campaign the best flask of the area and every charm, as each charm does something else. In maps the highest drop-level base by class or explicit `bases`, at least 15% Quality, and other drops hidden from Waystone Tier 6 |
 | `jewellery.bases`, `wanted_mods`, `counts` | Identified jewellery bases and modifiers | The Breach rings (Breach Ring, Refined Breach Ring, Mnemonic Ring) and Breach amulets (Lament, Portent, Absent and Corona Amulet) are `wanted` whatever their mods. Modifier counts 1, 2 and 3 raise the drop to `on_the_way`, `detour` and `wanted`; a skill level paired with Spirit on an amulet is `wanted`, and a chase modifier (spell, minion, melee or projectile skill levels) makes the item `top` on its own. The route signals follow `signals_from` like every other rule |
 | `chance_bases` | Orb of Chance bases | Normal, uncorrupted bases. `always_include` is an editable list of `{base, unique, note}` entries shown at `detour` from the item level their Unique drops at, checked before reroll bases; NeverSink's chancing tiers cover other chance bases: Heavy Belt (Headhunter), Utility Belt (Mageblood), Stellar Amulet (Astramentis) and Gold Ring (Andvarius) by default. An older saved base-to-Unique object is read as a list over the earlier Heavy Belt and Utility Belt defaults, matching base names without regard to case |
 | `reroll_bases` | Reroll bases, Item Level | Boots with Item Level 65+ start at `on_the_way`, or `detour` for Rare. From Waystone Tier 16 only Item Level 82+ qualifies, at `detour` or `wanted` for Rare |
@@ -675,10 +675,12 @@ Unique display tiers start at on-the-way.
 
 Generated rules follow the colour language of NeverSink's Path of Exile 2 filter: the hue tells
 the type of item and the intensity tells its worth. The display levels match NeverSink's
-currency tiers S to E. Plain types (currency, Omens, Sagas, fragments and so on) are coloured
-through the background. Gear, and any item with a Magic, Rare or Unique rarity, keeps the
-game's rarity colour as text (Normal light grey, Magic blue, Rare yellow, Unique orange-brown)
-and shows its type through the border and a dark background. The palette and level actions are
+currency tiers S to E. Every step up is larger and brighter against the dark ground, in the same
+way for every kind of drop, so the worth reads before the type and without telling colours apart.
+Plain types (currency, Omens, Sagas, fragments and so on) have their type's colour. Gear, and any
+item with a Magic, Rare or Unique rarity, has the game's rarity colour instead (Normal light grey,
+Magic blue, Rare yellow, Unique orange-brown) and shows its type through the border. Top drops
+look the same whatever they are. The palette and level actions are
 exported as data in `loot_policy_styles`, and every generated value is one that the Path of
 Exile 2 filter documentation lists, because the game refuses a whole filter for one invalid
 line.
@@ -687,16 +689,16 @@ The sound, beam and icon columns are what a level gets when it is at or above `s
 (`wanted` by default); they always come together. The setup wizard shows each level by its short
 name and NeverSink letter, such as Detour (C).
 
-| Level | NeverSink tier | Display label | Font | Text and background of a plain type | Beam and minimap icon | Sound and volume |
+| Level | NeverSink tier | Display label | Font | Text and background | Beam and minimap icon | Sound and volume |
 | --- | --- | --- | ---: | --- | --- | --- |
 | `hidden` | | Hidden | | | | |
-| `quiet` | | Barely shown | 26 | type colour, no background | none | none |
-| `on_the_way` | E | Pick up if on the way | 34 | type colour and border, no background | type colour, size 2 | 4 at 160 |
-| `notable` | D | Worth a look | 38 | black on a pale shade, type border | type colour, size 2 | 4 at 180 |
-| `detour` | C | Go out of the way | 42 | black on a light shade | type colour, size 1 | 3 at 200 |
-| `valuable` | B | Valuable: go out of the way | 43 | black on the full colour | type colour, size 1 | 2 at 220 |
-| `wanted` | A | Go out of the way for a wanted item | 44 | white on the full colour, white border | type colour, size 0 | 5 at 240 |
-| `top` | S | Top | 45 | red on white, red border (gear: rarity colour on dark red) | red beam, red star, size 0 | 6 at 300 |
+| `quiet` | | Barely shown | 26 | the colour as text, no border or background | none | none |
+| `on_the_way` | E | Pick up if on the way | 32 | the colour as text, type border, no background | type colour, size 2 | 4 at 160 |
+| `notable` | D | Worth a look | 35 | the colour as text on a quarter of it, type border | type colour, size 2 | 4 at 180 |
+| `detour` | C | Go out of the way | 38 | white on half of the colour, type border | type colour, size 1 | 3 at 200 |
+| `valuable` | B | Valuable: go out of the way | 42 | black on the full colour | type colour, size 1 | 2 at 220 |
+| `wanted` | A | Go out of the way for a wanted item | 45 | black on the full colour, white border | type colour, size 0 | 5 at 240 |
+| `top` | S | Top | 45 | red on white, red border | red beam, red star, size 0 | 6 at 300 |
 
 Drops below `signals_from` stay readable on the ground without pulling the route. They keep only
 the game's own drop sound. In plans with a loot policy, base filter blocks with `Continue` lose
@@ -716,14 +718,14 @@ their sound, beam and icon, so a drop's signals come only from its own level.
 | Gems | 20 240 240 | 20 190 225 | Cyan Triangle |
 | Uniques | 175 96 37 | 188 96 37 | Brown Star |
 | Trial of the Sekhemas Relics | 210 188 237 | 165 115 230 | Purple Square |
-| Waystones | 200 200 200 | 215 215 215, black text when wanted | White Square |
+| Waystones | 200 200 200 | 215 215 215 | White Square |
 | Tablets | 255 145 60 | 240 125 40 | Orange Diamond |
 | Jewels | 100 150 255 | 90 125 255 | Blue Diamond |
 | Flasks and Charms | 225 75 135 | 220 80 150 | Pink Raindrop |
-| Wanted gear | rarity colour, border 0 200 150 | 0 70 55 | Green Kite |
-| Crafting and chance bases | rarity colour, border 145 215 40 | 45 70 0 | Yellow Pentagon |
-| High-tier and Exceptional gear | rarity colour, border 255 50 180 | 80 0 55 | Pink UpsideDownHouse |
-| Salvage | rarity colour, border 105 135 100 | 30 40 30 | Green Square |
+| Wanted gear | rarity colour, border 0 200 150 | rarity colour | Green Kite |
+| Crafting and chance bases | rarity colour, border 145 215 40 | rarity colour | Yellow Pentagon |
+| High-tier and Exceptional gear | rarity colour, border 255 50 180 | rarity colour | Pink UpsideDownHouse |
+| Salvage | rarity colour, border 105 135 100 | rarity colour | Green Square |
 | Quest items | 74 230 58, game border and background | | Green Pentagon |
 
 #### Levels from NeverSink tiers
@@ -732,6 +734,12 @@ The levels, colours, types and the sorting of drops into types live in
 `src/poe2agent/data/loot_types.yaml`, so adding a Path of Exile 2 1.0 item or moving one to
 another type is an edit to that file; it starts with a short guide and is checked when the
 program starts.
+
+The campaign's catch-all rules hide or quiet only known kinds of gear. Anything else, and above all an
+item or an item class a new patch adds, is left to the base filter, which shows what it does not know.
+The keys of the two ascension trials are `wanted` in the campaign. NeverSink's exotic bases (its
+`exoticbases` type, listed under `before_gear`) are `wanted` and come before the rules that hide gear by
+its class. Unique jewels and relics take NeverSink's Unique tiers.
 
 A drop's level comes from the base filter, not from prices. NeverSink marks its tiered blocks
 with comments such as `$type->currency $tier->c`. In a plan with a loot policy, each Show block
@@ -767,8 +775,11 @@ already high enough. The game refuses a filter that names an unknown item, so na
 installed game data has them; names in your own `always_show` list are written as typed, and stop the
 compile when neither the game data nor the base filter has them.
 The account's hide lists and item levels come first, then `items` in `loot_types.yaml`, then the
-minimums, then NeverSink's tier. Gear, gems, Uniques, waystones, tablets, jewels and Gold never
-change. With the switch off, the compiled filter holds none of this. Without game data nothing
+minimums, then NeverSink's tier. Gems, Uniques, waystones, tablets, jewels and Gold never change.
+
+The first maps are run in campaign gear, so while the switch is on Rare rings, amulets and belts, and
+Rare weapons, off-hands and armour of the kinds the campaign rules showed at its end, stay visible at
+`on_the_way` up to Waystone Tier 5 (`EARLY_GEAR_MAX_TIER`). With the switch off, the compiled filter holds none of this. Without game data nothing
 is raised.
 
 The switch never changes by itself. Mapping setup shows the league's day next to it, such as

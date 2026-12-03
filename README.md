@@ -237,6 +237,9 @@ wins over a `POE2AGENT_*` environment variable, which wins over the file. Every 
 - **Economy coach** (`poe2 economy`): how currency and stackable items moved over an archived league,
   and what to sell, convert or hold on a given league day. [Details](docs/reference.md#economy-coach).
 
+What the project is for, and what changes are held against, is in [docs/direction.md](docs/direction.md). What to do when the game is patched is in
+[docs/launch-day.md](docs/launch-day.md).
+
 Every command prints JSON and `poe2 --help` lists them all. The full reference, with every command,
 setting and how each part works, is in [docs/reference.md](docs/reference.md).
 

@@ -28,22 +28,23 @@
 # are "red green blue alpha" from 0 to 255; colour must be one of Red, Green, Blue, Brown, White,
 # Yellow, Cyan, Grey, Orange, Pink or Purple; shape one of Circle, Diamond, Hexagon, Square,
 # Star, Triangle, Cross, Moon, Raindrop, Kite, Pentagon or UpsideDownHouse. Gear types
-# (gear: true) keep the item's rarity colour as text and use border and a dark background.
+# (gear: true) have the colour of the item's rarity, and only a border of their own.
 schema: 1
 
 # The display levels, from hidden to top. The levels match NeverSink's tiers S to E.
-# font is the font size and shade how far the type's background is moved towards white.
+# font is the font size and fill how much of the type's colour the background has. The look gets
+# stronger with every level, so the worth can be read without knowing the type.
 # signal is the alert sound (sound and volume) and minimap icon size a level gets when it is at
 # or above the account's signals_from level (wanted unless changed); a drop with the signals
 # also gets a beam. The sound, beam and icon always come together.
 levels:
   hidden: {label: Hidden, font: 0}
   quiet: {label: Barely shown, font: 26}
-  on_the_way: {label: Pick up if on the way, font: 34, signal: {sound: 4, volume: 160, size: 2}}
-  notable: {label: Worth a look, font: 38, shade: 0.5, signal: {sound: 4, volume: 180, size: 2}}
-  detour: {label: Go out of the way, font: 42, shade: 0.25, signal: {sound: 3, volume: 200, size: 1}}
-  valuable: {label: "Valuable: go out of the way", font: 43, shade: 0, signal: {sound: 2, volume: 220, size: 1}}
-  wanted: {label: Go out of the way for a wanted item, font: 44, shade: 0, signal: {sound: 5, volume: 240, size: 0}}
+  on_the_way: {label: Pick up if on the way, font: 32, signal: {sound: 4, volume: 160, size: 2}}
+  notable: {label: Worth a look, font: 35, fill: 0.25, signal: {sound: 4, volume: 180, size: 2}}
+  detour: {label: Go out of the way, font: 38, fill: 0.5, signal: {sound: 3, volume: 200, size: 1}}
+  valuable: {label: "Valuable: go out of the way", font: 42, fill: 1, signal: {sound: 2, volume: 220, size: 1}}
+  wanted: {label: Go out of the way for a wanted item, font: 45, fill: 1, signal: {sound: 5, volume: 240, size: 0}}
   top: {label: Top, font: 45, signal: {sound: 6, volume: 300, size: 0}}
 
 rarity_colours:
@@ -61,8 +62,6 @@ top_style:
   PlayAlertSound: 6 300
   PlayEffect: Red
   MinimapIcon: 0 Red Star
-# Top gear keeps its rarity text, so it sits on this dark red background inside the red border.
-top_dark: 70 0 0 255
 
 types:
   currency: {label: Currency, text: 240 207 132 255, background: 245 105 90 255, colour: Yellow, shape: Circle}
@@ -79,21 +78,17 @@ types:
   gems: {label: Gems, text: 20 240 240 255, background: 20 190 225 255, colour: Cyan, shape: Triangle}
   unique: {label: Uniques, text: 175 96 37 255, background: 188 96 37 255, colour: Brown, shape: Star}
   relics: {label: Relics, text: 210 188 237 255, background: 165 115 230 255, colour: Purple, shape: Square}
-  # wanted_text replaces the white text of wanted drops when white does not read on the background.
-  waystones: {label: Waystones, text: 200 200 200 255, background: 215 215 215 255, wanted_text: 0 0 0 255,
-              colour: White, shape: Square}
+  waystones: {label: Waystones, text: 200 200 200 255, background: 215 215 215 255, colour: White, shape: Square}
   tablets: {label: Tablets, text: 255 145 60 255, background: 240 125 40 255, colour: Orange, shape: Diamond}
   jewels: {label: Jewels, text: 100 150 255 255, background: 90 125 255 255, colour: Blue, shape: Diamond}
   flasks_and_charms: {label: Flasks and charms, text: 225 75 135 255, background: 220 80 150 255, colour: Pink,
                       shape: Raindrop}
-  wanted_gear: {label: Wanted gear, gear: true, border: 0 200 150 255, background: 0 70 55 255, colour: Green,
-                shape: Kite}
-  crafting_bases: {label: Crafting and chance bases, gear: true, border: 145 215 40 255, background: 45 70 0 255,
-                   colour: Yellow, shape: Pentagon}
-  high_tier_or_exceptional: {label: High tier or exceptional gear, gear: true, border: 255 50 180 255,
-                             background: 80 0 55 255, colour: Pink, shape: UpsideDownHouse}
-  salvage: {label: Salvage, gear: true, border: 105 135 100 255, background: 30 40 30 255, colour: Green,
-            shape: Square}
+  wanted_gear: {label: Wanted gear, gear: true, border: 0 200 150 255, colour: Green, shape: Kite}
+  crafting_bases: {label: Crafting and chance bases, gear: true, border: 145 215 40 255, colour: Yellow,
+                   shape: Pentagon}
+  high_tier_or_exceptional: {label: High tier or exceptional gear, gear: true, border: 255 50 180 255, colour: Pink,
+                             shape: UpsideDownHouse}
+  salvage: {label: Salvage, gear: true, border: 105 135 100 255, colour: Green, shape: Square}
   # Quest items keep NeverSink Campaign's look; see filter_style().
   quest: {label: Quest items, text: 74 230 58 255, colour: Green, shape: Pentagon}
 
@@ -181,8 +176,14 @@ neversink:
                                     oversocketuniques2: valuable, vaalmodunique: detour, vaaltypeuniques: detour,
                                     loreweaverecipe: detour, sekhemaring: detour}}
     chancing: {type: crafting_bases, tiers: {chancea: detour}}
+    # Rare bases that are worth a stop whatever they roll.
+    exoticbases: {type: high_tier_or_exceptional, tiers: {superexoticbases: wanted, kalandrabases: wanted,
+                                                          pseudocrafts1: wanted, pseudocrafts2: wanted,
+                                                          commonexoticbaseshigh: detour, commonexoticbases: notable}}
     # The catch-all for items NeverSink does not know yet; they are listed in the report.
     anyremaining: {type: classify}
+  # Mapped types that come before our rules for whole gear classes, which would otherwise hide them.
+  before_gear: [exoticbases]
   # NeverSink types left to NeverSink: gear, levelling, waystones and other special blocks. A
   # name ending in * covers every type that starts with the rest.
   keep: ["leveling->*", "decorators->*", "endgame->*", "exotic*", "rr*", "ut->*", hidelayer, gold, gems,

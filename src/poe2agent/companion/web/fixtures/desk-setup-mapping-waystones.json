@@ -194,7 +194,7 @@
           },
           "on_the_way": {
             "label": "Pick up if on the way",
-            "font": 34,
+            "font": 32,
             "signal": {
               "sound": 4,
               "volume": 160,
@@ -203,8 +203,8 @@
           },
           "notable": {
             "label": "Worth a look",
-            "font": 38,
-            "shade": 0.5,
+            "font": 35,
+            "fill": 0.25,
             "signal": {
               "sound": 4,
               "volume": 180,
@@ -213,8 +213,8 @@
           },
           "detour": {
             "label": "Go out of the way",
-            "font": 42,
-            "shade": 0.25,
+            "font": 38,
+            "fill": 0.5,
             "signal": {
               "sound": 3,
               "volume": 200,
@@ -223,8 +223,8 @@
           },
           "valuable": {
             "label": "Valuable: go out of the way",
-            "font": 43,
-            "shade": 0,
+            "font": 42,
+            "fill": 1,
             "signal": {
               "sound": 2,
               "volume": 220,
@@ -233,8 +233,8 @@
           },
           "wanted": {
             "label": "Go out of the way for a wanted item",
-            "font": 44,
-            "shade": 0,
+            "font": 45,
+            "fill": 1,
             "signal": {
               "sound": 5,
               "volume": 240,

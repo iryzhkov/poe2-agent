@@ -67,8 +67,9 @@ Gear Games.
 
 ## NeverSink's item filters
 
-- Upstream: <https://github.com/NeverSinkDev/NeverSink-PoE2litefilter>
-- Bundled: nothing. Fetched: nothing. The filter tools can fork and edit a filter the user
+- Upstream: <https://github.com/NeverSinkDev/NeverSink-Filter-for-PoE2>
+- Bundled: nothing. Fetched: the latest release's name and, when you preview or apply a base
+  update, its filter file, from GitHub. The filter tools can fork and edit a filter the user
   already has in the game's filter folder (for example NeverSink's, installed through the
   game's filter website) and use it as the base below a plan's own rules; the `.filter`
   format handling is written to keep such a fork diffable against its source.

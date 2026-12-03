@@ -379,7 +379,8 @@ def test_campaign_rush_compile_and_timeline(store, ladder):
     PlanStore().save(plan)
     compiler = PlanCompiler(store, ladder)
     report = compiler.compile(plan)
-    assert report["warnings"] == [] and report["errors"] == []
+    # The base filter has a condition this version does not know, so the preview cannot be sure.
+    assert report["errors"] == [] and len(report["warnings"]) == 1 and "FancyNewCondition" in report["warnings"][0]
     window = next(rule for rule in report["rules"] if rule["name"] == "gear-window-1")
     assert window["areaLevels"] == [16, 18] and window["from"].startswith("Vastiri Outskirts")
     text = (store.dir / "Rush.filter").read_text()

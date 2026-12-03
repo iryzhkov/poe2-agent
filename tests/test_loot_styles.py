@@ -156,13 +156,33 @@ def test_value_levels_look_different_and_route_signals_follow_signals_from(signa
             assert ("PlayAlertSound" in look) == route, (category, level)
             assert ("DisableDropSound" in look) == (level == "quiet"), (category, level)
     currency = {level: styles.filter_style("currency", level) for level in shown}
-    # Like NeverSink's currency tiers: the background grows stronger with value.
     assert "SetBackgroundColor" not in currency["on_the_way"]
     assert [currency[level]["SetBackgroundColor"] for level in ("notable", "detour", "valuable", "wanted")] == [
-        "250 180 172 255", "248 142 131 255", "245 105 90 255", "245 105 90 255"]
-    assert currency["wanted"]["SetTextColor"] == "255 255 255 255"
-    assert currency["valuable"]["SetTextColor"] == "0 0 0 255"
+        "61 26 22 255", "122 52 45 255", "245 105 90 255", "245 105 90 255"]
+    assert currency["wanted"]["SetBorderColor"] == "255 255 255 255"
+    assert currency["wanted"]["SetTextColor"] == currency["valuable"]["SetTextColor"] == "0 0 0 255"
     assert currency["top"] == styles.TOP_STYLE
+
+
+def brightness(colour: str) -> float:
+    """Relative luminance, as WCAG defines it."""
+    channels = [int(part) / 255 for part in colour.split()[:3]]
+    red, green, blue = (part / 12.92 if part <= 0.03928 else ((part + 0.055) / 1.055) ** 2.4 for part in channels)
+    return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+
+
+@pytest.mark.parametrize("rarity", styles.RARITY_COLOURS)
+@pytest.mark.parametrize("category", [name for name in styles.CATEGORIES if name != "quest"])
+def test_worth_reads_without_the_type_and_without_colour_vision(category, rarity):
+    looks = [styles.filter_style(category, level, rarity) for level in styles.SIGNAL_LEVELS]
+    sizes = [int(look["SetFontSize"]) for look in looks]
+    # Every step is larger, up to the game's largest label, and no step has a darker background.
+    assert all(lower + 3 <= higher for lower, higher in zip(sizes[:-1], sizes[1:-1])) and sizes[-1] == 45
+    fills = [brightness(look.get("SetBackgroundColor", "0 0 0")) for look in looks]
+    assert fills == sorted(fills) and len(set(fills)) == len(fills) - 1  # valuable and wanted differ in border and signals
+    for level, look in zip(styles.SIGNAL_LEVELS, looks):
+        text, behind = (brightness(look[key]) + 0.05 if key in look else 0.05 for key in ("SetTextColor", "SetBackgroundColor"))
+        assert max(text, behind) / min(text, behind) > 3.5, level
 
 
 @pytest.mark.parametrize("item_class, name, expected", [
@@ -207,7 +227,6 @@ def test_loot_types_file_is_valid_and_feeds_the_module():
     # Keys filter_style() needs for the kind of type.
     (lambda d: d["types"]["sagas"].pop("background"), "types.sagas.background is missing"),
     (lambda d: d["types"]["sagas"].pop("text"), "types.sagas.text is missing"),
-    (lambda d: d["types"]["salvage"].pop("background"), "types.salvage.background is missing"),
     (lambda d: d["types"]["salvage"].pop("border"), "types.salvage.border is missing"),
     (lambda d: d["types"]["quest"].pop("text"), "types.quest.text is missing"),
     (lambda d: d["levels"]["wanted"].pop("signal"), "levels.wanted.signal is missing"),
@@ -224,7 +243,7 @@ def test_loot_types_file_is_valid_and_feeds_the_module():
     (lambda d: d["levels"].update(wanted=5), "levels.wanted must be a mapping"),
     (lambda d: d["rarity_colours"].update(Rare=255), "rarity_colours.Rare must be a colour"),
     (lambda d: d["top_style"].update(SetTextColor=[255, 0, 0]), "top_style.SetTextColor"),
-    (lambda d: d.update(top_dark={}), "top_dark must be a colour"),
+    (lambda d: d["neversink"].update(before_gear="exoticbases"), "neversink.before_gear must be a list"),
     (lambda d: d["classification"].update(default=["currency"]), "classification.default must name a type"),
     (lambda d: d["classification"].update(rules={}), "classification.rules must be a list"),
     (lambda d: d["classification"]["rules"].insert(0, {"type": ["breach"], "names": ["X"]}),
@@ -470,6 +489,18 @@ def test_salvage_gets_the_sound_beam_and_icon_together(game, ladder, tmp_path): 
         assert result["style"]["SetBorderColor"] == styles.CATEGORIES["salvage"]["border"]
         signals = {"PlayAlertSound", "PlayEffect", "MinimapIcon"} & result["style"].keys()
         assert len(signals) == (3 if signals_from == "on_the_way" else 0), signals
+
+
+def test_exotic_bases_come_before_the_rules_for_their_class(game, ladder, tmp_path):  # noqa: F811
+    base = ('Show # $type->exoticbases $tier->kalandrabases\n\tRarity Normal Magic Rare\n\tBaseType == "Topaz Ring"\n\n'
+            'Hide # $type->hidelayer $tier->final\n\tClass == "Rings"\n')
+    compiled, *_ = compiler_for(game, ladder, tmp_path, base=base).build(tagged_plan())
+    for area in (30, T15):
+        for rarity in ("Normal", "Magic", "Rare"):
+            result = evaluate(compiled, FilterItem("Rings", "Topaz Ring", rarity=rarity, area_level=area))
+            assert result["shown"] and result["style"]["SetFontSize"] == str(styles.LEVELS["wanted"]["font"])
+    assert not evaluate(compiled, FilterItem("Rings", "Iron Ring", rarity="Rare", area_level=T15))["shown"]
+    assert sum((block.comment or "").count("kalandrabases") for block in compiled.blocks) == 1
 
 
 def test_continue_blocks_do_not_lend_their_signals(game, ladder, tmp_path):  # noqa: F811

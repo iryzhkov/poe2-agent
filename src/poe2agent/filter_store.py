@@ -47,6 +47,7 @@ from .filters import (
     condition_holds,
     parse_blocks,
     validate,
+    unknown_keywords,
     write_check,
 )
 from .library import MAX_WAYSTONE_TIER, WAYSTONE_TIER_OFFSET, AreaLadder
@@ -1733,10 +1734,13 @@ class PlanCompiler:
         self._validation_base = base
         base_names = set(_listed_names(base))
         blocks = []
+        by_class = None  # where the rules that take gear by its class start
         self.skipped_rules = []
         self.neversink = {}
         for entry in ranges:
             rule = entry["rule"]
+            if rule.get("by_class"):
+                by_class = len(blocks)
             if rule.get("price"):
                 # Rules that selected items by price are not compiled: filters no longer use prices.
                 self.skipped_rules.append(rule["name"])
@@ -1754,6 +1758,13 @@ class PlanCompiler:
         if "policy" in plan:
             effective = loot_policy.effective_policy(plan["policy"], self._compiled_shared or {})
             base_blocks, self.neversink = restyle_base(base_blocks, self.store.game, effective)
+            if by_class:
+                # These bases are worth a look whatever the gear rules say about their class.
+                exotic = [block for block in base_blocks if block.visibility == "Show"
+                          and (tag := NEVERSINK_TAG.search(block.comment or ""))
+                          and tag.group(1) in loot_policy_styles.NEVERSINK["before_gear"]]
+                blocks[by_class:by_class] = exotic
+                base_blocks = [block for block in base_blocks if not any(block is moved for moved in exotic)]
         if base_blocks:
             first = base_blocks[0]
             base_blocks = [dataclasses.replace(first, leading=["", "# ===== base filter ====="] + first.leading),
@@ -1840,6 +1851,9 @@ class PlanCompiler:
                          *(f"Settings: {note}" for note in self.settings_notes if "policy" in plan),
                          *self.safety_warnings(compiled, ranges, mapping_coverage=mapping_coverage)],
         }
+        if unknown := sorted(unknown_keywords(self._validation_base)):
+            report["warnings"].append("The base filter uses conditions this version does not know, so previews can be wrong: " +
+                                      ", ".join(unknown) + ". Check in the game that the filter loads.")
         if self.skipped_rules:
             report["warnings"].append("Left out rules that choose items by price, which filters no longer use: " +
                                       ", ".join(self.skipped_rules) + ".")
