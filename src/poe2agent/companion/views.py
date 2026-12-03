@@ -560,6 +560,9 @@ def route_steps(
                     since = next((v["entered"] for area, v in entries if area == content.canonical(need["zone"]) and v["entered"] > since), None)
             if since is not None:
                 at = next((entered for area, entered in crossings if area == content.canonical(when["zone"]) and entered > since), None)
+            if at is None and step.get("opens"):
+                # Nobody gets there without the step, whatever lines the log is missing.
+                at = reached.get(content.canonical(step["opens"]))
         auto = at is not None or (step.get("kind") == "waypoint" and from_town)
         if isinstance(step.get("drop"), dict) and run_id is not None:
             # A drop objective is done once the log shows what the item opened (drop_done).

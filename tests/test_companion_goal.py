@@ -107,6 +107,10 @@ def test_a_step_done_never_reopens_and_needs_what_comes_before_it(tmp_path):
     assert seals(tmp_path / "c", log) == "done"
     log.zone("G1_5", 5).line("The Rust King: For the clan!").zone("G1_6", 5).zone("G1_4", 4)
     assert seals(tmp_path / "d", log) == "done"
+    # A log that misses the trips to town: the Cemetery is closed until the seals are done.
+    gaps = begun().zone("G1_4", 4).zone("G1_5", 5).line("The Rust King: For the clan!").zone("G1_4", 4).zone("G1_6", 5)
+    assert seals(tmp_path / "f", gaps.zone("G1_4", 4)) == "current"
+    assert seals(tmp_path / "g", gaps.zone("G1_6", 5).zone("G1_7", 7).zone("G1_4", 4)) == "done"
     # Ignagduk's spear: not before her skull, whatever the trips to town.
     bog = begun().zone("G3_town", 33).zone("G3_7", 36).zone("G3_town", 33).zone("G3_7", 36)
     assert [step["status"] for step in state_of(tmp_path / "e", bog)["steps"]][-1] == "todo"

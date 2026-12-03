@@ -1484,7 +1484,8 @@ A step says what else in the log shows it done in `doneWhen`: `{boss: name}` (th
 boss beaten, from `actBoss`, a side boss's `defeat` or the act's `defeats`), `{upgrade: name}` (the
 reward was announced) or `{zone: id}` (you went straight from this zone to that one, such as a portal to
 town to talk to somebody). `after` on such a step lists what has to come first, in order, where the zone's
-own steps do not say it (the Runic Seals: The Rust King, then Renly in town). A step the log has shown done
+own steps do not say it (the Runic Seals: The Rust King, then Renly in town). `opens` names a zone nobody
+gets to without the step, so being there shows it done whatever lines the log is missing. A step the log has shown done
 stays done. Finishing one finishes the story steps that lead to it. A boss whose last words
 nobody has noted is only heard, and counts as beaten once you go on as after a win.
 

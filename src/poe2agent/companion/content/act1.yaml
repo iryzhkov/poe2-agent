@@ -343,6 +343,8 @@ zones:
       doneWhen: {zone: G1_town}
       # The seals need the Runed Spikes: The Rust King's girdles, and then Renly in town.
       after: [{boss: The Rust King}, {zone: G1_town}]
+      # Una opens the roots in front of it once the seals are done.
+      opens: G1_7
       kind: quest
       at: NW
       atConfidence: low

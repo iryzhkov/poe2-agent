@@ -571,6 +571,8 @@ class Content:
                     for need in step.get("after") or []:
                         if not (when or {}).get("zone") or not isinstance(need, dict) or len(need) != 1 or not (need.get("boss") in bosses or known_zone(need.get("zone"))):
                             out.append(f"{where} step {index}: after must list a known boss or zone each, on a step with a doneWhen zone")
+                    if step.get("opens") is not None and not ((when or {}).get("zone") and known_zone(step["opens"])):
+                        out.append(f"{where} step {index}: opens must name a known zone, on a step with a doneWhen zone")
                     check(f"{where} step {index} at", step.get("at"), COMPASS)
                     check(f"{where} step {index} atConfidence", step.get("atConfidence"), CONFIDENCE)
                     if step.get("zone") is not None and not known_zone(step["zone"]):
