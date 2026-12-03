@@ -27,7 +27,8 @@ route:
 # Round trips: quests that go back and forth between a zone and town, in order. Each link says where
 # (at) and what (do); detect is what in the log shows it done ({boss}, {upgrade} or {zone}), else a
 # link is done once the run goes on to the next link's place after it (or by a tap). optional chains
-# show only once their first link is done.
+# show only once their first link is done. pickup marks an item to take on the way through, which leads
+# before the way out because nothing in the log says it was taken.
 chains:
 - id: runed-spikes
   quest: Freeing the Hooded One
@@ -39,7 +40,7 @@ chains:
 - id: unas-lute
   quest: Una's Lute
   links:
-  - {at: G1_13_1, do: Loot Una's Lute Box in her hut near a checkpoint}
+  - {at: G1_13_1, do: Loot Una's Lute Box in her hut near a checkpoint, pickup: true}
   - {at: G1_town, do: Give the lute to Una, detect: {upgrade: Una's Lute}}
 # The act's last boss, and the lines that say it is beaten (heard in its zone only): after Geonor
 # falls the Hooded One clears his mind and he speaks as himself. From a 0.5.5 Client.txt.

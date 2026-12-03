@@ -190,6 +190,17 @@ def test_an_item_for_a_permanent_reward_leads_before_the_way_out(tmp_path, befor
     assert goal_of(tmp_path / "c", back) == way_on
 
 
+def test_a_hand_in_or_a_later_errand_never_leads_like_an_item_to_take():
+    zone = SHIPPED.zone("G4_2_2")
+    steps = [{"text": raw, "index": index, "status": "todo"} if isinstance(raw, str) else {**raw, "index": index, "status": "todo"} for index, raw in enumerate(zone["steps"])]
+    for step in steps[:steps.index(next(step for step in steps if step["text"].startswith("Town: get Verisium")))]:
+        step["status"] = "done"
+    link = {"when": "now", "do": "Return to Freya and kill Omniphobia", "detect": None, "pickup": False}
+    assert zone_goal(SHIPPED, zone, steps, None, None, link)["text"] == "Town: get Verisium Spikes from Dannig", "the spikes come first"
+    marked = [link["do"] for act in SHIPPED.acts for chain in act.get("chains") or [] for link in chain["links"] if link.get("pickup")]
+    assert marked == ["Loot Una's Lute Box in her hut near a checkpoint", "Loot the letter from the Fallen Dekhara"]
+
+
 def test_reminders_on_the_glasses(tmp_path):
     spikes = begun().zone("G1_5", 5).line("The Rust King: For the clan!").zone("G1_town", 15)
     town = glasses.view(state_of(tmp_path / "a", spikes))

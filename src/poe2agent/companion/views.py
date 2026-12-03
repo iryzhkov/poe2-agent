@@ -653,17 +653,13 @@ def zone_goal(
         (passed if behind else ahead).append(step)
     ahead.sort(key=lambda step: not step.get("drop"))
     queue = ahead or [step for step in passed if fight(step)]
-    errand = link["do"] if link and link["when"] == "now" and not is_town(zone["id"]) else None
-    if errand and not any(errand.lower() in step["text"].lower() or (link.get("detect") and link["detect"] == step.get("doneWhen")) for step in queue) and not (
-        queue and (fight(queue[0]) or queue[0].get("drop"))
-    ):
+    if link and link["when"] == "now" and link.get("pickup") and (not queue or queue[0].get("zone")):
         # An item to take here for a permanent reward (the lute in Una's hut). The log never says it was
         # taken, only that it was handed in, so it leads all the same, with the way on beside it: the way
         # on alone would lead past the reward.
-        own = next((step for step in steps if step["text"] == errand), {})
-        on = f"go to {content.zone_name(queue[0]['zone'])}" if queue and queue[0].get("zone") else f"{queue[0]['text'][0].lower()}{queue[0]['text'][1:]}" if queue else None
-        then = f"Then: {on}" if on else None
-        return {"text": errand, "at": own.get("at"), "step": own.get("index"), "note": then}
+        own = next((step for step in steps if step["text"] == link["do"]), {})
+        then = f"Then: go to {content.zone_name(queue[0]['zone'])}" if queue else None
+        return {"text": link["do"], "at": own.get("at"), "step": own.get("index"), "note": then}
     if not queue:
         if not milestones:
             return {"text": zone["objective"], "at": None, "step": None, "note": None} if zone.get("objective") else None
@@ -679,8 +675,8 @@ def zone_goal(
         note = f"Then: {queue[1]['text'][0].lower()}{queue[1]['text'][1:]}"
     elif drop := next((other["drop"] for other in passed if other.get("drop")), None):
         note = f"If it has not dropped: {drop['item']}"
-    elif errand and errand.lower() not in step["text"].lower() and not (link.get("detect") and link["detect"] == step.get("doneWhen")):
-        note = errand
+    elif link and link["when"] == "now" and link["do"].lower() not in step["text"].lower() and not (link.get("detect") and link["detect"] == step.get("doneWhen")):
+        note = link["do"]
     return {"text": step["text"], "at": step.get("at"), "step": step["index"], "note": note}
 
 
@@ -2213,7 +2209,7 @@ def chain_progress(content: Content, chain: dict[str, Any], visits: list[Any], s
         "total": len(links),
         "due": due,
         "started": bool(done[0]),
-        "links": [{"at": content.canonical(link["at"]), "atName": content.zone_name(link["at"]), "do": link["do"], "detect": link.get("detect"), "done": flag} for link, flag in zip(links, done)],
+        "links": [{"at": content.canonical(link["at"]), "atName": content.zone_name(link["at"]), "do": link["do"], "detect": link.get("detect"), "pickup": bool(link.get("pickup")), "done": flag} for link, flag in zip(links, done)],
     }
 
 
@@ -2238,7 +2234,7 @@ def chain_link_here(content: Content, chains: list[dict[str, Any]], area: str) -
     for chain in chains:
         due = chain["due"]
         link = chain["links"][due]
-        base = {"chain": chain["id"], "quest": chain["quest"], "link": due, "index": due + 1, "total": chain["total"], "do": link["do"], "detect": link["detect"], "at": link["at"], "atName": link["atName"]}
+        base = {"chain": chain["id"], "quest": chain["quest"], "link": due, "index": due + 1, "total": chain["total"], "do": link["do"], "detect": link["detect"], "pickup": link.get("pickup", False), "at": link["at"], "atName": link["atName"]}
         if link["at"] == here:
             return {**base, "when": "now", "words": f"Before you leave: {link['do']}" if is_town(area) else link["do"]}
         if due > 0 and chain["links"][due - 1]["at"] == here:

@@ -1386,6 +1386,14 @@ function zoneOutstanding(st) {
   return farm || upgrade || !!st.drop;
 }
 
+// Whether the way out waits for something else: farming here, or a goal that is not one of these exits.
+// Such a card is grey, so only what comes first is amber.
+function exitWaits(st, exits) {
+  if (["farm-here", "campaign"].includes((st.verdict || {}).kind)) return true;
+  const goal = stepsOf(st).find((step) => st.goal && step.index === st.goal.step);
+  return goal ? !exits.some((item) => item.zone === goal.zone) : zoneOutstanding(st);
+}
+
 // Side exits the notes say to skip (Mud Burrow off Clearfell) are not counted, but the tile still
 // names them on one dim line, with where they are when a step says, so an entrance seen on the way
 // is recognised; a side zone already entered carries a tick.
@@ -1422,17 +1430,15 @@ function exitTileHtml(st) {
   const locked = counted.filter((item) => item.locked && !item.found);
   if (toFind > 0) {
     const lockedNote = locked.length ? ` · ${locked.length} locked` : "";
+    const then = exitWaits(st, open);
     // One exit to find: its destination leads in large type ("Find Bone Pits"), the count is small.
     if (open.length === 1) {
       // Where it is, when the notes know: a compass chip and how to find it ("N · farthest edge…").
       const where = exitWhere(st, open[0]);
       const dir = where ? `<span class="xdir"><i>${esc(where.at)}</i>${where.note ? `<em>${esc(where.note)}</em>` : `<em>${esc(COMPASS_NAME[where.at].toLowerCase())}</em>`}</span>` : "";
-      // Amber only when the way out is what the zone's goal asks for; before that it waits its turn.
-      const goal = stepsOf(st).find((step) => st.goal && step.index === st.goal.step);
-      const then = goal ? goal.zone !== open[0].zone : zoneOutstanding(st);
       return `<section class="tile texit todo one${where ? " withdir" : ""}${then ? " then" : ""}" data-news="exits"><div class="tbx"><strong>${pips}<em>${then ? "Then " : ""}1 exit to find${esc(lockedNote)}</em></strong><b class="say">${headChip(where)}Find ${esc(names(open))}</b>${dir}${sideExitsHtml(st)}</div></section>`;
     }
-    return `<section class="tile texit todo several" data-news="exits"><div class="xnum"><b>${toFind}</b>${pips}</div><div class="tbx"><strong>to find${esc(lockedNote)}</strong><span class="xnames">${esc(names(open))}</span>${sideExitsHtml(st)}</div></section>`;
+    return `<section class="tile texit todo several${then ? " then" : ""}" data-news="exits"><div class="xnum"><b>${toFind}</b>${pips}</div><div class="tbx"><strong>${then ? "then " : ""}to find${esc(lockedNote)}</strong><span class="xnames">${esc(names(open))}</span>${sideExitsHtml(st)}</div></section>`;
   }
   if (locked.length) {
     // Every open exit is found and one is locked. When the route goes on through an open one (its next
@@ -1444,7 +1450,7 @@ function exitTileHtml(st) {
       const dir = where ? `<span class="xdir"><i>${esc(where.at)}</i>${where.note ? `<em>${esc(where.note)}</em>` : `<em>${esc(COMPASS_NAME[where.at].toLowerCase())}</em>`}</span>` : "";
       // "Exit now" only once nothing else in the zone is outstanding (no level to farm here, no upgrade
       // or item to collect); before that the exit is only where the way on is: "Open exit · Barrens".
-      const busy = zoneOutstanding(st);
+      const busy = exitWaits(st, [now]);
       const label = busy ? `Exit found · ${locked.length} locked` : `Exit now · ${locked.length} locked`;
       const head = busy ? `Open exit · ${esc(names([now]))}` : `Exit to ${esc(names([now]))}`;
       return `<section class="tile texit todo one nowexit${where ? " withdir" : ""}${busy ? " then" : ""}" data-news="exits"><div class="tbx"><strong>${pips}<em>${label}</em></strong><b class="say">${headChip(where)}${head}</b>${dir}<span class="why">${esc(lockedLine(st, locked[0]))}</span>${sideExitsHtml(st)}</div></section>`;
@@ -1455,7 +1461,7 @@ function exitTileHtml(st) {
     const thing = /^the /i.test(gate);
     const lead = thing ? `Use ${gate}` : "Exit locked";
     const opens = thing || !gate ? `Opens ${names(locked)}` : `Opens ${names(locked)} after ${gate}`;
-    return `<section class="tile texit todo one locked" data-news="exits"><div class="tbx"><strong><em>0 open to find · ${locked.length} locked</em></strong><b class="say">${esc(lead)}</b><span class="why">${esc(opens)}</span></div></section>`;
+    return `<section class="tile texit todo one locked${exitWaits(st, locked) ? " then" : ""}" data-news="exits"><div class="tbx"><strong><em>0 open to find · ${locked.length} locked</em></strong><b class="say">${esc(lead)}</b><span class="why">${esc(opens)}</span></div></section>`;
   }
   return `<section class="tile texit clear" data-news="exits"><div class="xnum">${pips}</div><div class="tbx"><b class="say">All found</b><span>${esc(names(counted))}</span>${sideExitsHtml(st)}</div></section>`;
 }

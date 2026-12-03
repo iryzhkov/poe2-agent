@@ -29,7 +29,7 @@ chains:
 - id: traditions-toll
   quest: Tradition's Toll
   links:
-  - {at: G2_8, do: Loot the letter from the Fallen Dekhara}
+  - {at: G2_8, do: Loot the letter from the Fallen Dekhara, pickup: true}
   - {at: G2_town, do: Give the letter to Shambrin, detect: {upgrade: "Fallen Dekhara (Tradition's Toll)"}}
 # The act's last boss and its dying words (from a 0.5.5 Client.txt).
 actBoss:

@@ -1491,7 +1491,7 @@ nobody has noted is only heard, and counts as beaten once you go on as after a w
 
 The state's `goal` (`views.zone_goal`) is the one instruction for a visit to a zone: the next of those
 steps, a boss, a way out, or an item to kill for until the zone's boss is met. An item to take for a
-permanent reward (Una's lute, the Fallen Dekhara's letter) leads before the way out, with the way out beside
+permanent reward (`pickup` on a chain's link: Una's lute, the Fallen Dekhara's letter) leads before the way out, with the way out beside
 it, although the log only confirms it when it is handed in. Advice to farm here comes
 before it (`views.lead`). The glasses, the tablet's takeover on entering a zone and its zone card all show
 these words, and the step list marks the goal's step as the current one. The other steps ("Follow a wall toward the far side", "Take

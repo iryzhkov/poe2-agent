@@ -449,6 +449,8 @@ class Content:
                         continue
                     if not known_zone(link["at"]):
                         out.append(f"{where} link {index}: unknown zone {link['at']}")
+                    if link.get("pickup") not in (None, True):
+                        out.append(f"{where} link {index}: pickup is true or left out")
                     detect = link.get("detect")
                     if detect is not None and (not isinstance(detect, dict) or not detect or set(detect) - CHAIN_DETECT):
                         out.append(f"{where} link {index}: detect must name one of {sorted(CHAIN_DETECT)}")
