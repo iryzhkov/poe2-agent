@@ -15,6 +15,7 @@ from typing import Any
 
 LINES = 4  # what fits under a two-line title
 EVEN_SECONDS = 10  # within this much of the best run is level with it
+MET_SECONDS = 30  # how long the time to a boss is said after reaching it
 COMPASS = {"N": "north", "NE": "north east", "E": "east", "SE": "south east", "S": "south", "SW": "south west", "W": "west", "NW": "north west", "C": "in the middle"}
 
 
@@ -29,9 +30,9 @@ def view(state: dict[str, Any]) -> dict[str, Any]:
         spot = [(trial.get("floor") or {}).get("index"), (trial.get("room") or {}).get("seq"), (trial.get("round") or {}).get("n"), trial.get("next"), trial.get("result")]
         place = "|".join(str(part) for part in ("trial", trial.get("phase"), trial.get("id"), *spot))
         if trial.get("phase") != "live":
-            cards += _campaign_cards(state) if not maps else _session_cards(maps)
+            cards += _run_cards(state) + _campaign_cards(state) if not maps else _session_cards(maps)
     elif maps:
-        cards = _map_cards(maps, not state.get("afk") and not (state.get("game") or {}).get("offline")) + _session_cards(maps)
+        cards = _map_cards(maps, _live(state)) + _session_cards(maps)
         place = f"maps|{state.get('area')}|{maps.get('entered')}"
     else:
         cards = _town_cards(state) if state.get("mode") == "items" else _zone_cards(state)
@@ -44,13 +45,33 @@ def view(state: dict[str, Any]) -> dict[str, Any]:
     return {"place": place, "alert": _alert(state), "cards": cards, "say": say}
 
 
+def _live(state: dict[str, Any]) -> bool:
+    """The clocks count on. AFK time counts in them too, as on the tablet page."""
+    return not (state.get("game") or {}).get("offline")
+
+
 def _card(
-    key: str, label: str, title: str, lines: list[Any] | None = None, *, tone: str = "calm", at: str | None = None, clock: dict[str, Any] | None = None
+    key: str, label: str, title: str, lines: list[Any] | None = None, *, tone: str = "calm", at: str | None = None, stats: list[Any] | None = None
 ) -> dict[str, Any]:
     """One card. tone is todo (amber), bad (red), good (green) or calm; at is the compass point to
-    go to; clock ({seconds, running}) counts on in the page."""
+    go to; stats are the figures above the title (_timer, _figure)."""
     shown = [line if isinstance(line, dict) else _line(line) for line in lines or [] if line]
-    return {"id": key, "label": label, "title": title, "tone": tone, "at": at if at in COMPASS else None, "clock": clock, "lines": shown[:LINES]}
+    return {
+        "id": key, "label": label, "title": title, "tone": tone, "at": at if at in COMPASS else None,
+        "stats": [stat for stat in stats or [] if stat], "lines": shown[:LINES],
+    }
+
+
+def _timer(label: str, seconds: float | None, running: bool, target: float | None = None, word: str = "best") -> dict[str, Any] | None:
+    """A time that counts on in the page while running, against a target: red once over it, green when
+    it stopped under it."""
+    if seconds is None and target is None:
+        return None
+    return {"label": label, "seconds": seconds, "running": running, "target": target, "word": word if target is not None else None, "text": None, "tone": None}
+
+
+def _figure(label: str, text: str, word: str | None = None, tone: str | None = None) -> dict[str, Any]:
+    return {"label": label, "seconds": None, "running": False, "target": None, "word": word, "text": text, "tone": tone}
 
 
 def _line(text: str, tone: str | None = None, at: str | None = None) -> dict[str, Any]:
@@ -101,10 +122,76 @@ def _step_line(step: dict[str, Any]) -> dict[str, Any]:
     return _line(_join(step.get("text"), reward), "todo" if reward else None, step.get("at"))
 
 
+def _level_words(level: dict[str, Any], title: str | None = None) -> str:
+    """The levelling advice, without what the title already says. "Clear packs on the way" says more
+    than "Push on"."""
+    detail = level.get("detail") or ""
+    if level["kind"] == "push":
+        return detail[:1].upper() + detail[1:]
+    return _join(None if level["words"] == title else level["words"], detail)
+
+
+def _level(state: dict[str, Any]) -> int | None:
+    """The character's level, while the log is sure which character it is."""
+    run = state.get("run") or {}
+    return None if (run.get("identity") or {}).get("status") == "uncertain" else run.get("level")
+
+
+def _level_figure(state: dict[str, Any]) -> dict[str, Any] | None:
+    level, zone = _level(state), state.get("areaLevel") if state.get("mode") != "items" else None
+    if not level:
+        return _figure("Zone level", str(zone)) if zone else None
+    under = (zone or 0) - level
+    visiting = (state.get("verdict") or {}).get("visiting")
+    tone = None if not zone or visiting or under <= 0 else "bad" if under > 2 else "todo"
+    return _figure("Level", str(level), f"zone {zone}" if zone else None, tone)
+
+
+def _here(state: dict[str, Any]) -> dict[str, Any]:
+    """The current zone's split."""
+    zones = ((state.get("run") or {}).get("splits") or {}).get("zones") or []
+    return next((zone for zone in zones if zone.get("status") == "current"), {})
+
+
+def _zone_timer(state: dict[str, Any]) -> dict[str, Any] | None:
+    """The time in this zone, every visit of the run together as the best time counts them."""
+    here = _here(state)
+    seconds = here.get("seconds")
+    return _timer("Zone", seconds if seconds is not None else state.get("zoneSeconds"), _live(state), here.get("best") or here.get("record"))
+
+
+def _boss_name(name: str) -> str:
+    return _short(name).split(" of ")[0]
+
+
+def _boss_timer(state: dict[str, Any]) -> dict[str, Any] | None:
+    """The time it took to get to this zone's boss: the one just reached, else the next one with a time
+    from an earlier run, else the last one reached."""
+    bosses = (state.get("run") or {}).get("bosses") or []
+    met = sorted((boss for boss in bosses if boss.get("seconds") is not None), key=lambda boss: boss["at"])
+    ahead = [boss for boss in bosses if boss.get("seconds") is None]
+    boss = met[-1] if met and (not ahead or _just_met(state)) else ahead[0] if ahead else None
+    return _timer(_boss_name(boss["name"]), boss.get("seconds"), False, boss.get("best")) if boss else None
+
+
+def _just_met(state: dict[str, Any]) -> dict[str, Any] | None:
+    """The boss reached in the last MET_SECONDS."""
+    bosses = [boss for boss in (state.get("run") or {}).get("bosses") or [] if boss.get("at")]
+    last = max(bosses, key=lambda boss: boss["at"], default=None)
+    return last if last and 0 <= (state.get("now") or 0) - last["at"] <= MET_SECONDS else None
+
+
+def _against(seconds: float, best: float | None) -> str | None:
+    if best is None:
+        return None
+    delta = round(seconds - best)
+    return f"{_clock(delta)} {'slower' if delta > 0 else 'faster'}" if delta else "equal to your best"
+
+
 def _zone_cards(state: dict[str, Any]) -> list[dict[str, Any]]:
     verdict = state.get("verdict") or {}
     level = verdict.get("level") if verdict.get("band") else None
-    label = _join(state.get("zoneName") or "Waiting for the game", state.get("areaLevel") and f"level {state['areaLevel']}")
+    label = state.get("zoneName") or "Waiting for the game"
     steps = open_steps(state)
     lines: list[Any] = []
     # An upgrade, a drop or a round trip leads; otherwise the step to do now does, because "Push on"
@@ -129,17 +216,14 @@ def _zone_cards(state: dict[str, Any]) -> list[dict[str, Any]]:
     if visiting.get("next"):
         lines.insert(0, f"Next on the route: {visiting['next']['zoneName']}")
     if level:
-        under = f"{_count(level['gap'], 'level')} under" if (level.get("gap") or 0) > 0 else None
-        if level["kind"] == "push":
-            words = level.get("detail")  # "clear packs on the way" says more than "Push on"
-        elif level["kind"] == "farm-here" and under:
-            words = None if level["words"] == title else level["words"]
-        else:
-            words = _join(None if level["words"] == title else level["words"], level.get("detail"))
-        lines.insert(0, _line(_join(under, words), "bad" if under else "todo"))
+        # The level figure above says how far under it is; this line says what to do about it.
+        under = (level.get("gap") or 0) > 0
+        if words := _level_words(level, title):
+            lines.insert(0, _line(words, "bad" if under else "todo"))
     if not steps and state.get("nextZones"):
         lines.append(f"Next: {state['nextZones'][0]['name']}")
-    cards = [_card("now", label, title, lines, tone=tone, at=at)]
+    cards = [_card("now", label, title, lines, tone=tone, at=at, stats=[_zone_timer(state), _level_figure(state), _boss_timer(state)])]
+    cards += _run_cards(state)
 
     prep = state.get("bossPrep")
     if prep and prep.get("state") != "neutral":
@@ -187,7 +271,9 @@ def _town_cards(state: dict[str, Any]) -> list[dict[str, Any]]:
         lines.append(following.get("objective"))
     else:
         title, tone = state.get("objective") or "In town", "calm"
-    cards = [_card("now", _join(state.get("zoneName") or "Town", state.get("act")), title, lines, tone=tone)]
+    stats = [_timer("Town", state.get("zoneSeconds"), _live(state)), _level_figure(state)]
+    cards = [_card("now", _join(state.get("zoneName") or "Town", state.get("act")), title, lines, tone=tone, stats=stats)]
+    cards += _run_cards(state)
     back = state.get("goBack") or []
     if back:
         cards.append(_card("back", "Worth going back for", back[0]["upgrade"], [
@@ -199,7 +285,7 @@ def _town_cards(state: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def _campaign_cards(state: dict[str, Any]) -> list[dict[str, Any]]:
-    """The act's permanent upgrades, the build plan and the run, behind the first card."""
+    """The act's permanent upgrades and the build plan, behind the cards about the zone and the run."""
     cards = []
     upgrades = state.get("upgrades") or {}
     left = [item for item in upgrades.get("items") or [] if item.get("status") in ("open", "here")]
@@ -209,8 +295,6 @@ def _campaign_cards(state: dict[str, Any]) -> list[dict[str, Any]]:
             _line(_join(item["upgrade"], "here" if item.get("here") else item.get("zoneName")), "todo" if item.get("here") else None) for item in left
         ]))
     if card := _plan_card(state.get("buildPlan")):
-        cards.append(card)
-    if card := _run_card(state.get("run"), not state.get("afk") and not (state.get("game") or {}).get("offline")):
         cards.append(card)
     return cards
 
@@ -231,25 +315,71 @@ def _plan_card(plan: dict[str, Any] | None) -> dict[str, Any] | None:
     return _card("plan", "Build plan", _count(len(gems), "new gem") if gems else "Next passives", lines, tone="todo" if gems else "calm")
 
 
-def _run_card(run: dict[str, Any] | None, live: bool) -> dict[str, Any] | None:
+def live_delta(state: dict[str, Any]) -> float | None:
+    """Seconds behind (or, below zero, ahead of) the best run now: the difference on entering the last
+    zone both runs reached, plus what that zone has cost since. The tablet page works it out the same
+    way (liveDelta in app.js)."""
+    run = state.get("run") or {}
+    zones = [zone for zone in (run.get("splits") or {}).get("zones") or [] if zone.get("atEntry") is not None and zone.get("bestAtEntry") is not None]
+    if not zones:
+        return (run.get("versusBest") or {}).get("entryDelta")
+    last = max(zones, key=lambda zone: zone["atEntry"])
+    delta = last["atEntry"] - last["bestAtEntry"]
+    if last.get("best") is not None:
+        over = (last.get("seconds") or 0) - last["best"]
+        delta += max(0, over) if last.get("status") == "current" else over
+    return delta
+
+
+def _run_cards(state: dict[str, Any]) -> list[dict[str, Any]]:
+    """The run's timing and the character's level."""
+    run = state.get("run")
     if not run:
-        return None
-    certain = (run.get("identity") or {}).get("status") != "uncertain"
-    delta = (run.get("versusBest") or {}).get("entryDelta")
+        return []
+    delta = live_delta(state)
     if delta is None:
-        pace = None
+        title, tone = "No best run to compare", "calm"
     elif abs(delta) <= EVEN_SECONDS:
-        pace = _line("Level with your best run")
+        title, tone = "Level with your best run", "calm"
     else:
-        pace = _line(f"{_clock(delta)} {'behind' if delta > 0 else 'ahead of'} your best run", "bad" if delta > 0 else "good")
-    points = (run.get("passivePoints") or {}).get("unspent") or 0
-    deaths = run.get("deaths")
-    return _card("run", "This act", f"Level {run['level']}" if certain and run.get("level") else "Your run", [
-        pace,
-        _line(f"{_count(points, 'passive point')} to spend", "todo") if points > 0 else None,
-        _count(deaths, "death") if deaths else None,
-        run.get("seconds") and f"Run {_clock(run['seconds'])}",
-    ], clock={"seconds": run["actSeconds"], "running": live} if run.get("actSeconds") is not None else None)
+        title, tone = f"{_clock(delta)} {'behind' if delta > 0 else 'ahead'}", "bad" if delta > 0 else "good"
+    lines: list[Any] = []
+    for boss in run.get("bosses") or []:
+        name, best = _boss_name(boss["name"]), boss.get("best")
+        if boss.get("seconds") is not None:
+            slower = best is not None and round(boss["seconds"] - best) > 0
+            lines.append(_line(_join(f"{name} at {_clock(boss['seconds'])}", _against(boss["seconds"], best)), None if best is None else "bad" if slower else "good"))
+        else:
+            lines.append(f"{name}: best {_clock(best)} to get there")
+    lines = lines[:2]
+    zones = (run.get("splits") or {}).get("zones") or []
+    done = [zone for zone in zones if zone.get("status") == "done" and zone.get("atEntry") is not None and zone.get("seconds")]
+    if done:
+        last = max(done, key=lambda zone: zone["atEntry"])
+        lines.append(_join(f"{last.get('shortName') or last['name']} took {_clock(last['seconds'])}", _against(last["seconds"], last.get("best") or last.get("record"))))
+    eta = ((run.get("projection") or {}).get("act") or {}).get("eta")
+    if eta and run.get("best"):
+        lines.append(f"Act finish at about {_clock(eta)}")
+    stats = [_timer("Act", run.get("actSeconds"), _live(state), run.get("best")), _timer("Run", run.get("seconds"), _live(state))]
+    cards = [_card("time", _join("Timing", state.get("act")), title, lines, tone=tone, stats=stats)]
+
+    level, zone = _level(state), state.get("areaLevel") if state.get("mode") != "items" else None
+    if level:
+        under = (zone or 0) - level
+        advice = (state.get("verdict") or {}).get("level")
+        following = (state.get("nextZones") or [None])[0]
+        points = (run.get("passivePoints") or {}).get("unspent") or 0
+        deaths = run.get("deaths")
+        against = None
+        if zone:
+            against = f"{_count(under, 'level')} under this zone" if under > 0 else f"{_count(-under, 'level')} over this zone" if under < 0 else "Same level as this zone"
+        cards.append(_card("level", "Level", f"You {level}" + (f" · zone {zone}" if zone else ""), [
+            against and _line(_join(against, advice and _level_words(advice)), "bad" if under > 2 else "todo" if under > 0 else None),
+            following and _join(f"Next: {following['name']}", following.get("areaLevel") and f"level {following['areaLevel']}"),
+            _line(f"{_count(points, 'passive point')} to spend", "todo") if points > 0 else None,
+            f"{_count(deaths, 'death')} this run" if deaths else None,
+        ], tone="bad" if under > 2 else "calm"))
+    return cards
 
 
 # ---------- mapping ----------
@@ -267,12 +397,12 @@ def _map_cards(maps: dict[str, Any], live: bool) -> list[dict[str, Any]]:
             _count(last["deaths"], "death") if last.get("deaths") else None,
         ])]
     notes = card.get("notes") or {}
+    level = (maps.get("character") or {}).get("level")
     return [_card("now", _join("Map", card.get("tierWords")), card["name"], [
         _line(card["fight"], "todo") if card.get("fight") else None,
         _line(f"Boss: {', '.join(card['bosses'])}") if card.get("bosses") else None,
         notes.get("note") or notes.get("line"),
-        card.get("average") and f"Your average {_clock(card['average'])}",
-    ], clock={"seconds": card["seconds"], "running": live})]
+    ], stats=[_timer("Map", card["seconds"], live, card.get("average"), "average"), _figure("Level", str(level)) if level else None])]
 
 
 def _session_cards(maps: dict[str, Any]) -> list[dict[str, Any]]:
@@ -322,11 +452,13 @@ def _trial_cards(trial: dict[str, Any]) -> list[dict[str, Any]]:
     objective = here.get("objective") or {}
     lines = [
         _line(f"{objective['remaining']} of {objective['start']} left", "todo") if objective.get("remaining") is not None and objective.get("start") else None,
-        here.get("median") and f"Your usual time {_clock(here['median'])}",
         ahead,
     ]
-    clock = {"seconds": here["seconds"], "running": bool(here.get("running"))} if here.get("seconds") is not None else None
-    cards = [_card("now", _join(title.replace("Trial of the ", "").replace("Trial of ", ""), where), here.get("label") or title, lines, clock=clock)]
+    stats = [
+        _timer("Round" if trial.get("round") else "Room", here.get("seconds"), bool(here.get("running")), here.get("median"), "usual"),
+        _timer("Trial", trial.get("seconds"), bool(trial.get("running")), (trial.get("target") or {}).get("seconds")),
+    ]
+    cards = [_card("now", _join(title.replace("Trial of the ", "").replace("Trial of ", ""), where), here.get("label") or title, lines, stats=stats)]
     dangers = [modifier["warning"] for modifier in trial.get("modifiers") or [] if modifier.get("warning")]
     if dangers:
         cards.append(_card("dangers", "Watch for", dangers[0], dangers[1:], tone="bad"))
@@ -341,6 +473,10 @@ def _alert(state: dict[str, Any]) -> dict[str, str] | None:
     if left and (left.get("upgrades") or left.get("exits")):
         what = left["upgrades"][0]["upgrade"] if left.get("upgrades") else "an exit not found"
         return {"key": f"left|{left.get('at')}", "text": f"Left behind: {what} in {left['zoneName']}", "tone": "bad"}
+    if boss := _just_met(state):
+        words = _join(f"{_boss_name(boss['name'])} at {_clock(boss['seconds'])}", _against(boss["seconds"], boss.get("best")))
+        slower = boss.get("best") is not None and round(boss["seconds"] - boss["best"]) > 0
+        return {"key": f"boss|{boss['at']}", "text": words, "tone": "bad" if slower else "good"}
     # The filter is changed in the game's options, so it is said where the player can stop.
     if state.get("mode") != "items" or (state.get("trial") or {}).get("phase") == "live":
         return None

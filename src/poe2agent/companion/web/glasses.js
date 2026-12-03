@@ -83,11 +83,23 @@ function render() {
   $("alert").dataset.tone = alert ? alert.tone : "";
   $("dots").replaceChildren(...all.map((_, k) => Object.assign(element("i"), { className: k === at ? "on" : "" })));
   tick();
+  // A line that does not fit is left out, never cut in half.
+  const bottom = $("card").getBoundingClientRect().bottom + 1;
+  while ($("lines").lastChild && $("lines").lastChild.getBoundingClientRect().bottom > bottom) $("lines").lastChild.remove();
 }
 
+// The figures above the title; the clocks among them count on between two messages.
 function tick() {
-  const time = view && (cards()[at] || {}).clock;
-  $("clock").textContent = time ? clock(time.seconds + (time.running && !lost ? (Date.now() - receivedAt) / 1000 : 0)) : "";
+  const stats = view ? cards()[at].stats || [] : [];
+  $("stats").replaceChildren(...stats.map((stat) => {
+    const row = element("p", stat.label);
+    const time = stat.seconds == null ? null : stat.seconds + (stat.running && !lost ? (Date.now() - receivedAt) / 1000 : 0);
+    row.append(element("b", stat.text || (time == null ? "–" : clock(time))));
+    if (stat.word) row.append(stat.target == null ? stat.word : `${stat.word} ${clock(stat.target)}`);
+    const over = time != null && stat.target != null && Math.round(time - stat.target) > 0;
+    row.dataset.tone = stat.tone || (over ? "bad" : time != null && stat.target != null && !stat.running ? "good" : "");
+    return row;
+  }));
 }
 
 // ---------- speech ----------

@@ -7,11 +7,18 @@ html, body { width: 600px; height: 600px; overflow: hidden; background: #000; co
 body { display: flex; flex-direction: column; padding: 28px 32px 20px; font: 600 30px/1.25 system-ui, -apple-system, Roboto, "Segoe UI", sans-serif; }
 
 main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
-header { display: flex; justify-content: space-between; gap: 20px; font-size: 24px; color: var(--dim); }
-#label { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-#clock { flex: none; font-variant-numeric: tabular-nums; }
+header { flex: none; font-size: 24px; color: var(--dim); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 
-#head { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin: 14px 0 18px; }
+/* The figures: a time against its best, the level against the zone's. */
+#stats { flex: none; display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 24px; font-variant-numeric: tabular-nums; }
+#stats:not(:empty) { margin-top: 6px; }
+#stats p { white-space: nowrap; font-size: 24px; color: var(--dim); }
+#stats b { margin: 0 6px 0 8px; font-size: 36px; font-weight: 700; color: #fff; }
+#stats [data-tone="todo"] b { color: var(--todo); }
+#stats [data-tone="bad"] b { color: var(--bad); }
+#stats [data-tone="good"] b { color: var(--good); }
+
+#head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 18px; margin: 14px 0 18px; }
 h1 { font-size: 52px; line-height: 1.1; font-weight: 700; color: var(--calm); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }
 h1.long { font-size: 42px; }
 [data-tone="todo"] h1 { color: var(--todo); }
@@ -39,6 +46,7 @@ button { align-self: flex-start; margin-top: 24px; padding: 14px 26px; border: 3
 footer { flex: none; padding-top: 12px; }
 #alert { margin-bottom: 14px; padding: 8px 0 0; border-top: 2px solid currentColor; font-size: 26px; color: var(--todo); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 #alert[data-tone="bad"] { color: var(--bad); }
+#alert[data-tone="good"] { color: var(--good); }
 #dots { display: flex; justify-content: center; gap: 12px; height: 10px; }
 #dots i { width: 10px; height: 10px; border: 2px solid var(--dim); border-radius: 50%; }
 #dots i.on { background: #fff; border-color: #fff; }

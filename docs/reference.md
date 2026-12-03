@@ -1801,9 +1801,19 @@ not stored. It has no login, so expose it only on a trusted home network.
 
 `/glasses` shows the companion on Meta Ray-Ban Display glasses: a black 600 by 600 page (black is
 see-through) with one card of a few short lines. The first card is the thing to do now, with an arrow
-where the notes know the way. The other cards are the act boss, the zone's layout, the act's upgrades,
-the build plan and the run; in maps the map and the session; in a trial the room or round and its
-dangers. A line at the bottom says what was left behind and, in town, that the filter needs a reload.
+where the notes know the way. Above it are the time in the zone against the best run, the character's
+level against the zone's, and the time it took to get to the zone's boss (the best time until you have).
+A time turns red once it is over the best.
+
+The other cards are the timing (ahead or behind the best run, the act and the run, each boss here and
+the last zone), the level and what comes next, the act boss, the zone's layout, the act's upgrades and
+the build plan; in maps the map and the session; in a trial the room or round and its dangers. A line at
+the bottom says what was left behind, the time to a boss when you reach it and, in town, that the filter
+needs a reload.
+
+The time to a boss is the time played in its zone, every visit together, until the boss first speaks in
+the log. Bosses that say nothing have none, and a boss that speaks as you enter its zone (Count Geonor)
+has an early one. Map bosses have none yet. Earlier runs count too.
 
 The Neural Band and the touchpad move between cards (left and right) and back to the first card (up).
 Entering a new place also goes back to the first card. The last card turns speech on, which reads out

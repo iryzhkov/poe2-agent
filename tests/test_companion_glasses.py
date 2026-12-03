@@ -8,6 +8,9 @@ from starlette.testclient import TestClient
 
 from poe2agent.companion import glasses
 from poe2agent.companion.server import WEB_DIR, Companion, create_app
+from poe2agent.companion.views import boss_arrivals, live_state
+from test_companion import info, make, zone
+from test_companion_upgrades import two_acts
 
 STATES = {
     path.stem: doc["state"]
@@ -62,10 +65,10 @@ def test_an_empty_state_still_has_a_card():
 
 def test_the_first_card_is_the_thing_to_do():
     now = cards("cemetery")["now"]
-    assert (now["title"], now["at"], now["label"]) == ("Talk to Lachlann the Lost", "S", "Cemetery of the Eternals · level 7")
+    assert (now["title"], now["at"], now["label"]) == ("Talk to Lachlann the Lost", "S", "Cemetery of the Eternals")
     now = cards("upgrades")["now"]
     assert (now["title"], now["tone"]) == ("+2 passives", "todo")
-    assert "5 levels under · Farm here" in texts(cards("under-level")["now"])
+    assert "Farm here · good XP here" in texts(cards("under-level")["now"])
     assert cards("halls-of-the-dead")["now"]["title"] == "3 upgrades left here"
     assert cards("boss-prep")["boss"]["tone"] == "bad"
 
@@ -118,8 +121,73 @@ def test_what_was_left_behind_is_the_alert_and_the_first_card_is_spoken():
 def test_a_closed_game_is_said_first_and_stops_the_clocks():
     view = glasses.view({**STATES["map-card"], "game": {"offline": True}})
     assert view["cards"][0]["id"] == "off" and view["say"] is None
-    assert all(not card["clock"]["running"] for card in view["cards"] if card["clock"])
-    assert cards("map-card")["now"]["clock"] == {"seconds": 190.0, "running": True}
+    assert not any(stat["running"] for card in view["cards"] for stat in card["stats"])
+    clock = cards("map-card")["now"]["stats"][0]
+    assert (clock["label"], clock["seconds"], clock["running"], clock["word"], clock["target"]) == ("Map", 190.0, True, "average", 240)
+
+
+def test_the_first_card_has_the_zones_time_and_the_level():
+    zone_time, level = cards("upgrades")["now"]["stats"]
+    assert (zone_time["label"], zone_time["seconds"], zone_time["running"], zone_time["target"]) == ("Zone", 140.0, True, 170)
+    assert (level["text"], level["word"], level["tone"]) == ("28", "zone 28", None)
+    level = cards("under-level")["now"]["stats"][1]
+    assert (level["text"], level["word"], level["tone"]) == ("18", "zone 23", "bad")
+    run = {**STATES["under-level"]["run"], "identity": {"status": "uncertain"}}
+    assert cards("under-level", run=run)["now"]["stats"][1]["label"] == "Zone level", "another character's level says nothing here"
+    assert "level" not in cards("under-level", run=run)
+
+
+def test_the_timing_card_compares_with_the_best_run():
+    time = cards("upgrades")["time"]
+    assert (time["title"], time["tone"]) == ("0:35 ahead", "good")
+    assert "Titan Grotto took 6:00 · 1:30 slower" in texts(time)
+    run = json.loads(json.dumps(STATES["upgrades"]["run"]))
+    here = next(split for split in run["splits"]["zones"] if split["status"] == "current")
+    here["seconds"] = here["best"] + 95  # 35 ahead on entering, 95 lost since
+    assert cards("upgrades", run=run)["time"]["title"] == "1:00 behind"
+
+
+def test_the_time_to_a_boss_is_shown_against_the_best_and_said_once_reached():
+    now = STATES["upgrades"]["now"]
+    king = {"name": "The Rust King", "seconds": None, "at": None, "best": 219.0}
+    beira = {"name": "Beira of the Rotten Pack", "seconds": 94.0, "at": now - 5, "best": 88.0}
+
+    def shown(*bosses):
+        state = {**STATES["upgrades"], "run": {**STATES["upgrades"]["run"], "bosses": list(bosses)}}
+        view = glasses.view(state)
+        stat = view["cards"][0]["stats"][2]
+        return stat["label"], stat["seconds"], stat["target"], (view["alert"] or {}).get("text")
+
+    assert shown(king) == ("The Rust King", None, 219.0, None)
+    assert shown(beira, king) == ("Beira", 94.0, 88.0, "Beira at 1:34 · 0:06 slower")
+    assert shown({**beira, "at": now - 60}, king) == ("The Rust King", None, 219.0, None), "then the next one"
+    assert shown({**beira, "at": now - 60}) == ("Beira", 94.0, 88.0, None)
+
+
+def test_boss_times_come_from_the_log(tmp_path):
+    """Every visit to the zone counts; the best is another run's."""
+    content = two_acts(tmp_path)
+    companion = make(tmp_path, content, [
+        zone(0, "G1_1", 1), zone(1, "G1_3", 3), zone(2, "G1_2", 2), zone(4, "G1_3", 3), info(5, "The Rust King: Mine!", 30), zone(9, "G1_2", 2),
+    ])
+    tracker = companion.tracker
+    first = tracker.active_run()
+    assert boss_arrivals(tracker, content, first["id"])["G1_3"]["The Rust King"]["seconds"] == 150
+    tracker.stop_run()
+    with companion.tailer.path.open("a", encoding="utf-8") as log:
+        log.write("\n".join([zone(20, "G1_1", 1), zone(21, "G1_3", 3)]) + "\n")
+    companion.poll()
+    assert tracker.active_run()["id"] != first["id"]
+    bosses = live_state(tracker, content, now=tracker.entered + 10)["run"]["bosses"]
+    assert bosses == [{"name": "The Rust King", "seconds": None, "at": None, "best": 150.0}]
+    with companion.tailer.path.open("a", encoding="utf-8") as log:
+        log.write(info(22, "The Rust King: Mine!", 40) + "\n")
+    companion.poll()
+    boss = live_state(tracker, content, now=tracker.entered + 110)["run"]["bosses"][0]
+    assert (boss["seconds"], boss["best"]) == (100, 150)
+    # A line that only proves the defeat is no arrival.
+    tracker.db.execute("update bosses set confirmed = first_seen")
+    assert boss_arrivals(tracker, content, first["id"]) == {}
 
 
 def test_routes(tmp_path):

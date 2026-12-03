@@ -379,6 +379,76 @@ def zone_records(tracker: Tracker, content: Content, run: Any) -> dict[str, floa
     return _history(tracker, ("records", run["id"], base), lambda: sum_of_best(tracker, content, base, exclude=run["id"]))
 
 
+def zone_boss_names(content: Content, zone_id: str) -> set[str]:
+    """The bosses the notes place in a zone."""
+    act = content.act(zone_id) or {}
+    placed = [*(act.get("sideBosses") or []), *([act["actBoss"]] if isinstance(act.get("actBoss"), dict) else [])]
+    names = {boss["name"] for boss in placed if boss.get("zone") and content.canonical(boss["zone"]) == zone_id}
+    return names | set((content.zone(zone_id) or {}).get("bosses") or [])
+
+
+def boss_arrivals(
+    tracker: Tracker, content: Content, run_id: int, visits: list[Any] | None = None, seen: dict[str, dict[str, Any]] | None = None
+) -> dict[str, dict[str, dict[str, float]]]:
+    """How long one run took to get to each boss: per zone and boss, the seconds played in that zone
+    (every visit to it, as in run_splits) until the boss first spoke, and when that was (at).
+
+    Only bosses that speak have one. A boss known from its defeat line alone has none either: that is
+    when it fell. A boss heard outside its own zone (the same one in a map) does not count."""
+    out: dict[str, dict[str, dict[str, float]]] = {}
+    visits = visits if visits is not None else tracker.visits(run_id)
+    for name, row in (seen if seen is not None else tracker.bosses_seen(run_id)).items():
+        heard = row.get("first_seen")
+        if heard is None or row.get("confirmed") == heard:
+            continue
+        visit = next((v for v in reversed(visits) if v["entered"] <= heard and (v["left"] is None or heard <= v["left"])), None)
+        if visit is None:
+            continue
+        zone_id = content.canonical(visit["area"])
+        if name not in zone_boss_names(content, zone_id):
+            continue
+        before = sum(visit_seconds(v, heard) for v in visits if v["entered"] < visit["entered"] and content.canonical(v["area"]) == zone_id)
+        out.setdefault(zone_id, {})[name] = {"seconds": before + heard - visit["entered"], "at": heard}
+    return out
+
+
+def boss_records(tracker: Tracker, content: Content, run: Any) -> dict[str, dict[str, float]]:
+    """Per zone and boss, the least time another run took to get there (the same base class preferred,
+    as sum_of_best). Kept until earlier runs change."""
+    base = build_plan_view.base_class(run["class"])
+
+    def compute() -> dict[str, dict[str, float]]:
+        rows = [row for row in tracker.db.execute("select id, class from runs").fetchall() if row["id"] != run["id"]]
+        out: dict[str, dict[str, float]] = {}
+        # Other classes first, so a time of the same class replaces theirs, boss by boss.
+        for same in (False, True):
+            fastest: dict[tuple[str, str], float] = {}
+            for row in rows:
+                if (bool(base) and build_plan_view.base_class(row["class"]) == base) != same:
+                    continue
+                for zone_id, bosses in boss_arrivals(tracker, content, row["id"]).items():
+                    for name, arrival in bosses.items():
+                        fastest[zone_id, name] = min(fastest.get((zone_id, name), arrival["seconds"]), arrival["seconds"])
+            for (zone_id, name), seconds in fastest.items():
+                out.setdefault(zone_id, {})[name] = seconds
+        return out
+
+    return _history(tracker, ("bosses", run["id"], base), compute)
+
+
+def zone_bosses(tracker: Tracker, content: Content, run: Any, area: str, visits: list[Any], seen: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
+    """The current zone's bosses with a time, the one usually reached first leading: this run's time to
+    get there (seconds, None until it has), when it did (at) and the best of the other runs (best)."""
+    zone_id = content.canonical(area)
+    mine = boss_arrivals(tracker, content, run["id"], visits, seen).get(zone_id) or {}
+    best = boss_records(tracker, content, run).get(zone_id) or {}
+    out = [
+        {"name": name, "seconds": (mine.get(name) or {}).get("seconds"), "at": (mine.get(name) or {}).get("at"), "best": best.get(name)}
+        for name in {**best, **mine}
+    ]
+    return sorted(out, key=lambda boss: boss["best"] if boss["best"] is not None else boss["seconds"])
+
+
 # The live page
 
 
@@ -1825,6 +1895,8 @@ def live_state(
         "passivePoints": passive_points(tracker, content, run, seen),
         "versusBest": versus_best(content, mine, best, area),
         "splits": act_splits(content, area, mine, baseline["run"], best, pieces, zone_records(tracker, content, run), played_zones(content, visits)),
+        # How long it took to get to this zone's bosses (zone_bosses).
+        "bosses": zone_bosses(tracker, content, run, area, visits, seen) if area else [],
         # same-class when the baseline is a run of this character's base class, else any-class.
         "baselineMatch": baseline.get("match"),
         "baselineClass": baseline.get("class"),
