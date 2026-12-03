@@ -1490,7 +1490,9 @@ stays done. Finishing one finishes the story steps that lead to it. A boss whose
 nobody has noted is only heard, and counts as beaten once you go on as after a win.
 
 The state's `goal` (`views.zone_goal`) is the one instruction for a visit to a zone: the next of those
-steps, a boss, a way out, or an item to kill for until the zone's boss is met. Advice to farm here comes
+steps, a boss, a way out, or an item to kill for until the zone's boss is met. An item to take for a
+permanent reward (Una's lute, the Fallen Dekhara's letter) leads before the way out, with the way out beside
+it, although the log only confirms it when it is handed in. Advice to farm here comes
 before it (`views.lead`). The glasses, the tablet's takeover on entering a zone and its zone card all show
 these words, and the step list marks the goal's step as the current one. The other steps ("Follow a wall toward the far side", "Take
 the waypoint") are hints: they stay in the list and never lead, because the log cannot tick them off. A
@@ -1614,9 +1616,11 @@ gauge runs from the character's level to the level to reach ("15 — 21 zone",
 labelled "zone" when that is the zone's level). Before an act boss the boss's own level is named as
 its target ("boss target level 14, you're 12"), apart from the zone level. Three or four levels short
 is a dark burgundy band with red type and a fat left bar; five or more is filled red; farming advice
-while on level is amber. Advice for a later zone is not this zone's action: it leads with "Push on"
-and names the zone under it ("Farm at Keth in 2 zones · −6 vs zone"; "ahead" is kept for doing well),
-always in the dark band, never the filled one. The band pulses once when the deficit changes. The page's background takes a
+while on level is amber. Anything but farming here is not something to do in this zone, so the band only
+says how far under level you are ("6 under") and, when a later zone is good for it, where to make it
+up ("Farm at Keth in 2 zones"; "ahead" is kept for doing well). Advice for a later zone is
+always in the dark band, never the filled one. The exit's card is amber only when the zone's goal is that exit;
+while something else comes first it is grey and starts with "Then". The band pulses once when the deficit changes. The page's background takes a
 dark tint for peripheral vision: red while three or more levels under, else amber while an upgrade
 here is still to do.
 

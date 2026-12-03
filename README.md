@@ -51,8 +51,8 @@ kill that gives the key was confirmed.
 ![Jungle Ruins with one exit found and one locked](docs/images/field-exits-locked-ipad.webp)
 
 **Levelling advice.** Under the zone's level, a band says what to do about it from the route ahead:
-farm here, or push on to a zone a few steps away that guides call good for experience ("Push on ·
-farm at Keth in 2 zones"), with a gauge from your level to the level to reach. In the last good levelling zone before a
+farm here, or how far under level you are and the zone a few steps away that guides call good for
+experience ("6 under · farm at Keth in 2 zones"), with a gauge from your level to the level to reach. In the last good levelling zone before a
 hard stretch it says so while you are still on level.
 
 | iPad | Phone |

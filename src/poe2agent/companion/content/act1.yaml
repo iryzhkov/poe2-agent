@@ -39,7 +39,7 @@ chains:
 - id: unas-lute
   quest: Una's Lute
   links:
-  - {at: G1_13_1, do: Take the lute from Una's hut}
+  - {at: G1_13_1, do: Loot Una's Lute Box in her hut near a checkpoint}
   - {at: G1_town, do: Give the lute to Una, detect: {upgrade: Una's Lute}}
 # The act's last boss, and the lines that say it is beaten (heard in its zone only): after Geonor
 # falls the Hooded One clears his mind and he speaks as himself. From a 0.5.5 Client.txt.

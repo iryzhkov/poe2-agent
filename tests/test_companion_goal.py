@@ -176,10 +176,18 @@ def test_a_way_out_opened_elsewhere_waits(tmp_path):
     assert goal_of(tmp_path / "b", log) == "Use the Large Soul Core on the Stone Altar and enter The Matlan Waterways"
 
 
-def test_what_cannot_be_confirmed_here_stands_beside_the_goal(tmp_path):
-    state = state_of(tmp_path, begun().zone("G1_town", 15).zone("G1_13_1", 12), after=130)
-    assert state["goal"]["text"] == "Continue to the far wall and follow it to the Village exit"
-    assert glasses.view(state)["note"]["text"] == "Take the lute from Una's hut"
+@pytest.mark.parametrize("before, zone_id, town, take, way_on", [
+    ("G1_town", "G1_13_1", ("G1_town", 15), "Loot Una's Lute Box in her hut near a checkpoint", "Continue to the far wall and follow it to the Village exit"),
+    ("G2_town", "G2_8", ("G2_town", 32), "Loot the letter from the Fallen Dekhara", "Exit on the far edge of the building section"),
+])
+def test_an_item_for_a_permanent_reward_leads_before_the_way_out(tmp_path, before, zone_id, town, take, way_on):
+    log = begun().zone(before, 15).zone(zone_id, 12)
+    state = state_of(tmp_path / "a", log, after=130)
+    assert goal_of(tmp_path / "b", log) == take and state["goal"]["at"]
+    assert glasses.view(state)["note"]["text"] == f"Then: go to {'Ogham Village' if zone_id == 'G1_13_1' else 'Path of Mourning'}"
+    # Back in town it is to hand in; on the next visit only the way on is left.
+    back = log.zone(*town).zone(zone_id, 12)
+    assert goal_of(tmp_path / "c", back) == way_on
 
 
 def test_reminders_on_the_glasses(tmp_path):

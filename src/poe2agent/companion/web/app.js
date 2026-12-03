@@ -1132,8 +1132,8 @@ function twinHtml(st, line = "") {
     // character's level to the level to reach, so recovery shows. Three or four levels short is a
     // dark band, five or more a filled one; farming advice while on level is amber.
     const short = level.gap > 0;
-    // Advice for a later zone ("farm at Keth in 2 zones") is not this zone's action: it leads with what
-    // to do here (push on) in the quieter outline band; the filled band is only for farming here.
+    // Advice for a later zone ("farm at Keth in 2 zones") is not this zone's action: it is in the
+    // quieter outline band; the filled band is only for farming here.
     const later = level.kind === "farm-at";
     const tone = !short ? "farm" : later ? "warn" : level.severity === "severe" ? "severe" : "warn";
     // The level to reach says it is the zone's level when it is (push on to it), so it never reads as
@@ -1144,9 +1144,13 @@ function twinHtml(st, line = "") {
       : "";
     // The deficit is against the zone's level, the gauge against the level to farm to: each says which,
     // so "−5 vs zone" and "18 → 20" never read as two answers to one question.
-    const deficit = short ? `−${level.gap} vs zone` : "";
-    const say = later ? "Push on" : level.kind === "farm-here" && level.target && level.level && level.target > level.level ? `Farm to ${level.target}` : level.words;
-    // "Farm at Keth in 2 zones": the later zone's advice in the line under "Push on".
+    const deficit = short && level.kind === "farm-here" ? `−${level.gap} vs zone` : "";
+    // Only farming here is something to do here. Otherwise the zone's card says what to do, and the band
+    // only how far under level the character is.
+    const farming = level.kind === "farm-here";
+    const say = farming && level.target && level.level && level.target > level.level ? `Farm to ${level.target}`
+      : short && !farming ? `${level.gap} under` : level.words;
+    // "Farm at Keth in 2 zones": the later zone's advice in the line under it.
     const detail = later ? [level.words, level.detail].filter(Boolean).join(" ") : level.detail;
     // The colour says how far under level (red) or that farming is the thing to do here (amber); the
     // icon says which advice it is, so "Push on" (keep moving, a forward arrow) never reads as "Farm
@@ -1237,8 +1241,10 @@ function zoneTileHtml(st) {
     // The goal leads; the errand follows under it.
     const now = link.when === "now";
     const words = now ? link.do : String(link.words).replace(/^Then: /, "");
-    const under = goal && goal !== words ? `<span class="thn">${now ? "Also" : "Then"} ${esc(words.charAt(0).toLowerCase() + words.slice(1))}</span>` : "";
-    return `<section class="tile tzone todo doing trip${long}" data-news="here"${now ? ` data-chain="${esc(link.chain)}" data-link="${link.link}"` : ""} title="${esc(link.words)}">${icon("trip")}<div class="tbx"><b class="say">${esc(goal || words)}</b>${under}<span>${esc(link.quest)} · step ${link.index} of ${link.total}${now ? `<em class="hint"> · tap when done</em>` : ""}</span></div></section>`;
+    const note = goal === words && st.goal ? st.goal.note : "";
+    const under = goal && goal !== words ? `<span class="thn">${now ? "Also" : "Then"} ${esc(words.charAt(0).toLowerCase() + words.slice(1))}</span>` : note ? `<span class="thn">${esc(note)}</span>` : "";
+    const reward = now && open.length ? `<strong class="rwd">${esc(rewardLine(open[0]))}</strong>` : "";
+    return `<section class="tile tzone todo doing trip${long}" data-news="here"${now ? ` data-chain="${esc(link.chain)}" data-link="${link.link}"` : ""} title="${esc(link.words)}">${icon("trip")}<div class="tbx">${reward}<b class="say">${esc(goal || words)}</b>${under}<span>${esc(link.quest)} · step ${link.index} of ${link.total}${now ? `<em class="hint"> · tap when done</em>` : ""}</span></div></section>`;
   }
   // The known campaign is done: a calm card, never a hunt for a next zone.
   const camp = st.campaign && st.campaign.show ? st.campaign : null;
@@ -1421,7 +1427,10 @@ function exitTileHtml(st) {
       // Where it is, when the notes know: a compass chip and how to find it ("N · farthest edge…").
       const where = exitWhere(st, open[0]);
       const dir = where ? `<span class="xdir"><i>${esc(where.at)}</i>${where.note ? `<em>${esc(where.note)}</em>` : `<em>${esc(COMPASS_NAME[where.at].toLowerCase())}</em>`}</span>` : "";
-      return `<section class="tile texit todo one${where ? " withdir" : ""}" data-news="exits"><div class="tbx"><strong>${pips}<em>1 exit to find${esc(lockedNote)}</em></strong><b class="say">${headChip(where)}Find ${esc(names(open))}</b>${dir}${sideExitsHtml(st)}</div></section>`;
+      // Amber only when the way out is what the zone's goal asks for; before that it waits its turn.
+      const goal = stepsOf(st).find((step) => st.goal && step.index === st.goal.step);
+      const then = goal ? goal.zone !== open[0].zone : zoneOutstanding(st);
+      return `<section class="tile texit todo one${where ? " withdir" : ""}${then ? " then" : ""}" data-news="exits"><div class="tbx"><strong>${pips}<em>${then ? "Then " : ""}1 exit to find${esc(lockedNote)}</em></strong><b class="say">${headChip(where)}Find ${esc(names(open))}</b>${dir}${sideExitsHtml(st)}</div></section>`;
     }
     return `<section class="tile texit todo several" data-news="exits"><div class="xnum"><b>${toFind}</b>${pips}</div><div class="tbx"><strong>to find${esc(lockedNote)}</strong><span class="xnames">${esc(names(open))}</span>${sideExitsHtml(st)}</div></section>`;
   }
@@ -1438,7 +1447,7 @@ function exitTileHtml(st) {
       const busy = zoneOutstanding(st);
       const label = busy ? `Exit found · ${locked.length} locked` : `Exit now · ${locked.length} locked`;
       const head = busy ? `Open exit · ${esc(names([now]))}` : `Exit to ${esc(names([now]))}`;
-      return `<section class="tile texit todo one nowexit${where ? " withdir" : ""}" data-news="exits"><div class="tbx"><strong>${pips}<em>${label}</em></strong><b class="say">${headChip(where)}${head}</b>${dir}<span class="why">${esc(lockedLine(st, locked[0]))}</span>${sideExitsHtml(st)}</div></section>`;
+      return `<section class="tile texit todo one nowexit${where ? " withdir" : ""}${busy ? " then" : ""}" data-news="exits"><div class="tbx"><strong>${pips}<em>${label}</em></strong><b class="say">${headChip(where)}${head}</b>${dir}<span class="why">${esc(lockedLine(st, locked[0]))}</span>${sideExitsHtml(st)}</div></section>`;
     }
     // Otherwise what opens it leads, in words at the size of an exit name and in amber ("Use the Soul
     // Core altar"), where it leads under it; the zero is only a note.

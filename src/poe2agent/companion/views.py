@@ -617,7 +617,8 @@ def zone_goal(
     an item to kill for (until the zone's boss is met), and the way out to a named zone or
     town. The hints between them ("Follow a wall toward the far side") never lead; the step list has them.
 
-    In route order, except: an item to kill for comes first, since it drops anywhere in the zone; what was
+    In route order, except: an item to take here for a permanent reward comes before the way out, though
+    the log only ever confirms it when it is handed in; an item to kill for comes first, since it drops anywhere in the zone; what was
     passed by (a reward before a boss beaten since, a side cave before a way out taken since) comes last;
     a way out that another zone or a boss has still to open waits. With no such step the zone's objective
     leads, and with all of them done the next zone on the route (following).
@@ -652,6 +653,17 @@ def zone_goal(
         (passed if behind else ahead).append(step)
     ahead.sort(key=lambda step: not step.get("drop"))
     queue = ahead or [step for step in passed if fight(step)]
+    errand = link["do"] if link and link["when"] == "now" and not is_town(zone["id"]) else None
+    if errand and not any(errand.lower() in step["text"].lower() or (link.get("detect") and link["detect"] == step.get("doneWhen")) for step in queue) and not (
+        queue and (fight(queue[0]) or queue[0].get("drop"))
+    ):
+        # An item to take here for a permanent reward (the lute in Una's hut). The log never says it was
+        # taken, only that it was handed in, so it leads all the same, with the way on beside it: the way
+        # on alone would lead past the reward.
+        own = next((step for step in steps if step["text"] == errand), {})
+        on = f"go to {content.zone_name(queue[0]['zone'])}" if queue and queue[0].get("zone") else f"{queue[0]['text'][0].lower()}{queue[0]['text'][1:]}" if queue else None
+        then = f"Then: {on}" if on else None
+        return {"text": errand, "at": own.get("at"), "step": own.get("index"), "note": then}
     if not queue:
         if not milestones:
             return {"text": zone["objective"], "at": None, "step": None, "note": None} if zone.get("objective") else None
@@ -667,8 +679,8 @@ def zone_goal(
         note = f"Then: {queue[1]['text'][0].lower()}{queue[1]['text'][1:]}"
     elif drop := next((other["drop"] for other in passed if other.get("drop")), None):
         note = f"If it has not dropped: {drop['item']}"
-    elif link and link["when"] == "now" and link["do"].lower() not in step["text"].lower() and not (link.get("detect") and link["detect"] == step.get("doneWhen")):
-        note = link["do"]
+    elif errand and errand.lower() not in step["text"].lower() and not (link.get("detect") and link["detect"] == step.get("doneWhen")):
+        note = errand
     return {"text": step["text"], "at": step.get("at"), "step": step["index"], "note": note}
 
 

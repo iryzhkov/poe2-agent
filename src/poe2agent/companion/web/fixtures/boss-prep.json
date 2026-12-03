@@ -805,7 +805,7 @@
    "links": [
     {
      "quest": "Una's Lute",
-     "do": "Take the lute from Una's hut",
+     "do": "Loot Una's Lute Box in her hut near a checkpoint",
      "index": 1,
      "total": 2
     }
@@ -883,7 +883,7 @@
      {
       "at": "G1_13_1",
       "atName": "Ogham Farmlands",
-      "do": "Take the lute from Una's hut",
+      "do": "Loot Una's Lute Box in her hut near a checkpoint",
       "done": false
      },
      {

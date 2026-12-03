@@ -86,7 +86,7 @@ def test_the_instruction_is_the_zones_goal():
 
 
 def test_the_note_says_what_needs_attention():
-    assert note(shown("upgrades")) == "Here: +2 passives"
+    assert note(shown("upgrades")) == "Then: go to Path of Mourning"  # the item for the passives leads
     assert note(shown("halls-of-the-dead")) == "3 upgrades here"
     assert note(shown("left-behind")) == "Left behind: +1 charm slot in Valley of the Titans"
     assert note(shown("boss-prep")) == "Get cold resistance before Count Geonor", "the fight is here"
@@ -172,11 +172,11 @@ def test_the_time_to_a_boss_is_the_best_until_it_is_reached():
         view = shown("upgrades", run={**STATES["upgrades"]["run"], "bosses": list(bosses)})
         return facts(view)["Boss"], note(view)
 
-    assert boss(king) == ((219.0, "dim"), "Here: +2 passives")
+    assert boss(king) == ((219.0, "dim"), "Then: go to Path of Mourning")
     assert boss(beira, king) == ((94.0, "warn"), "Boss 0:06 slower")
     assert boss({**beira, "seconds": 80.0}) == ((80.0, None), "Boss 0:08 faster")
     assert boss({**beira, "best": None}) == ((94.0, None), "Boss reached")
-    assert boss({**beira, "at": now - 60}, king) == ((219.0, "dim"), "Here: +2 passives"), "then the next one"
+    assert boss({**beira, "at": now - 60}, king) == ((219.0, "dim"), "Then: go to Path of Mourning"), "then the next one"
     assert boss({**beira, "at": now - 60})[0] == (94.0, "warn")
     view = shown("upgrades", run={**STATES["upgrades"]["run"], "bosses": [{**king, "defeated": now - 5}]})
     assert note(view) == "Boss defeated" and "Boss" not in facts(view), "it was never heard, so there is no time to it"
