@@ -148,9 +148,10 @@ def _level_figure(state: dict[str, Any]) -> dict[str, Any] | None:
 
 
 def _here(state: dict[str, Any]) -> dict[str, Any]:
-    """The current zone's split."""
-    zones = ((state.get("run") or {}).get("splits") or {}).get("zones") or []
-    return next((zone for zone in zones if zone.get("status") == "current"), {})
+    """The current zone's split, on the act's route or not."""
+    run = state.get("run") or {}
+    zones = (run.get("splits") or {}).get("zones") or []
+    return run.get("zone") or next((zone for zone in zones if zone.get("status") == "current"), {})
 
 
 def _zone_timer(state: dict[str, Any]) -> dict[str, Any] | None:
@@ -184,7 +185,7 @@ def _just_met(state: dict[str, Any]) -> dict[str, Any] | None:
 def _against(seconds: float, best: float | None) -> str | None:
     if best is None:
         return None
-    delta = round(seconds - best)
+    delta = int(seconds) - int(best)  # the whole seconds shown
     return f"{_clock(delta)} {'slower' if delta > 0 else 'faster'}" if delta else "equal to your best"
 
 
@@ -347,16 +348,13 @@ def _run_cards(state: dict[str, Any]) -> list[dict[str, Any]]:
     for boss in run.get("bosses") or []:
         name, best = _boss_name(boss["name"]), boss.get("best")
         if boss.get("seconds") is not None:
-            slower = best is not None and round(boss["seconds"] - best) > 0
+            slower = best is not None and int(boss["seconds"]) > int(best)
             lines.append(_line(_join(f"{name} at {_clock(boss['seconds'])}", _against(boss["seconds"], best)), None if best is None else "bad" if slower else "good"))
         else:
             lines.append(f"{name}: best {_clock(best)} to get there")
     lines = lines[:2]
-    zones = (run.get("splits") or {}).get("zones") or []
-    done = [zone for zone in zones if zone.get("status") == "done" and zone.get("atEntry") is not None and zone.get("seconds")]
-    if done:
-        last = max(done, key=lambda zone: zone["atEntry"])
-        lines.append(_join(f"{last.get('shortName') or last['name']} took {_clock(last['seconds'])}", _against(last["seconds"], last.get("best") or last.get("record"))))
+    if last := run.get("lastZone"):
+        lines.append(_join(f"{last['name']} took {_clock(last['seconds'])}", _against(last["seconds"], last.get("best") or last.get("record"))))
     eta = ((run.get("projection") or {}).get("act") or {}).get("eta")
     if eta and run.get("best"):
         lines.append(f"Act finish at about {_clock(eta)}")
@@ -469,14 +467,15 @@ def _trial_cards(trial: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def _alert(state: dict[str, Any]) -> dict[str, str] | None:
+    # First, because it is there for half a minute only; what was left behind is there for two.
+    if boss := _just_met(state):
+        words = _join(f"{_boss_name(boss['name'])} at {_clock(boss['seconds'])}", _against(boss["seconds"], boss.get("best")))
+        slower = boss.get("best") is not None and int(boss["seconds"]) > int(boss["best"])
+        return {"key": f"boss|{boss['at']}", "text": words, "tone": "bad" if slower else "good"}
     left = state.get("leftBehind")
     if left and (left.get("upgrades") or left.get("exits")):
         what = left["upgrades"][0]["upgrade"] if left.get("upgrades") else "an exit not found"
         return {"key": f"left|{left.get('at')}", "text": f"Left behind: {what} in {left['zoneName']}", "tone": "bad"}
-    if boss := _just_met(state):
-        words = _join(f"{_boss_name(boss['name'])} at {_clock(boss['seconds'])}", _against(boss["seconds"], boss.get("best")))
-        slower = boss.get("best") is not None and round(boss["seconds"] - boss["best"]) > 0
-        return {"key": f"boss|{boss['at']}", "text": words, "tone": "bad" if slower else "good"}
     # The filter is changed in the game's options, so it is said where the player can stop.
     if state.get("mode") != "items" or (state.get("trial") or {}).get("phase") == "live":
         return None

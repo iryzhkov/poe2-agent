@@ -2,13 +2,16 @@
 
 import asyncio
 import json
+import sqlite3
 
 import pytest
 from starlette.testclient import TestClient
 
 from poe2agent.companion import glasses
 from poe2agent.companion.server import WEB_DIR, Companion, create_app
-from poe2agent.companion.views import boss_arrivals, live_state
+from poe2agent.companion.logwatch import Event
+from poe2agent.companion.tracker import Tracker
+from poe2agent.companion.views import boss_arrivals, boss_records, live_state
 from test_companion import info, make, zone
 from test_companion_upgrades import two_acts
 
@@ -140,8 +143,9 @@ def test_the_first_card_has_the_zones_time_and_the_level():
 def test_the_timing_card_compares_with_the_best_run():
     time = cards("upgrades")["time"]
     assert (time["title"], time["tone"]) == ("0:35 ahead", "good")
-    assert "Titan Grotto took 6:00 · 1:30 slower" in texts(time)
     run = json.loads(json.dumps(STATES["upgrades"]["run"]))
+    last = {"name": "Titan Grotto", "seconds": 360.4, "best": 270.9, "record": 240}
+    assert "Titan Grotto took 6:00 · 1:30 slower" in texts(cards("upgrades", run={**run, "lastZone": last})["time"])
     here = next(split for split in run["splits"]["zones"] if split["status"] == "current")
     here["seconds"] = here["best"] + 95  # 35 ahead on entering, 95 lost since
     assert cards("upgrades", run=run)["time"]["title"] == "1:00 behind"
@@ -185,9 +189,42 @@ def test_boss_times_come_from_the_log(tmp_path):
     companion.poll()
     boss = live_state(tracker, content, now=tracker.entered + 110)["run"]["bosses"][0]
     assert (boss["seconds"], boss["best"]) == (100, 150)
-    # A line that only proves the defeat is no arrival.
-    tracker.db.execute("update bosses set confirmed = first_seen")
-    assert boss_arrivals(tracker, content, first["id"]) == {}
+    run = live_state(tracker, content, now=tracker.entered + 110)["run"]
+    assert (run["zone"]["seconds"], run["zone"]["best"] or run["zone"]["record"]) == (110, 360)
+    assert run["lastZone"]["name"] == "Riverbank"
+    # A tap, and taking it back, change nothing about when it was heard.
+    for status in ("confirmed", "open"):
+        tracker.set_boss(first["id"], "The Rust King", status)
+        assert boss_arrivals(tracker, content, first["id"])["G1_3"]["The Rust King"]["seconds"] == 150
+
+
+def test_a_defeat_line_is_no_arrival_and_a_run_started_in_the_zone_is_no_record(tmp_path):
+    content = two_acts(tmp_path)
+    companion = make(tmp_path, content, [zone(0, "G1_1", 1), zone(1, "G1_3", 3)])
+    tracker = companion.tracker
+    run = tracker.active_run()
+    tracker._on_defeat(Event("defeat", tracker.entered + 50, {"speaker": "The Rust King", "boss": "The Rust King", "zones": ["G1_3"]}))
+    for status in ("confirmed", "open"):
+        tracker.set_boss(run["id"], "The Rust King", status)
+        assert boss_arrivals(tracker, content, run["id"]) == {}
+    tracker.stop_run()
+    by_hand = tracker.start_run(tracker.last_line + 10, here=True)
+    visits = tracker.visits(by_hand)
+    tracker._on_speech(Event("speech", visits[0]["entered"] + 3, {"speaker": "The Rust King"}))
+    assert boss_arrivals(tracker, content, by_hand)["G1_3"]["The Rust King"]["whole"] is False
+    tracker.stop_run()
+    assert boss_records(tracker, content, {"id": -1, "class": None}) == {}
+
+
+def test_older_databases_keep_the_times_that_are_sure(tmp_path):
+    path = tmp_path / "old.db"
+    db = sqlite3.connect(path)
+    db.execute("create table bosses (run_id integer, name text, area text, first_seen real, confirmed real, collected real, primary key (run_id, name))")
+    db.executemany("insert into bosses values (1, ?, 'G1_3', 100, ?, null)", [("spoke", None), ("spoke, then beaten", 150), ("defeat line", 100), ("undone", 0)])
+    db.commit()
+    db.close()
+    heard = {name: row["heard"] for name, row in Tracker(path).bosses_seen(1).items()}
+    assert heard == {"spoke": 100, "spoke, then beaten": 100, "defeat line": None, "undone": None}
 
 
 def test_routes(tmp_path):

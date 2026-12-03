@@ -389,17 +389,17 @@ def zone_boss_names(content: Content, zone_id: str) -> set[str]:
 
 def boss_arrivals(
     tracker: Tracker, content: Content, run_id: int, visits: list[Any] | None = None, seen: dict[str, dict[str, Any]] | None = None
-) -> dict[str, dict[str, dict[str, float]]]:
+) -> dict[str, dict[str, dict[str, Any]]]:
     """How long one run took to get to each boss: per zone and boss, the seconds played in that zone
-    (every visit to it, as in run_splits) until the boss first spoke, and when that was (at).
+    (every visit to it, as in run_splits) until the boss first spoke, and when that was (at). whole is
+    false when the run was started by hand in that zone, so the time is not of the way from its entrance.
 
-    Only bosses that speak have one. A boss known from its defeat line alone has none either: that is
-    when it fell. A boss heard outside its own zone (the same one in a map) does not count."""
+    Only bosses that speak have one. A boss heard outside its own zone (the same one in a map) does not count."""
     out: dict[str, dict[str, dict[str, float]]] = {}
     visits = visits if visits is not None else tracker.visits(run_id)
     for name, row in (seen if seen is not None else tracker.bosses_seen(run_id)).items():
-        heard = row.get("first_seen")
-        if heard is None or row.get("confirmed") == heard:
+        heard = row.get("heard")
+        if heard is None:
             continue
         visit = next((v for v in reversed(visits) if v["entered"] <= heard and (v["left"] is None or heard <= v["left"])), None)
         if visit is None:
@@ -407,8 +407,12 @@ def boss_arrivals(
         zone_id = content.canonical(visit["area"])
         if name not in zone_boss_names(content, zone_id):
             continue
-        before = sum(visit_seconds(v, heard) for v in visits if v["entered"] < visit["entered"] and content.canonical(v["area"]) == zone_id)
-        out.setdefault(zone_id, {})[name] = {"seconds": before + heard - visit["entered"], "at": heard}
+        before = [v for v in visits if v["entered"] < visit["entered"] and content.canonical(v["area"]) == zone_id]
+        out.setdefault(zone_id, {})[name] = {
+            "seconds": sum(visit_seconds(v, heard) for v in before) + heard - visit["entered"],
+            "at": heard,
+            "whole": (before or [visit])[0]["reason"] != "manual-start",
+        }
     return out
 
 
@@ -428,6 +432,8 @@ def boss_records(tracker: Tracker, content: Content, run: Any) -> dict[str, dict
                     continue
                 for zone_id, bosses in boss_arrivals(tracker, content, row["id"]).items():
                     for name, arrival in bosses.items():
+                        if not arrival["whole"]:
+                            continue
                         fastest[zone_id, name] = min(fastest.get((zone_id, name), arrival["seconds"]), arrival["seconds"])
             for (zone_id, name), seconds in fastest.items():
                 out.setdefault(zone_id, {})[name] = seconds
@@ -447,6 +453,20 @@ def zone_bosses(tracker: Tracker, content: Content, run: Any, area: str, visits:
         for name in {**best, **mine}
     ]
     return sorted(out, key=lambda boss: boss["best"] if boss["best"] is not None else boss["seconds"])
+
+
+def zone_split(content: Content, area: str | None, mine: dict[str, Any], best: dict[str, Any], records: dict[str, float]) -> dict[str, Any] | None:
+    """One zone's time in this run against the baseline's and the record, on the act's route or not."""
+    key = content.canonical(area) if area else ""
+    if key not in mine:
+        return None
+    return {"name": content.short_name(key), "seconds": mine[key]["seconds"], "best": (best.get(key) or {}).get("seconds") or None, "record": records.get(key)}
+
+
+def last_zone(content: Content, area: str, visits: list[Any]) -> str | None:
+    """The zone played before the current one; towns and returns to the current zone do not count."""
+    here = content.canonical(area)
+    return next((v["area"] for v in reversed(visits) if v["left"] is not None and not is_town(v["area"]) and content.canonical(v["area"]) != here), None)
 
 
 # The live page
@@ -1895,6 +1915,9 @@ def live_state(
         "passivePoints": passive_points(tracker, content, run, seen),
         "versusBest": versus_best(content, mine, best, area),
         "splits": act_splits(content, area, mine, baseline["run"], best, pieces, zone_records(tracker, content, run), played_zones(content, visits)),
+        # This zone and the one before it against the baseline (zone_split).
+        "zone": zone_split(content, area, mine, best, zone_records(tracker, content, run)),
+        "lastZone": zone_split(content, last_zone(content, area, visits), mine, best, zone_records(tracker, content, run)),
         # How long it took to get to this zone's bosses (zone_bosses).
         "bosses": zone_bosses(tracker, content, run, area, visits, seen) if area else [],
         # same-class when the baseline is a run of this character's base class, else any-class.

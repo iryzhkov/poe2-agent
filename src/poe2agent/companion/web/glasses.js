@@ -96,7 +96,7 @@ function tick() {
     const time = stat.seconds == null ? null : stat.seconds + (stat.running && !lost ? (Date.now() - receivedAt) / 1000 : 0);
     row.append(element("b", stat.text || (time == null ? "–" : clock(time))));
     if (stat.word) row.append(stat.target == null ? stat.word : `${stat.word} ${clock(stat.target)}`);
-    const over = time != null && stat.target != null && Math.round(time - stat.target) > 0;
+    const over = time != null && stat.target != null && Math.floor(time) > Math.floor(stat.target); // the seconds shown
     row.dataset.tone = stat.tone || (over ? "bad" : time != null && stat.target != null && !stat.running ? "good" : "");
     return row;
   }));

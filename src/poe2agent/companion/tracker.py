@@ -110,7 +110,8 @@ create index if not exists events_run on events(run_id);
 _ADDED_COLUMNS = {
     "runs": (("partial", "integer not null default 0"), ("start_area", "text"), ("content_rev", "text")),
     "visits": (("reason", "text"),),
-    "bosses": (("confirmed", "real"), ("collected", "real")),
+    # heard: when the boss first spoke. first_seen is the first sign of any kind, which can be its defeat.
+    "bosses": (("confirmed", "real"), ("collected", "real"), ("heard", "real")),
     "rewards": (("lost", "integer not null default 0"),),
 }
 
@@ -208,6 +209,10 @@ class Tracker:
             for name, kind in columns:
                 if name not in present:
                     self.db.execute(f"alter table {table} add column {name} {kind}")
+                    if name == "heard":
+                        # A defeat line alone stored one time as both; after an undo (confirmed = 0)
+                        # nothing tells the two apart, so such a row has no time heard.
+                        self.db.execute("update bosses set heard = first_seen where confirmed is null or confirmed not in (0, first_seen)")
         # Corrections made before they could be scoped to one instance are general ones.
         self.db.execute(
             "insert or ignore into zone_overrides (area, seed, exit_at, note, updated) select area, '', exit_at, note, updated from overrides"
@@ -644,9 +649,10 @@ class Tracker:
         if before is not None and before["first_seen"] is not None:
             return False
         self.db.execute(
-            "insert into bosses (run_id, name, area, first_seen) values (?, ?, ?, ?) "
-            "on conflict (run_id, name) do update set first_seen = excluded.first_seen, area = coalesce(bosses.area, excluded.area)",
-            (run["id"], event.data["speaker"], self.area, event.time),
+            "insert into bosses (run_id, name, area, first_seen, heard) values (?, ?, ?, ?, ?) "
+            "on conflict (run_id, name) do update set first_seen = excluded.first_seen, heard = excluded.heard, "
+            "area = coalesce(bosses.area, excluded.area)",
+            (run["id"], event.data["speaker"], self.area, event.time, event.time),
         )
         return True
 
