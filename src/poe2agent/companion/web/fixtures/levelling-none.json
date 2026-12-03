@@ -11,8 +11,8 @@
   "zoneSeconds": 140.0,
   "objective": "Cross to The Spires of Deshar.",
   "goal": {
-   "text": "Enter The Spires of Deshar",
-   "at": "E",
+   "text": "Farm here",
+   "at": null,
    "step": 2,
    "note": null
   },

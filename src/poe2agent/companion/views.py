@@ -514,6 +514,7 @@ def route_steps(
     """
     zone_id = zone.get("id")
     reached: dict[str, float] = {}
+    entries: list[tuple[str, Any]] = []
     crossings: list[tuple[str, float]] = []  # the zones entered straight from this one
     from_town = False
     marks: dict[str, bool] = {}
@@ -532,7 +533,9 @@ def route_steps(
         legacy = int(tracker._meta(f"steps:{run_id}:{zone_id}") or 0)  # "first N done", from before per-step marks
     seen = seen or {}
     steps = []
-    after, boss_left = 0.0, False  # when the last of the steps before was done, and whether one of them is a boss still alive
+    # When the last of the steps before that the log can confirm was done; None while it is not. A way back
+    # to town counts only after that one. It is the last alone, so no step that is done later can move it.
+    after: float | None = 0.0
     for index, raw in enumerate(zone.get("steps") or []):
         step = {"text": raw} if isinstance(raw, str) else dict(raw)
         key = str(step.get("id", index))
@@ -545,22 +548,29 @@ def route_steps(
             names = when["upgrade"] if isinstance(when["upgrade"], list) else [when["upgrade"]]
             times = [(seen.get(name) or {}).get("collected") or (seen.get(name) or {}).get("confirmed") for name in names]
             at = max(times) if all(times) else None
-        elif when.get("zone") and not boss_left:
-            at = next((entered for area, entered in crossings if area == content.canonical(when["zone"]) and entered > after), None)
+        elif when.get("zone"):
+            since = after
+            for need in step.get("after") or []:
+                if since is None:
+                    break
+                if need.get("boss"):
+                    met = boss_done(content, need["boss"], seen)
+                    since = max(since, met) if met is not None else None
+                else:
+                    since = next((v["entered"] for area, v in entries if area == content.canonical(need["zone"]) and v["entered"] > since), None)
+            if since is not None:
+                at = next((entered for area, entered in crossings if area == content.canonical(when["zone"]) and entered > since), None)
         auto = at is not None or (step.get("kind") == "waypoint" and from_town)
         if isinstance(step.get("drop"), dict) and run_id is not None:
             # A drop objective is done once the log shows what the item opened (drop_done).
             auto = auto or drop_done(content, step["drop"], seen, set(reached))
         mark = marks.get(key)
         done = mark if mark is not None else (auto or index < legacy)
-        if done:
-            # A boss the log has no word for was passed if something after it is done.
-            after, boss_left = max(after, at or 0.0), False
-        elif step.get("kind") == "boss":
-            # One only heard was beaten if the run goes on from here as after a win.
-            heard = boss_done(content, when["boss"], seen) if when.get("boss") else None
-            after, boss_left = max(after, heard or 0.0), heard is None
+        if step.get("kind") == "boss" or when or (target and step.get("kind") != "skip"):
+            # A boss only heard was beaten if the run goes on from here as after a win.
+            heard = boss_done(content, when["boss"], seen) if when.get("boss") and not done else None
             step["met"] = heard is not None
+            after = (at if at is not None else 0.0) if done else heard
         steps.append({**step, "index": index, "id": key, "status": "done" if done else "todo", "auto": auto, "marked": mark})
     furthest = max((step["index"] for step in steps if step["status"] == "done"), default=-1)
     # A story step done means the story steps before it were done too: the zone's quest and boss
@@ -1231,14 +1241,14 @@ def _severity(gap: int | None) -> str:
 
 
 def zone_verdict(content: Content, area: str | None, state: dict[str, Any]) -> dict[str, Any]:
-    """The one thing to do in this zone, decided here and nowhere else, so every surface of the page
-    (the takeover on entering a zone, the band, the tiles, the level chip) says the same.
+    """What this zone holds and how the level stands, decided here and nowhere else, for the colours, the
+    band, the tiles and the level chip. The instruction that leads is the goal (zone_goal, lead).
 
     kind is collect (a permanent upgrade here is still to do), farm-here (levelling advice says to
     gain levels here: the last good XP zone before a stretch that would leave the character under,
     no good XP zone left in the act, or under level in a zone good for levelling), farm-at (under
-    level with a levelling zone a few zones ahead: push on to it) or push. headline is the words for
-    the takeover, tone its colour (todo, bad or calm).
+    level with a levelling zone a few zones ahead: push on to it) or push. headline says it in a few
+    words, tone is the takeover's colour (todo, bad or calm).
 
     level is the levelling part, present while it has something to say: its own kind (farm-here,
     farm-at, or push when under level with no levelling advice), words and detail, the deficit
@@ -1860,7 +1870,7 @@ def live_state(
             add_zone_names(route_steps(tracker, content, zone, run["id"] if run is not None else None, visits, seen), content),
             act_doc,
         ),
-        # The one instruction for this visit (zone_goal); set below, once everything it depends on is known.
+        # The one instruction for this visit (zone_goal, lead); set below, once everything it depends on is known.
         "goal": None,
         "noNotes": no_notes,
         "routePosition": route_position(content, area),
@@ -1943,6 +1953,7 @@ def live_state(
         set_goal(state, content, zone, set())
         state["hero"] = hero_signal(state)
         state["verdict"] = zone_verdict(content, area, state)
+        lead(state)
         # After the campaign: maps, the session and experience per hour (companion.maps).
         if tracker.mapping() or place(area).kind in ("hub", "sanctum"):
             state["maps"] = maps_view.mapping_state(tracker, content, now)
@@ -2111,6 +2122,7 @@ def live_state(
         state["actDots"].append({"zone": area, "name": state["zoneName"], "state": "current", "mark": None, "ups": [], "unknown": True})
     state["hero"] = hero_signal(state)
     state["verdict"] = zone_verdict(content, area, state)
+    lead(state)
     return state
 
 
@@ -2125,6 +2137,19 @@ def set_goal(state: dict[str, Any], content: Content, zone: dict[str, Any], done
         if goal and step["index"] == goal["step"]:
             step["status"] = "current"
     state["drop"] = open_drop(state["steps"], goal)
+
+
+def lead(state: dict[str, Any]) -> None:
+    """Make the goal the one instruction every surface shows (the takeover on entering, the zone card, the
+    glasses): advice to farm here, or the known campaign's end, comes before the route's step, which stays
+    the current one in the list. A zone whose notes give no goal has its upgrade, else its name."""
+    verdict, goal = state["verdict"], state["goal"]
+    if verdict["kind"] in ("farm-here", "campaign"):
+        state["goal"] = {"step": goal["step"] if goal else None, "text": verdict["headline"], "at": None, "note": None}
+    elif goal is None and state["mode"] == "field" and state["area"]:
+        # A new zone has only its id until the loading screen names it.
+        name = state["zoneName"] if state["zoneName"] != state["area"] else "Push on"
+        state["goal"] = {"step": None, "text": verdict["headline"] if verdict["kind"] == "collect" else name, "at": None, "note": None}
 
 
 def chain_progress(content: Content, chain: dict[str, Any], visits: list[Any], seen: dict[str, Any], marks: dict[str, bool] | None = None) -> dict[str, Any]:

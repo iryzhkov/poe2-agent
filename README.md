@@ -59,8 +59,8 @@ hard stretch it says so while you are still on level.
 |---|---|
 | ![Six levels under in Mastodon Badlands: push on, farm at Keth in two zones](docs/images/field-farm-ipad.webp) | ![The same on a phone](docs/images/field-farm-phone.webp) |
 
-**The zone-entry takeover.** On entering a zone the whole screen shows its verdict for a few seconds
-in its colour ("+2 passives", "Farm to 20", "No upgrade · 1 exit"), then shrinks into the tiles.
+**The zone-entry takeover.** On entering a zone the whole screen shows what to do there for a few seconds,
+amber with an upgrade to get ("+2 passives" under it) and red while under level, then shrinks into the tiles.
 
 ![The takeover on entering Deshar](docs/images/zone-takeover-ipad.webp)
 

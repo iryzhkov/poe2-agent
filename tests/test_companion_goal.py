@@ -6,8 +6,9 @@ import pytest
 
 from poe2agent.companion import glasses, unknown
 from poe2agent.companion.areas import act_of, act_title, place
-from poe2agent.companion.logwatch import parse_line
+from poe2agent.companion.logwatch import Event, parse_line
 from poe2agent.companion.plan import base_class
+from poe2agent.companion.server import WEB_DIR
 from poe2agent.companion.tracker import QUIET_SECONDS
 from poe2agent.companion.views import act_seconds, choose_baseline, live_state, route_steps, with_side_rewards, zone_exits, zone_goal
 from test_companion_campaign_signals import HERO, SHIPPED, begun, companion_for
@@ -92,6 +93,73 @@ def test_a_trip_to_town_proves_no_boss_beaten(tmp_path):
     assert goal_of(tmp_path / "b", log) == "Go to Tomb of the Consort"
 
 
+def seals(tmp_path, log):
+    state = state_of(tmp_path, log)
+    return next(step for step in state["steps"] if step["text"].startswith("Activate the 3 Runic Seals"))["status"]
+
+
+def test_a_step_done_never_reopens_and_needs_what_comes_before_it(tmp_path):
+    log = begun().zone("G1_4", 4).zone("G1_town", 15).zone("G1_4", 4).zone("G1_6", 5).zone("G1_4", 4)
+    assert seals(tmp_path / "a", log) == "todo", "an early trip to town"
+    log.zone("G1_5", 5).line("The Rust King: For the clan!").zone("G1_4", 4).zone("G1_town", 15).zone("G1_4", 4)
+    assert seals(tmp_path / "b", log) == "current", "that trip was for Renly's spikes"
+    log.zone("G1_town", 15).zone("G1_4", 4)
+    assert seals(tmp_path / "c", log) == "done"
+    log.zone("G1_5", 5).line("The Rust King: For the clan!").zone("G1_6", 5).zone("G1_4", 4)
+    assert seals(tmp_path / "d", log) == "done"
+    # Ignagduk's spear: not before her skull, whatever the trips to town.
+    bog = begun().zone("G3_town", 33).zone("G3_7", 36).zone("G3_town", 33).zone("G3_7", 36)
+    assert [step["status"] for step in state_of(tmp_path / "e", bog)["steps"]][-1] == "todo"
+
+
+@pytest.mark.parametrize("zone_id", [zone_id for act in SHIPPED.acts for zone_id, zone in act["zones"].items() if any(isinstance(step, dict) and (step.get("doneWhen") or {}).get("zone") for step in zone.get("steps") or [])])
+def test_no_way_back_to_town_reopens(tmp_path, zone_id):
+    """A trip out of the zone after each thing the log can confirm in it, and one before."""
+    zone = SHIPPED.zone(zone_id)
+    tracker = companion_for(tmp_path, begun()).tracker
+    when, visits, seen, done = 100.0, [], {}, set()
+    back = {step["doneWhen"]["zone"] for step in zone["steps"] if isinstance(step, dict) and (step.get("doneWhen") or {}).get("zone")}
+
+    def visit(area):
+        nonlocal when
+        if visits:
+            visits[-1]["left"] = when
+        visits.append({"area": area, "entered": when, "left": None, "reason": None})
+        when += 10
+
+    def check():
+        now = {step["index"] for step in route_steps(tracker, SHIPPED, zone, 1, visits, seen) if step["status"] == "done"}
+        assert done <= now, f"reopened: {sorted(done - now)}"
+        done.update(now)
+
+    for step in [{}, *zone["steps"], {}]:
+        visit(zone_id)
+        what = step.get("doneWhen") or {} if isinstance(step, dict) else {}
+        names = what.get("upgrade") or what.get("boss") or []
+        for name in names if isinstance(names, list) else [names]:
+            seen.setdefault(name, {"first_seen": when, "confirmed": when, "collected": when if what.get("upgrade") else None})
+            when += 10
+        check()
+        for area in [step["zone"]] if isinstance(step, dict) and step.get("zone") else sorted(back):
+            visit(area)
+            check()
+            visit(zone_id)
+            check()
+
+
+def test_every_surface_says_the_goal(tmp_path):
+    farm = begun()
+    farm.lines[1] = farm.lines[1].replace("level 70", "level 15")
+    state = state_of(tmp_path / "farm", farm.zone("G2_town", 16).zone("G2_9_1", 29))
+    assert state["verdict"]["kind"] == "farm-here" and state["goal"]["text"] == glasses.view(state)["do"] == "Farm here"
+    assert state["goal"]["step"] is not None, "the route's step stays marked in the list"
+    page = (WEB_DIR / "app.js").read_text(encoding="utf-8")
+    flash = page[page.index("function zoneFlashHtml"):page.index("function reducedMotion")]
+    card = page[page.index("function zoneTileHtml"):page.index("function dropReward")]
+    assert "state.goal.text" in flash and "esc(verdict.headline)" not in flash
+    assert "st.goal.text" in card and "Push on" not in card
+
+
 def test_a_boss_heard_outside_its_zone_is_not_met(tmp_path):
     log = begun().zone("G1_8", 10).line("Asinia, the Praetor's Consort: I am here, my beloved...")
     assert companion_for(tmp_path, log).tracker.bosses_seen(1) == {}
@@ -146,6 +214,30 @@ def test_a_map_pauses_the_run_until_the_next_campaign_zone(tmp_path):
     assert [visit["area"] for visit in tracker.visits(run["id"])] == ["G1_1", "G1_2", "HideoutExample", "G1_2"]
     assert tracker.db.execute("select count(*) from deaths where run_id = ?", (run["id"],)).fetchone()[0] == 0
     assert tracker.played_seconds(run["id"], tracker.last_line) == 20 + 120 + 60 + 30 + 20, "no second of the map or of its hideout"
+
+
+def test_idle_time_goes_on_across_a_switch_to_a_map_and_back(tmp_path):
+    tracker = companion_for(tmp_path, begun()).tracker
+    start = tracker.last_line
+
+    def enter(area, when):
+        tracker.note_time(when)
+        tracker.handle(Event("zone", when, {"area": area, "areaLevel": 2, "seed": "1"}))
+
+    def intervals():
+        return [tuple(row) for row in tracker.db.execute("select run_id, started - ?, ended - ? from afk order by id", (start, start))]
+
+    tracker.note_input(start, start + 100)
+    assert tracker.afk and intervals() == [(1, 0, None)]
+    enter("MapExampleGrove", start + 200)
+    assert intervals() == [(1, 0, 200), (0, 200, None)]
+    tracker.note_input(start, start + 300)  # still nothing pressed
+    assert tracker.afk and tracker.afk_since() == start + 200
+    enter("G1_2", start + 400)
+    tracker.note_input(start, start + 500)
+    assert tracker.afk and intervals() == [(1, 0, 200), (0, 200, 400), (1, 400, None)]
+    tracker.note_input(start + 510, start + 510)
+    assert not tracker.afk and intervals()[-1] == (1, 400, 510)
 
 
 def test_only_a_real_map_finishes_a_run(tmp_path):
@@ -249,13 +341,25 @@ def test_a_zone_without_notes_shows_its_name_level_and_clocks(tmp_path, area, ac
     companion = companion_for(tmp_path, log)
     tracker = companion.tracker
     state = live_state(tracker, SHIPPED, now=tracker.last_line + 10)
-    assert (state["zoneName"], state["act"], state["noNotes"], state["goal"]) == ("The Example Reach", act, True, None)
+    assert (state["zoneName"], state["act"], state["noNotes"], state["goal"]["text"]) == ("The Example Reach", act, True, "The Example Reach")
     view = glasses.view(state)
     assert view["do"] == "The Example Reach" and view["clock"]["seconds"] == 12 and view["facts"][0]["text"] == "70/74"
     assert "notes" not in f"{state['hero']}{state['verdict']['headline']}{view}"
     assert tracker.visits(1)[-1]["area"] == area, "it is part of the run"
     found = unknown.unknown_content(tracker, SHIPPED)["zones"]
     assert [(zone["area"], zone["name"]) for zone in found] == [(area, "The Example Reach")]
+
+
+def test_the_name_of_a_new_zone_is_news_in_a_poll_of_its_own(tmp_path):
+    log = begun().zone("G6_1", 54)
+    companion = companion_for(tmp_path, log)
+    assert companion.state()["goal"]["text"] == "Push on", "never the bare id"
+    for again in (True, False):
+        log.line("[LOADING SCREEN] (The Example Reach) Duration = 1.5 seconds", gap=1)
+        with companion.tailer.path.open("a", encoding="utf-8") as handle:
+            handle.write(log.lines[-1] + "\n")
+        assert companion.poll(inputs=False, now=companion.tracker.last_line + 1) is again, "the page is told once"
+    assert companion.state()["zoneName"] == "The Example Reach"
 
 
 def test_the_classes_of_1_0():

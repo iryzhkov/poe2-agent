@@ -35,7 +35,8 @@ DROP_DONE_KEYS = {"upgrade", "boss", "zone", "step"}
 # them} (the game announced its reward), {boss: name} (its defeat line; a boss without one is only heard,
 # and going on to the next of these steps shows it beaten) or {zone: id} (the run went straight from this
 # zone to that one, after the bosses before this step: a portal to town and talk to somebody). A step with
-# zone, the zone it leads into, needs none. Only such a step, a boss or a drop can lead the page
+# zone, the zone it leads into, needs none. after lists what has to come first, in order, where the zone's
+# own steps do not say it ([{boss: name}, {zone: id}]: the boss met, then that zone or town entered). Only such a step, a boss or a drop can lead the page
 # (views.zone_goal); every other step is a hint for the way there.
 STEP_DONE_KEYS = {"upgrade", "boss", "zone"}
 # A round trip (an act's chains): a quest done in order between places, each link {at, do, detect}.
@@ -567,6 +568,9 @@ class Content:
                         elif when.get("boss") and zone_id not in bosses.get(when["boss"], set()):
                             out.append(f"{where} step {index}: doneWhen boss {when['boss']!r} is not in this zone")
                         out += [f"{where} step {index}: doneWhen upgrade {name!r} is not a side boss" for name in upgrades if name not in self.side_bosses]
+                    for need in step.get("after") or []:
+                        if not (when or {}).get("zone") or not isinstance(need, dict) or len(need) != 1 or not (need.get("boss") in bosses or known_zone(need.get("zone"))):
+                            out.append(f"{where} step {index}: after must list a known boss or zone each, on a step with a doneWhen zone")
                     check(f"{where} step {index} at", step.get("at"), COMPASS)
                     check(f"{where} step {index} atConfidence", step.get("atConfidence"), CONFIDENCE)
                     if step.get("zone") is not None and not known_zone(step["zone"]):

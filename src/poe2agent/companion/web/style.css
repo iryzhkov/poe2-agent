@@ -1521,6 +1521,9 @@ button {
 .zfin { max-width: 100%; }
 .zfin .lab { color: inherit; opacity: .7; font-size: max(2.2em, 13px); }
 .zfin b { font: 800 min(17cqw, 26cqh)/1.1 "Inter Tight", Inter, sans-serif; letter-spacing: -.035em; text-transform: uppercase; text-wrap: balance; overflow-wrap: anywhere; }
+/* An instruction has more words than a verdict: smaller as it gets longer, so it is never cut. */
+.zfin.words b { font-size: min(10cqw, 14cqh); }
+.zfin.long b { font-size: min(7.5cqw, 10cqh); }
 .zfin em { font: 800 min(6cqw, 8cqh)/1.15 "Inter Tight", Inter, sans-serif; font-style: normal; text-transform: uppercase; }
 /* Taps go to the page again as soon as the takeover starts to leave. */
 .zoneflash.leaving { pointer-events: none; }
@@ -1848,8 +1851,8 @@ button {
 /* A locked exit's condition wraps onto two lines, left aligned, and is never cut mid-word. */
 .tile.texit.wait .tbx > .why { white-space: normal; text-align: left; letter-spacing: .04em; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 
-/* A return trip after work in this zone: the work leads, "Then return to …" follows in bold. */
-.tile.tzone.todo.trip.then .tbx > .thn { font: 800 max(min(9cqh, 4.2cqw), 12px)/1.2 "Inter Tight", Inter, sans-serif; letter-spacing: .02em; text-transform: none; opacity: 1; -webkit-line-clamp: 1; line-clamp: 1; }
+/* What else there is to do here, or the errand after it, in bold under the goal. */
+.tile.tzone.todo .tbx > .thn { font: 800 max(min(9cqh, 4.2cqw), 12px)/1.2 "Inter Tight", Inter, sans-serif; letter-spacing: .02em; text-transform: none; opacity: 1; white-space: normal; text-overflow: clip; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; }
 
 /* An upgrade figure fits its tile's width too, so three characters ("+20", "+30%") are never cut. */
 .tile.tzone.todo .tbx > b { padding-right: .06em; }
@@ -2119,26 +2122,11 @@ button {
 .step.peek .rw.up { display: inline-block; font-size: max(1.3em, 12px); margin-top: .15em; }
 .step.todo.peek:has(.rw.up) { min-height: 0; padding: .3em 0; }
 
-/* No upgrade in this zone: one grey line under the exits, in readable type; the exits take the width. */
-.twin.noup { grid-template-areas: "band" "b" "a"; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; }
-.twin.noup.noexit { grid-template-rows: auto auto auto; }
-.tile.tzone.line { container-type: normal; min-height: 0; padding: .7em .2em 0; gap: .9em; text-align: left; flex-direction: row; justify-content: flex-start; }
-.tile.tzone.line > .ico { width: max(2.6em, 22px); height: max(2.6em, 22px); color: #6a6a6a; }
-.tile.tzone.line .tbx { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: .2em 1.2em; }
-.tile.tzone.line .tbx > b.say { font-size: max(2.2em, 16px); line-height: 1.24; letter-spacing: -.01em; color: #8a8a8a; }
-.tile.tzone.line .tbx > span { font: 700 max(1.7em, 15px)/1.3 Inter, system-ui, sans-serif; letter-spacing: .01em; text-transform: none; white-space: normal; color: var(--soft); }
-@container app (orientation: portrait) and (min-width: 601px) {
-  .twin.noup { flex-basis: 30cqh; }
-}
-@container app (orientation: portrait) and (max-width: 600px) {
-  .scr:not(.details) .twin.lined.noup { grid-template-areas: "band" "line" "b" "a"; grid-template-rows: auto auto minmax(0, 1fr) auto; }
-  .tile.tzone.line .tbx { align-items: baseline; }
-}
-@container app (orientation: landscape) and (max-height: 500px) {
-  .twin.noup { grid-template-areas: "band band" "b a"; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr); }
-  .tile.tzone.line { padding: 0 0 0 1em; }
-  .tile.tzone.line .tbx { flex-direction: column; gap: .3em; }
-}
+/* No upgrade (left) in this zone: the goal in the same type on a dark tile, so amber stays for upgrades. */
+.tile.tzone.todo.plain { background: #1b1b1b; }
+.tile.tzone.todo.plain > .ico { color: #8a8a8a; }
+.tile.tzone.todo.doing.plain .tbx > b.say { color: #fff; }
+.tile.tzone.todo.plain .tbx > span { color: var(--soft); opacity: 1; white-space: normal; }
 
 /* The exit to take now with a locked one for later: the exit on one line, the locked one's line in
    readable white under where it is. */
@@ -2243,10 +2231,8 @@ button {
 /* app.js "the one thing to do now": the amber zone card says the current step (with the later step its
    reward comes from); everything else on the screen is drawn as secondary. */
 
-/* The card's sequence ("Cross the empty first section, then check building bases for the Fallen
-   Dekhara") is longer than one step: a step smaller, up to four lines, never cut mid-sentence. */
-.tile.tzone.todo.doing.seq .tbx > b.say { font-size: min(15cqh, 5.6cqw); -webkit-line-clamp: 4; line-clamp: 4; }
-.tile.tzone.several .tbx > .nowl { display: block; font: 800 max(min(9cqh, 4cqw), 13px)/1.2 "Inter Tight", Inter, sans-serif; letter-spacing: 0; text-transform: none; color: #000; opacity: 1; white-space: normal; }
+/* A goal of more than one part: a step smaller, up to four lines, never cut mid-sentence. */
+.tile.tzone.todo.doing.long .tbx > b.say { font-size: min(15cqh, 5.6cqw); -webkit-line-clamp: 4; line-clamp: 4; }
 
 /* A landscape tablet with no exits recorded: the card keeps its height under a level band and a
    zone-left banner, with the boss prep or trial strip under it. */
@@ -2314,8 +2300,8 @@ button {
   .tile.texit .tbx > b.say > .xch { display: inline-block; margin-right: .3em; padding: .02em .28em; border-radius: .16em; font: inherit; font-style: normal; font-size: .82em; letter-spacing: .02em; vertical-align: .08em; color: #000; background: var(--here); }
   .tile.texit.nowexit .tbx > .why { font-size: 14px; color: var(--dim); }
   /* The amber card takes the room; the exit card is as tall as its lines. */
-  .twin:has(> .tile.tzone.todo):not(.noexit):not(.noup) { grid-template-rows: auto minmax(0, 1fr) auto; }
-  .scr:not(.details) .twin.lined:has(> .tile.tzone.todo):not(.noexit):not(.noup) { grid-template-rows: auto auto minmax(0, 1fr) auto; }
+  .twin:has(> .tile.tzone.todo):not(.noexit) { grid-template-rows: auto minmax(0, 1fr) auto; }
+  .scr:not(.details) .twin.lined:has(> .tile.tzone.todo):not(.noexit) { grid-template-rows: auto auto minmax(0, 1fr) auto; }
   .tile.texit, .twin:not(:has(> .tile.tzone.todo)) > .tile { container-type: inline-size; }
   /* A collected (green) zone card beside the exit card that leads: a short card, not a second hero. */
   .twin:not(:has(> .tile.tzone.todo)) > .tile.tzone:not(.line) { container-type: size; height: 16cqh; }
@@ -2328,14 +2314,10 @@ button {
      note scale with its height (the headline may wrap word by word), so the card is not a small block
      of text in a tall frame; the next steps under it take what room is left (fit). */
   .twin:not(:has(> .tile.tzone.todo)):not(.unk) > .tile.texit:not(.line) { container-type: size; justify-content: center; }
-  .twin:not(:has(> .tile.tzone.todo)):not(.noup):not(.noexit):not(.unk) { grid-template-rows: auto auto minmax(0, 1fr); }
-  .scr:not(.details) .twin.lined:not(:has(> .tile.tzone.todo)):not(.noup):not(.noexit):not(.unk) { grid-template-rows: auto auto auto minmax(0, 1fr); }
+  .twin:not(:has(> .tile.tzone.todo)):not(.noexit):not(.unk) { grid-template-rows: auto auto minmax(0, 1fr); }
+  .scr:not(.details) .twin.lined:not(:has(> .tile.tzone.todo)):not(.noexit):not(.unk) { grid-template-rows: auto auto auto minmax(0, 1fr); }
   .twin:not(:has(> .tile.tzone.todo)):not(.unk) .tile.texit.one .tbx { gap: 3cqh; }
   .twin:not(:has(> .tile.tzone.todo)):not(.unk) .tile.texit.one .tbx > b.say { font-size: min(10cqh, 12.5cqw); line-height: 1.05; }
-  /* Neither an upgrade nor an exit here: the two grey lines sit together and the steps follow them. */
-  .twin.noup.noexit { flex: none; min-height: 0; }
-  .glance2:has(> .twin.noup.noexit) { flex: none; }
-  .glance2:has(> .twin.noup.noexit) + .detailsbtn.now { flex: 1 0 auto; align-items: flex-start; padding-top: .8em; }
   .twin:not(:has(> .tile.tzone.todo)):not(.unk) .tile.texit.one .tbx > strong { font-size: max(min(4.4cqh, 5.4cqw), 13px); }
   .twin:not(:has(> .tile.tzone.todo)):not(.unk) .tile.texit.one .tbx > .xdir { font-size: max(min(5.4cqh, 6.4cqw), 16px); }
   .twin:not(:has(> .tile.tzone.todo)):not(.unk) .tile.texit.nowexit .tbx > .why { font-size: max(min(4cqh, 4.6cqw), 14px); }
@@ -2352,7 +2334,7 @@ button {
   .detailsbtn .dl.wrap { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
   .detailsbtn .dl.dl2 { color: var(--dim); }
   .detailsbtn .dl.dl2 i { color: var(--dim); }
-  .tile.tzone.todo.doing.seq .tbx > b.say { font-size: min(12cqh, 8.4cqw); -webkit-line-clamp: 5; line-clamp: 5; }
+  .tile.tzone.todo.doing.long .tbx > b.say { font-size: min(12cqh, 8.4cqw); -webkit-line-clamp: 5; line-clamp: 5; }
   .detailsbtn .dl[hidden] { display: none; }
   .detailsbtn .nx { margin-right: .55em; font: 800 .78em/1 Inter, system-ui, sans-serif; font-style: normal; letter-spacing: .1em; text-transform: uppercase; color: var(--here); }
   /* The zone-left banner: its two buttons compact, the words on one line where they fit. */

@@ -552,6 +552,9 @@ class Tracker:
                 self._set_character(run["character"], run["class"], run["level"])
             self.set_meta("mapping", "0")
         run = run and self.playing_run()
+        if self.afk:
+            # Idle is still idle across the switch: the interval closed for one history goes on in the other.
+            self._open_afk(when, "idle")
         if run is not None:
             if run["start_area"] is None and (is_campaign(area) or is_town(area)) and not self._run_areas(run["id"]):  # started by hand while the game was closed
                 self.db.execute("update runs set start_area = ?, partial = ? where id = ?", (area, int(area != FIRST_ZONE), run["id"]))
@@ -673,8 +676,11 @@ class Tracker:
         return json.loads(saved).get(area) if saved else None
 
     def _on_loading(self, event: Event) -> bool:
+        """The name of the zone just entered. It can come in a later poll than the zone, so a new one is a
+        change of its own."""
         name = event.data.get("zoneName")
-        if self.area and name and self.area_name(self.area) != name:
+        renamed = bool(self.area and name and self.area_name(self.area) != name)
+        if renamed:
             saved = self._meta("area_names")
             names = json.loads(saved) if saved else {}
             names[self.area] = name
@@ -682,7 +688,7 @@ class Tracker:
         run = self.playing_run()
         if run is not None:
             self.db.execute("insert into loads (run_id, time, seconds) values (?, ?, ?)", (run["id"], event.time, event.data["seconds"]))
-        return False
+        return renamed
 
     def _on_speech(self, event: Event) -> bool:
         """A boss's lines in the log prove an encounter, not a kill or a collected reward. Some also talk

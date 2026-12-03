@@ -10,6 +10,12 @@
   "areaLevel": 52,
   "zoneSeconds": 47.0,
   "objective": null,
+  "goal": {
+   "text": "The Example Shore",
+   "at": null,
+   "step": null,
+   "note": null
+  },
   "steps": [],
   "noNotes": true,
   "routePosition": null,

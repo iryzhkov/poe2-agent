@@ -1427,7 +1427,8 @@ minutes or more (`SILENCE_SECONDS`) is an unknown gap: the game may have been cl
 log cannot tell which, so beyond that minute it is not counted, and the report lists it as uncertain.
 Chat keeps the log moving while nobody plays, so two things stop the clocks whatever the log does: the
 game's own AFK flag, until it goes off or a zone is entered, and the game starting again, until a zone is
-entered. After a run, the report lists where the time went per act (zones, towns and their
+entered. Visits already recorded keep their times: a database from before this rule can hold a visit hours
+too long, and maps entered during a run then were not recorded. After a run, the report lists where the time went per act (zones, towns and their
 total, the same figure as the live act clock), per zone against one baseline run, re-entries,
 town trips, deaths and loading screens (which happen inside zone time, not on top of it). The sum
 of best is listed apart: the fastest time per zone over all runs, which no single run played. Runs
@@ -1482,12 +1483,15 @@ done, and that mark wins over the log.
 A step says what else in the log shows it done in `doneWhen`: `{boss: name}` (the line that proves the
 boss beaten, from `actBoss`, a side boss's `defeat` or the act's `defeats`), `{upgrade: name}` (the
 reward was announced) or `{zone: id}` (you went straight from this zone to that one, such as a portal to
-town to talk to somebody). Finishing one finishes the story steps that lead to it. A boss whose last words
+town to talk to somebody). `after` on such a step lists what has to come first, in order, where the zone's
+own steps do not say it (the Runic Seals: The Rust King, then Renly in town). A step the log has shown done
+stays done. Finishing one finishes the story steps that lead to it. A boss whose last words
 nobody has noted is only heard, and counts as beaten once you go on as after a win.
 
 The state's `goal` (`views.zone_goal`) is the one instruction for a visit to a zone: the next of those
-steps, a boss, a way out, or an item to kill for until the zone's boss is met. The glasses show it and the
-tablet marks the same step as the current one. The other steps ("Follow a wall toward the far side", "Take
+steps, a boss, a way out, or an item to kill for until the zone's boss is met. Advice to farm here comes
+before it (`views.lead`). The glasses, the tablet's takeover on entering a zone and its zone card all show
+these words, and the step list marks the goal's step as the current one. The other steps ("Follow a wall toward the far side", "Take
 the waypoint") are hints: they stay in the list and never lead, because the log cannot tick them off. A
 zone with nothing to confirm shows its `objective`, and one with everything done the next zone. `goal.note`
 is one thing to know beside it: what comes next when the log has no word for the end of this one ("Then:
@@ -1580,15 +1584,14 @@ do), farm here (the last good levelling zone before a stretch that would leave t
 level, no good levelling zone left in the act, or under level in a levelling zone), farm at another
 zone (under level with a levelling zone one to three zones ahead), or push on.
 
-Under the strip two tiles of the same size never move between zones. The left one answers only
-whether there is a permanent upgrade here: still to do is the one filled tile on the page, solid
-amber with black type, the reward's own glyph and its figure as large as the tile allows ("+2" over
-"passives", then the route's step that gets it, such as "Kill snakes until the Kabala Clan Relic
-drops"; a tap marks it done, which Details spells out); an item that only drops from monsters uses
-the same card, what it is for as the reward line ("+1 charm slot") and the route's step as the
-action; collected is a quiet green "Collected"; with none the exits take the whole width and the
-upgrade side is one grey line under them, "No upgrade here" with where the next one is ("Next
-upgrade: 2 zones · Keth"). The step the card is about carries the card's reward as an amber badge in
+Under the strip two tiles of the same size never move between zones. The left one says the zone's goal,
+and by its colour whether there is a permanent upgrade here: still to do is the one filled tile on the
+page, solid amber with black type, the reward's own glyph and the reward in words over the goal ("+2
+passives · +2 weapon set"; a tap marks it done, which Details spells out). When the goal is something
+else, what the upgrade takes follows under it ("Also: Loot Una's Lute Box in her hut"). An item that only
+drops from monsters uses the same card, with what it is for as the reward line ("+1 charm slot"). With
+nothing (more) to collect the tile is dark, with what was collected or where the next upgrade is under the
+goal ("Next upgrade: 2 zones · Keth"). The step the card is about carries the card's reward as an amber badge in
 the step list, so the card and the list never disagree about which step gives what. The right
 one, outline only, is the exits: the number still to find as large as the tile's height, with a
 door pip per exit beside it (hollow amber to find, filled dim green found, a padlock while locked;
@@ -1651,9 +1654,7 @@ its height.
 
 Every state has one primary instruction (app.js, "the one thing to do now"): the current step is the
 zone's `goal` (a step through an exit that is still locked, and the step that unlocks it, are marked
-"later" in the list). The amber zone card says it; when the card's upgrade is earned at a later step it
-says the sequence ("Kill Captain Hartlin and loot the Verisium, then return to Freya, use the totem, kill
-Omniphobia"). Everything else is secondary: the warning about a zone left behind is one line
+"later" in the list), and the zone card says it. Everything else is secondary: the warning about a zone left behind is one line
 (the loss, the zone and "+2 more", the rest in its tooltip), the level band is a slim strip with
 near-white subtext, boss prep and the trial are a compact strip under the cards, and the exit card
 beside an amber card is an outline with a smaller headline. In town every errand to collect is an
@@ -1782,8 +1783,8 @@ trip back for one is recommended. Where the line is narrow it says "Act II" inst
 upgrades". In a zone the notes do not know, one grey line with its level against yours takes
 the place of the tiles and the list is open.
 
-The upgrade card in a zone leads with what to do for the upgrade, in the route's words ("Follow the
-blood trails to The Crowbell and kill it"), after the current step when that comes first, with the reward as one line above it ("+2
+The upgrade card in a zone leads with the zone's goal, in the route's words ("Follow the blood trails to
+The Crowbell and kill it"), with the reward as one line above it ("+2
 passives · +2 weapon set"). A single exit to find shows its compass point and how the notes say to find it, and
 every step's compass point leads its words as a chip.
 

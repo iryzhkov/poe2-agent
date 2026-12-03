@@ -119,16 +119,8 @@ def _slower(boss: dict[str, Any]) -> bool:
 
 
 def _zone(state: dict[str, Any]) -> dict[str, Any]:
-    verdict = state.get("verdict") or {}
-    kind = verdict.get("kind")
-    goal = state.get("goal")
-    # The goal says where to go. Experience to farm for comes before it, and stays in place.
-    if goal and kind not in ("farm-here", "campaign"):
-        do, at = goal["text"], goal["at"]
-    else:
-        # A new zone has only its id until the loading screen names it.
-        name = state.get("zoneName") if state.get("zoneName") != state.get("area") else None
-        do, at = (None if kind in ("push", "unknown") else verdict.get("headline")) or name or "Push on", None
+    goal = state.get("goal") or {}
+    do, at = goal.get("text") or "Push on", goal.get("at")
     run = state.get("run") or {}
     # Every visit of the run together, as the best time counts them.
     splits = (run.get("splits") or {}).get("zones") or []
