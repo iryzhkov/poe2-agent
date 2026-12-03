@@ -337,8 +337,10 @@ def validate_loot_types(data: Any) -> list[str]:
         if isinstance(rule, dict) and not set(rule) & {"types", *CONDITION_FIELDS}:
             problems.append(f"{key} needs a condition")
     neversink = _checked(problems, "neversink", data["neversink"],
-                         {"tiers": _mapping, "types": _mapping, "keep": _names, "before_gear": _names}, ("tiers", "types"))
+                         {"tiers": _mapping, "types": _mapping, "keep": _names, "bases": _mapping}, ("tiers", "types"))
     check_levels("neversink.tiers", neversink.get("tiers", {}), LEVEL_NAMES[1:])
+    for name, tiers in neversink.get("bases", {}).items():
+        check_levels(f"neversink.bases.{name}", tiers, LEVEL_NAMES[1:])
     for name, spec in neversink.get("types", {}).items():
         key = f"neversink.types.{name}"
         spec = _checked(problems, key, spec, {
@@ -379,7 +381,7 @@ FRAGMENT_CLASSES = _classes_of("fragments")
 # Items with a fixed level that wins over NeverSink's tier.
 ITEM_LEVELS: dict[str, str] = _DATA.get("items") or {}
 EARLY_LEAGUE: dict = {"except": [], **_DATA["early_league"]}
-NEVERSINK: dict = {"keep": [], "before_gear": [], **_DATA["neversink"]}
+NEVERSINK: dict = {"keep": [], "bases": {}, **_DATA["neversink"]}
 
 
 def fixed_tier(result: dict) -> str:

@@ -176,14 +176,12 @@ neversink:
                                     oversocketuniques2: valuable, vaalmodunique: detour, vaaltypeuniques: detour,
                                     loreweaverecipe: detour, sekhemaring: detour}}
     chancing: {type: crafting_bases, tiers: {chancea: detour}}
-    # Rare bases that are worth a stop whatever they roll.
-    exoticbases: {type: high_tier_or_exceptional, tiers: {superexoticbases: wanted, kalandrabases: wanted,
-                                                          pseudocrafts1: wanted, pseudocrafts2: wanted,
-                                                          commonexoticbaseshigh: detour, commonexoticbases: notable}}
     # The catch-all for items NeverSink does not know yet; they are listed in the report.
     anyremaining: {type: classify}
-  # Mapped types that come before our rules for whole gear classes, which would otherwise hide them.
-  before_gear: [exoticbases]
+  # Gear bases that are worth a stop whatever they roll, by NeverSink type and tier. They become rules of
+  # our own at this level, because the rules for whole gear classes come before the base filter.
+  bases:
+    exoticbases: {superexoticbases: wanted, kalandrabases: wanted, pseudocrafts1: wanted, pseudocrafts2: wanted}
   # NeverSink types left to NeverSink: gear, levelling, waystones and other special blocks. A
   # name ending in * covers every type that starts with the rest.
   keep: ["leveling->*", "decorators->*", "endgame->*", "exotic*", "rr*", "ut->*", hidelayer, gold, gems,

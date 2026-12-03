@@ -782,6 +782,7 @@ def display_label(name: str) -> str:
                           ("flasks", "Flasks and Charms"), ("campaign-flask", "Flasks and Charms"),
                           ("all-gems", "Gems"), ("uncut-gems", "Uncut gems"), ("lineage", "Lineage gems"),
                           ("jewels", "Jewels"), ("relics", "Relics"), ("gold", "Gold"), ("quest", "Quest items"),
+                          ("exotic", "Exotic base"), ("early-maps", "Gear for the first maps"),
                           ("always", "Always shown in maps")):
         if name.startswith(prefix):
             return label
@@ -1186,9 +1187,11 @@ def campaign_rules(campaign: dict, resolve: Callable[[Any], int | None]) -> list
 def early_maps_rules(campaign: dict, resolve: Callable[[Any], int | None]) -> list[dict]:
     """The campaign's last gear choice, Rare only, carried into the first maps of a new league."""
     last = MAPS_AREA_LEVEL - 1
-    matches = [{"Class": exact(classes)} for classes in (campaign.get("weapons"), campaign.get("offhand"), JEWELLERY_CLASSES)
-               if classes]
-    for defence in campaign.get("defence", []):
+    rare_gear = "Rare" in campaign.get("gear_rarities", RARITIES)
+    jewellery = JEWELLERY_CLASSES if "Rare" in campaign.get("jewellery", {}) else None
+    chosen = (campaign.get("weapons"), campaign.get("offhand")) if rare_gear else ()
+    matches = [{"Class": exact(classes)} for classes in (*chosen, jewellery) if classes]
+    for defence in campaign.get("defence", []) if rare_gear else ():
         start = resolve(defence["from"]) if "from" in defence else 1
         end = resolve(defence["to"]) if "to" in defence else MAPS_AREA_LEVEL
         if start <= last < end:
@@ -1371,9 +1374,10 @@ def _extra_rules(effective: dict, resolve: Callable, game) -> list[dict]:
                 bases = sorted((base for base in game.bases if base["itemClass"] == item_class),
                                key=lambda base: base["dropLevel"])
                 for index, base in enumerate(bases):
-                    start = base["dropLevel"]
                     # A better flask replaces the one before it. Every charm does something else.
-                    better = bases[index + 1]["dropLevel"] if "Flask" in item_class and index + 1 < len(bases) else MAPS_AREA_LEVEL
+                    ladder = "Flask" in item_class
+                    start = base["dropLevel"] if ladder else 1
+                    better = bases[index + 1]["dropLevel"] if ladder and index + 1 < len(bases) else MAPS_AREA_LEVEL
                     end = min(MAPS_AREA_LEVEL, better)
                     if start < end:
                         for rarity in RARITIES[:-1]:
@@ -1572,7 +1576,31 @@ def item_rules(items: dict[str, str], game) -> list[dict]:
                 -styles.LEVEL_NAMES.index(pair[0][0]), pair[0][1]))]
 
 
-def rules_for(effective: dict, resolve: Callable, catalogue=None, game=None) -> list[dict]:
+def exotic_rules(exotic: dict[str, list[str]], effective: dict, disabled: set[int]) -> list[dict]:
+    """Show the gear bases the base filter is worth stopping for, ahead of the rules for their class.
+
+    Bases the account hides by name, and maps whose hide_below or high tier switch excludes them, are
+    left out and so decided like any other gear.
+    """
+    mapping = effective.get("mapping", {})
+    sections = [effective.get("campaign", {}), mapping, *(band["overrides"] for band in mapping.get("bands", []))]
+    hidden = {name.casefold() for section in sections
+              for name in section.get("currency", {}).get("hide", {}).get("bases", [])}
+    start, end = 1 if "campaign" in effective else MAPS_AREA_LEVEL, None if mapping else MAPS_AREA_LEVEL
+    rules = []
+    for level, bases in exotic.items() if start != end else ():
+        below = {tier for tier in range(1, MAX_WAYSTONE_TIER + 1) if styles.LEVEL_NAMES.index(level) < styles.LEVEL_NAMES.index(
+            mapping_settings_at(mapping, tier).get("hide_below", NO_EXTRA_HIDING))}
+        if names := sorted({name for name in bases if name.casefold() not in hidden}):
+            rules += mapping_collectable_rules([
+                make_rule(f"exotic-{level}-{rarity.lower()}", {"BaseType": exact(names), "Rarity": rarity}, start, end,
+                          category="high_tier_or_exceptional", level=level, rarity=rarity, kind="exotic")
+                for rarity in RARITIES[:-1]], disabled | below)
+    return rules
+
+
+def rules_for(effective: dict, resolve: Callable, catalogue=None, game=None,
+              exotic: dict[str, list[str]] | None = None) -> list[dict]:
     from .loot_policy_bases import crafting_rules, reroll_rules
 
     slots: dict = {}
@@ -1631,18 +1659,15 @@ def rules_for(effective: dict, resolve: Callable, catalogue=None, game=None) -> 
     early_gear = (early_maps_rules(campaign_settings, resolve)
                   if campaign_settings is not None and mapping and effective.get("early_league") else [])
     # Drops nothing here decides fall through to the base filter, whose tiers set their level.
-    chosen = [*quests, *essentials, *items, *top_jewellery, *wanted, *relic_uniques, *relics,
-              *mapping_spell_rules(mapping, game), *jewellery]
-    # The compiler puts NeverSink's exotic bases in front of the first of these rules, which would
-    # take them as any other gear of their class.
-    by_class = [*crafts, *chances, *rerolls, *weapon_highlights, *currency_overrides, *mapping_rules(mapping),
-                *extras, *campaign, *reroll_hides, *early_gear, *(
+    rules = [*quests, *essentials, *items, *top_jewellery, *wanted, *relic_uniques, *relics,
+             *mapping_spell_rules(mapping, game), *jewellery, *exotic_rules(exotic or {}, effective, disabled["high_tier"]),
+             *crafts, *chances, *rerolls, *weapon_highlights, *currency_overrides, *mapping_rules(mapping),
+             *extras, *campaign, *reroll_hides, *early_gear, *(
         make_rule(f"mapping-other-gear-{rarity.lower()}", {"Class": exact(sorted(GEAR_CLASSES)), "Rarity": rarity},
                   MAPS_AREA_LEVEL, None, kind="mapping_fallback", category="wanted_gear", rarity=rarity,
                   action="hide" if mapping.get("other_gear", "hide") == "hide" else "minimal")
         for rarity in RARITIES[:-1])]
-    by_class[0] = {**by_class[0], "by_class": True}
-    rules = always_show_rules([*chosen, *by_class], always, game)
+    rules = always_show_rules(rules, always, game)
     # One level scale and one signals_from setting for every rule: the alert sound, beam and
     # minimap icon come with the level, never with the kind of rule.
     signals_from = effective.get("signals_from", styles.DEFAULT_SIGNALS_FROM)

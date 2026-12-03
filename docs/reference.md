@@ -737,9 +737,10 @@ program starts.
 
 The campaign's catch-all rules hide or quiet only known kinds of gear. Anything else, and above all an
 item or an item class a new patch adds, is left to the base filter, which shows what it does not know.
-The keys of the two ascension trials are `wanted` in the campaign. NeverSink's exotic bases (its
-`exoticbases` type, listed under `before_gear`) are `wanted` and come before the rules that hide gear by
-its class. Unique jewels and relics take NeverSink's Unique tiers.
+The keys of the two ascension trials are `wanted` in the campaign. Gear bases NeverSink
+sets apart as exotic are `wanted`: the compiler reads their names from the base filter by the tiers under
+`neversink.bases` and writes rules of its own, ahead of the rules for whole gear classes. A base you hide
+by name stays hidden. Other exotic tiers keep NeverSink's look where no rule of ours decides. Unique jewels and relics take NeverSink's Unique tiers.
 
 A drop's level comes from the base filter, not from prices. NeverSink marks its tiered blocks
 with comments such as `$type->currency $tier->c`. In a plan with a loot policy, each Show block
@@ -778,7 +779,7 @@ The account's hide lists and item levels come first, then `items` in `loot_types
 minimums, then NeverSink's tier. Gems, Uniques, waystones, tablets, jewels and Gold never change.
 
 The first maps are run in campaign gear, so while the switch is on Rare rings, amulets and belts, and
-Rare weapons, off-hands and armour of the kinds the campaign rules showed at its end, stay visible at
+Rare weapons, off-hands and armour of the kinds the campaign rules showed as Rare at its end, stay visible at
 `on_the_way` up to Waystone Tier 5 (`EARLY_GEAR_MAX_TIER`). With the switch off, the compiled filter holds none of this. Without game data nothing
 is raised.
 

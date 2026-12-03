@@ -101,6 +101,9 @@ def test_first_maps_of_a_league_keep_the_campaign_gear(game):
     # The storm caster ends the campaign in energy shield, alone or with evasion.
     assert gear(T1, item_class="Boots", base_energy_shield=10) == "on_the_way"
     assert gear(T1, item_class="Boots", base_armour=10) == "hidden"
+    # A campaign that did not look for Rare weapons does not start in maps.
+    magic = loot_policy.effective_policy({"campaign": {"weapons": ["Wands"], "gear_rarities": ["Magic"]}}, shared())["campaign"]
+    assert [rule["match"]["Class"]["values"] for rule in loot_policy.early_maps_rules(magic, LEVEL)] == [list(loot_policy.JEWELLERY_CLASSES)]
 
 
 def test_uncut_gems_in_maps_are_valued_by_their_own_level(game):
@@ -122,10 +125,11 @@ def test_every_charm_shows_and_flasks_show_the_best_only(tmp_path):
     (repoe / "item_classes.json").write_text(json.dumps({"UtilityFlask": {"name": "Charms"}, "LifeFlask": {"name": "Life Flasks"}}))
     game = GameItems(repoe)
 
-    def drop(name, item_class):
-        return tier(decide(shared(), game, FilterItem(item_class, name, rarity="Magic", area_level=40)))
+    def drop(name, item_class, area=40):
+        return tier(decide(shared(), game, FilterItem(item_class, name, rarity="Magic", area_level=area)))
 
-    assert {drop(name, "Charms") for name in ("Ruby Charm", "Topaz Charm", "Stone Charm")} == {"on_the_way"}
+    # A drop's item level can be above its area's, so a charm shows from the start.
+    assert {drop(name, "Charms", area) for name in ("Ruby Charm", "Topaz Charm", "Stone Charm") for area in (4, 40)} == {"on_the_way"}
     assert (drop("Old Life Flask", "Life Flasks"), drop("New Life Flask", "Life Flasks")) == ("hidden", "on_the_way")
 
 

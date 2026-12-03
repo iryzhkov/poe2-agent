@@ -243,7 +243,9 @@ def test_loot_types_file_is_valid_and_feeds_the_module():
     (lambda d: d["levels"].update(wanted=5), "levels.wanted must be a mapping"),
     (lambda d: d["rarity_colours"].update(Rare=255), "rarity_colours.Rare must be a colour"),
     (lambda d: d["top_style"].update(SetTextColor=[255, 0, 0]), "top_style.SetTextColor"),
-    (lambda d: d["neversink"].update(before_gear="exoticbases"), "neversink.before_gear must be a list"),
+    (lambda d: d["neversink"].update(bases="exoticbases"), "neversink.bases must be a mapping"),
+    (lambda d: d["neversink"]["bases"]["exoticbases"].update(kalandrabases="great"),
+     "neversink.bases.exoticbases.kalandrabases must be one of"),
     (lambda d: d["classification"].update(default=["currency"]), "classification.default must name a type"),
     (lambda d: d["classification"].update(rules={}), "classification.rules must be a list"),
     (lambda d: d["classification"]["rules"].insert(0, {"type": ["breach"], "names": ["X"]}),
@@ -494,13 +496,32 @@ def test_salvage_gets_the_sound_beam_and_icon_together(game, ladder, tmp_path): 
 def test_exotic_bases_come_before_the_rules_for_their_class(game, ladder, tmp_path):  # noqa: F811
     base = ('Show # $type->exoticbases $tier->kalandrabases\n\tRarity Normal Magic Rare\n\tBaseType == "Topaz Ring"\n\n'
             'Hide # $type->hidelayer $tier->final\n\tClass == "Rings"\n')
-    compiled, *_ = compiler_for(game, ladder, tmp_path, base=base).build(tagged_plan())
-    for area in (30, T15):
-        for rarity in ("Normal", "Magic", "Rare"):
-            result = evaluate(compiled, FilterItem("Rings", "Topaz Ring", rarity=rarity, area_level=area))
-            assert result["shown"] and result["style"]["SetFontSize"] == str(styles.LEVELS["wanted"]["font"])
-    assert not evaluate(compiled, FilterItem("Rings", "Iron Ring", rarity="Rare", area_level=T15))["shown"]
-    assert sum((block.comment or "").count("kalandrabases") for block in compiled.blocks) == 1
+
+    def ring(shared, rarity="Rare", area=T15, name="Topaz Ring", plan=None):
+        plan = plan or tagged_plan()
+        compiler = compiler_for(game, ladder, tmp_path, shared, base)
+        drop = FilterItem("Rings", name, rarity=rarity, area_level=area)
+        built = compiler.build(plan)
+        row, = compare_policy(plan, compiler, [_sample(drop)], built=built, check_searches=False)
+        assert not row["disagreements"]
+        return evaluate(built[0], drop)
+
+    mapping_only = {**tagged_plan(), "policy": {"overrides": {"mapping": {}}}}
+    no_floors = settled_league()
+    no_floors["mapping"]["always_show"] = dict.fromkeys(loot_policy.MAPPING_ALWAYS_SHOW, False)
+    for rarity in ("Normal", "Magic", "Rare"):
+        for result in (ring(None, rarity), ring(None, rarity, 30), ring(no_floors, rarity, plan=mapping_only)):
+            # In the colour of its own rarity, though NeverSink's block covers all three.
+            assert result["shown"] and result["style"] == styles.filter_style("high_tier_or_exceptional", "wanted", rarity)
+    assert not ring(None, name="Iron Ring")["shown"]
+    # The account's own choices still hide them.
+    hidden = settled_league()
+    hidden["mapping"]["currency"] = {"hide": {"bases": ["topaz ring"]}}
+    assert not ring(hidden)["shown"]
+    for band in (bands := settled_league())["mapping"]["bands"]:
+        band["overrides"]["hide_below"] = "top"
+    assert not ring(bands)["shown"]
+    assert not ring({**settled_league(), "items": {"Topaz Ring": "hidden"}})["shown"]
 
 
 def test_continue_blocks_do_not_lend_their_signals(game, ladder, tmp_path):  # noqa: F811
