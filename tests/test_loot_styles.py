@@ -515,9 +515,10 @@ def test_exotic_bases_come_before_the_rules_for_their_class(game, ladder, tmp_pa
             assert result["shown"] and result["style"] == styles.filter_style("high_tier_or_exceptional", "wanted", rarity)
     assert not ring(None, name="Iron Ring")["shown"]
     # The account's own choices still hide them.
-    hidden = settled_league()
-    hidden["mapping"]["currency"] = {"hide": {"bases": ["topaz ring"]}}
-    assert not ring(hidden)["shown"]
+    for hide in ({"bases": ["Topaz Ring"]}, {"classes": ["Rings"]}):
+        hidden = settled_league()
+        hidden["mapping"]["bands"][-2]["overrides"]["currency"] = {"hide": hide}  # Waystone Tier 15
+        assert not ring(hidden)["shown"] and ring(hidden, area=T11)["shown"]
     for band in (bands := settled_league())["mapping"]["bands"]:
         band["overrides"]["hide_below"] = "top"
     assert not ring(bands)["shown"]

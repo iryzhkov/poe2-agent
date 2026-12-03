@@ -1579,23 +1579,18 @@ def item_rules(items: dict[str, str], game) -> list[dict]:
 def exotic_rules(exotic: dict[str, list[str]], effective: dict, disabled: set[int]) -> list[dict]:
     """Show the gear bases the base filter is worth stopping for, ahead of the rules for their class.
 
-    Bases the account hides by name, and maps whose hide_below or high tier switch excludes them, are
-    left out and so decided like any other gear.
+    Maps whose hide_below or high tier switch excludes them decide them like any other gear.
     """
     mapping = effective.get("mapping", {})
-    sections = [effective.get("campaign", {}), mapping, *(band["overrides"] for band in mapping.get("bands", []))]
-    hidden = {name.casefold() for section in sections
-              for name in section.get("currency", {}).get("hide", {}).get("bases", [])}
     start, end = 1 if "campaign" in effective else MAPS_AREA_LEVEL, None if mapping else MAPS_AREA_LEVEL
     rules = []
     for level, bases in exotic.items() if start != end else ():
         below = {tier for tier in range(1, MAX_WAYSTONE_TIER + 1) if styles.LEVEL_NAMES.index(level) < styles.LEVEL_NAMES.index(
             mapping_settings_at(mapping, tier).get("hide_below", NO_EXTRA_HIDING))}
-        if names := sorted({name for name in bases if name.casefold() not in hidden}):
-            rules += mapping_collectable_rules([
-                make_rule(f"exotic-{level}-{rarity.lower()}", {"BaseType": exact(names), "Rarity": rarity}, start, end,
-                          category="high_tier_or_exceptional", level=level, rarity=rarity, kind="exotic")
-                for rarity in RARITIES[:-1]], disabled | below)
+        rules += mapping_collectable_rules([
+            make_rule(f"exotic-{level}-{rarity.lower()}", {"BaseType": exact(sorted(set(bases))), "Rarity": rarity}, start, end,
+                      category="high_tier_or_exceptional", level=level, rarity=rarity, kind="exotic")
+            for rarity in RARITIES[:-1]], disabled | below)
     return rules
 
 
@@ -1660,8 +1655,9 @@ def rules_for(effective: dict, resolve: Callable, catalogue=None, game=None,
                   if campaign_settings is not None and mapping and effective.get("early_league") else [])
     # Drops nothing here decides fall through to the base filter, whose tiers set their level.
     rules = [*quests, *essentials, *items, *top_jewellery, *wanted, *relic_uniques, *relics,
-             *mapping_spell_rules(mapping, game), *jewellery, *exotic_rules(exotic or {}, effective, disabled["high_tier"]),
-             *crafts, *chances, *rerolls, *weapon_highlights, *currency_overrides, *mapping_rules(mapping),
+             *mapping_spell_rules(mapping, game), *jewellery, *currency_overrides,
+             *exotic_rules(exotic or {}, effective, disabled["high_tier"]),
+             *crafts, *chances, *rerolls, *weapon_highlights, *mapping_rules(mapping),
              *extras, *campaign, *reroll_hides, *early_gear, *(
         make_rule(f"mapping-other-gear-{rarity.lower()}", {"Class": exact(sorted(GEAR_CLASSES)), "Rarity": rarity},
                   MAPS_AREA_LEVEL, None, kind="mapping_fallback", category="wanted_gear", rarity=rarity,

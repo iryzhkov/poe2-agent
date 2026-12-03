@@ -739,8 +739,8 @@ The campaign's catch-all rules hide or quiet only known kinds of gear. Anything 
 item or an item class a new patch adds, is left to the base filter, which shows what it does not know.
 The keys of the two ascension trials are `wanted` in the campaign. Gear bases NeverSink
 sets apart as exotic are `wanted`: the compiler reads their names from the base filter by the tiers under
-`neversink.bases` and writes rules of its own, ahead of the rules for whole gear classes. A base you hide
-by name stays hidden. Other exotic tiers keep NeverSink's look where no rule of ours decides. Unique jewels and relics take NeverSink's Unique tiers.
+`neversink.bases` and writes rules of its own, ahead of the rules for whole gear classes. Your own
+hide lists come first. Other exotic tiers keep NeverSink's look where no rule of ours decides. Unique jewels and relics take NeverSink's Unique tiers.
 
 A drop's level comes from the base filter, not from prices. NeverSink marks its tiered blocks
 with comments such as `$type->currency $tier->c`. In a plan with a loot policy, each Show block

@@ -1564,7 +1564,8 @@ def exotic_bases(base: Filter) -> dict[str, list[str]]:
         level = loot_policy_styles.NEVERSINK["bases"].get(tag.group(1), {}).get(tag.group(2)) if tag else None
         # Only whole bases: a block that asks for more than the rarity stays where it is.
         if level and block.visibility == "Show" and {line.keyword for line in block.conditions} <= {"BaseType", "Rarity"}:
-            found.setdefault(level, []).extend(_exact_names(block, "BaseType") or [])
+            if names := _exact_names(block, "BaseType"):
+                found.setdefault(level, []).extend(names)
     return found
 
 
@@ -1691,6 +1692,11 @@ class PlanCompiler:
         out = []
         if "policy" in plan and shared is None:
             shared = self.shared_policy()
+        if base is None and "policy" in plan and plan.get("base"):
+            try:
+                base = self.store.load(plan["base"])
+            except (FilterError, OSError):
+                pass  # compiling reports a missing base; the plan's own rules resolve without it
         for rule in plan_rules(plan, milestones, shared, game=self.store.game, catalogue=self._catalogue,
                                exotic=exotic_bases(base) if base is not None else None):
             if rule.get("disabled"):
