@@ -11,7 +11,7 @@ const POLL_MS = 3000;
 
 let view = null;
 let receivedAt = 0;
-let lost = false;
+let lost = 0; // when the link was lost: the clocks stop there
 
 function clock(seconds) {
   const total = Math.max(0, Math.floor(seconds));
@@ -31,6 +31,7 @@ function arrow(point) {
 
 function render() {
   $("do").textContent = view ? view.do : lost ? "The companion does not answer" : "Connecting…";
+  $("do").className = $("do").textContent.length > 48 ? "long" : "";
   $("way").innerHTML = arrow(view && view.at);
   const note = lost && view ? { text: "No connection", warn: true } : view && view.note;
   $("note").textContent = note ? note.text : "";
@@ -40,7 +41,7 @@ function render() {
 
 // A time counts on between two messages. It is amber once it is over its target.
 function put(el, time) {
-  const seconds = time.seconds == null ? null : time.seconds + (time.running && !lost ? (Date.now() - receivedAt) / 1000 : 0);
+  const seconds = time.seconds == null ? null : time.seconds + (time.running ? ((lost || Date.now()) - receivedAt) / 1000 : 0);
   const over = seconds != null && time.target != null && Math.floor(seconds) > Math.floor(time.target); // the seconds shown
   el.textContent = time.text || clock(seconds);
   el.className = over || time.tone === "warn" ? "warn" : time.tone || "";
@@ -63,7 +64,7 @@ function tick() {
 function accept(next) {
   view = next;
   receivedAt = Date.now();
-  lost = false;
+  lost = 0;
   render();
 }
 
@@ -95,7 +96,7 @@ function connect() {
 function drop() {
   if (source) source.close();
   source = null;
-  lost = true;
+  lost = lost || Date.now();
   render();
 }
 
@@ -113,7 +114,7 @@ async function poll() {
   if (asking !== mine) return;
   asking = null;
   if (next) accept(next);
-  else { lost = true; render(); }
+  else { lost = lost || Date.now(); render(); }
   clearTimeout(retry);
   retry = setTimeout(poll, POLL_MS);
 }

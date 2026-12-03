@@ -1803,7 +1803,7 @@ not stored. It has no login, so expose it only on a trusted home network.
 see-through) made for the corner of the eye. It is one screen, always laid out the same way:
 
 - an arrow to the next step, where the notes know the way
-- the time in the zone, with the best one under it
+- the time in the zone, with your best run's under it (your best in this zone where that run has none)
 - the character's level against the zone's, and the time it took to get to the zone's boss (grey: the
   best time, until you have reached it)
 - one short instruction
@@ -1811,7 +1811,7 @@ see-through) made for the corner of the eye. It is one screen, always laid out t
   behind, the act boss's gaps, the time to a boss as you reach it
 
 White is what is so, grey is what to compare it with, and amber needs attention: a time over its best,
-a level more than two under the zone's. In town the large time is how far the run is behind (+) or ahead
+a level further under the zone's than `companion.under_level_margin`. In town the large time is how far the run is behind (+) or ahead
 of (−) your best, and the note says what to spend, or that the filter needs a reload. Maps show the time
 against your average, trials the room or round against your usual time and the newest danger.
 

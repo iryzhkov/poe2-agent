@@ -22,5 +22,6 @@ circle { fill: currentColor; }
 
 h1, #note { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 h1 { flex: none; margin-top: 16px; font-size: 50px; -webkit-line-clamp: 3; }
+h1.long { font-size: 40px; -webkit-line-clamp: 4; }
 #note { margin-top: auto; font-size: 40px; -webkit-line-clamp: 2; }
 #note:empty { display: none; }

@@ -38,7 +38,7 @@ def note(view):
 @pytest.mark.parametrize("name", STATES)
 def test_every_example_state_makes_a_screen_that_fits(name):
     view = shown(name)
-    assert view["do"] and len(view["do"]) <= 60 and "None" not in json.dumps(view)
+    assert view["do"] and len(view["do"]) <= 90 and "None" not in json.dumps(view)
     assert view["at"] is None or view["at"] in glasses.COMPASS
     assert len(view["facts"]) <= 2 and all(fact["text"] or fact["seconds"] is not None for fact in view["facts"])
     assert len(note(view) or "") <= 60
@@ -78,7 +78,7 @@ def test_the_page_takes_no_input():
 def test_the_instruction_is_the_step_to_do_now():
     view = shown("cemetery")
     assert (view["do"], view["at"], view["note"]) == ("Talk to Lachlann the Lost", "S", None)
-    assert shown("no-layout")["do"] == "Clear the Mausoleum of the Praetor", "a long step stops where it can"
+    assert shown("boss-prep")["do"] == "Floor 1: cross the bridge and kill Candlemass", "a step is never cut"
     assert shown("drop-prison")["do"] == "Kill for Chapel Key"
     assert (shown("levelling-none")["do"], note(shown("levelling-ahead"))) == ("Farm here", "Farm at Keth")
 
@@ -87,8 +87,9 @@ def test_the_note_says_what_needs_attention():
     assert note(shown("upgrades")) == "Here: +2 passives"
     assert note(shown("halls-of-the-dead")) == "3 upgrades here"
     assert note(shown("left-behind")) == "Left behind: +1 charm slot in Valley of the Titans"
-    gap = shown("boss-prep", leftBehind=None, verdict={"kind": "push", "headline": "Push on"})
-    assert note(gap) == "Get cold resistance before Count Geonor"
+    assert note(shown("boss-prep")) == "Get cold resistance before Count Geonor", "the fight is here"
+    before = {**STATES["boss-prep"]["bossPrep"], "where": "before"}
+    assert note(shown("boss-prep", bossPrep=before)).startswith("Left behind"), "that one is there for two minutes only"
 
 
 def test_steps_that_wait_on_a_locked_exit_are_left_out():
@@ -109,6 +110,12 @@ def test_a_trial_shows_the_round_and_its_danger():
     assert shown("trial-chaos-round", trial={**live, "round": None, "next": 4})["do"] == "Round 4 next"
     assert shown("trial-chaos-round", trial={**live, "round": None, "result": "won", "resultWords": "Won"})["do"] == "Won"
     assert facts(shown("trial-escape"))["Left"] == ("3", None)
+
+
+def test_a_finished_trial_gives_way_in_town():
+    summary = STATES["trial-summary"]["trial"]
+    assert shown("trial-summary")["do"] == "Completed"
+    assert shown("town", trial=summary) == shown("town")
 
 
 def test_town_says_the_errand_and_the_time_against_the_best_run():
@@ -138,6 +145,8 @@ def test_the_zones_time_and_the_level():
     assert (view["clock"]["seconds"], view["clock"]["running"], view["clock"]["target"]) == (140.0, True, 170)
     assert facts(view)["Lv"] == ("28/28", None)
     assert facts(shown("under-level"))["Lv"] == ("18/23", "warn")
+    on_level = {**STATES["under-level"]["run"], "levelState": "on"}  # as a wider under_level_margin makes it
+    assert facts(shown("under-level", run=on_level))["Lv"] == ("18/23", None)
     run = {**STATES["under-level"]["run"], "identity": {"status": "uncertain"}}
     assert facts(shown("under-level", run=run)) == {"Zone": ("23", None)}, "another character's level says nothing here"
 

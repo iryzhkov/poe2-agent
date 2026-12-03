@@ -12,12 +12,10 @@ The view is read-only and holds no character names, file paths or searches.
 
 from __future__ import annotations
 
-import re
 from typing import Any
 
 EVEN_SECONDS = 10  # within this much of the best run is level with it
 MET_SECONDS = 30  # how long the time to a boss is said after reaching it
-BRIEF = 40  # characters an instruction keeps to where it has a place to stop
 COMPASS = ("N", "NE", "E", "SE", "S", "SW", "W", "NW", "C")
 
 
@@ -30,7 +28,7 @@ def view(state: dict[str, Any]) -> dict[str, Any]:
     maps = state.get("maps") or {}
     if trial.get("phase") == "live":
         return _trial(trial)
-    if trial:
+    if trial and state.get("mode") != "items":  # a finished one is still in the state back in town
         return _trial_outside(trial)
     if maps:
         return _map(maps, _filter_note(state))
@@ -40,7 +38,7 @@ def view(state: dict[str, Any]) -> dict[str, Any]:
 def _screen(
     do: str, *, at: str | None = None, clock: dict[str, Any] | None = None, facts: list[Any] | None = None, note: dict[str, Any] | None = None
 ) -> dict[str, Any]:
-    return {"at": at if at in COMPASS else None, "clock": clock, "facts": [fact for fact in facts or [] if fact], "do": _brief(do), "note": note}
+    return {"at": at if at in COMPASS else None, "clock": clock, "facts": [fact for fact in facts or [] if fact], "do": do.removeprefix("Before you leave: "), "note": note}
 
 
 def _clock(seconds: float | None, word: str, target: float | None = None, *, running: bool = False, text: str | None = None, warn: bool = False) -> dict[str, Any] | None:
@@ -68,15 +66,6 @@ def _time(seconds: float) -> str:
 
 def _count(number: int, word: str) -> str:
     return f"{number} {word}{'' if number == 1 else 's'}"
-
-
-def _brief(text: str) -> str:
-    """A long instruction up to the last place it can stop within BRIEF characters."""
-    text = text.removeprefix("Before you leave: ")
-    if len(text) <= BRIEF:
-        return text
-    stops = [match.start() for match in re.finditer(r", | \(|; | and | then | to the ", text) if 12 <= match.start() <= BRIEF]
-    return text[: stops[-1]] if stops else text
 
 
 # ---------- the campaign ----------
@@ -107,8 +96,8 @@ def _level(state: dict[str, Any]) -> dict[str, Any] | None:
     zone = state.get("areaLevel") if state.get("mode") != "items" else None
     if not level:
         return _fact("Zone", text=str(zone)) if zone else None
-    visiting = (state.get("verdict") or {}).get("visiting")
-    return _fact("Lv", text=f"{level}/{zone}" if zone else str(level), tone="warn" if zone and zone - level > 2 and not visiting else None)
+    under = zone and run.get("levelState") == "under" and not (state.get("verdict") or {}).get("visiting")
+    return _fact("Lv", text=f"{level}/{zone}" if zone else str(level), tone="warn" if under else None)
 
 
 def _boss(state: dict[str, Any]) -> dict[str, Any] | None:
@@ -159,7 +148,11 @@ def _zone_note(state: dict[str, Any], do: str) -> dict[str, Any] | None:
             return _note("Boss reached", False)
         delta = int(boss["seconds"]) - int(boss["best"])
         return _note(f"Boss {_time(delta)} {'slower' if delta > 0 else 'faster'}" if delta else "Boss: equal to your best", delta > 0)
-    if note := _left_note(state):
+    prep = state.get("bossPrep") or {}
+    gap = _note(prep["headline"]) if prep.get("state") == "gap" else None
+    if gap and prep.get("where") == "boss":  # the fight is in this zone
+        return gap
+    if note := _left_note(state) or gap:
         return note
     verdict = state.get("verdict") or {}
     if verdict.get("kind") == "collect":
@@ -169,8 +162,7 @@ def _zone_note(state: dict[str, Any], do: str) -> dict[str, Any] | None:
             return _note(text)
     if verdict.get("kind") == "farm-at":
         return _note(verdict["headline"].removeprefix("Push on · ").replace("farm", "Farm", 1))
-    prep = state.get("bossPrep") or {}
-    return _note(prep["headline"]) if prep.get("state") == "gap" else None
+    return None
 
 
 def _left_note(state: dict[str, Any]) -> dict[str, Any] | None:
@@ -250,7 +242,7 @@ def _map(maps: dict[str, Any], note: dict[str, Any] | None) -> dict[str, Any]:
         return _screen(do, clock=_clock(card["seconds"], "average" if average else "in this map", average, running=True), facts=facts, note=note)
     if last:
         average = last.get("average")
-        return _screen(f"{last['name']} done", clock=_clock(last["seconds"], "average" if average else "last map", average), facts=facts, note=note)
+        return _screen(f"Last map: {last['name']}", clock=_clock(last["seconds"], "average" if average else "last map", average), facts=facts, note=note)
     return _screen(maps.get("place") or "Hideout", facts=facts, note=note)
 
 
