@@ -38,9 +38,10 @@ BASIS = (
     "Passives are matched to the plan by the node ids in the game log. Gems, uniques and ascendancy "
     "points are listed by the plan's level estimates; the log cannot confirm them."
 )
-_BASE_CLASSES = frozenset({"Warrior", "Sorceress", "Witch", "Monk", "Ranger", "Mercenary", "Huntress", "Druid"})
+_BASE_CLASSES = frozenset({"Warrior", "Sorceress", "Witch", "Monk", "Ranger", "Mercenary", "Huntress", "Druid", "Shadow", "Duelist"})
 _ASCENDANCY_CLASS = re.compile(r"^([A-Za-z]+?)\d+$")
-# The base class of each ascendancy, from PoB's 0.5 passive tree (TreeData/0_5). The game log names
+# The base class of each ascendancy, from PoB's 0.5 passive tree (TreeData/0_5); Shadow's and Duelist's
+# come with the game's 1.0. The game log names
 # the character's ascendancy once it has one ("Stormweaver"), so runs store that in their class.
 _ASCENDANCY_OF = {
     "Ranger": ("Deadeye", "Pathfinder"),
@@ -51,6 +52,8 @@ _ASCENDANCY_OF = {
     "Witch": ("Infernalist", "Blood Mage", "Lich", "Abyssal Lich"),
     "Sorceress": ("Stormweaver", "Chronomancer", "Disciple of Varashta"),
     "Monk": ("Martial Artist", "Invoker", "Acolyte of Chayula"),
+    "Shadow": ("Assassin", "Infiltrator"),
+    "Duelist": ("Knight", "Master-at-Arms"),
 }
 _BASE_OF = {ascendancy: base for base, names in _ASCENDANCY_OF.items() for ascendancy in names}
 
