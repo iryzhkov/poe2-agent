@@ -1,12 +1,15 @@
 import os
 
+import pytest
+
 from poe2agent.companion import plan
 from poe2agent.companion.server import Companion
 from poe2agent import paths
 
 
-def test_past_gem_requirement_does_not_warn_at_unlock_level():
-    reason = "Orb of Storms requires character level 6"
+@pytest.mark.parametrize("end", [".", ""])  # plan_check ends the sentence
+def test_past_gem_requirement_does_not_warn_at_unlock_level(end):
+    reason = f"Orb of Storms requires character level 6{end}"
     build = {"name": "Fixture", "passives": [], "skills": [], "supports": [], "uniques": [],
              "checks": [{"level": 1, "verdict": "danger", "danger": reason, "reasons": [reason]}]}
     assert plan.due_now(build, 5, set())["check"]["danger"] == reason

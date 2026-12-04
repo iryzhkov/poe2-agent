@@ -394,7 +394,7 @@ def due_now(plan: Row, level: int, allocated: set[str], unspent: int | None = No
 
     checks = plan.get("checks", [])
     current_check = next((row for row in reversed(checks) if row["level"] <= level), None)
-    if current_check and (requirement := re.fullmatch(r"(.+) requires character level (\d+)", current_check.get("danger") or "")):
+    if current_check and (requirement := re.fullmatch(r"(.+) requires character level (\d+)\.?", current_check.get("danger") or "")):
         skill, minimum = requirement.groups()
         scheduled = [row for row in (*plan["skills"], *plan.get("granted_skills", ())) if row["name"] == skill]
         if level >= int(minimum) or (scheduled and not any(_active(row, level) for row in scheduled)):
