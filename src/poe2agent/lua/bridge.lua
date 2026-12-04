@@ -3028,6 +3028,8 @@ function commands.tree_optimize(params)
 	for id, node in pairs(spec.allocNodes) do
 		if not originalAlloc[id] then added[#added + 1] = { id = id, name = node.dn } end
 	end
+	table.sort(removed, function(a, b) return a.id < b.id end)
+	table.sort(added, function(a, b) return a.id < b.id end)
 	local _, final = miscCalculator(build, useFullDPS)
 	local result = {
 		metric = primary,

@@ -281,5 +281,8 @@ def test_tree_optimization_repeats_the_same_plan_and_matches_apply(build):
     repeat = build.call("tree_optimize", **params)
     applied = build.call("tree_optimize", apply=True, **params)
     assert preview["plan"] == repeat["plan"] == applied["plan"]
+    for direction in ("add", "remove"):
+        ids = [node["id"] for node in preview["plan"][direction]]
+        assert ids == sorted(ids)
     assert applied["applied"]
     assert applied["summary"]["TotalEHP"]["after"] == pytest.approx(build.call("summary")["defence"]["TotalEHP"])
