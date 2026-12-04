@@ -215,12 +215,13 @@ def _stat_filters(item: CraftItem, want: Want, ids: dict[str, str]) -> list[Row]
 def _stat_groups(item: CraftItem, wants: list[Want], ids: dict[str, str]) -> list[Row]:
     """Every named modifier, and a count of those where any of several will do."""
     groups: list[Row] = [{"type": "and", "filters": [row for want in wants if not want.options for row in _stat_filters(item, want, ids)]}]
-    for choice in dict.fromkeys(want for want in wants if want.options):
+    # The same choice can be worded in two ways.
+    for choice in {want.tiers: want for want in wants if want.options}.values():
         filters = [_stat_filters(item, want, ids) for want in choice.options]
         if any(len(rows) > 1 for rows in filters):
             # A count takes single lines, so half of a hybrid modifier would pass.
             raise ValueError("The trade site cannot search a choice with a modifier that has two lines. Leave it out or give sell_price.")
-        groups.append({"type": "count", "value": {"min": wants.count(choice)}, "filters": [rows[0] for rows in filters]})
+        groups.append({"type": "count", "value": {"min": sum(want.tiers == choice.tiers for want in wants)}, "filters": [rows[0] for rows in filters]})
     return groups
 
 
@@ -260,9 +261,9 @@ def market(client: TradeClient, league: str, rates: Row, item: CraftItem, wants:
 def base_market(client: TradeClient, league: str, rates: Row, item: CraftItem, buy: Buy, wants: list[Want]) -> Row:
     """What the base a recipe starts from asks for now."""
     ids = _stat_ids(client.stats()) if buy.wanted else {}
-    stats = _stat_groups(item, wants[int(buy.fractured):buy.wanted], ids)
+    stats = _stat_groups(item, wants[:buy.wanted], ids)
     if buy.fractured:
-        # Any other fractured modifier would be useless.
+        # The searches above also find fractured modifiers, but any other fractured one would be useless.
         fractured = _stat_groups(item, wants[:1], _stat_ids(client.stats(), ("fractured",)))
         stats[0]["filters"] += fractured[0]["filters"]
         stats += fractured[1:]
@@ -326,9 +327,9 @@ def read_wants(item: CraftItem, texts: list[str], special: tuple) -> list[Want]:
     try:
         read = iter(craft_words.read_each(item, words, special, "any", named=list(exact.values())))
     except ValueError:
-        if len(words) > 1:
-            raise
-        raise errors[0] from None
+        if any("#" in text for text in words):
+            raise errors[next(index for index, text in enumerate(words) if "#" in text)] from None
+        raise
     return [want for index in range(len(texts)) for want in ([exact[index]] if index in exact else next(read)[0])]
 
 

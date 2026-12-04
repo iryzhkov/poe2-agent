@@ -110,9 +110,12 @@ def test_fractured_bases_are_searched_by_the_fractured_modifier(game, monkeypatc
     wants, _ = craft_words.read_wants(item, ["life", "fire res"], ())
     craft_profit.base_market(client, "Test", {}, item, craft_sim.Buy("rare", 2, 4, True), wants)
     ids = [row["id"] for row in asked[0]["stats"][0]["filters"]]
-    assert ids == ["explicit.fire", "pseudo.pseudo_number_of_affix_mods", "fractured.life"] or set(ids) == {
-        "explicit.fire", "fractured.life", "pseudo.pseudo_number_of_affix_mods"}
+    assert ids == ["explicit.life", "explicit.fire", "fractured.life", "pseudo.pseudo_number_of_affix_mods"]
     assert asked[0]["filters"]["misc_filters"]["filters"]["fractured_item"] == {"option": "true"}
+    # The fractured one of a choice is one of the two the base needs. The wording of a choice does not matter.
+    wants, _ = craft_words.read_wants(item, ["life or fire res", "fire res or life"], ())
+    craft_profit.base_market(client, "Test", {}, item, craft_sim.Buy("rare", 2, 4, True), wants)
+    assert [(row["value"]["min"], row["filters"][0]["id"].split(".")[0]) for row in asked[1]["stats"][1:]] == [(2, "explicit"), (1, "fractured")]
 
 
 @pytest.mark.parametrize(("asks", "price"), [((1, 2, 10, 10, 10), 10), ((4, 6, 9, 30), 6)])
