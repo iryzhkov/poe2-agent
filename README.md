@@ -17,7 +17,10 @@ ideas with `poe2 starter compare`.
 Build summaries show PoB warnings and label minion damage. Support rankings show cooldowns and flag
 cases where PoB's DPS can miss their cost. `poe2 tree optimize --max-seconds 20` budgets time for testing swaps.
 
-## Crafting odds
+## Crafting odds and profit
+
+`craft_profit` compares what an item costs to craft with what it sells for, and `gear_demand` shows which
+modifiers the players of a build want in each slot. The [reference](docs/reference.md) has the details.
 
 Use `craft_mods` to see what can fill the open slots on a base or a copied item. Use
 `craft_odds` to compare currency tiers and omens, including the risk to affixes you want to

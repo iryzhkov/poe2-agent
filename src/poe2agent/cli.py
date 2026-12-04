@@ -470,6 +470,25 @@ def build_parser() -> argparse.ArgumentParser:
     for command in (mods, odds):
         command.add_argument("item", help="base, JSON item, copied item text, @file or - for stdin")
         command.add_argument("--detail", choices=("compact", "full"), default="compact")
+    profit = craft_sub.add_parser("profit", help="cost, asking price and profit of crafting an item to sell")
+    profit.add_argument("base")
+    profit.add_argument("--ilvl", type=int, required=True)
+    profit.add_argument("--want", action="append", required=True)
+    profit.add_argument("--recipe", help="recipe name or JSON steps (default: try every known recipe)")
+    profit.add_argument("--sell-price", type=float, help="in Divine Orbs, instead of asking the trade site")
+    profit.add_argument("--base-price", type=float, help="in Divine Orbs, instead of asking the trade site")
+    profit.add_argument("--league")
+    profit.add_argument("--name")
+    crafts = craft_sub.add_parser("compare", help="rank the saved profit checks")
+    crafts.add_argument("query", nargs="?")
+    crafts.add_argument("--league")
+    crafts.add_argument("--limit", type=int, default=20)
+    craft_demand = craft_sub.add_parser("demand", help="what builds wear, from PoB codes, links or files")
+    craft_demand.add_argument("builds", nargs="+")
+    craft_demand.add_argument("--class", dest="item_class")
+    craft_recipes = craft_sub.add_parser("recipes", help="list recipes, or save or delete your own")
+    craft_recipes.add_argument("--save", nargs=2, metavar=("NAME", "STEPS_JSON"))
+    craft_recipes.add_argument("--delete", metavar="NAME")
     mods.add_argument("--ilvl", type=int)
     mods.add_argument("--query")
     mods.add_argument("--side", choices=("prefix", "suffix"))
@@ -839,8 +858,23 @@ def _run_economy(args: argparse.Namespace) -> Any:
 
 def run(args: argparse.Namespace, session: Session) -> Any:
     if args.command == "craft":
-        from . import crafting_tools
+        from . import craft_profit, crafting_tools
 
+        if args.craft_command == "demand":
+            return craft_profit.demand(paths.pob_dir(), GameData(), [_text(source) for source in args.builds], args.item_class)
+        if args.craft_command == "compare":
+            return craft_profit.compare(args.limit, args.query, args.league)
+        if args.craft_command == "recipes":
+            if args.save:
+                craft_profit.save_recipe(args.save[0], json.loads(_text(args.save[1])))
+            if args.delete:
+                craft_profit.save_recipe(args.delete, None)
+            return craft_profit.recipes()
+        if args.craft_command == "profit":
+            recipe = json.loads(args.recipe) if args.recipe and args.recipe.lstrip().startswith("[") else args.recipe
+            return craft_profit.evaluate(search_goals.game_data(), args.base, args.ilvl, args.want, recipe=recipe,
+                                         sell_price=args.sell_price, base_price=args.base_price, league=args.league,
+                                         name=args.name)
         raw = _text(args.item)
         item = json.loads(raw) if raw.lstrip().startswith("{") else raw
         game = search_goals.game_data()

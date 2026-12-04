@@ -33,6 +33,7 @@ Path of Exile 2 tool map
 - Which build to play, or is an idea viable as a league starter: starter_compare ranks saved ideas, starter_check tests one.
 - Progression: build_plan, plan_check and availability_ladder. Follow campaign progress with companion_state, companion_runs and companion_run_report.
 - Patch day: data_versions, data_update, patch_diff and refs_check.
+- What to craft for profit: gear_demand shows what a build's players wear, craft_profit compares cost and sale price, craft_compare ranks.
 - Prices and selling: economy_prices, economy_outlook, economy_advice and sell_tiers. Find items in stash or vendors with stash_search, search_goal_regex and vendor_regex.
 - Filters: filter_blocks, filter_edit and filter_simulate. Use filter_plan_new, filter_plan_edit and filter_plan_compile to build campaign stages.
 
@@ -992,6 +993,76 @@ def craft_odds(
     from . import crafting_tools
 
     return crafting_tools.craft_odds(search_goals.game_data(), item, want, match, keep, methods, fractured, league, detail)
+
+
+@tool()
+def gear_demand(builds: list[str], item_class: str | None = None) -> dict[str, Any]:
+    """What do players of a build wear in each slot? Bases, uniques and modifiers with their usual rolls.
+
+    builds are Path of Building codes, pobb.in or poe.ninja PoB links, or files, up to 30. poe.ninja does
+    not let tools read its characters, so ask the user to export a few characters of the ascendancy and
+    skill there, or use links from guides. Each modifier has a want text for craft_profit.
+    """
+    from . import craft_profit as crafts
+
+    return crafts.demand(paths.pob_dir(), gamedata(), builds, item_class)
+
+
+@tool(read_only=False)
+def craft_profit(
+    base: str,
+    item_level: int,
+    want: list[str],
+    recipe: str | list[dict[str, Any]] | None = None,
+    sell_price: float | None = None,
+    base_price: float | None = None,
+    league: str | None = None,
+    name: str | None = None,
+) -> dict[str, Any]:
+    """Is this item worth crafting to sell? Cost per finished item, asking price now, profit and return.
+
+    want uses texts from gear_demand (">=28 Adds # to # Cold Damage to Attacks") or craft_odds selectors
+    ("fire resistance T3"). Without recipe, every known way is simulated from a normal base and the
+    cheapest leads. A recipe is a name from craft_recipes or steps such as [{"use": "greater-transmute"},
+    {"use": "greater-augment", "until": 1}, {"use": "greater-regal"}, {"use": "greater-exalt", "until": "all"}].
+    Prices are in Divine Orbs. Give sell_price and base_price to skip the trade site, which is slow on
+    purpose: up to three searches, about a minute and a half. Results are saved for craft_compare.
+    """
+    from . import craft_profit as crafts
+
+    try:
+        return crafts.evaluate(search_goals.game_data(), base, item_level, want, recipe=recipe, sell_price=sell_price,
+                               base_price=base_price, league=league, name=name)
+    except (crafts.TradeError, economy.FetchError) as exc:
+        raise ValueError(f"{exc} Give sell_price and base_price to calculate without the trade site.") from exc
+
+
+@tool()
+def craft_compare(query: str | None = None, league: str | None = None, limit: int = 20) -> dict[str, Any]:
+    """Rank the saved craft_profit results by return on what they cost."""
+    from . import craft_profit as crafts
+
+    return crafts.compare(limit, query, league)
+
+
+@tool(read_only=False)
+def craft_recipes(save: str | None = None, steps: list[dict[str, Any]] | None = None, delete: str | None = None) -> dict[str, Any]:
+    """List the crafting recipes, save how the player crafts under a name with steps, or delete an own one.
+
+    Every step uses a craft_odds method once. until repeats it until that many wanted modifiers (or "all")
+    are on the item, up to max uses. When it fails, a new base is started unless restart is false.
+    """
+    from . import craft_profit as crafts
+
+    if save and delete:
+        raise ValueError("Save or delete, not both.")
+    if save:
+        if not steps:
+            raise ValueError("Give the steps to save.")
+        crafts.save_recipe(save, steps)
+    elif delete:
+        crafts.save_recipe(delete, None)
+    return {"recipes": crafts.recipes()}
 
 
 @tool()

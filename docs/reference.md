@@ -486,6 +486,38 @@ the response reports the ambiguity. Set `class` by name on the JSON object to ch
 The response lists unmapped IDs and inventory entries. Entry-level notes and guide
 metadata such as author and link are outside this import.
 
+### Craft items to sell
+
+Three questions, in this order:
+
+1. **What do players of a build need?** `gear_demand` (or `poe2 craft demand`) reads up to 30 Path of
+   Building codes, links or files and shows, per item class, the bases, uniques and modifiers they wear
+   with the usual rolls. poe.ninja refuses tools that read its characters, so export a few characters
+   there yourself, or use links from guides.
+2. **What does such an item cost to make, and what does it sell for?** `craft_profit` (or
+   `poe2 craft profit`) takes a base, its item level and the wanted modifiers. It simulates every known
+   recipe from a normal base and counts each miss as a loss. The official trade site gives the asking
+   price of finished items and plain bases. If too few are listed on that base, it searches the whole
+   item class. Trade searches need `trade.studies` in the settings and are half a minute apart. Give
+   `sell_price` and `base_price` to skip them.
+3. **Which craft is best?** `craft_compare` ranks the saved results by return on cost. `uses` is the
+   number of currency clicks one finished item takes.
+
+`craft_recipes` lists the recipes. Save your own way of crafting there and it is tried too. A step uses
+one `craft_odds` method. `until` repeats it until that many wanted modifiers are on the item. When that
+fails, a new base is started unless `restart` is false:
+
+```sh
+poe2 craft demand https://pobb.in/first https://pobb.in/second --class Ring
+poe2 craft profit 'Sapphire Ring' --ilvl 82 --want '>=28 Adds # to # Cold damage to Attacks' --want 'fire resistance T3'
+poe2 craft recipes --save 'my rings' '[{"use": "greater-transmute"}, {"use": "greater-augment", "until": 1},
+  {"use": "greater-regal"}, {"use": "greater-exalt", "until": "all"}]'
+poe2 craft compare
+```
+
+Essences, desecration, fracturing and recombination are not simulated yet. Asking prices are not sales,
+so treat a small profit as none.
+
 ### Find or judge a league starter
 
 A direction is an ascendancy with a main skill. `starter_check` (or `poe2 starter check`) builds it
