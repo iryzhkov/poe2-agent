@@ -61,14 +61,14 @@ jobs:
   engine:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    env:
-      POE2AGENT_POB: ${{ runner.temp }}/pob2
-      POE2AGENT_HOME: ${{ runner.temp }}/poe2agent-home
-      TMPDIR: ${{ runner.temp }}/poe2agent-tmp
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
       - name: Install LuaJIT and pinned Path of Building
+        env:
+          POE2AGENT_POB: ${{ runner.temp }}/pob2
+          POE2AGENT_HOME: ${{ runner.temp }}/poe2agent-home
+          TMPDIR: ${{ runner.temp }}/poe2agent-tmp
         run: |
           mkdir -p "$TMPDIR" "$POE2AGENT_HOME"
           sudo apt-get update -qq
@@ -78,8 +78,12 @@ jobs:
           git -C "$POE2AGENT_POB" fetch --quiet --depth=1 https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2.git 601768bd105869618c3d6581b883e5d7aeec91b2
           git -C "$POE2AGENT_POB" checkout --quiet --detach FETCH_HEAD
       - name: Run engine tests
+        env:
+          POE2AGENT_POB: ${{ runner.temp }}/pob2
+          POE2AGENT_HOME: ${{ runner.temp }}/poe2agent-home
+          TMPDIR: ${{ runner.temp }}/poe2agent-tmp
         run: |
           uv sync --python 3.13
           luajit -e 'require("lua-utf8")'
           test -f "$POE2AGENT_POB/src/Launch.lua"
-          uv run pytest -q tests/test_integration.py
+          uv run pytest -q -p no:cacheprovider tests/test_integration.py

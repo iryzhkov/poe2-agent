@@ -158,7 +158,7 @@ def tool(*, read_only: bool = True, destructive: bool = False):
         def invoke(*args, **kwargs):
             try:
                 return fn(*args, **kwargs)
-            except (BridgeError, ValueError, KeyError, OSError) as exc:
+            except (BridgeError, versions.DataVersionError, ValueError, KeyError, OSError) as exc:
                 message = exc.args[0] if isinstance(exc, KeyError) and exc.args else str(exc)
                 raise ToolError(clean_error(str(message))) from exc
 

@@ -24,10 +24,14 @@ from ._lock import file_lock
 from .bridge import BridgeError, PobBridge
 
 
+class DataVersionError(RuntimeError):
+    """A requested change to the installed versions failed."""
+
+
 def _git(*args: str, cwd: Path) -> str:
     result = subprocess.run(["git", "-C", str(cwd), *args], capture_output=True, text=True)
     if result.returncode != 0:
-        raise RuntimeError(f"git {' '.join(args)} failed: {result.stderr.strip()}")
+        raise DataVersionError(f"git {' '.join(args)} failed: {result.stderr.strip()}")
     return result.stdout.strip()
 
 
