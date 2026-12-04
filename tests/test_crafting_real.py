@@ -130,6 +130,14 @@ def test_review_headlines(installed_game, monkeypatch):
     assert "orbs on average" in result["answer"]
     assert all(row.get("unavailable") or row["continue"]["mean"] for row in result["methods"])
 
+    plain_names = _item("Siphoning Wand", "level of all spell skills T2", "maximum mana T3", "spell damage T4")
+    assert [a.id for a in crafting_tools.CraftItem(game, plain_names).state][1].startswith("IncreasedMana")
+
+    fractured = crafting_tools.craft_odds(
+        game, plain_names, ["level of all spell skills T2", "increased cast speed T2"],
+        fractured=["level of all spell skills T2"])
+    assert fractured["answer"].startswith("Cheapest: Chaos Orb, about ")
+
     good = ["IncreasedLife8", "IncreasedMana12", "AddedFireDamage9", "ColdResist8", "FireResist8"]
     ring = _item("Sapphire Ring", *good, "Strength2")
     for want, keep in [(["lightning res T2", "cold res T1", "fire res T1"], None), (["lightning res T2"], good)]:

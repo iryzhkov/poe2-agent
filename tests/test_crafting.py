@@ -340,6 +340,8 @@ def test_no_prices_still_reports_counts_and_ambiguous_names_show_each_family(rin
         ring.mods[f"Damage{i}"] = make_mod("Plain Damage", "(10-20)% increased Damage", 12+i, "plain", "prefix", 10, 20)
     ring.mods["HybridDamage"] = make_mod("Hybrid Damage", "(10-20)% increased Damage\n+15 to maximum Mana",
                                         12, "hybrid", "prefix", 10, 20)
-    with pytest.raises(ValueError, match=r"Plain Damage.*Hybrid Damage") as exc:
-        crafting_tools.craft_odds(ring, item, ["increased damage T1"])
+    ring.mods["AttackDamage"] = make_mod("Attack Damage", "(10-20)% increased Attack Damage", 12, "attack", "prefix", 10, 20)
+    assert crafting_tools.craft_odds(ring, item, ["increased damage T1"])["answer"]
+    with pytest.raises(ValueError, match=r"Plain Damage.*Hybrid Damage.*Attack Damage") as exc:
+        crafting_tools.craft_odds(ring, item, ["% increased T1"])
     assert str(exc.value).count("Plain Damage") == 1

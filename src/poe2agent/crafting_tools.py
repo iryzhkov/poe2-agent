@@ -28,6 +28,10 @@ def _words(text):
     return " ".join(re.findall(r"\w+", re.sub(r"\bres\b", "resistance", text.casefold())))
 
 
+def _core(text):
+    return [word for word in _words(text).split() if not word.isdigit() and word not in ("to", "increased")]
+
+
 def _contains(needle, text):
     return f" {needle} " in f" {_words(text)} "
 
@@ -202,6 +206,12 @@ class CraftItem:
                             or _words(self.game.mods[a.id].get("name") or "") == needle
                             or any(_words(group) == needle for group in a.family[1])]
         distinct = {a.family for a in matches}
+        if len(distinct) > 1:
+            # "maximum mana" is the modifier that says only that, not a hybrid with spell damage.
+            alone = [a for a in matches if _core(self.line(a)) == _core(query)]
+            if len({a.family for a in alone}) == 1:
+                matches = alone
+                distinct = {a.family for a in matches}
         if len(distinct) > 1:
             examples = {}
             for a in matches:
@@ -580,7 +590,7 @@ def _sort_key(row):
     cost = policy.get("cost", {}).get("divine", math.inf)
     uses = policy["mean"] if policy.get("mean") is not None else math.inf
     # A player with one good item wants the best chance on it. Cost decides between equal chances.
-    chance = round(policy.get("success") or 0, 3) if row["preferStopOnLoss"] else 0
+    chance = round(policy.get("success") or 0, 3) if row["preferStopOnLoss"] else 1
     return bool(row.get("unavailable")), not (row["repeat"] or row["preferStopOnLoss"]), -chance, cost, uses
 
 
@@ -603,6 +613,11 @@ def _best(results, coverage, level_notes, preserve):
         return "The goal cannot be reached with the selected methods. " + " ".join(reasons) + tail
     if any(_primary(row).get("mean") == 0 for row in possible):
         return "The item already meets the goal. No currency is needed." + tail
+
+    if preserve and any(r["repeat"] and _primary(r).get("success") == 1 for r in possible):
+        # A method that cannot lose what is kept (a fractured modifier) leaves only the cost to compare.
+        safe = [r for r in possible if _primary(r).get("success") == 1]
+        return _best([dict(r, preferStopOnLoss=False) for r in safe], coverage, level_notes, False)
 
     def relevant(row):
         return preserve or row["repeat"] and not row["preferStopOnLoss"]
