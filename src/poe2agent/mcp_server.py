@@ -318,7 +318,7 @@ def plan_check(levels: list[int] | None = None, preset: str | None = None,
 
 
 @tool(read_only=False)
-def build_plan_export(name: str | None = None, write: bool = True, gear: str = "auto") -> dict[str, Any]:
+def build_plan_export(name: str | None = None, write: bool = True, gear: Literal["auto", "none"] = "auto") -> dict[str, Any]:
     """Export the loaded build plan as a game .build file, with a backup when replacing it.
 
     Use write=False to preview the Build JSON. Tree, skill and item stage titles can use
@@ -678,7 +678,7 @@ def trade_targets(enable: list[str] | None = None, disable: list[str] | None = N
     return trade_study.targets(enable, disable)
 
 
-@tool()
+@tool(read_only=False)
 def trade_study(kind: str, variant: str | None = None, league: str | None = None,
                 budget: int = 400, ttl_hours: float = 24, run: bool = False,
                 bulk_ceiling: float = 10.0) -> dict[str, Any]:
@@ -711,7 +711,7 @@ def list_search_goals() -> dict[str, Any]:
     return search_goals.SearchGoals().listing()
 
 
-@tool()
+@tool(read_only=False)
 def search_goal_regex(
     goal: str | None = None, spec: dict[str, Any] | None = None, copy: bool = False,
 ) -> dict[str, Any]:

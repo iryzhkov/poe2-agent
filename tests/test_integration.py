@@ -333,6 +333,9 @@ def test_mcp_client_receives_a_readable_error(session, monkeypatch):
 
     async def call():
         async with Client(mcp_server.mcp) as client:
+            tools = {tool.name: tool.annotations for tool in (await client.list_tools()).tools}
+            for name in ("tree_grow", "trade_study", "search_goal_regex", "stash_search", "vendor_regex"):
+                assert tools[name].read_only_hint is False
             response = await client.call_tool("gem_info", {"name": "No Such Gem Anywhere"})
             assert response.is_error
             message, = response.content
