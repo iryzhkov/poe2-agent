@@ -10,6 +10,7 @@ check against a fake computer.
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import socket
 import sqlite3
@@ -22,6 +23,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from . import gamepaths, paths, settings
+from .bridge import LUAJIT_MINIMUM
 
 STALE_LOG_DAYS = 7  # a log not written for this long is probably not the install that is played
 FIREWALL_RULE = "poe2 companion"
@@ -79,6 +81,14 @@ def _firewall_rule(port: int) -> bool | None:
     return result.returncode == 0 and str(port) in result.stdout
 
 
+def _lua_version(program: str) -> str | None:
+    try:
+        result = subprocess.run([program, "-v"], capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return (result.stdout or result.stderr).strip() if result.returncode == 0 else None
+
+
 @dataclass
 class Probes:
     system: gamepaths.System = field(default_factory=gamepaths.System.current)
@@ -87,6 +97,7 @@ class Probes:
     companion_answers: Callable[[int], bool] = _companion_answers
     lan_addresses: Callable[[], list[str]] = _lan_addresses
     which: Callable[[str], str | None] = shutil.which
+    lua_version: Callable[[str], str | None] = _lua_version
     firewall_rule: Callable[[int], bool | None] = _firewall_rule
 
 
@@ -242,10 +253,15 @@ def _pob_check(probes: Probes) -> Check:
     pob = paths.pob_dir()
     luajit = probes.which("luajit")
     if pob.is_dir() and luajit:
-        return Check("path of building", "ok", f"{pob} with {luajit}")
+        version = probes.lua_version(luajit) or ""
+        timestamp = re.match(r"LuaJIT 2\.1\.(\d+)", version)
+        if not timestamp or int(timestamp[1]) < 1784580905:
+            return Check("path of building", "warn", "LuaJIT may be too old for PoB's Lua syntax.",
+                         f"Install {LUAJIT_MINIMUM} and lua-utf8.")
+        return Check("path of building", "ok", f"PoB has a recent LuaJIT. Minimum: {LUAJIT_MINIMUM}.")
     missing = [name for name, ok in (("Path of Building (poe2 setup)", pob.is_dir()), ("luajit", bool(luajit))) if not ok]
     return Check("path of building", "info", "not available: " + ", ".join(missing),
-                 "only the build tools need it; the companion, filters and searches work without it")
+                 f"Build tools need {LUAJIT_MINIMUM} and lua-utf8. The companion and filters can run without them.")
 
 
 def _content_checks() -> list[Check]:

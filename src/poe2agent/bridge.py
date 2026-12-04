@@ -10,12 +10,14 @@ import time
 import shutil
 import subprocess
 import threading
+from difflib import get_close_matches
 from pathlib import Path
 from typing import Any
 
 from . import paths
 
 RESPONSE_PREFIX = "\x1ePOE2AGENT "
+LUAJIT_MINIMUM = "LuaJIT 2.1 from July 20, 2026 or newer (PoB's pinned commit is 2460b3ff)"
 
 
 class BridgeError(RuntimeError):
@@ -23,11 +25,18 @@ class BridgeError(RuntimeError):
 
 
 def clean_error(message: str) -> str:
-    first = message.splitlines()[0] if message else "PoB failed"
-    prefix = "PoB reported an error: "
-    category = prefix if first.startswith(prefix) else ""
+    lines = [line.strip() for line in message.splitlines() if line.strip()]
+    first = lines[0] if lines else "PoB failed"
+    prefixes = ("PoB reported an error: ", "PoB failed to start: ")
+    category = next((prefix for prefix in prefixes if first.startswith(prefix)), "")
     detail = first.removeprefix(category)
-    return category + re.sub(r"^(?:[^\n]*?\.lua:\d+:\s*)+", "", detail)
+    if detail.rstrip(":") == "Error" and len(lines) > 1:
+        detail = lines[1]
+    detail = re.sub(r"^In '[^']+': ", "", detail)
+    detail = re.sub(r"^(?:[^\n]*?\.lua:\d+:\s*)+", "", detail)
+    if category == "PoB failed to start: " and re.search(r"(unexpected symbol|syntax error).*['\"](?:\+|=|-|\*)['\"]", detail):
+        return f"PoB could not parse its Lua syntax. Install {LUAJIT_MINIMUM}."
+    return category + detail
 
 
 class PobBridge:
@@ -63,9 +72,9 @@ class PobBridge:
     def _check_install(self) -> Path:
         src = self.pob_dir / "src"
         if not (src / "Launch.lua").is_file():
-            raise BridgeError(f"Path of Building PoE2 is not installed at {self.pob_dir}. Run `poe2 setup`.")
+            raise BridgeError("Path of Building PoE2 is not installed. Run `poe2 setup`.")
         if shutil.which(self.luajit) is None:
-            raise BridgeError("luajit is not installed. Install LuaJIT and the lua51-luautf8 module.")
+            raise BridgeError(f"Install {LUAJIT_MINIMUM} and the lua51-luautf8 module.")
         return src
 
     def start(self) -> None:
@@ -150,7 +159,15 @@ class PobBridge:
                 self.close(kill=True)
                 raise
             if not response.get("ok"):
-                raise BridgeError(clean_error(response.get("error") or f"{cmd} failed"))
+                message = clean_error(response.get("error") or f"{cmd} failed")
+                match = re.match(r"Unknown gem: (.*?)\. (?:Close names|Use gem_search)", message)
+                if match and cmd != "gem_search":
+                    catalog = self.call("gem_search", query="", limit=5000)
+                    names = {row["name"].casefold(): row["name"] for row in catalog["results"]}
+                    close = get_close_matches(match[1].casefold(), names, n=5)
+                    if close:
+                        message = f"Unknown gem: {match[1]}. Did you mean {', '.join(names[name] for name in close)}?"
+                raise BridgeError(message)
             if cmd in {"load_xml", "load_character_json", "new_build"}:
                 self._generation += 1
             return response.get("result")

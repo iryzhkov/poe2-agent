@@ -630,6 +630,8 @@ def build_parser() -> argparse.ArgumentParser:
         change.add_argument("group", type=int)
         change.add_argument("--add", help="comma-separated gem names")
         change.add_argument("--remove", help="comma-separated gem names")
+        if name == "whatif":
+            change.add_argument("--detail", choices=("brief", "full"), default="brief")
     add_group = gem.add_parser("add-group", help="add a socket group: lines like 'Fireball 20/0 1'")
     add_group.add_argument("text")
     add_group.add_argument("--main", action="store_true")
@@ -671,6 +673,8 @@ def build_parser() -> argparse.ArgumentParser:
     optimize.add_argument("--apply", action="store_true", help="keep the optimised tree")
     for name in ("whatif", "alloc"):
         change = tree.add_parser(name)
+        if name == "whatif":
+            change.add_argument("--detail", choices=("brief", "full"), default="brief")
         change.add_argument("--add", help="comma-separated node ids or names")
         change.add_argument("--remove", help="comma-separated node ids or names")
 
@@ -681,6 +685,8 @@ def build_parser() -> argparse.ArgumentParser:
         change.add_argument("text")
         if name != "parse":
             change.add_argument("--slot")
+        if name == "whatif":
+            change.add_argument("--detail", choices=("brief", "full"), default="brief")
     uniques = items.add_parser("uniques")
     uniques.add_argument("query")
     bases = items.add_parser("bases")
@@ -869,7 +875,8 @@ def run(args: argparse.Namespace, session: Session) -> Any:
         if sub == "support-options":
             return build_plan.support_options(session, args.skill, args.level, limit=args.limit, offset=args.offset)
         if sub in ("whatif", "apply"):
-            return session.call(f"gem_{sub}", group=args.group, add=_csv(args.add), remove=_csv(args.remove))
+            return session.call(f"gem_{sub}", group=args.group, add=_csv(args.add), remove=_csv(args.remove),
+                                detail=getattr(args, "detail", None))
         if sub == "add-group":
             return session.call("add_socket_group", text=_text(args.text), makeMain=args.main)
         if sub == "remove-group":
@@ -907,7 +914,7 @@ def run(args: argparse.Namespace, session: Session) -> Any:
                 apply=args.apply,
             )
         if sub == "whatif":
-            return session.call("tree_whatif", add=_csv(args.add), remove=_csv(args.remove))
+            return session.call("tree_whatif", add=_csv(args.add), remove=_csv(args.remove), detail=args.detail)
         if sub == "alloc":
             return session.call("tree_alloc", add=_csv(args.add), remove=_csv(args.remove))
     if command == "item":
@@ -917,7 +924,7 @@ def run(args: argparse.Namespace, session: Session) -> Any:
         if sub == "parse":
             return session.call("parse_item", text=_text(args.text))
         if sub == "whatif":
-            return session.call("item_whatif", text=_text(args.text), slot=args.slot)
+            return session.call("item_whatif", text=_text(args.text), slot=args.slot, detail=args.detail)
         if sub == "equip":
             return session.call("equip_item", text=_text(args.text), slot=args.slot)
         if sub == "uniques":

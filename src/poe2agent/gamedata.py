@@ -119,7 +119,16 @@ class GameData:
             and "Abstract" not in base_id
         )
 
+    def item_class_name(self, name: str) -> str:
+        classes = sorted({base["item_class"] for key, base in self.bases.items()
+                          if self._is_real_base(key, base) and base.get("item_class")})
+        match = next((label for label in classes if label.casefold() == name.casefold()), None)
+        if match is None:
+            raise ValueError(f"Unknown item class {name!r}. Valid classes: {', '.join(classes)}.")
+        return match
+
     def find_bases(self, query: str, item_class: str | None = None, limit: int = 20) -> list[dict[str, Any]]:
+        item_class = self.item_class_name(item_class) if item_class else None
         needle = query.lower()
         found = []
         for base_id, base in self.bases.items():
@@ -169,6 +178,9 @@ class GameData:
         Each family lists its tiers, best first. Optional Craft of Exile estimates
         add weights and shares; the game export alone only records spawn eligibility.
         """
+        valid = sorted({mod["generation_type"] for mod in self.mods.values() if mod.get("generation_type")})
+        if any(kind not in valid for kind in kinds):
+            raise ValueError(f"Unknown modifier kind. Valid kinds: {', '.join(valid)}.")
         base_id, base = self.base_by_name(base_name)
         tags = set(base.get("tags", []))
         domain = base.get("domain", "item")

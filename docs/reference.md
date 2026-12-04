@@ -123,8 +123,10 @@ when no family query is supplied. Use `detail="full"` or `--detail full` for the
 
 `new_build` accepts `class_name`, `ascendancy` and `level`. Before replacing a build, the server keeps
 a copy in `build_history`. Call it without arguments for the date, class, level and ID of each of
-the last five copies. Pass `restore` with the ID to recover one. If another session saves to the
-same file, use `build_history(restore="current")` to adopt that build explicitly.
+the last five readable copies. Damaged entries are marked separately. Pass `restore` with an ID
+to recover it. Use `build_history(restore="current")` to adopt another session's saved build.
+If that file is damaged or needs a newer engine, load a build, start a new one or restore a
+history ID to replace it. Use `export_build` to get your own session's last saved build.
 
 `load_build` validates XML before loading and lists unmapped gems and passives. Share links from
 pobb.in can omit the scheme and may include a query or fragment. `compare_build` measures a second
@@ -133,10 +135,12 @@ build in a separate engine. `build_summary` reports the active tree, engine date
 
 `gem_info` resolves exact names before prefixes and substrings. If a skill and a support share an
 exact name, it picks the skill. Use a gem ID from `gem_search` for a specific gem. Ambiguous partial
-names return the matching names. Gem and tree searches match every word in any order.
+names return the matching names. Gem changes prefer the support when the group already has an
+active skill and list the IDs added. Socket-group imports validate every gem before adding the
+group. Gem and tree searches match every word in any order.
 
 The what-if tools return the requested deltas and warnings. Pass `detail="full"` for the full list of
-changed stats. An item comparison without a ring slot tries both rings and reports which item
+changed stats. The CLI uses `--detail full`. An item comparison without a ring slot tries both rings and reports which item
 each result replaces.
 
 ### Checking patch data
@@ -153,8 +157,9 @@ Use the page's Path of Building export and paste the code or link instead.
 
 ## Install
 
-Requirements: Python 3.11+, uv, git, LuaJIT and the Lua 5.1 build of luautf8
-(Arch: `pacman -S luajit lua51-luautf8`).
+Requirements for the build tools are Python 3.11+, uv, git, LuaJIT 2.1 from July 20, 2026 or newer
+(PoB pins `2460b3ff`), and the Lua 5.1 build of luautf8. Recent Arch builds are available with
+`pacman -S luajit lua51-luautf8`. Reconnect the MCP client after updating poe2-agent itself.
 
 ```sh
 uv sync

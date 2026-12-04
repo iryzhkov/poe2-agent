@@ -140,7 +140,7 @@ def test_replacement_history_and_conflict(session, tmp_path):
         with pytest.raises(BridgeError, match="Another session changed"):
             session.call("summary")
         with pytest.raises(BridgeError, match="Another session changed"):
-            session.call("new_build")
+            session.call("config_set", values={"buffOnslaught": True})
         assert session.state_file.read_bytes() == saved
         assert session.restore("current")["character"]["level"] == 36
         entry, = session.history()
@@ -149,6 +149,99 @@ def test_replacement_history_and_conflict(session, tmp_path):
         assert session.state_file.read_bytes() == initial
     finally:
         other.close()
+
+
+def test_recovery_can_replace_damaged_or_missing_shared_build(session):
+    from poe2agent.buildcode import decode_code, encode_xml
+
+    saved = session.state_file.read_bytes()
+    session.call("new_build", level=12)
+    first, = session.history()
+    session.state_file.write_bytes(b"<broken")
+    assert "PathOfBuilding2" in decode_code(session.export_code())
+    assert session.restore(first["id"])["mainSkill"]["name"] == "Ember Fusillade"
+    assert session.state_file.read_bytes() == saved
+    assert any("error" in row for row in session.history())
+    for index in range(7):
+        (session.state_dir / "build-history" / f"junk-{index}.xml").write_text("<")
+    session.state_file.unlink()
+    session.close()
+    assert session.call("summary")["mainSkill"]["name"] == "Ember Fusillade"
+    assert decode_code(session.export_code()).encode() == saved
+    session.call("new_build", level=35)
+    assert any(row.get("level") == "1" for row in session.history())
+    assert sum("error" in row for row in session.history()) == 5
+    session.state_file.write_bytes(b"<broken")
+    assert session.load(encode_xml(saved.decode()))["mainSkill"]["name"] == "Ember Fusillade"
+
+
+def test_multiline_quest_option_survives_save_restart_and_history(session):
+    config = session.call("config_list", query="Medallion")["options"]
+    option = next(row for row in config if row["var"].startswith("quest"))
+    value = next(row["value"] for row in option["choices"] if "\n" in row["value"] and "Charm Slot" in row["value"])
+    name = option["var"]
+    before = session.output("CharmLimit")["player"]["CharmLimit"]
+    session.call("config_set", values={name: value})
+    assert session.output("CharmLimit")["player"]["CharmLimit"] == before + 1
+    saved = session.state_file.read_bytes()
+    assert value.encode() in saved
+    session.close()
+    assert session.output("CharmLimit")["player"]["CharmLimit"] == before + 1
+    assert session.call("config_list", query="Medallion")["options"][0]["value"] == value
+    session.call("new_build")
+    entry, = session.history()
+    session.restore(entry["id"])
+    assert session.state_file.read_bytes() == saved
+    assert session.output("CharmLimit")["player"]["CharmLimit"] == before + 1
+
+
+def test_gem_level_quality_and_support_selection(session):
+    before = session.state_file.read_bytes()
+    preview = session.call("gem_whatif", group=1, set=[{"name": "Ember Fusillade", "level": 10, "quality": 9}])
+    assert preview["mainSkillAfter"]["level"] == 10
+    assert preview["mainSkillAfter"]["quality"] == 9
+    assert session.state_file.read_bytes() == before
+    for level in (19, 21):
+        session.call("gem_apply", group=1, set=[{"name": "Ember Fusillade", "level": level, "quality": 17}])
+        gem, = session.call("skills")["groups"][0]["gems"]
+        assert (gem["level"], gem["quality"]) == (level, 17)
+    result = session.call("gem_apply", group=1, add=["Unleash"])
+    added, = result["addedGems"]
+    assert added["support"]
+    assert session.call("gem_info", name=added["id"])["support"]
+
+
+def test_socket_group_validates_all_lines(session):
+    before = session.state_file.read_bytes()
+    with pytest.raises(BridgeError, match="Did you mean Fireball"):
+        session.call("add_socket_group", text="Spark\nFierball")
+    with pytest.raises(BridgeError, match="Ambiguous gem"):
+        session.call("add_socket_group", text="Spark\nFire")
+    assert session.state_file.read_bytes() == before
+    assert len(session.call("skills")["groups"]) == 1
+
+
+def test_tree_conversion_keeps_its_own_history_entry(session):
+    if session.call("summary")["latestTreeVersion"] != "0_5":
+        pytest.skip("this fixture uses the pinned 0.5 engine")
+    session.call("tree_convert", version="0_4")
+    before = session.state_file.read_bytes()
+    peers = {row["id"] for row in session.history()}
+    assert session.call("tree_convert")["converted"]
+    entry, = [row for row in session.history() if row["id"] not in peers]
+    session.restore(entry["id"])
+    assert session.state_file.read_bytes() == before
+    assert session.call("summary")["treeVersion"] == "0_4"
+
+
+def test_flask_defaults_and_focus_slots(session):
+    for base, slot in (("Lesser Life Flask", "Flask 1"), ("Lesser Mana Flask", "Flask 2")):
+        text = f"Rarity: Normal\n{base}"
+        assert session.call("item_whatif", text=text)["slot"] == slot
+        assert session.call("equip_item", text=text, slot=slot.lower())["equipped"]["slot"] == slot
+    with pytest.raises(BridgeError, match="cannot be equipped"):
+        session.call("equip_item", text="Rarity: Normal\nLesser Mana Flask", slot="Flask 1")
+    assert session.call("parse_item", text="Rarity: Normal\nTwig Focus")["slot"] == "Weapon 2"
 
 
 def test_failed_changes_keep_xml_and_output(session):
@@ -239,6 +332,13 @@ def test_mcp_client_receives_a_readable_error(session, monkeypatch):
             message, = response.content
             assert "Unknown gem: No Such Gem Anywhere" in message.text
             assert "\n" not in message.text and ".lua:" not in message.text
+            invalid = await client.call_tool("new_build", {"level": "high"})
+            assert invalid.is_error
+            message, = invalid.content
+            assert "level" in message.text and "\n" not in message.text and "http" not in message.text
+            bad_pattern = await client.call_tool("build_output", {"pattern": "["})
+            assert bad_pattern.is_error
+            assert "Invalid output filter" in bad_pattern.content[0].text
 
     asyncio.run(call())
 

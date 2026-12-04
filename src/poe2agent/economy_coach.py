@@ -382,9 +382,13 @@ def model() -> Model:
     return _cache["model"]
 
 
+class ArchiveUnavailable(RuntimeError):
+    """The price archive lacks enough league history for a comparison."""
+
+
 def _require(m: Model) -> None:
     if not m.leagues:
-        raise RuntimeError(
+        raise ArchiveUnavailable(
             f"The price archive has no league with {MIN_LEAGUE_DAYS} or more days of history. "
             "Run `poe2 economy archive refresh` during a league (or economy_archive(action='refresh'))."
         )

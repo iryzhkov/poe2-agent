@@ -221,10 +221,10 @@ class ItemLibrary:
     ) -> dict[str, Any]:
         """Search uniques by name, base or modifier text, optionally by slot and wearable level."""
         needle = (query or "").lower()
-        family = _slot_family(slot) if slot else None
+        family = _slot_family(slot).casefold() if slot else None
         found = []
         for unique in self._uniques:
-            if family and _slot_family(unique.get("slot") or "") != family and (unique.get("type") or "").lower() != family.lower():
+            if family and _slot_family(unique.get("slot") or "").casefold() != family and (unique.get("type") or "").lower() != family.lower():
                 continue
             if max_level is not None and (unique.get("levelRequirement") or 0) > max_level:
                 continue
@@ -273,6 +273,7 @@ class ItemLibrary:
 
     def bases_for_class(self, item_class: str, max_level: int | None = None) -> list[dict[str, Any]]:
         """Every base of an item class in drop-level order with where it starts dropping."""
+        item_class = self.gamedata.item_class_name(item_class)
         bases = []
         for base_id, base in self.gamedata.bases.items():
             if not self.gamedata._is_real_base(base_id, base):
@@ -308,6 +309,9 @@ class ItemLibrary:
 
     # Build-aware ranking ---------------------------------------------------------
 
+    def _resolve_slot(self, slot: str) -> str:
+        return self.session.call("item_slot", slot=slot)["slot"]
+
     def _equipped(self, slot: str) -> dict[str, Any] | None:
         for item in self.session.call("items")["items"]:
             if item["slot"] == slot:
@@ -327,6 +331,7 @@ class ItemLibrary:
         metrics = metrics or DEFAULT_METRICS
         weights = weights or {metrics[0]: 1.0}
         metrics = list(dict.fromkeys([*metrics, *weights]))
+        slot = self._resolve_slot(slot)
         family = _slot_family(slot)
         candidates = [
             unique
@@ -418,6 +423,7 @@ class ItemLibrary:
         metrics = metrics or DEFAULT_METRICS
         weights = weights or {metrics[0]: 1.0, "TotalEHP": 1.0}
         metrics = list(dict.fromkeys([*metrics, *weights]))
+        slot = self._resolve_slot(slot)
         base = base or self._equipped_base(slot)
         families = self._candidate_families(base, item_level, char_level, roll)
         reference = self._rare_text(base, [], roll)
@@ -475,6 +481,7 @@ class ItemLibrary:
         required lists modifier groups (or text fragments) that must be on the item, for example
         a resistance the build needs.
         """
+        slot = self._resolve_slot(slot)
         metrics = metrics or DEFAULT_METRICS
         weights = weights or {metrics[0]: 1.0, "TotalEHP": 1.0}
         metrics = list(dict.fromkeys([*metrics, *weights]))
@@ -599,6 +606,7 @@ class ItemLibrary:
         that item level, and only items it can wear are considered.
         """
         metrics = metrics or DEFAULT_METRICS
+        slot = self._resolve_slot(slot)
         base = base or self._equipped_base(slot)
         report = []
         for level in stages or DEFAULT_STAGES:

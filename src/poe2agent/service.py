@@ -7,15 +7,18 @@ so separate CLI invocations and MCP server restarts continue from the same build
 from __future__ import annotations
 
 import logging
+import os
 import re
 import tempfile
 import threading
+import time
 import xml.etree.ElementTree as ET
 from contextlib import nullcontext
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
+from xml.sax.saxutils import quoteattr
 
 from . import mechanics, passive_tree, paths, sustain
 from ._lock import file_lock
@@ -57,7 +60,16 @@ def _atomic_write(path: Path, data: bytes) -> None:
         with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".build-", delete=False) as handle:
             temporary = Path(handle.name)
             handle.write(data)
-        temporary.replace(path)
+            handle.flush()
+            os.fsync(handle.fileno())
+        for attempt in range(5):
+            try:
+                temporary.replace(path)
+                break
+            except PermissionError:
+                if os.name != "nt" or attempt == 4:
+                    raise
+                time.sleep(0.025 * (attempt + 1))
     finally:
         if temporary is not None:
             temporary.unlink(missing_ok=True)
@@ -83,11 +95,22 @@ class Session:
     def _history_files(self) -> list[Path]:
         return sorted(self._history_dir.glob("*.xml"), reverse=True)
 
+    @staticmethod
+    def _history_root(path: Path) -> ET.Element | None:
+        try:
+            root = check_poe2(path.read_bytes().decode("utf-8"))
+            return root if root.find("Build") is not None else None
+        except (OSError, ValueError):
+            return None
+
     def history(self) -> list[dict[str, Any]]:
         with file_lock(self.state_dir / "current.lock"):
             entries = []
             for path in self._history_files():
-                root = ET.fromstring(path.read_bytes())
+                root = self._history_root(path)
+                if root is None:
+                    entries.append({"id": path.stem, "error": "This history entry is damaged or unreadable."})
+                    continue
                 build = root.find("Build")
                 entries.append({
                     "id": path.stem,
@@ -106,10 +129,14 @@ class Session:
             if path is None:
                 raise BridgeError("Unknown build history ID. Use build_history to list available entries.")
             try:
-                xml = path.read_text(encoding="utf-8")
-            except FileNotFoundError as exc:
-                raise BridgeError("That build history entry expired. Use build_history to list available entries.") from exc
-            return self.call("load_xml", xml=xml, name=check_poe2(xml).get("buildName"), _restore=xml.encode("utf-8"))
+                original = path.read_bytes()
+                xml = original.decode("utf-8")
+                root = check_poe2(xml)
+                if root.find("Build") is None:
+                    raise ValueError("missing build")
+            except (OSError, ValueError) as exc:
+                raise BridgeError("That build history entry is damaged, unreadable or expired.") from exc
+            return self.call("load_xml", xml=xml, name=root.get("buildName"), _restore=original)
 
     def close(self) -> None:
         with self._lock:
@@ -125,12 +152,12 @@ class Session:
     def _read_current(self) -> bytes | None:
         try:
             return self.state_file.read_bytes()
-        except FileNotFoundError:
+        except (FileNotFoundError, PermissionError):
             return None
 
     def _check_current(self, current: bytes | None) -> None:
         if self.persist_changes and self._xml is not None and self._xml != current:
-            raise BridgeError("Another session changed the saved build. Use build_history with restore='current' to reload it.")
+            raise BridgeError("Another session changed the saved build. Reload it with build_history(restore='current'), or replace it with load_build, new_build or a history ID.")
 
     def _load_snapshot(self, xml: bytes | None) -> dict[str, Any]:
         if xml is None:
@@ -152,7 +179,8 @@ class Session:
 
     def _ensure_loaded(self) -> int:
         current = self._read_current() if self.persist_changes or self._xml is None else None
-        self._check_current(current)
+        if current is not None:
+            self._check_current(current)
         if self._generation is None or self._generation != self.bridge.generation:
             self._load_snapshot(self._xml if self._xml is not None else current)
         if self._generation is None:
@@ -161,10 +189,11 @@ class Session:
 
     def _export_snapshot(self, generation: int) -> bytes:
         export = self.bridge.call("export_xml", _generation=generation)
-        root = ET.fromstring(export["xml"])
+        xml = export["xml"]
         if export.get("name"):
-            root.set("buildName", export["name"])
-        return ET.tostring(root, encoding="utf-8")
+            declaration = "<PathOfBuilding2 buildName=" + quoteattr(export["name"])
+            xml = re.sub(r"<PathOfBuilding2(?=[\s>])", lambda _: declaration, xml, count=1)
+        return xml.encode("utf-8")
 
     def _save_snapshot(self, xml: bytes, current: bytes | None, replace: bool) -> None:
         if not self.persist_changes:
@@ -172,10 +201,11 @@ class Session:
         if self._read_current() != current:
             raise BridgeError("Another session changed the saved build before this change could be saved.")
         backup = None
-        if replace and current is not None and xml != current:
+        previous = current if current is not None else self._xml
+        if replace and previous is not None and xml != previous:
             date = datetime.now(timezone.utc).isoformat(timespec="microseconds").replace(":", "-")
             backup = self._history_dir / f"{date}_{uuid4().hex[:8]}.xml"
-            _atomic_write(backup, current)
+            _atomic_write(backup, previous)
         try:
             _atomic_write(self.state_file, xml)
         except OSError:
@@ -183,7 +213,12 @@ class Session:
                 backup.unlink(missing_ok=True)
             raise
         if backup is not None:
-            for path in self._history_files()[HISTORY_LIMIT:]:
+            counts = {True: 0, False: 0}
+            for path in self._history_files():
+                valid = self._history_root(path) is not None
+                counts[valid] += 1
+                if counts[valid] <= HISTORY_LIMIT:
+                    continue
                 try:
                     path.unlink(missing_ok=True)
                 except OSError:
@@ -196,7 +231,7 @@ class Session:
         lock = file_lock(self.state_dir / "current.lock") if mutating and self.persist_changes else nullcontext()
         with self._lock, lock, self.bridge.transaction():
             current = self._read_current() if mutating and self.persist_changes else None
-            if mutating:
+            if mutating and cmd not in REPLACE_BUILD:
                 self._check_current(current)
             generation = None
             if cmd not in NO_BUILD_NEEDED and not (cmd == "supports_for" and params.get("name")):
@@ -215,7 +250,7 @@ class Session:
                         result["unmapped"] = dropped_entries(params["xml"], xml)
                     if _restore is not None:
                         xml = _restore
-                    self._save_snapshot(xml, current, replace=cmd in REPLACE_BUILD)
+                    self._save_snapshot(xml, current, replace=cmd in REPLACE_BUILD or cmd == "tree_convert")
                     self._xml, self._generation = xml, generation
                 return self._describe_tree(cmd, result)
             except BaseException as exc:
@@ -274,13 +309,22 @@ class Session:
             return scratch.call("export_xml")["xml"]
 
     def export_code(self) -> str:
-        return encode_xml(self.build_xml())
+        with self._lock:
+            xml = self._xml if self._xml is not None else self._read_current()
+            if xml is None:
+                raise NoBuildError("No build is loaded. Load a build before exporting it.")
+            source = xml.decode("utf-8")
+            check_poe2(source)
+            return encode_xml(source)
 
     def output(self, pattern: str | None = None, hands: bool = False) -> dict[str, Any]:
         result = self.call("output", hands=hands or None)
         if not pattern:
             return result
-        regex = re.compile(pattern, re.IGNORECASE)
+        try:
+            regex = re.compile(pattern, re.IGNORECASE)
+        except re.error as exc:
+            raise ValueError(f"Invalid output filter: {exc.msg}.") from exc
         return {section: {k: v for k, v in values.items() if regex.search(k)} for section, values in result.items()}
 
     def sustain(self, scan_config: bool = True) -> dict[str, Any]:

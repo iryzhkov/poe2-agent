@@ -41,7 +41,6 @@ local function loadGraphicsStubs()
 	text = text:sub(1, cut - 1):gsub("^#[^\n]*", "")
 	assert(loadstring(text, "=HeadlessWrapper stubs"))()
 end
-loadGraphicsStubs()
 
 function GetVirtualScreenSize()
 	return 1920, 1080
@@ -75,11 +74,31 @@ function require(name)
 	return baseRequire(name)
 end
 
-dofile("Launch.lua")
-runCallback("OnInit")
-runCallback("OnFrame")
-
 local dkjson = require("dkjson")
+
+local function respond(obj)
+	stdout:write(RESPONSE_PREFIX, dkjson.encode(obj), "\n")
+	stdout:flush()
+end
+
+local function promptReason(message)
+	message = tostring(message):gsub("%^x%x%x%x%x%x%x", ""):gsub("%^%d", "")
+	return message:match("In '[^']+': ([^\n]+)") or message
+end
+
+local started, reason = pcall(function()
+	loadGraphicsStubs()
+	dofile("Launch.lua")
+	runCallback("OnInit")
+	runCallback("OnFrame")
+end)
+local prompt = __mainObject__ and __mainObject__.promptMsg
+if not started or prompt or not __mainObject__ then
+	local detail = promptReason(not started and reason or prompt or "PoB did not initialise its main object")
+	stderr:write(detail, "\n")
+	respond({ id = 0, ok = false, error = "PoB failed to start: " .. detail })
+	os.exit(1)
+end
 
 -- PoB's own version sets the metatable before it fills the copy. A class object's parent proxies
 -- forward new keys to the original object, so the copy then writes into the table it is reading and,
@@ -100,16 +119,6 @@ if type(copyTableSafe) == "function" then
 	function copyTableSafe(tbl, noRecurse, preserveMeta)
 		return copyInto(tbl, noRecurse, preserveMeta, {})
 	end
-end
-
-local function respond(obj)
-	stdout:write(RESPONSE_PREFIX, dkjson.encode(obj), "\n")
-	stdout:flush()
-end
-
-if __mainObject__.promptMsg then
-	respond({ id = 0, ok = false, error = "PoB failed to start: " .. tostring(__mainObject__.promptMsg) })
-	os.exit(1)
 end
 
 local main = __mainObject__.main
@@ -227,9 +236,7 @@ end
 
 local function checkPrompt()
 	if __mainObject__.promptMsg then
-		local message = stripColors(tostring(__mainObject__.promptMsg))
-		local detail = message:match("In '[^']+': ([^\n]+)") or message
-		error("PoB reported an error: " .. detail, 0)
+		error("PoB reported an error: " .. promptReason(__mainObject__.promptMsg), 0)
 	end
 end
 
@@ -487,7 +494,7 @@ local function miscCalculator(build, useFullDPS)
 	return calcFunc, base
 end
 
-local function findGem(name, allowMissing)
+local function findGem(name, allowMissing, preferSupport)
 	local wanted = tostring(name):lower()
 	local matches, hints = {}, {}
 	local bestRank = 4
@@ -512,14 +519,14 @@ local function findGem(name, allowMissing)
 	end
 	table.sort(matches, function(a, b)
 		if a.gem.name ~= b.gem.name then return a.gem.name < b.gem.name end
-		if a.support ~= b.support then return not a.support end
+		if a.support ~= b.support then return a.support == (preferSupport == true) end
 		local aDefault, bDefault = a.id == a.gem.gameId, b.id == b.gem.gameId
 		if aDefault ~= bDefault then return aDefault end
 		return a.id < b.id
 	end)
 	local first, last = matches[1], matches[#matches]
 	if first and (bestRank == 1 or first.gem.name == last.gem.name) then
-		-- A display name shared by an active and support gem selects the active gem.
+		-- The caller can prefer the support when the socket group already has an active gem.
 		return first.gem, first.id
 	end
 	if first then
@@ -848,6 +855,7 @@ function commands.skills()
 			local effect = gem.gemData and gem.gemData.grantedEffect
 			gems[gemIndex] = {
 				name = gem.nameSpec,
+				id = gem.gemId,
 				level = gem.level,
 				quality = gem.quality,
 				enabled = gem.enabled,
@@ -882,27 +890,55 @@ function commands.skills()
 	return { groups = groups }
 end
 
-local function selectMainSkill(build, group, activeIndex, part)
+local function selectMainSkill(build, group, activeIndex, part, statSet)
 	local socketGroup = build.skillsTab.socketGroupList[group]
 	if not socketGroup then
 		error("No socket group " .. tostring(group))
 	end
-	build.mainSocketGroup = group
-	if activeIndex then
-		socketGroup.mainActiveSkill = activeIndex
+	local skills = socketGroup.displaySkillList or {}
+	local active = activeIndex or socketGroup.mainActiveSkill or 1
+	local skill = skills[active]
+	if activeIndex and not skill then
+		local choices = {}
+		for index, candidate in ipairs(skills) do
+			choices[#choices + 1] = index .. " (" .. candidate.activeEffect.grantedEffect.name .. ")"
+		end
+		error("Unknown active skill. Valid skills: " .. (#choices > 0 and table.concat(choices, ", ") or "none"))
 	end
-	if part then
-		local skill = (socketGroup.displaySkillList or {})[socketGroup.mainActiveSkill or 1]
-		if skill and skill.activeEffect.srcInstance then
-			skill.activeEffect.srcInstance.skillPart = part
+	if statSet then
+		local statSets = skill and skill.activeEffect.grantedEffect.statSets or {}
+		if not statSets[statSet] or not skill.activeEffect.srcInstance then
+			local choices = {}
+			for index, choice in ipairs(statSets) do
+				choices[#choices + 1] = index .. (choice.label and (" (" .. stripColors(choice.label) .. ")") or "")
+			end
+			error("Unknown stat set. Valid stat sets: " .. (#choices > 0 and table.concat(choices, ", ") or "none"))
 		end
 	end
+	if part then
+		local parts = skill and skill.activeEffect.grantedEffect.parts or {}
+		if not parts[part] or not skill.activeEffect.srcInstance then
+			local choices = {}
+			for index, choice in ipairs(parts) do
+				choices[#choices + 1] = index .. " (" .. stripColors(choice.name) .. ")"
+			end
+			error("Unknown skill part. Valid parts: " .. (#choices > 0 and table.concat(choices, ", ") or "none"))
+		end
+		skill.activeEffect.srcInstance.skillPart = part
+	end
+	if statSet then
+		local source = skill.activeEffect.srcInstance
+		source.statSet = source.statSet or {}
+		source.statSet[skill.activeEffect.grantedEffect.id] = statSet
+	end
+	build.mainSocketGroup = group
+	if activeIndex then socketGroup.mainActiveSkill = activeIndex end
 	recalc()
 end
 
 function commands.set_main_skill(params)
 	local build = requireBuild()
-	selectMainSkill(build, params.group, params.activeSkill, params.part)
+	selectMainSkill(build, params.group, params.activeSkill, params.part, params.statSet)
 	return commands.summary()
 end
 
@@ -983,6 +1019,10 @@ local function validateGemValues(spec, effect)
 	end
 end
 
+local function gemEffect(instance)
+	return instance.grantedEffect or (instance.gemData and instance.gemData.grantedEffect)
+end
+
 local function gemInstance(spec, gem, id)
 	return {
 		nameSpec = gem.name,
@@ -1032,15 +1072,24 @@ local function changeGems(build, params)
 	end
 	for _, change in ipairs(params.set or {}) do
 		for _, gem in ipairs(matchesIn(newList, change.name)) do
-			validateGemValues(change, gem.grantedEffect)
+			validateGemValues(change, gemEffect(gem))
 			edits[#edits + 1] = {gem = gem, change = change}
 		end
 	end
+	local hasActive = false
+	for _, instance in ipairs(newList) do
+		local effect = gemEffect(instance)
+		if effect and not effect.support then hasActive = true end
+	end
+	local added = {}
 	for _, spec in ipairs(params.add or {}) do
 		if type(spec) == "string" then spec = { name = spec } end
-		local gem, id = findGem(spec.name)
+		local gem, id = findGem(spec.name, false, hasActive)
 		validateGemValues(spec, gem.grantedEffect)
 		newList[#newList + 1] = gemInstance(spec, gem, id)
+		local support = gem.grantedEffect.support or false
+		added[#added + 1] = { name = gem.name, id = id, support = support }
+		hasActive = hasActive or not support
 	end
 	for _, edit in ipairs(edits) do
 		local gem, change = edit.gem, edit.change
@@ -1059,13 +1108,13 @@ local function changeGems(build, params)
 			gem.level, gem.quality, gem.enabled = fields.level, fields.quality, fields.enabled
 		end
 		build.skillsTab:ProcessSocketGroup(group)
-	end
+	end, added
 end
 
 function commands.gem_whatif(params)
 	local build = requireBuild()
 	local before = scalars(build.calcsTab.mainOutput)
-	local undo = changeGems(build, params)
+	local undo, added = changeGems(build, params)
 	local ok, err = pcall(recalc)
 	local after = scalars(build.calcsTab.mainOutput)
 	local mainSkill = describeMainSkill(build)
@@ -1078,40 +1127,88 @@ function commands.gem_whatif(params)
 		summary = metricDeltas(before, after, params.metrics or { "CombinedDPS", "TotalDPS", "AverageHit", "Speed", "ManaCost", "TotalEHP" }),
 		warnings = whatifWarnings(before, after),
 		mainSkillAfter = mainSkill,
+		addedGems = added,
 		changed = params.detail == "full" and changedScalars(before, after) or nil,
 	}
 end
 
 function commands.gem_apply(params)
 	local build = requireBuild()
-	changeGems(build, params)
+	local _, added = changeGems(build, params)
 	build.skillsTab:AddUndoState()
 	recalc()
-	return commands.summary()
+	local result = commands.summary()
+	result.addedGems = added
+	return result
 end
 
 function commands.add_socket_group(params)
 	local build = requireBuild()
-	local before = #build.skillsTab.socketGroupList
-	-- PoB's paste format is 'Name level/quality count'. Accept 'Name level/quality' and plain 'Name'
-	-- too, filling in level 20, quality 0 and count 1.
-	local lines = {}
-	for line in tostring(params.text or ""):gmatch("[^\r\n]+") do
-		local trimmed = line:match("^%s*(.-)%s*$")
-		if trimmed:match("^[ %a':]+ %d+/%d+$") then
-			trimmed = trimmed .. " 1"
-		elseif trimmed:match("^[%a':][ %a':]*$") and not trimmed:match("^Label") and not trimmed:match("^Slot") then
-			trimmed = trimmed .. " 20/0 1"
+	local group = { label = "", enabled = true, set1 = true, set2 = true, gemList = {} }
+	local hasActive, minions = false, {}
+	for text in tostring(params.text or ""):gmatch("[^\r\n]+") do
+		local line = text:match("^%s*(.-)%s*$")
+		local label = line:match("^Label:%s*(.*)")
+		local slot = line:match("^Slot:%s*(.+)")
+		local weaponSet = line:match("^Weapon Set:%s*Set ([12])$")
+		if label then
+			group.label = label
+		elseif slot then
+			group.slot = slot
+		elseif weaponSet then
+			group.set1, group.set2 = weaponSet == "1", weaponSet == "2"
+		elseif line ~= "" and not line:match("^Weapon Set:%s*Both") then
+			local skillId, explicit = line:match("^skillId:(%S+)%s+(.+)")
+			line = explicit or line
+			local name, level, quality, tail = line:match("^(.-)%s+(%d+)/(%d+)%s*(.*)$")
+			name = name or line
+			local minionType, minionName = name:match("^(.-):%s*(.+)$")
+			local list
+			if minionType == "Spectre" or minionType == "Companion" then
+				list = minionType == "Spectre" and build.spectreList or build.beastList
+				name = minionType == "Spectre" and "Summon Spectre" or "Tamed Companion"
+			end
+			local forced = skillId and data.skills[skillId]
+			local forcedGem = forced and data.gemForSkill[forced]
+			if skillId and not forcedGem then error("Unknown gem skill ID: " .. skillId) end
+			local gem, id = findGem(forcedGem or name, false, hasActive)
+			local spec = {level = tonumber(level), quality = tonumber(quality)}
+			local state, count, corruption, corruptLevel = (tail or ""):match("^(%u*)%s*([%d%.]*)%s*(C?)%s*([+%-]?%d*)$")
+			if not state or (state ~= "" and state ~= "DISABLED") or (count ~= "" and not tonumber(count)) then
+				error("Invalid gem line. Use 'Name level/quality', optionally followed by DISABLED, count and corruption.")
+			end
+			spec.enabled = state ~= "DISABLED"
+			validateGemValues(spec, gem.grantedEffect)
+			local instance = gemInstance(spec, gem, id)
+			instance.count = tonumber(count) or 1
+			instance.corrupted, instance.corruptLevel = corruption == "C", tonumber(corruptLevel) or 0
+			if list then
+				for monsterId, monster in pairs(data.spectres or {}) do
+					if monster.name == minionName then
+						instance.nameSpec = minionType .. ": " .. minionName
+						instance.skillMinion, instance.skillMinionCalcs = monsterId, monsterId
+						minions[#minions + 1] = { list = list, id = monsterId }
+						break
+					end
+				end
+				if not instance.skillMinion then error("Unknown " .. minionType:lower() .. ": " .. minionName) end
+			end
+			group.gemList[#group.gemList + 1] = instance
+			hasActive = hasActive or not gem.grantedEffect.support
 		end
-		lines[#lines + 1] = trimmed
 	end
-	build.skillsTab:PasteSocketGroup(table.concat(lines, "\n"))
-	if #build.skillsTab.socketGroupList == before then
-		error("No gems were recognised. Use one gem per line, like 'Fireball 20/20' or 'Controlled Destruction'.")
+	if #group.gemList == 0 then error("Give at least one gem, one per line.") end
+	for _, minion in ipairs(minions) do
+		if not isValueInArray(minion.list, minion.id) then table.insert(minion.list, minion.id) end
 	end
-	if params.makeMain then
-		build.mainSocketGroup = #build.skillsTab.socketGroupList
-	end
+	local tab = build.skillsTab
+	table.insert(tab.socketGroupList, group)
+	tab.controls.groupList.selIndex = #tab.socketGroupList
+	tab.controls.groupList.selValue = group
+	tab:SetDisplayGroup(group)
+	tab:ProcessSocketGroup(group)
+	tab:AddUndoState()
+	if params.makeMain then build.mainSocketGroup = #tab.socketGroupList end
 	recalc()
 	return commands.skills()
 end
@@ -2028,9 +2125,15 @@ function commands.items()
 	return { items = result }
 end
 
+local function primarySlot(item)
+	if item.type == "Focus" then return "Weapon 2" end
+	if item.type == "Flask" and item.baseName:find("Mana Flask", 1, true) then return "Flask 2" end
+	return item:GetPrimarySlot()
+end
+
 function commands.parse_item(params)
 	local item = parseItem(params.text)
-	local info = itemInfo(item, item:GetPrimarySlot())
+	local info = itemInfo(item, primarySlot(item))
 	info.modLines = {}
 	for _, listName in ipairs({ "enchantModLines", "runeModLines", "implicitModLines", "explicitModLines" }) do
 		for _, modLine in ipairs(item[listName] or {}) do
@@ -2050,6 +2153,10 @@ local function resolveSlot(itemsTab, name)
 	error("Unknown item slot: " .. tostring(name) .. ". Valid slots: " .. table.concat(slots, ", "))
 end
 
+function commands.item_slot(params)
+	return { slot = resolveSlot(requireBuild().itemsTab, params.slot) }
+end
+
 local function validateSlot(itemsTab, item, slot)
 	if not itemsTab:IsItemValidForSlot(item, slot) then
 		error(tostring(item.baseName) .. " cannot be equipped in " .. slot)
@@ -2059,7 +2166,7 @@ end
 function commands.item_whatif(params)
 	local build = requireBuild()
 	local item = parseItem(params.text)
-	local slotName = resolveSlot(build.itemsTab, params.slot or item:GetPrimarySlot())
+	local slotName = resolveSlot(build.itemsTab, params.slot or primarySlot(item))
 	validateSlot(build.itemsTab, item, slotName)
 	local metrics = params.metrics or { "CombinedDPS", "TotalEHP", "Life", "EnergyShield" }
 	local useFullDPS = metrics[1] == "FullDPS"
@@ -2092,7 +2199,7 @@ function commands.equip_item(params)
 	local build = requireBuild()
 	local itemsTab = build.itemsTab
 	local item = parseItem(params.text)
-	local slotName = resolveSlot(itemsTab, params.slot or item:GetPrimarySlot())
+	local slotName = resolveSlot(itemsTab, params.slot or primarySlot(item))
 	validateSlot(itemsTab, item, slotName)
 	local slot = itemsTab.slots[slotName]
 	itemsTab:CreateDisplayItemFromRaw(params.text, true)
@@ -2167,7 +2274,7 @@ function commands.unique_library()
 						base = item.baseName,
 						type = item.type,
 						file = itemType,
-						slot = item:GetPrimarySlot(),
+						slot = primarySlot(item),
 						levelRequirement = (item.requirements and item.requirements.level) or (item.base.req and item.base.req.level) or 0,
 						baseLevelRequirement = item.base.req and item.base.req.level or 0,
 						attributeRequirements = item.base.req and { str = item.base.req.str, dex = item.base.req.dex, int = item.base.req.int } or nil,

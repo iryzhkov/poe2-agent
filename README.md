@@ -29,7 +29,8 @@ for selectors, supported methods and how to read the estimates.
 Load a PoB code, link or Build Planner export and use `build_summary` to see the calculated build
 and the versions behind it. The MCP server keeps the last five replaced builds in `build_history`.
 After a patch, run `poe2 data update` to check and activate new data, or `poe2 data check` to test the
-active install. See the [tool reference](docs/reference.md) for build and patch workflows.
+active install. After upgrading poe2-agent itself, reconnect the MCP client so it starts the new
+server code. See the [tool reference](docs/reference.md) for build and patch workflows.
 
 ## The companion: a second screen for campaign speed-runs
 
@@ -192,8 +193,9 @@ The companion finds the game's log in any Steam library (including the Flatpak S
 settings file (see [Settings](#settings)) to the full path of `logs/Client.txt`. Vendor and stash
 searches are copied to the Wayland clipboard and to the game's (Proton) clipboard.
 
-For the build tools (Path of Building headless), also install LuaJIT and the Lua 5.1 build of
-luautf8 (Arch: `pacman -S luajit lua51-luautf8`) and run `uv run poe2 setup`, which downloads Path of
+For headless Path of Building, install LuaJIT 2.1 from July 20, 2026 or newer (PoB pins
+commit `2460b3ff`) and the Lua 5.1 build of luautf8. Older distro packages can fail when PoB
+parses its Lua files. On Arch, use `pacman -S luajit lua51-luautf8` and run `uv run poe2 setup`, which downloads Path of
 Building and the game data.
 
 ### Windows (preview)

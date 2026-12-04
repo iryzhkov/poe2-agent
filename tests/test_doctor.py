@@ -133,6 +133,20 @@ def test_windows_firewall_and_clipboard(computer):
     assert by_name(doctor.run(probes), "firewall")[0].status == "ok"
 
 
+def test_doctor_reports_old_luajit(computer, tmp_path, monkeypatch):
+    from poe2agent.bridge import clean_error
+
+    probes = computer["probes"]
+    monkeypatch.setenv("POE2AGENT_POB", str(tmp_path))
+    probes.which = lambda name: name
+    probes.lua_version = lambda program: "LuaJIT 2.1.0-beta3"
+    check = doctor._pob_check(probes)
+    assert check.status == "warn" and "2460b3ff" in check.fix
+    failure = "PoB failed to start: Error:\nIn 'OnInit': /private/Build.lua:21: unexpected symbol near '+'"
+    assert "2460b3ff" in clean_error(failure)
+    assert "/private" not in clean_error(failure)
+
+
 def test_missing_clipboard_tools_and_pob(computer):
     probes = computer["probes"]
     probes.which = lambda name: None

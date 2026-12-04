@@ -99,6 +99,13 @@ def test_ranking_and_ideal_rare_leave_build_unchanged(library):
 
 
 @needs_pob
+def test_rank_uniques_accepts_lowercase_ring_slot(library):
+    result = library.rank_uniques("ring 1", limit=3)
+    assert result["slot"] == "Ring 1"
+    assert result["evaluated"] > 0 and result["results"]
+
+
+@needs_pob
 def test_progression_respects_levels(library):
     report = library.progression("Amulet", base="Solar Amulet", stages=[20, 60])
     assert [stage["characterLevel"] for stage in report["stages"]] == [20, 60]

@@ -11,12 +11,14 @@ from typing import Any, Literal
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import CallToolResult, TextContent, ToolAnnotations
+from pydantic import ValidationError
 
 from .bridge import BridgeError, PobBridge, clean_error
 
 from . import build_plan as planner
 from . import compare, economy, filter_base, filter_store, mechanics, paths, plan_check as checks, tree_growth, versions
 from . import search_goals, vendor
+from .economy_coach import ArchiveUnavailable
 from .gamedata import GameData, local_game_version
 from .library import ItemLibrary
 from .service import Session
@@ -32,6 +34,11 @@ Path of Exile 2 tool map
 - Patch day: data_versions, data_update, patch_diff and refs_check.
 - Prices and selling: economy_prices, economy_outlook, economy_advice and sell_tiers. Find items in stash or vendors with stash_search, search_goal_regex and vendor_regex.
 - Filters: filter_blocks, filter_edit and filter_simulate. Use filter_plan_new, filter_plan_edit and filter_plan_compile to build campaign stages.
+
+Build recovery. If another session saved a build, export_build still exports this session's last
+commit. Use build_history to adopt the shared file or restore by ID. Load or start a build to
+replace a damaged shared file. Tree conversion saves its previous tree in build_history. After
+upgrading poe2-agent, reconnect the MCP client to start the new server code.
 
 Where the numbers come from. Build numbers (damage, defences, what-if deltas) come from the
 Path of Building Community PoE2 calculation engine, run headless. They inherit PoB's model and
@@ -130,7 +137,14 @@ build_output(pattern) lists every key PoB produced.
 
 class PoeMCP(MCPServer):
     async def call_tool(self, name, arguments, context=None):
-        result = await super().call_tool(name, arguments, context)
+        try:
+            result = await super().call_tool(name, arguments, context)
+        except ToolError as exc:
+            if not isinstance(exc.__cause__, ValidationError):
+                raise
+            errors = exc.__cause__.errors(include_url=False, include_input=False)
+            details = [f"{'.'.join(map(str, error['loc']))}: {error['msg']}" for error in errors]
+            raise ToolError(clean_error("Invalid arguments. " + "; ".join(details))) from exc
         if isinstance(result, CallToolResult):
             for block in result.content:
                 if isinstance(block, TextContent) and block.text.startswith(("{", "[")):
@@ -158,8 +172,11 @@ def tool(*, read_only: bool = True, destructive: bool = False):
         def invoke(*args, **kwargs):
             try:
                 return fn(*args, **kwargs)
-            except (BridgeError, versions.DataVersionError, ValueError, KeyError, OSError) as exc:
-                message = exc.args[0] if isinstance(exc, KeyError) and exc.args else str(exc)
+            except (BridgeError, versions.DataVersionError, ArchiveUnavailable, ValueError, KeyError, OSError) as exc:
+                if isinstance(exc, OSError):
+                    message = exc.strerror or str(exc)
+                else:
+                    message = exc.args[0] if isinstance(exc, KeyError) and exc.args else str(exc)
                 raise ToolError(clean_error(str(message))) from exc
 
         mcp.add_tool(invoke, annotations=ToolAnnotations(read_only_hint=read_only, destructive_hint=destructive))
@@ -229,7 +246,7 @@ def new_build(class_name: str | None = None, ascendancy: str | None = None, leve
 
 @tool(read_only=False, destructive=True)
 def build_history(restore: str | None = None) -> dict[str, Any]:
-    """List the last five replaced builds. Restore by ID, or use 'current' to reload a build saved by another session."""
+    """List five recoverable builds and any damaged entries. Restore by ID or reload another session's saved build with 'current'."""
     current = session()
     return {"builds": current.history()} if restore is None else current.restore(restore)
 
@@ -350,9 +367,10 @@ def list_skills() -> dict[str, Any]:
 
 
 @tool(read_only=False, destructive=True)
-def set_main_skill(group: int, active_skill: int | None = None, part: int | None = None) -> dict[str, Any]:
-    """Choose which skill PoB calculates: socket group index, active skill index within it, and skill part."""
-    return session().call("set_main_skill", group=group, activeSkill=active_skill, part=part)
+def set_main_skill(group: int, active_skill: int | None = None, part: int | None = None,
+                   stat_set: int | None = None) -> dict[str, Any]:
+    """Choose a socket group, active skill, skill part or stat set by its index (starting at one)."""
+    return session().call("set_main_skill", group=group, activeSkill=active_skill, part=part, statSet=stat_set)
 
 
 @tool()
@@ -445,7 +463,8 @@ def gem_whatif(
 ) -> dict[str, Any]:
     """Try gem changes in a socket group without keeping them, and report what changes.
 
-    add: gem names to add. remove: gem names to remove.
+    Add by name or ID. If a name belongs to a skill and a support, a group with an active skill
+    picks the support. The result lists the gem IDs chosen. Remove by name or ID.
     set_levels: [{"name": ..., "level": ..., "quality": ..., "enabled": ...}].
     """
     return session().call("gem_whatif", group=group, add=add, remove=remove, set=set_levels, metrics=metrics, detail=detail)
@@ -458,7 +477,7 @@ def gem_apply(
     remove: list[str] | None = None,
     set_levels: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """Change the gems in a socket group and keep the change."""
+    """Change gems and save. A shared skill/support name picks the support in a group with an active skill. Gem IDs override this rule."""
     return session().call("gem_apply", group=group, add=add, remove=remove, set=set_levels)
 
 
@@ -549,7 +568,7 @@ def tree_path(to: str, from_node: str | None = None) -> dict[str, Any]:
     return session().call("tree_path", to=to, **{"from": from_node})
 
 
-@tool()
+@tool(read_only=False, destructive=True)
 def tree_grow(
     targets: list[str | int],
     base: str | None = None,
