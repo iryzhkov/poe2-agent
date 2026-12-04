@@ -38,13 +38,14 @@ def test_a_fractured_base_keeps_its_modifier_and_is_not_fractured_again():
 
 
 def test_a_base_costs_what_rolling_it_costs():
-    # One of four modifiers is wanted and the augment gives a second chance, so half of the bases work.
+    # One of four modifiers is wanted.
     target = affix("target", 1)
     bench = fake_bench([target, affix("b", 2), affix("c", 4, side="suffix"), affix("d", 8, side="suffix")], target)
     prices = {name: {"divine": 1.0} for name in ("Orb of Transmutation", "Orb of Augmentation")}
-    price = craft_profit.base_estimate(bench, craft_sim.Buy("magic", 1, 1), prices, 1.0, 5)
-    # Chance: 1/4, then 1/2 of the other side when the first one was a suffix, which is 1/2 of the time.
-    assert price == pytest.approx((1 + 1 + 0.75) / 0.5, rel=0.1)
+    assert craft_profit.base_estimate(bench, craft_sim.Buy("magic", 1, 1), prices, 1.0, 5) == pytest.approx(2 * 4, rel=0.1)
+    # With two modifiers there is a second chance when the first one was a suffix.
+    assert craft_profit.base_estimate(bench, craft_sim.Buy("magic", 1, 2), prices, 1.0, 5) == pytest.approx(3 * 2, rel=0.1)
+    assert craft_profit.base_estimate(bench, craft_sim.Buy("magic", 0, 1), prices, 1.0, 5) == pytest.approx(2)
 
 
 @needs_data
@@ -74,6 +75,16 @@ def test_choices_count_and_leave_out_what_is_named(game):  # noqa: F811
     assert len(wants) == 2 and wants[0] == wants[1] and len(wants[0].options) == 3 and rows[0]["need"] == "2 of 3"
     wants, _ = craft_words.read_wants(item, ["fire res", "2 of fire res, cold res, chaos res"], ())
     assert [len(want.options) for want in wants] == [0, 2, 2]
+    _, rows = craft_words.read_wants(item, ["fire res", "two resistances"], ())
+    assert [(row["means"], row.get("need")) for row in rows] == [
+        ("+#% to Fire Resistance", None), ("+#% to Cold Resistance", "2 of 2"), ("+#% to Lightning Resistance", "2 of 2")]
+    # An exact modifier is not one of a choice either.
+    wants = craft_profit.read_wants(item, ["two resistances", ">=20 +#% to Fire Resistance"], ())
+    assert [len(want.options) for want in wants] == [2, 2, 0]
+    # One modifier cannot fill two choices.
+    wants, _ = craft_words.read_wants(item, ["fire res or cold res", "fire res or lightning res"], ())
+    with pytest.raises(ValueError, match="Fire Resistance is in two of your choices"):
+        craft_sim.bench(item, wants, {}, {})
     wants, _ = craft_words.read_wants(item, ["life or mana"], ())
     assert len(wants) == 1 and len(wants[0].options) == 2
     for said, message in (("banana", "fits 'banana'"), ("4 of life, mana", "4 of 2"), ("life T30", "tiers, not 30"), ("900 life", "at most")):
@@ -85,6 +96,37 @@ def test_choices_count_and_leave_out_what_is_named(game):  # noqa: F811
     wants, _ = craft_words.read_wants(item, ["life", "two resistances"], ())
     named, choice = craft_profit._stat_groups(item, wants, ids)
     assert len(named["filters"]) == 1 and choice["type"] == "count" and choice["value"] == {"min": 2} and len(choice["filters"]) == 3
+
+
+@needs_data
+def test_fractured_bases_are_searched_by_the_fractured_modifier(game, monkeypatch):  # noqa: F811
+    def entries(kind):
+        return {"id": kind, "entries": [{"id": f"{kind}.life", "text": "# to maximum Life"}, {"id": f"{kind}.fire", "text": "#% to Fire Resistance"}]}
+
+    asked = []
+    monkeypatch.setattr(craft_profit, "_asking", lambda client, league, query, rates, base: asked.append(query["query"]))
+    client = type("Client", (), {"stats": lambda self: {"result": [entries("explicit"), entries("fractured")]}})()
+    item = thing(game)
+    wants, _ = craft_words.read_wants(item, ["life", "fire res"], ())
+    craft_profit.base_market(client, "Test", {}, item, craft_sim.Buy("rare", 2, 4, True), wants)
+    ids = [row["id"] for row in asked[0]["stats"][0]["filters"]]
+    assert ids == ["explicit.fire", "pseudo.pseudo_number_of_affix_mods", "fractured.life"] or set(ids) == {
+        "explicit.fire", "fractured.life", "pseudo.pseudo_number_of_affix_mods"}
+    assert asked[0]["filters"]["misc_filters"]["filters"]["fractured_item"] == {"option": "true"}
+
+
+@pytest.mark.parametrize(("asks", "price"), [((1, 2, 10, 10, 10), 10), ((4, 6, 9, 30), 6)])
+def test_agreeing_sellers_set_the_sale_price(monkeypatch, asks, price):
+    sample = {"rows": [{"divine": ask} for ask in asks], "depth": len(asks)}
+    monkeypatch.setattr(craft_profit.trade_study, "take_sample", lambda *args: sample)
+    assert craft_profit._asking(None, "Test", {}, {}, None, selling=True)["divine"] == price
+
+
+@needs_data
+def test_replacements_for_the_players_base_are_not_free(game, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(craft_profit, "base_estimate", lambda *args: None)
+    result = craft_cost.estimate(game, "Sapphire Ring", ["mana", "two resistances"], have=["life"], seconds=0.3)
+    assert result["bases"]["priceEach"] is None and "currency only" in result["notes"][0]
 
 
 @needs_data

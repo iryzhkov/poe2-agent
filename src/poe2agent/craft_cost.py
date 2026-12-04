@@ -87,9 +87,11 @@ def estimate(game, item: str, want: list[str], *, have: list[str] | None = None,
         raise ValueError(f"There are no modifier weights for {base}.")
     table = craft_sim.essence_table(paths.pob_dir())
     special = (*craft_sim.essence_mods(thing, table).values(), *craft_sim.abyssal_mods(thing))
-    owned, owned_rows = craft_words.read_wants(thing, have, special, quality)
-    wants, rows = craft_words.read_wants(thing, want, special, quality)
-    wants = owned + wants
+    # Read together, so that a choice means modifiers the item does not have yet.
+    read = craft_words.read_each(thing, [*have, *want], special, quality)
+    owned, owned_rows = ([entry for part in read[:len(have)] for entry in part[index]] for index in (0, 1))
+    rows = [row for _, found_rows in read[len(have):] for row in found_rows]
+    wants = [one for found_wants, _ in read for one in found_wants]
     if len(wants) > 6:
         raise ValueError("An item has at most six modifiers.")
     if not craft_sim.fits(thing, wants):
@@ -111,6 +113,9 @@ def estimate(game, item: str, want: list[str], *, have: list[str] | None = None,
         tries = [(order + rest, name, steps) for name, steps in recipes.items()]
         if len(dict.fromkeys(order)) > 1:
             tries += [(order[::-1] + rest, name, steps) for name, steps in recipes.items() if steps[0].get("buy") == "magic"]
+        # A second modifier on the magic base is in the way later, but such bases are cheaper to roll.
+        tries += [(order_, name, [{**steps[0], "mods": 2}, *steps[1:]]) for order_, name, steps in tries
+                  if steps[0].get("buy") == "magic" and steps[0].get("with") == 1 and "mods" not in steps[0]]
     benches: dict[tuple, craft_sim.Bench] = {}
     bases: dict[tuple, float | None] = {}
     ways = []
@@ -136,16 +141,19 @@ def estimate(game, item: str, want: list[str], *, have: list[str] | None = None,
         free = 1 if owned else 0
         used = run["basesTried"] / run["finished"]
         currency = _divine(prices, run["spent"]) / run["finished"]
-        if each is None:
-            if used > 1.2 or not owned:
-                continue
-            each = 0.0
+        # Nobody can say what another one like the player's base costs. Then only the currency is counted, and the reply says so.
+        priced = each is not None or run["basesTried"] == run["finished"]
+        if not priced and not owned:
+            continue
+        each = each or 0.0
         single = sorted(_divine(prices, spent) + (count - free) * each for count, spent in run["items"])
-        ways.append({"name": name, "recipe": recipe, "kind": _kind(thing, recipe.buy, order, bool(owned)), "run": run, "used": used, "each": each, "currency": currency,
+        ways.append({"name": name, "recipe": recipe, "kind": _kind(thing, recipe.buy, order, bool(owned)), "run": run, "used": used,
+                     "each": each, "priced": priced, "currency": currency,
                      "average": currency + (used - free) * each, "half": single[len(single) // 2], "most": single[int(len(single) * 0.9)]})
     if not ways:
         raise ValueError("No known way finishes this often enough to price it. Ask for fewer or lower modifiers.")
-    ways.sort(key=lambda way: way["average"])
+    # Without a price for more bases, the way that needs the fewest of them leads.
+    ways.sort(key=lambda way: (not way["priced"], 0 if way["priced"] else way["used"], way["average"]))
     best = ways[0]
     exalted = prices.get("Exalted Orb", {}).get("divine")
     finished = best["run"]["finished"]
@@ -156,14 +164,14 @@ def estimate(game, item: str, want: list[str], *, have: list[str] | None = None,
         "cost": {"average": _rounded(best["average"]), "halfOfTheTimeUnder": _rounded(best["half"]), "nineOfTenUnder": _rounded(best["most"]),
                  "unit": "Divine Orb", **({"averageInExalted": _rounded(best["average"] / exalted)} if exalted else {})},
         "way": best["name"], "steps": [describe(step) for step in best["recipe"].steps],
-        "bases": {"kind": best["kind"], "needed": _rounded(best["used"]), "priceEach": _rounded(best["each"]),
-                  "priceFrom": "assumed" if best["recipe"].buy == Buy() else "what rolling it yourself costs"},
+        "bases": {"kind": best["kind"], "needed": _rounded(best["used"]), "priceEach": _rounded(best["each"]) if best["priced"] else None,
+                  "priceFrom": "assumed" if best["recipe"].buy == Buy() else "what rolling it yourself costs" if best["priced"] else "unknown"},
         "successPerBase": _rounded(1 / best["used"]),
         "currency": {name: _rounded(count) for name, count in shopping},
     }
     unlike = {way["name"]: way for way in reversed(ways) if way["name"] != best["name"]}
-    other = sorted((way for way in unlike.values() if way["average"] < WORTH_MENTIONING * max(best["average"], 0.05)),
-                   key=lambda way: way["average"])[:OTHER_WAYS]
+    other = sorted((way for way in unlike.values() if way["priced"] == best["priced"]
+                    and way["average"] < WORTH_MENTIONING * max(best["average"], 0.05)), key=lambda way: way["average"])[:OTHER_WAYS]
     result["otherWays"] = [{"way": way["name"], "average": _rounded(way["average"]), "basesNeeded": _rounded(way["used"]),
                             "baseKind": way["kind"]} for way in other]
     if not owned:
@@ -177,7 +185,10 @@ def estimate(game, item: str, want: list[str], *, have: list[str] | None = None,
                 "worthItUnder": _rounded((best["average"] - bargain["currency"]) / bargain["used"]),
                 "note": "Average cost is currencyOnly plus basesNeeded times what you pay for one base."}
     result["notes"] = [*([chosen] if chosen else []), *NOTES]
-    if owned and best["used"] > 1.2:
+    if owned and not best["priced"]:
+        result["notes"].insert(0, f"Your base alone succeeds {100 / best['used']:.0f}% of the time. Rolling another one like it is too rare "
+                                  "to price, so the cost is currency only. Add what such a base costs you.")
+    elif owned and best["used"] > 1.2:
         result["notes"].insert(0, f"Your base alone succeeds {100 / best['used']:.0f}% of the time. The average pays for more like it.")
     return {**result, "league": found["league"]}
 

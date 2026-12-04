@@ -298,12 +298,15 @@ def sample_row(row: dict, rates: dict, now: float) -> dict | None:
             "properties": props, "mods": mods}
 
 
-def quick_sale_price(rows):
+def agreed_price(rows):
+    """The lowest price that several sellers ask, or None."""
     asks = sorted(row["divine"] for row in rows)
-    for low, high in zip(asks, asks[MIN_SAMPLE - 1:]):
-        if high <= low * 1.1:
-            return low
-    return median(asks[:CHEAPEST])
+    return next((low for low, high in zip(asks, asks[MIN_SAMPLE - 1:]) if high <= low * 1.1), None)
+
+
+def quick_sale_price(rows):
+    agreed = agreed_price(rows)
+    return median(sorted(row["divine"] for row in rows)[:CHEAPEST]) if agreed is None else agreed
 
 
 def take_sample(client, league, query, rates, scope):

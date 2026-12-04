@@ -185,10 +185,10 @@ def cost(run: Row, prices: Row, base_price: float | None, sale: float | None = N
 
 # Market ------------------------------------------------------------------------------------------
 
-def _stat_ids(catalog: Row) -> dict[str, str]:
+def _stat_ids(catalog: Row, kinds: tuple[str, ...] = ("explicit", "desecrated")) -> dict[str, str]:
     """Trade searches by modifier text. The explicit ones also find fractured, desecrated and crafted modifiers."""
     ids: dict[str, str] = {}
-    for kind in ("explicit", "desecrated"):
+    for kind in kinds:
         for group in catalog["result"]:
             for entry in group["entries"] if group["id"] == kind else ():
                 ids.setdefault(trade_study._stat_text(entry["text"]), entry["id"])
@@ -216,8 +216,11 @@ def _stat_groups(item: CraftItem, wants: list[Want], ids: dict[str, str]) -> lis
     """Every named modifier, and a count of those where any of several will do."""
     groups: list[Row] = [{"type": "and", "filters": [row for want in wants if not want.options for row in _stat_filters(item, want, ids)]}]
     for choice in dict.fromkeys(want for want in wants if want.options):
-        groups.append({"type": "count", "value": {"min": wants.count(choice)},
-                       "filters": [_stat_filters(item, want, ids)[0] for want in choice.options]})
+        filters = [_stat_filters(item, want, ids) for want in choice.options]
+        if any(len(rows) > 1 for rows in filters):
+            # A count takes single lines, so half of a hybrid modifier would pass.
+            raise ValueError("The trade site cannot search a choice with a modifier that has two lines. Leave it out or give sell_price.")
+        groups.append({"type": "count", "value": {"min": wants.count(choice)}, "filters": [rows[0] for rows in filters]})
     return groups
 
 
@@ -233,9 +236,9 @@ def _asking(client: TradeClient, league: str, query: Row, rates: Row, base: str 
     asks = sorted(row["divine"] for row in sample["rows"])
     enough = len(asks) >= trade_study.MIN_SAMPLE
     price = trade_study.quick_sale_price(sample["rows"]) if enough else None
-    if price is not None and selling:
+    if enough and selling and trade_study.agreed_price(sample["rows"]) is None:
         # When no three sellers agree, the second cheapest is what a buyer can have instead of yours.
-        price = min(price, asks[1])
+        price = asks[1]
     return {"divine": price, "listings": sample["depth"],
             "cheapest": asks[:5], "anyBase": base is None}
 
@@ -257,7 +260,12 @@ def market(client: TradeClient, league: str, rates: Row, item: CraftItem, wants:
 def base_market(client: TradeClient, league: str, rates: Row, item: CraftItem, buy: Buy, wants: list[Want]) -> Row:
     """What the base a recipe starts from asks for now."""
     ids = _stat_ids(client.stats()) if buy.wanted else {}
-    stats = _stat_groups(item, wants[:buy.wanted], ids)
+    stats = _stat_groups(item, wants[int(buy.fractured):buy.wanted], ids)
+    if buy.fractured:
+        # Any other fractured modifier would be useless.
+        fractured = _stat_groups(item, wants[:1], _stat_ids(client.stats(), ("fractured",)))
+        stats[0]["filters"] += fractured[0]["filters"]
+        stats += fractured[1:]
     if buy.mods:
         stats[0]["filters"].append({"id": "pseudo.pseudo_number_of_affix_mods", "value": {"min": buy.mods, "max": buy.mods}})
     filters = {"type_filters": {"filters": {"rarity": {"option": buy.rarity}, "ilvl": {"min": item.level}}},
@@ -307,16 +315,21 @@ def save_recipe(name: str, recipe: list[Row] | None) -> Row:
 
 def read_wants(item: CraftItem, texts: list[str], special: tuple) -> list[Want]:
     """Exact wants as given. Anything else is read the way a player says it, any tier unless it names one."""
-    wants: list[Want] = []
-    for text in texts:
+    exact: dict[int, Want] = {}
+    errors: list[ValueError] = []
+    for index, text in enumerate(texts):
         try:
-            wants.append(craft_sim.wish(item, text, special))
+            exact[index] = craft_sim.wish(item, text, special)
         except ValueError as error:
-            try:
-                wants += craft_words.read_wants(item, [text], special, "any")[0]
-            except ValueError:
-                raise error from None
-    return wants
+            errors.append(error)
+    words = [text for index, text in enumerate(texts) if index not in exact]
+    try:
+        read = iter(craft_words.read_each(item, words, special, "any", named=list(exact.values())))
+    except ValueError:
+        if len(words) > 1:
+            raise
+        raise errors[0] from None
+    return [want for index in range(len(texts)) for want in ([exact[index]] if index in exact else next(read)[0])]
 
 
 def evaluate(game, base: str, item_level: int, want: list[str], *, recipe: str | list[Row] | None = None,

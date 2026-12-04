@@ -140,11 +140,17 @@ def _single(item: CraftItem, text: str, special: tuple, quality: str) -> tuple[W
 
 
 def read_wants(item: CraftItem, texts: list[str], special: tuple, quality: str = "good") -> tuple[list[Want], list[Row]]:
-    """Every wanted modifier with what was understood. "2 of a, b, c" and "a or b" leave a choice."""
+    """Every wanted modifier with what was understood."""
+    read = read_each(item, texts, special, quality)
+    return [want for wants, _ in read for want in wants], [row for _, rows in read for row in rows]
+
+
+def read_each(item: CraftItem, texts: list[str], special: tuple, quality: str = "good",
+              named: list[Want] | None = None) -> list[tuple[list[Want], list[Row]]]:
+    """The wants and what was understood for each text. "2 of a, b, c" and "a or b" leave a choice."""
     if quality not in QUALITIES:
         raise ValueError(f"quality is one of {', '.join(QUALITIES)}.")
-    wants: list[tuple[int, list[Want]]] = []
-    rows = []
+    found_wants: list[tuple[int, str, list[tuple[Want, Row]]]] = []
     for text in texts:
         count, options = 1, [text]
         said = text.lower().strip()
@@ -159,16 +165,16 @@ def read_wants(item: CraftItem, texts: list[str], special: tuple, quality: str =
         options = [option for option in options if option.strip()]
         if count > len(options):
             raise ValueError(f"{text!r} asks for {count} of {len(options)} modifiers.")
-        read = [_single(item, option, special, quality) for option in options]
-        wants.append((count, [want for want, _ in read]))
-        rows += [{**row, **({"asked": text, "need": f"{count} of {len(read)}"} if len(read) > 1 else {})} for _, row in read]
+        found_wants.append((count, text, [_single(item, option, special, quality) for option in options]))
     # A modifier wanted by name does not also count as one of a choice.
-    named = {affix.groups for _, group in wants if len(group) == 1 for affix in group[0].tiers}
+    singles = [*(named or []), *(group[0][0] for _, _, group in found_wants if len(group) == 1)]
+    taken = {affix.groups for want in singles for affix in want.tiers}
     result = []
-    for count, group in wants:
+    for count, text, group in found_wants:
         if len(group) > 1:
-            group = [want for want in group if not any(affix.groups in named for affix in want.tiers)]
+            group = [(want, row) for want, row in group if not any(affix.groups in taken for affix in want.tiers)]
             if len(group) < count:
-                raise ValueError("A choice has too few modifiers left besides the ones you named.")
-        result += [craft_sim.either(group)] * count
-    return result, rows
+                raise ValueError(f"{text!r} has too few modifiers left besides the ones you named.")
+            group = [(want, {**row, "asked": text, "need": f"{count} of {len(group)}"}) for want, row in group]
+        result.append(([craft_sim.either([want for want, _ in group])] * count, [row for _, row in group]))
+    return result

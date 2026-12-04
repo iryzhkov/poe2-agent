@@ -6,7 +6,7 @@ import time
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field, replace
 from functools import lru_cache
-from itertools import product
+from itertools import combinations, product
 from math import prod
 from pathlib import Path
 from random import Random
@@ -168,6 +168,10 @@ class Bench:
 
 def bench(item: CraftItem, wants: list[Want], table: dict[str, dict[str, str]], prices: Row) -> Bench:
     """Split every wanted tier into rolls that are good enough and rolls that are not."""
+    for one, other in combinations(dict.fromkeys(want.tiers for want in wants), 2):
+        if shared := one & other:
+            raise ValueError(f"{affix_template(item, min(shared, key=lambda affix: affix.id))} is in two of your choices. "
+                             'Ask for one choice with a number, such as "2 of fire res, cold res, life".')
     good: list[set] = [set() for _ in wants]
     graded: dict[Any, tuple] = {}
 
@@ -311,6 +315,8 @@ def _lord(bench: Bench, bought: int) -> list[str]:
 
 def left_for_last(bench: Bench, bought: int) -> int:
     """The wanted modifier the last desecration should give: one only it can give, else the rarest."""
+    if not bench.goal:
+        return -1
     abyssal = {affix for rows in bench.abyssal for affix, _ in rows}
     last = min(range(len(bench.goal)), key=lambda index: (
         index < bought, not bench.goal[index] & abyssal, sum(affix.weight or 0 for affix in bench.goal[index])))
@@ -710,9 +716,11 @@ def make_base(bench: Bench, buy: Buy, *, seconds: float) -> list[Row]:
     runs = []
     for tier in ("", "greater-", "perfect-"):
         steps: list[Row] = [{"use": f"{tier}transmute"}]
-        if buy.wanted:
-            steps.append({"use": f"{tier}augment", "until": min(buy.wanted, 2)})
+        if buy.rarity == "magic" and buy.mods > 1:
+            steps.append({"use": f"{tier}augment"})
         if buy.rarity == "rare":
+            if buy.wanted:
+                steps.append({"use": f"{tier}augment", "until": min(buy.wanted, 2)})
             steps.append({"use": f"{tier}regal"})
             steps.append({"use": f"{tier}exalt", "mods": max(buy.mods, 3)})
             if buy.fractured:
