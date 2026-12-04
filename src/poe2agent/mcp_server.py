@@ -76,7 +76,7 @@ unreachable, tree_whatif returns the reason. Only use hypothetical=true for the 
 Use jewel_sockets for radius coverage or to rank copied jewels by their gain with the socket path.
 An explicit "Jewel <id>" slot in item_whatif also includes any points to allocate the socket.
 Use ascendancies to browse class passives without a build. For amulets, tree_suggest(source="anoint")
-ranks recipes by gain. support_options ranks compatible supports for a loaded skill by DPS and
+ranks recipes by gain and prices them; max_divine sets a budget. support_options ranks compatible supports for a loaded skill by DPS and
 shows mana cost and effect lines. Check sideEffects for cooldown and speed. Supports without a
 reliable DPS comparison appear below the ranking. Skills outside the build get families by drop level.
 Read warnings in build_summary and in previews that introduce new PoB warnings. When the main
@@ -539,12 +539,23 @@ def tree_suggest(
     limit: int = 15,
     attribute: Literal["Str", "Dex", "Int"] | None = None,
     source: Literal["tree", "anoint"] = "tree",
+    max_divine: float | None = None,
+    query: str | None = None,
+    league: str | None = None,
 ) -> dict[str, Any]:
-    """Rank reachable passives by gain per point or anoints by gain with recipes.
+    """Rank reachable passives by gain per point or anoints by gain with recipes and prices.
 
     The first PoB metric ranks (default CombinedDPS). FullDPS uses skills marked for full DPS.
-    max_cost limits path length in points for source="tree".
+    max_cost limits path length in points for source="tree". For source="anoint", max_divine is the
+    budget for all three emotions, query filters name and stat text, and bestByPrice lists the best
+    gain at each lower price. Prices are poe.ninja's for league (default the current one).
     """
+    if source == "anoint":
+        from . import anoints
+
+        return anoints.suggest(session().call, metrics, limit, max_divine, query, league)
+    if max_divine is not None or query or league:
+        raise ValueError('max_divine, query and league need source="anoint". Use tree_search to find passives by text.')
     return session().call(
         "tree_suggest",
         metrics=metrics,

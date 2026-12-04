@@ -689,6 +689,26 @@ def test_anoint_ranking_matches_replacing_first_anoint(session):
     assert best["deltas"]["CombinedDPS"]["after"] == pytest.approx(applied["offence"]["CombinedDPS"])
 
 
+def test_anoint_budget_filters_before_ranking(session):
+    prices = {"Ire": 0.01, "Guilt": 0.02, "Greed": 0.04, "Paranoia": 0.08, "Envy": 0.16,
+              "Disgust": 0.32, "Despair": 0.64, "Fear": 1.28, "Suffering": 2.56, "Isolation": 5.12}
+    everything = session.call("tree_suggest", source="anoint", limit=2000, emotionPrices=prices)
+    capped = session.call("tree_suggest", source="anoint", limit=2000, emotionPrices=prices, maxDivine=2)
+    assert capped["unpriced"] > 0  # recipes with a Potent emotion
+    assert capped["evaluated"] + capped["overBudget"] + capped["unpriced"] == everything["evaluated"]
+    affordable = {row["node"]["id"]: row for row in everything["results"] if row.get("divine", 99) <= 2}
+    assert [row["node"]["id"] for row in capped["results"]] == list(affordable)
+    for row in capped["results"]:
+        assert row["divine"] == pytest.approx(sum(prices[word] for word in row["recipe"]))
+    ladder = capped["bestByPrice"]
+    assert ladder[0]["gain"] == capped["results"][0]["score"]
+    for dearer, cheaper in zip(ladder, ladder[1:]):
+        assert cheaper["divine"] < dearer["divine"] and cheaper["gain"] < dearer["gain"]
+    found = session.call("tree_suggest", source="anoint", limit=2000, query="Mana Regeneration")
+    assert 0 < found["evaluated"] < everything["evaluated"]
+    assert all("mana regeneration" in " ".join([row["node"]["name"], *row["stats"]]).lower() for row in found["results"])
+
+
 def test_minion_metrics_match_raw_engine_and_actual_changes(session):
     session.call("add_socket_group", text="Skeletal Sniper 20/0", makeMain=True)
     raw = session.call("output")

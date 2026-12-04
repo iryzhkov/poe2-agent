@@ -505,8 +505,12 @@ membership, unlock prerequisites, multiple-choice flags and free allocations whe
 - `ascendancies(name?, class_name?)` lists the tree's classes and ascendancies without a build.
   Name an ascendancy for its passives, shortest routes, choices, unlocks and granted skills.
 - `tree_suggest(source="anoint")` ranks anointable notables by gain in the first metric and lists
-  their Distilled Emotion recipes. It previews replacing the equipped amulet's first anoint.
-  Without an amulet it values each notable on its own.
+  their stats, Distilled Emotion recipes and price. It previews replacing the equipped amulet's first
+  anoint. Without an amulet it values each notable on its own. `max_divine` is the budget for the
+  whole recipe, `query` filters by name or stat text, and `bestByPrice` lists the best gain at each
+  lower price. `overBudget` and `unpriced` count the notables a budget left out. Prices come from
+  poe.ninja for `league`, or the current league. Ancient emotions only work on Time-Lost jewels, so
+  their prices are never used.
 - `support_options(skill?, level?, limit?, offset?)` ranks compatible supports for the main skill
   or another active skill in the build. Rows show mana cost, effect lines and side effects such as
   cooldown. Rows whose DPS can ignore the cooldown appear below the DPS ranking alongside supports
@@ -524,7 +528,7 @@ deals its damage through a minion, summary and preview damage metrics use that m
 poe2 tree node 'Hidden Forms'
 poe2 tree path 'Touch the Arcane'
 poe2 tree ascendancies 'Abyssal Lich'
-poe2 tree suggest --source anoint
+poe2 tree suggest --source anoint --max-divine 5
 poe2 tree grow 'Touch the Arcane' 'Chaos Inoculation' --hold-keystones-until 65
 poe2 gem support-options 'Ember Fusillade' --level 33
 ```

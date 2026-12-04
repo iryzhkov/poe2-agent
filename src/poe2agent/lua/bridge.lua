@@ -2395,31 +2395,64 @@ local function suggestAnoints(build, params, calc, base, metrics, full)
 		if spec.allocNodes[original.id] then return base end
 		return calc({ addNodes = { [spec.nodes[original.id] or original] = true } }, full, options)
 	end
+	local prices, budget, query = params.emotionPrices, tonumber(params.maxDivine), params.query and params.query:lower()
+	local function recipePrice(node)
+		local sum = 0
+		for _, emotion in ipairs(node.recipe) do
+			local price = prices and tonumber(prices[emotion])
+			if not price then return nil end
+			sum = sum + price
+		end
+		return sum
+	end
 	local total
+	local overBudget, unpriced = 0, 0
+	local cheaper = {}
 	local ok, err = pcall(function()
 		tab.displayItem, tab.anointEnchantSlot = equipped, 1
 		for _, original in pairs(spec.tree.nodes) do
-			if original.type == "Notable" and #(original.recipe or {}) > 0 then
-				local gain = metricNumber(preview(original, fast), primary) - metricNumber(base, primary)
-				results[#results + 1] = { node = original, score = gain }
+			if original.type == "Notable" and #(original.recipe or {}) > 0
+				and (not query or (original.dn .. "\n" .. table.concat(original.sd or {}, "\n")):lower():find(query, 1, true)) then
+				local price = recipePrice(original)
+				if budget and not price then
+					unpriced = unpriced + 1
+				elseif budget and price > budget then
+					overBudget = overBudget + 1
+				else
+					local gain = metricNumber(preview(original, fast), primary) - metricNumber(base, primary)
+					results[#results + 1] = { node = original, score = gain, divine = price }
+				end
 			end
 		end
 		table.sort(results, function(a, b)
 			if a.score ~= b.score then return a.score > b.score end
+			if a.divine ~= b.divine then return (a.divine or math.huge) < (b.divine or math.huge) end
 			return a.node.id < b.node.id
 		end)
 		total = #results
+		-- The best gain at each price: every row costs less than all rows above it.
+		local lowest = math.huge
+		for _, row in ipairs(results) do
+			if row.score <= 0 then break end
+			if row.divine and row.divine < lowest then
+				lowest = row.divine
+				cheaper[#cheaper + 1] = { node = nodeRef(row.node), divine = row.divine, gain = row.score }
+			end
+		end
 		for i = total, math.max(0, tonumber(params.limit) or 15) + 1, -1 do results[i] = nil end
 		for _, row in ipairs(results) do
 			local node = row.node
 			row.deltas = metricDeltas(base, preview(node), metrics)
-			row.node, row.recipe = nodeRef(node), plain(node.recipe)
+			row.node, row.recipe, row.stats = nodeRef(node), plain(node.recipe), plain(node.sd)
+			row.alreadyAllocated = spec.allocNodes[node.id] and true or nil
 			row.notCalculated, row.grantedSkills, row.configuration = passiveDetails(node)
 		end
 	end)
 	tab.displayItem, tab.anointEnchantSlot = display, enchantSlot
 	if not ok then error(err, 0) end
 	return { source = "anoint", metric = primary, evaluated = total, base = pick(base, metrics),
+		bestByPrice = #cheaper > 0 and cheaper or nil,
+		overBudget = budget and overBudget or nil, unpriced = budget and unpriced or nil,
 		damageSource = select(2, metricValue(base, primary)), results = results,
 		note = equipped and "Replaces the first anoint on the equipped amulet." or "No amulet equipped. Values each notable by itself." }
 end

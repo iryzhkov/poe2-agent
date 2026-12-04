@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 from typing import Any, Callable
 
-from . import build_plan, compare, economy, filter_base, filter_store, install, paths, plan_check, tree_growth, vendor, versions
+from . import anoints, build_plan, compare, economy, filter_base, filter_store, install, paths, plan_check, tree_growth, vendor, versions
 from . import search_goals, settings
 from .bridge import BridgeError
 from .buildcode import BuildSourceError
@@ -660,6 +660,9 @@ def build_parser() -> argparse.ArgumentParser:
     suggest.add_argument("--ascendancy", action="store_true")
     suggest.add_argument("--limit", type=int, default=15)
     suggest.add_argument("--attribute", choices=["Str", "Dex", "Int"])
+    suggest.add_argument("--max-divine", type=float, help="anoints: budget for the whole recipe")
+    suggest.add_argument("--query", help="anoints: filter by name or stat text")
+    suggest.add_argument("--league", help="anoints: league for prices")
     node = tree.add_parser("node", help="one node: stats, neighbours, path, nearby notables")
     node.add_argument("node", help="node id or exact name")
     node.add_argument("--radius", type=int, default=4)
@@ -909,6 +912,10 @@ def run(args: argparse.Namespace, session: Session) -> Any:
         if sub == "search":
             return session.call("tree_search", query=args.query, type=args.type, limit=args.limit)
         if sub == "suggest":
+            if args.source == "anoint":
+                return anoints.suggest(session.call, _csv(args.metrics), args.limit, args.max_divine, args.query, args.league)
+            if args.max_divine is not None or args.query or args.league:
+                raise ValueError("--max-divine, --query and --league need --source anoint.")
             return session.call(
                 "tree_suggest",
                 metrics=_csv(args.metrics),
