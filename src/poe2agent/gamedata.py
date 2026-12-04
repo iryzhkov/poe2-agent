@@ -113,8 +113,9 @@ class GameData:
 
     def _is_real_base(self, base_id: str, base: dict[str, Any]) -> bool:
         return (
-            (base.get("domain") == "item" or base.get("item_class") == "Jewel")
+            (base.get("domain") in {"item", "flask"} or base.get("item_class") == "Jewel")
             and bool(base.get("name"))
+            and "[DNT]" not in base["name"]
             and base.get("release_state", "released") == "released"
             and "Abstract" not in base_id
         )

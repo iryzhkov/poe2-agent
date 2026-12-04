@@ -1,11 +1,12 @@
 """Item library: pure helpers always, and PoB-backed checks when PoB, LuaJIT and RePoE are installed."""
 
 import shutil
+import xml.etree.ElementTree as ET
 
 import pytest
 
 from poe2agent import paths
-from poe2agent.bridge import PobBridge
+from poe2agent.bridge import BridgeError, PobBridge
 from poe2agent.library import Area, AreaLadder, ItemLibrary, clean_source, level_requirement, roll_text
 from poe2agent.service import Session
 
@@ -111,3 +112,114 @@ def test_progression_respects_levels(library):
     assert [stage["characterLevel"] for stage in report["stages"]] == [20, 60]
     assert report["stages"][0]["rare"]["levelRequirement"] <= 20
     assert all(u["levelRequirement"] <= 20 for u in report["stages"][0]["topUniques"])
+
+
+@needs_pob
+def test_ideal_rare_keeps_the_winning_spell_level_family(library):
+    session = library.session
+    before = session.build_xml()
+    try:
+        session.call("add_socket_group", text="Comet 18/0", makeMain=True)
+        result = library.ideal_rare("Weapon 1", "Attuned Wand", metrics=["CombinedDPS"], weights={"CombinedDPS": 1})
+        lines = [line for mod in result["modifiers"] for line in mod["lines"]]
+        groups = [mod["group"] for mod in result["modifiers"]]
+        assert "+5 to Level of all Cold Spell Skills" in lines
+        assert len(set(groups)) == len(groups)
+        equipped = session.call("equip_item", text=result["text"], slot="Weapon 1")
+        assert result["versusEquipped"]["summary"]["CombinedDPS"]["after"] == pytest.approx(
+            equipped["summary"]["offence"]["CombinedDPS"]
+        )
+        with pytest.raises(ValueError, match="conflicts"):
+            library.ideal_rare("Weapon 1", "Attuned Wand", required=["Cold Spell Skills", "Fire Spell Skills"])
+        with pytest.raises(BridgeError, match="cannot be equipped in Gloves"):
+            library.rank_affixes("Gloves", "Vile Robe")
+    finally:
+        session.call("load_xml", xml=before)
+
+
+@needs_pob
+def test_progression_presets_and_defence_are_valid(library):
+    from poe2agent.plan_check import _presets, preset_for_level
+
+    session = library.session
+    before = session.build_xml()
+    summary = library.build_summary()
+    assert summary["enemy"]["level"] > 0
+    assert summary["enemy"]["boss"] == "Pinnacle"
+    assert summary["enemy"]["resistancePenalty"] < 0
+    assert "act1-boss" in summary["enemy"]["warning"]
+    result = library.progression("Body Armour", "Vile Robe", stages=[12, 30, 65])
+    presets, boundaries = _presets(session)
+    for stage in result["stages"]:
+        level = stage["characterLevel"]
+        preset = preset_for_level(level, boundaries)
+        config = presets[preset]
+        assert stage["enemy"] == {
+            "preset": preset, "level": config["enemyLevel"],
+            "boss": config["enemyIsBoss"], "resistancePenalty": config["resistancePenalty"],
+        }
+        base = stage["rare"]["base"]
+        assert "[DNT]" not in base
+        _, data = library.gamedata.base_by_name(base)
+        assert data["release_state"] == "released"
+        assert data["properties"]["energy_shield"]
+        assert data["properties"]["armour"] is None
+        assert data["properties"]["evasion"] is None
+    assert session.build_xml() == before
+
+
+@needs_pob
+def test_rare_ranking_checks_affix_swaps(library):
+    session = library.session
+    before = session.build_xml()
+    try:
+        root = ET.fromstring(before)
+        root.find("Build").attrib.update(level="70", characterLevelAutoMode="false")
+        session.call("load_xml", xml=ET.tostring(root, encoding="unicode"))
+        session.call("add_socket_group", text="Lightning Arrow 15/0", makeMain=True)
+        bow = "Rarity: RARE\nFixture\nWarmonger Bow\nImplicits: 0\nAdds 10 to 20 Physical Damage"
+        session.call("equip_item", text=bow, slot="Weapon 1")
+        weights = {"CombinedDPS": 1, "TotalEHP": 0.5}
+        result = library.ideal_rare("Ring 1", "Gold Ring", weights=weights)
+        assert any("replaced" in step for step in result["rounds"])
+        actual = session.call("equip_item", text=result["text"], slot="Ring 1")
+        predicted = result["versusEquipped"]["summary"]
+        assert predicted["CombinedDPS"]["after"] == pytest.approx(actual["summary"]["offence"]["CombinedDPS"])
+        assert predicted["TotalEHP"]["after"] == pytest.approx(actual["summary"]["defence"]["TotalEHP"])
+        assert result["pobLevelRequirement"] == actual["equipped"]["levelRequirement"] == 40
+    finally:
+        session.call("load_xml", xml=before)
+
+
+@needs_pob
+def test_rare_ranking_carries_only_runes_wearable_at_the_stage(library):
+    session = library.session
+    before = session.build_xml()
+    try:
+        text = ("Rarity: RARE\nFixture\nVile Robe\nSockets: S S\nRune: Perfect Iron Rune\n"
+                "Rune: None\nImplicits: 0")
+        session.call("equip_item", text=text, slot="Body Armour")
+        early = library.ideal_rare("Body Armour", "Hexer's Robe", item_level=12, char_level=12)
+        assert early["carryOver"]["skippedRunes"] == ["Perfect Iron Rune"]
+        assert early["levelRequirement"] <= 12
+        assert "Perfect Iron Rune" not in early["text"]
+        late = library.ideal_rare("Body Armour", "Hexer's Robe", item_level=12, char_level=60)
+        assert late["carryOver"]["runes"] == ["Perfect Iron Rune"]
+        equipped = session.call("equip_item", text=late["text"], slot="Body Armour")
+        assert late["pobLevelRequirement"] == equipped["equipped"]["levelRequirement"] == 50
+        assert late["levelRequirement"] == 50
+    finally:
+        session.call("load_xml", xml=before)
+
+
+@needs_pob
+@pytest.mark.parametrize("base", ["Ruby", "Time-Lost Ruby", "Ultimate Life Flask", "Golden Charm"])
+def test_affix_tiers_cover_jewels_flasks_and_charms(library, base):
+    tiers = library.affix_tiers(base)
+    assert tiers["familyCounts"]["prefix"] > 0
+    assert tiers["familyCounts"]["suffix"] > 0
+    _, raw = library.gamedata.base_by_name(base)
+    for family in tiers["families"]:
+        mod = library.gamedata.mods[family["tiers"][0]["id"]]
+        assert mod["domain"] == raw["domain"]
+        assert library.gamedata.spawn_weight(mod, set(raw["tags"])) > 0

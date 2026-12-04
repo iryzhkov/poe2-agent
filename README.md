@@ -270,8 +270,10 @@ wins over a `POE2AGENT_*` environment variable, which wins over the file. Every 
   against every stash line. [Details](docs/reference.md#mapping-keep-search).
 - **Build planning** (`poe2 load`, `tree`, `item`, `gem`, `library`): Path of Building Community's
   PoE2 engine run headless, for what-if questions about the passive tree, items and gems, levelling
-  plans checked against the campaign, and gear theorycrafting. Also an MCP server, so an AI agent can
-  use the same tools. [Details](docs/reference.md).
+  plans checked against the campaign, and gear theorycrafting. Compare skill stat sets and see the
+  enemy settings behind the numbers. Item tests use the pasted quality and can carry over compatible
+  runes and anoints on request. Previews show granted skills lost when replacing gear. The MCP
+  server gives agents the same tools. [Details](docs/reference.md).
 - **Economy coach** (`poe2 economy`): how currency and stackable items moved over an archived league,
   and what to sell, convert or hold on a given league day. [Details](docs/reference.md#economy-coach).
 

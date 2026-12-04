@@ -251,6 +251,14 @@ def sigil_of_power(raw: dict[str, Any], mana: dict[str, Any] | None) -> dict[str
 
 def analyze(raw: dict[str, Any]) -> dict[str, Any]:
     base = raw.get("base") or {}
+    skill = raw.get("skill") or {}
+    if warning := skill.get("triggerWarning"):
+        return {
+            "skill": skill.get("name"),
+            "triggered": True,
+            "costWarnings": base.get("costWarnings") or {},
+            "verdict": warning,
+        }
     resources = {}
     for resource in RESOURCES:
         report = resource_report(base, resource)
@@ -294,8 +302,9 @@ def analyze(raw: dict[str, Any]) -> dict[str, Any]:
         mana_mechanics["sigilOfPower"] = sigil
     return {
         "manaMechanics": mana_mechanics,
-        "skill": (raw.get("skill") or {}).get("name"),
-        "castsPerSecond": round(_number(base, "Speed"), 3),
+        "skill": skill.get("name"),
+        "triggered": bool(skill.get("triggered")),
+        "castsPerSecond": round(skill.get("triggerRate") or _number(base, "Speed"), 3),
         "arcaneSurgeAssumed": bool(raw.get("arcaneSurgeConfigured")),
         "resources": resources,
         "costWarnings": warnings,

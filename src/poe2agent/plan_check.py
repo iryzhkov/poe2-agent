@@ -87,6 +87,10 @@ def _presets(session: Session) -> tuple[dict[str, Row], list[tuple[int, str]]]:
     return presets, sorted(boundaries)
 
 
+def preset_for_level(level: int, boundaries: list[tuple[int, str]]) -> str:
+    return next((name for last, name in boundaries if level <= last), "maps-t1")
+
+
 def _default_levels(plan: BuildPlan) -> list[int]:
     if authored := {level for variants in plan.variant_levels.values() for level, _ in variants}:
         return sorted(authored)
@@ -174,12 +178,14 @@ def _stage_result(raw: Row, level: int, preset: str, gear: dict[str, int] | None
         max_hit["Chaos"] = "immune"
     expected = raw["estimatedHit"]
     spirit = {"available": defence.get("Spirit", 0), "reserved": extras.get("SpiritReserved", 0)}
-    mana_sustain = sustain.resource_report(raw["mana"], "Mana")
+    main = summary.get("mainSkill") or {}
+    trigger_warning = main.get("triggerWarning")
+    mana_sustain = None if trigger_warning else sustain.resource_report(raw["mana"], "Mana")
     combined_dps = _number(summary["offence"].get("CombinedDPS"))
     dps = combined_dps
     model = None
     volley_sustain = None
-    if raw.get("mechanics"):
+    if raw.get("mechanics") and not trigger_warning:
         calculated = mechanics.analyze_main_skill(raw["mechanics"])
         if model := calculated["model"]:
             dps = calculated["sustainedDps"]["fullVolleys"]
@@ -187,9 +193,10 @@ def _stage_result(raw: Row, level: int, preset: str, gear: dict[str, int] | None
                 volley_sustain = sustain.resource_report(
                     {**raw["mana"], "ManaPerSecondCost": cost["perSecondOverFullVolleyCycle"], "Speed": 0}, "Mana")
 
-    warnings = []
+    warnings = [trigger_warning] if trigger_warning else []
     dangers = []
-    main = summary.get("mainSkill")
+    if trigger_warning:
+        dps = None
     if blocked := raw.get("mainSkillBlocked"):
         main = {"name": raw["plannedSkill"]}
         dangers.append(f"{main['name']} {blocked}.")
@@ -283,7 +290,7 @@ def check(session: Session, levels: list[int] | None = None, preset: str | None 
 
         def evaluate(level: int) -> Row:
             nonlocal bridge
-            name = preset or next((name for last, name in boundaries if level <= last), "maps-t1")
+            name = preset or preset_for_level(level, boundaries)
             config = presets[name]
             staged_xml, deferred = _stage_xml(source, plan, level)
             baseline = _campaign_gear(level) if gear == "auto" else None

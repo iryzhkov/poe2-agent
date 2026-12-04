@@ -102,4 +102,4 @@ jobs:
           uv sync --python 3.13
           luajit -e 'require("lua-utf8")'
           test -f "$POE2AGENT_POB/src/Launch.lua"
-          uv run pytest -q -p no:cacheprovider tests/test_integration.py
+          uv run pytest -q -p no:cacheprovider tests/test_integration.py tests/test_build_numbers.py tests/test_build_plan.py tests/test_build_tooling.py

@@ -55,18 +55,21 @@ skill_mechanics recognises some unsupported complex skills (currently Ember Fusi
 accumulate-and-release skills) and returns a corrected model with its assumptions. If PoB's DPS for
 such a skill differs from skill_mechanics, prefer skill_mechanics and explain why.
 
-Sustain matters as much as damage. PoB shows DPS even when the build cannot pay for the skill.
-Run sustainability for any caster: it gives mana spend against recovery, how long casting lasts,
-Arcane Surge uptime and Sigil of Power stages from the spend rate, and which configured buffs the
-sustain depends on. tree_optimize refuses swaps that make sustain worse.
+PoB shows DPS even when the build cannot pay for the skill. Use sustainability for cost, recovery,
+casting uptime, and which buffs sustain depends on. For triggered skills, check whether PoB has a
+trigger rate before quoting DPS or spend per second. Compare a single cast with the payable pool,
+including Energy Shield when it protects Mana.
 
 Suggested workflow. load_build with the user's PoB code, Build Planner JSON, passive ID list,
 build link or file path. Then build_summary. Use list_skills and set_main_skill to pick the skill being
-discussed. For "how do I improve" questions use tree_suggest, tree_optimize, item_whatif and
+discussed. Pass the stat set label or index as part when the skill has multiple stat sets.
+Read the enemy settings with the numbers and use the breakdown for the selected main skill.
+For "how do I improve" questions use tree_suggest, tree_optimize, item_whatif and
 gem_whatif, which never change the build. tree_optimize answers "is there a better tree for the
 same points"; tree_node explains a node and what is near it. Use tree_allocate, equip_item, gem_apply and config_set only when the user
-wants the build changed; changes are saved automatically. Use stat_breakdown and mod_sources to
-explain where a number comes from. Use mods_for_base for what can roll on an item.
+wants the build changed. Item swaps use the pasted quality and report lost item-granted skills and
+displaced off-hands. Use carry_over to transfer compatible runes and anoints. Keep explicit gem levels and
+check unmet requirements. Use mod_sources to explain where a number comes from.
 
 Passive paths follow PoB's unlocks and one-point jewel or ascendancy effects. If a passive is
 unreachable, tree_whatif returns the reason. Only use hypothetical=true for the node in isolation.
@@ -90,8 +93,9 @@ exist, their level requirements and where they first drop (campaign zone or ways
 availability_ladder). For gearing questions use rank_uniques_for_slot (every unique valued in the
 build), rank_affixes_for_slot (which affixes matter for a slot), ideal_rare (the best rare that can
 roll) and item_progression (the best rare and uniques at each level from campaign to endgame).
-Pick weights to match the goal, for example {"CombinedDPS": 1, "TotalEHP": 0.5}. Mention lines
-PoB does not calculate and uniques with a restricted source.
+Rankings carry compatible runes and anoints by default. item_progression uses the plan-check enemy
+preset at each stage. Pick weights to match the goal, such as {"CombinedDPS": 1, "TotalEHP": 0.5}.
+Mention lines PoB does not calculate and uniques with a restricted source.
 
 Crafting. craft_mods shows the current addition pool. craft_odds compares currency and omens on
 a copied item or a base with explicit tiers. Lead with the lowest comparable cost, then give
@@ -286,7 +290,7 @@ def tree_convert() -> dict[str, Any]:
 def build_summary() -> dict[str, Any]:
     """Character, main skill, and the key offence and defence numbers of the current build."""
     current = session()
-    result = current.call("summary")
+    result = library().build_summary()
     engine = versions.describe_pob(current.bridge.pob_dir)
     game_version = local_game_version(gamedata().directory)
     warnings = versions.version_warnings({"treeVersion": result["latestTreeVersion"], "gameVersion": game_version})
@@ -355,7 +359,7 @@ def export_build() -> dict[str, str]:
 
 @tool()
 def stat_breakdown(stat: str | None = None) -> dict[str, Any]:
-    """PoB's step-by-step breakdown of one output stat. Without a stat, lists the stats that have one."""
+    """Break down a stat for the main skill. Omit stat to list available breakdowns."""
     return session().call("breakdown", stat=stat)
 
 
@@ -380,15 +384,15 @@ def list_skills() -> dict[str, Any]:
 
 
 @tool(read_only=False, destructive=True)
-def set_main_skill(group: int, active_skill: int | None = None, part: int | None = None,
-                   stat_set: int | None = None) -> dict[str, Any]:
-    """Choose a socket group, active skill, skill part or stat set by its index (starting at one)."""
+def set_main_skill(group: int, active_skill: int | None = None, part: int | str | None = None,
+                   stat_set: int | str | None = None) -> dict[str, Any]:
+    """Choose the group and active skill by index. Select a stat set by label or 1-based index."""
     return session().call("set_main_skill", group=group, activeSkill=active_skill, part=part, statSet=stat_set)
 
 
 @tool()
 def all_skills_dps() -> dict[str, Any]:
-    """Damage numbers for every active skill in the build, one at a time as the main skill."""
+    """Damage numbers for each active skill and its selectable stat sets."""
     return session().call("all_skills")
 
 
@@ -491,7 +495,7 @@ def gem_apply(
 
 @tool(read_only=False)
 def add_socket_group(text: str, make_main: bool = False) -> dict[str, Any]:
-    """Add a socket group from lines like 'Fireball 20/0 1' (name level/quality count), one gem per line."""
+    """Add one gem per line. Use a bare name for the highest level allowed, or 'Fireball 20/0 1'."""
     return session().call("add_socket_group", text=text, makeMain=make_main)
 
 
@@ -671,14 +675,14 @@ def parse_item(text: str) -> dict[str, Any]:
 @tool()
 def item_whatif(
     text: str, slot: str | None = None, metrics: list[str] | None = None,
-    detail: Literal["brief", "full"] = "brief",
+    detail: Literal["brief", "full"] = "brief", carry_over: bool = False,
 ) -> dict[str, Any]:
     """Compare the build with an item swapped into a slot (default: the item's natural slot), without keeping it.
 
     For a jewel, omit slot to use the best compatible allocated tree socket. Use "Jewel <id>"
     to value a specific socket, including any points to reach it.
     """
-    return session().call("item_whatif", text=text, slot=slot, metrics=metrics, detail=detail)
+    return session().call("item_whatif", text=text, slot=slot, metrics=metrics, detail=detail, carryOver=carry_over)
 
 
 @tool()
@@ -690,9 +694,9 @@ def jewel_sockets(
 
 
 @tool(read_only=False, destructive=True)
-def equip_item(text: str, slot: str | None = None) -> dict[str, Any]:
-    """Equip an item in a slot and keep the change."""
-    return session().call("equip_item", text=text, slot=slot)
+def equip_item(text: str, slot: str | None = None, carry_over: bool = False) -> dict[str, Any]:
+    """Equip pasted gear. Set carry_over to transfer compatible runes and anoints."""
+    return session().call("equip_item", text=text, slot=slot, carryOver=carry_over)
 
 
 @tool(read_only=False)
@@ -942,13 +946,14 @@ def rank_uniques_for_slot(
     weights: dict[str, float] | None = None,
     roll: float = 1.0,
     limit: int = 15,
+    carry_over: bool = True,
 ) -> dict[str, Any]:
     """Value every unique that fits a slot against the item equipped there, best first. Never changes the build.
 
     weights maps output keys to weights on their percent change, for example
     {"CombinedDPS": 1, "TotalEHP": 0.5}; the default ranks by the first metric.
     """
-    return library().rank_uniques(slot, max_level, metrics, weights, roll, limit)
+    return library().rank_uniques(slot, max_level, metrics, weights, roll, limit, carry_over)
 
 
 @tool()
@@ -961,12 +966,13 @@ def rank_affixes_for_slot(
     weights: dict[str, float] | None = None,
     roll: float = 1.0,
     limit: int = 20,
+    carry_over: bool = True,
 ) -> dict[str, Any]:
     """Value each modifier family's best available tier for a slot, one at a time on a blank base.
 
     This is a stat-weight table for the slot: which affixes the build gains most from.
     """
-    return library().rank_affixes(slot, base, item_level, character_level, metrics, weights, roll, limit)
+    return library().rank_affixes(slot, base, item_level, character_level, metrics, weights, roll, limit, carry_over)
 
 
 @tool()
@@ -979,12 +985,14 @@ def ideal_rare(
     weights: dict[str, float] | None = None,
     roll: float = 1.0,
     required: list[str] | None = None,
+    carry_over: bool = True,
 ) -> dict[str, Any]:
-    """Build the best possible rare for a slot (up to 3 prefixes and 3 suffixes) and compare it with the equipped item.
+    """Choose a high-scoring rare for a slot and compare it with the equipped item.
 
     required names modifier groups or text that must be on the item, such as a resistance.
     """
-    return library().ideal_rare(slot, base, item_level, character_level, metrics, weights, roll, required=required)
+    return library().ideal_rare(slot, base, item_level, character_level, metrics, weights, roll,
+                                required=required, carry_over=carry_over)
 
 
 @tool()
@@ -995,9 +1003,10 @@ def item_progression(
     metrics: list[str] | None = None,
     weights: dict[str, float] | None = None,
     roll: float = 0.5,
+    carry_over: bool = True,
 ) -> dict[str, Any]:
     """Best rare and top uniques for a slot at each character level from campaign to endgame, with where each drops."""
-    return library().progression(slot, base, stages, metrics, weights, roll)
+    return library().progression(slot, base, stages, metrics, weights, roll, carry_over=carry_over)
 
 
 # Data versions, reference builds and patch diffs -----------------------------------

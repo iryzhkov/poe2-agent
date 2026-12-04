@@ -276,6 +276,30 @@ local function sameScalars(before, after)
 	return true
 end
 
+local function alignBreakdown(build)
+	local tab = build.calcsTab
+	local index = build.mainSocketGroup
+	local group = build.skillsTab.socketGroupList[index]
+	if not tab.input or not group then return end
+	local active = group.mainActiveSkill or 1
+	local changed = tab.input.skill_number ~= index or group.mainActiveSkillCalcs ~= active
+	tab.input.skill_number = index
+	group.mainActiveSkillCalcs = active
+	local skill = tab.mainEnv and tab.mainEnv.player.mainSkill
+	local effect = skill and skill.activeEffect
+	local instance = effect and effect.srcInstance
+	if instance and effect.statSet then
+		local id = effect.grantedEffect.id
+		local selected = effect.statSet.index
+		instance.statSetCalcs = instance.statSetCalcs or {}
+		changed = changed or (instance.statSetCalcs[id] or 1) ~= selected
+		instance.statSetCalcs[id] = selected
+	end
+	if changed and tab.calcs and tab.calcs.buildOutput then
+		tab.calcsEnv = tab.calcs.buildOutput(build, "CALCS")
+		tab.calcsOutput = tab.calcsEnv.player.output
+	end
+end
 local function recalc()
 	local build = getBuild()
 	local levels, output = grantedLevels(build), build.calcsTab.mainOutput
@@ -445,6 +469,73 @@ local function warningPreview(build, override, calc, full)
 	return output, lines
 end
 
+local function costWarnings(output)
+	local found = {}
+	local pools = {
+		Mana = output.ManaCostPayablePool or ((output.ManaUnreserved or 0)
+			+ (output.EnergyShieldProtectsMana and (output.EnergyShield or 0) or 0)),
+		Life = output.LifeUnreserved or output.Life,
+		ES = output.EnergyShield,
+	}
+	for _, resource in ipairs({ "Mana", "Life", "ES" }) do
+		local cost, pool = output[resource .. "Cost"], pools[resource]
+		local key = resource .. "CostWarningList"
+		if type(output[key]) == "table" and #output[key] > 0 then
+			found[key] = plain(output[key])
+		elseif cost and pool and cost > pool then
+			local name = resource == "ES" and "Energy Shield" or resource
+			found[key] = { string.format("%s cost %g exceeds the payable pool of %g.", name, cost, pool) }
+		end
+	end
+	for _, key in ipairs({ "LifePercentCostPercentCostWarningList", "ManaPercentCostPercentCostWarningList" }) do
+		if type(output[key]) == "table" and #output[key] > 0 then found[key] = plain(output[key]) end
+	end
+	return found
+end
+
+local function gemRequirements(gem, output)
+	local missing = {}
+	for _, attr in ipairs({ "Str", "Dex", "Int" }) do
+		local amount = math.ceil((gem["req" .. attr] or 0) - (output[attr] or 0))
+		if amount > 0 then missing[attr] = amount end
+	end
+	return next(missing) and missing or nil
+end
+
+local function gemRequirementWarnings(build)
+	local output = build.calcsTab.mainOutput
+	local warnings = {}
+	for _, group in ipairs(build.skillsTab.socketGroupList) do
+		if group.enabled ~= false then
+			for _, gem in ipairs(group.gemList) do
+				if gem.enabled ~= false and gem.gemData then
+					local attrs = gemRequirements(gem, output)
+					local levels = gem.gemData.grantedEffect.levels or {}
+					local levelData = levels[gem.level]
+					local level = levelData and levelData.levelRequirement
+					local required = level and level > build.characterLevel and level or nil
+					if attrs or required then
+						warnings[#warnings + 1] = {
+							gem = gem.nameSpec, missingAttributes = attrs, requiresLevel = required,
+							warning = required and (gem.nameSpec .. " cannot be used until character level " .. required .. ".") or nil,
+						}
+					end
+				end
+			end
+		end
+	end
+	return #warnings > 0 and warnings or nil
+end
+
+local function statSets(effect)
+	local sets = {}
+	local selected = effect.statSet and effect.statSet.index or 1
+	for index, set in ipairs(effect.grantedEffect.statSets or {}) do
+		sets[index] = { index = index, label = stripColors(set.label or ("Set " .. index)) }
+	end
+	return sets, sets[selected]
+end
+
 local function describeMainSkill(build)
 	local env = build.calcsTab.mainEnv
 	local skill = env and env.player and env.player.mainSkill
@@ -461,6 +552,19 @@ local function describeMainSkill(build)
 		skillTypes = typeSetNames(skill.skillTypes),
 		supports = {},
 	}
+	local _, selected = statSets(effect)
+	info.statSet = selected
+	local types, skillData = skill.skillTypes or {}, skill.skillData or {}
+	if skill.triggeredBy or skillData.triggered or skillData.triggeredByUnique
+		or types[SkillType.Triggered] or types[SkillType.InbuiltTrigger] or effect.grantedEffect.triggered then
+		info.triggered = true
+		local rate = build.calcsTab.mainOutput.SkillTriggerRate
+		if type(rate) == "number" and rate > 0 then
+			info.triggerRate = rate
+		else
+			info.triggerWarning = "PoB has no trigger rate. DPS and spend per second do not model trigger frequency."
+		end
+	end
 	if skill.skillPartName then
 		info.part = stripColors(skill.skillPartName)
 	end
@@ -1028,8 +1132,19 @@ function commands.export_xml()
 	return { xml = build:SaveDB("code"), name = build.buildName }
 end
 
+local function enemyInfo(build)
+	local env = build.calcsTab.mainEnv
+	local input = env.configInput or build.configTab.input
+	return {
+		level = env.enemyLevel or build.configTab.enemyLevel,
+		boss = input.enemyIsBoss or "None",
+		resistancePenalty = input.resistancePenalty or -60,
+	}
+end
+
 function commands.summary()
 	local build = requireBuild()
+	alignBreakdown(build)
 	local output = build.calcsTab.mainOutput
 	local mainPoints, ascendancyPoints, secondary, _, first, second = countPoints(build.spec)
 	return {
@@ -1046,6 +1161,8 @@ function commands.summary()
 		treeVersion = build.spec.treeVersion,
 		latestTreeVersion = latestTreeVersion,
 		mainSkill = describeMainSkill(build),
+		enemy = enemyInfo(build),
+		gemRequirements = gemRequirementWarnings(build),
 		offence = pick(output, OFFENCE_KEYS),
 		damageSource = select(2, metricValue(output, "CombinedDPS")),
 		warnings = buildWarnings(build),
@@ -1069,14 +1186,16 @@ end
 
 function commands.breakdown(params)
 	local build = requireBuild()
+	alignBreakdown(build)
 	local stat = params.stat
+	local skill = describeMainSkill(build)
 	local env = build.calcsTab.calcsEnv or build.calcsTab.mainEnv
 	local breakdown = env and env.player and env.player.breakdown
 	if not breakdown then
 		error("PoB has not produced breakdowns for this build")
 	end
 	if stat and breakdown[stat] then
-		return { stat = stat, breakdown = plain(breakdown[stat]) }
+		return { skill = skill, stat = stat, breakdown = plain(breakdown[stat]) }
 	end
 	local keys = {}
 	for key in pairs(breakdown) do
@@ -1086,7 +1205,7 @@ function commands.breakdown(params)
 	if stat then
 		error("No breakdown for " .. tostring(stat) .. ". Valid stats for this build: " .. table.concat(keys, ", "))
 	end
-	return { available = keys }
+	return { skill = skill, available = keys }
 end
 
 function commands.mod_sources(params)
@@ -1137,6 +1256,7 @@ end
 
 function commands.skills()
 	local build = requireBuild()
+	alignBreakdown(build)
 	local groups = {}
 	for index, group in ipairs(build.skillsTab.socketGroupList) do
 		local gems = {}
@@ -1162,7 +1282,11 @@ function commands.skills()
 					parts[partIndex] = stripColors(part.name)
 				end
 			end
-			activeSkills[skillIndex] = { index = skillIndex, name = effect.name, parts = parts }
+			local sets, selected = statSets(skill.activeEffect)
+			activeSkills[skillIndex] = {
+				index = skillIndex, name = effect.name, parts = parts,
+				statSets = sets, statSet = selected,
+			}
 		end
 		groups[#groups + 1] = {
 			index = index,
@@ -1176,7 +1300,7 @@ function commands.skills()
 			activeSkills = activeSkills,
 		}
 	end
-	return { groups = groups }
+	return { groups = groups, gemRequirements = gemRequirementWarnings(build) }
 end
 
 local function selectMainSkill(build, group, activeIndex, part, statSet)
@@ -1193,6 +1317,25 @@ local function selectMainSkill(build, group, activeIndex, part, statSet)
 			choices[#choices + 1] = index .. " (" .. candidate.activeEffect.grantedEffect.name .. ")"
 		end
 		error("Unknown active skill. Valid skills: " .. (#choices > 0 and table.concat(choices, ", ") or "none"))
+	end
+	local availableSets = skill and statSets(skill.activeEffect) or {}
+	if type(part) == "string" and not tonumber(part) and not statSet then
+		statSet, part = part, nil
+	elseif tonumber(part) then
+		part = tonumber(part)
+		if not statSet and not (skill and (skill.activeEffect.grantedEffect.parts or {})[part]) and availableSets[part] then
+			statSet, part = part, nil
+		end
+	end
+	if type(statSet) == "string" then
+		local label = statSet
+		statSet = tonumber(label)
+		if not statSet then
+			for _, set in ipairs(availableSets) do
+				if set.label:lower() == label:lower() then statSet = set.index; break end
+			end
+		end
+		statSet = statSet or label
 	end
 	if statSet then
 		local statSets = skill and skill.activeEffect.grantedEffect.statSets or {}
@@ -1234,31 +1377,49 @@ end
 function commands.all_skills()
 	local build = requireBuild()
 	local originalGroup = build.mainSocketGroup
-	local originalActive = {}
-	for index, group in ipairs(build.skillsTab.socketGroupList) do
-		originalActive[index] = group.mainActiveSkill
-	end
-	local rows = {}
+	local rows, choices = {}, {}
 	for index, group in ipairs(build.skillsTab.socketGroupList) do
 		if group.enabled then
 			for skillIndex, skill in ipairs(group.displaySkillList or {}) do
-				local ok, err = pcall(selectMainSkill, build, index, skillIndex)
-				local row = { group = index, activeSkill = skillIndex, name = skill.activeEffect.grantedEffect.name }
-				if ok then
-					row.offence = pick(build.calcsTab.mainOutput, {
-						"TotalDPS", "CombinedDPS", "AverageHit", "Speed", "TotalDotDPS", "IgniteDPS",
-						"BleedDPS", "PoisonDPS", "CritChance", "HitChance",
-					})
-					row.damageSource = select(2, metricValue(build.calcsTab.mainOutput, "CombinedDPS"))
-				else
-					row.error = tostring(err)
-				end
-				rows[#rows + 1] = row
+				local effect = skill.activeEffect
+				local sets = statSets(effect)
+				choices[#choices + 1] = {
+					group = group, index = index, skillIndex = skillIndex, effect = effect, sets = sets,
+				}
 			end
 		end
 	end
-	for index, group in ipairs(build.skillsTab.socketGroupList) do
-		group.mainActiveSkill = originalActive[index]
+	for _, choice in ipairs(choices) do
+		local group, effect = choice.group, choice.effect
+		local originalActive = group.mainActiveSkill
+		local instance = effect.srcInstance
+		local originalSets = instance and instance.statSet
+		for index = 1, math.max(1, #choice.sets) do
+			if instance and choice.sets[index] then
+				instance.statSet = copyTable(originalSets or {})
+				instance.statSet[effect.grantedEffect.id] = index
+			end
+			local ok, err = pcall(selectMainSkill, build, choice.index, choice.skillIndex)
+			local row = {
+				group = choice.index, activeSkill = choice.skillIndex, name = effect.grantedEffect.name,
+				statSet = choice.sets[index],
+			}
+			if ok then
+				local selected = describeMainSkill(build)
+				row.triggerWarning = selected and selected.triggerWarning
+				row.triggered = selected and selected.triggered
+				row.offence = pick(build.calcsTab.mainOutput, {
+					"TotalDPS", "CombinedDPS", "AverageHit", "Speed", "TotalDotDPS", "IgniteDPS",
+					"BleedDPS", "PoisonDPS", "CritChance", "HitChance",
+				})
+				row.damageSource = select(2, metricValue(build.calcsTab.mainOutput, "CombinedDPS"))
+			else
+				row.error = tostring(err)
+			end
+			rows[#rows + 1] = row
+		end
+		if instance then instance.statSet = originalSets end
+		group.mainActiveSkill = originalActive
 	end
 	build.mainSocketGroup = originalGroup
 	recalc()
@@ -1313,11 +1474,13 @@ local function gemEffect(instance)
 	return instance.grantedEffect or (instance.gemData and instance.gemData.grantedEffect)
 end
 
-local function gemInstance(spec, gem, id)
+local stageGemLevel
+
+local function gemInstance(spec, gem, id, characterLevel)
 	return {
 		nameSpec = gem.name,
 		gemId = id,
-		level = spec.level or gem.naturalMaxLevel or (gem.grantedEffect.support and 1 or 20),
+		level = spec.level or stageGemLevel(gem, characterLevel, {}, {}),
 		quality = spec.quality or 0,
 		enabled = spec.enabled ~= false,
 		count = 1,
@@ -1381,7 +1544,7 @@ local function changeGems(build, params)
 		if type(spec) == "string" then spec = { name = spec } end
 		local gem, id = findGem(spec.name, false, hasActive)
 		validateGemValues(spec, gem.grantedEffect)
-		newList[#newList + 1] = gemInstance(spec, gem, id)
+		newList[#newList + 1] = gemInstance(spec, gem, id, build.characterLevel)
 		local support = gem.grantedEffect.support or false
 		added[#added + 1] = { name = gem.name, id = id, support = support }
 		hasActive = hasActive or not support
@@ -1415,12 +1578,15 @@ function commands.gem_whatif(params)
 	local after = build.calcsTab.mainOutput
 	local mainSkill = describeMainSkill(build)
 	local warnings = newWarnings(warningsBefore, buildWarnings(build))
+	local requirements = gemRequirementWarnings(build)
 	undo()
 	recalc()
 	if not ok then
 		error(err)
 	end
 	return {
+		gemRequirements = requirements,
+		costWarnings = costWarnings(after),
 		summary = metricDeltas(before, after, params.metrics or { "CombinedDPS", "TotalDPS", "AverageHit", "Speed", "ManaCost", "TotalEHP" }),
 		warnings = appendWarnings(appendWarnings(whatifWarnings(before, after), warnings), notes),
 		mainSkillAfter = mainSkill,
@@ -1477,7 +1643,7 @@ function commands.add_socket_group(params)
 			end
 			spec.enabled = state ~= "DISABLED"
 			validateGemValues(spec, gem.grantedEffect)
-			local instance = gemInstance(spec, gem, id)
+			local instance = gemInstance(spec, gem, id, build.characterLevel)
 			instance.count = tonumber(count) or 1
 			instance.corrupted, instance.corruptLevel = corruption == "C", tonumber(corruptLevel) or 0
 			if list then
@@ -1518,9 +1684,10 @@ function commands.remove_socket_group(params)
 		error("No socket group " .. tostring(params.group))
 	end
 	table.remove(list, params.group)
-	if build.mainSocketGroup > #list then
-		build.mainSocketGroup = math.max(1, #list)
+	if params.group < build.mainSocketGroup then
+		build.mainSocketGroup = build.mainSocketGroup - 1
 	end
+	build.mainSocketGroup = math.max(1, math.min(build.mainSocketGroup, #list))
 	build.skillsTab:SetDisplayGroup(nil)
 	build.skillsTab:AddUndoState()
 	recalc()
@@ -2263,7 +2430,7 @@ function commands.tree_suggest(params)
 	local metrics = params.metrics or { "CombinedDPS", "TotalEHP", "Life" }
 	local primary = metrics[1]
 	local maxCost = tonumber(params.maxCost) or 3
-	local useFullDPS = primary == "FullDPS"
+	local useFullDPS = not not isValueInArray(metrics, "FullDPS")
 	local calcFunc, base = miscCalculator(build, useFullDPS)
 	if params.source == "anoint" then return suggestAnoints(build, params, calcFunc, base, metrics, useFullDPS) end
 	local typeFilter = passiveTypes(spec, params.types or {})
@@ -2424,17 +2591,6 @@ local SUSTAIN_KEYS = {
 	"EnergyShieldLeechGainRate", "EnergyShieldRecoupRecoveryAvg", "EnergyShieldRecharge",
 	"EnergyShieldProtectsMana", "CombinedDPS", "TotalEHP",
 }
-local COST_WARNINGS = { "LifeCostWarningList", "ManaCostWarningList", "ESCostWarningList", "LifePercentCostPercentCostWarningList", "ManaPercentCostPercentCostWarningList" }
-
-local function costWarnings(output)
-	local found = {}
-	for _, key in ipairs(COST_WARNINGS) do
-		if type(output[key]) == "table" and #output[key] > 0 then
-			found[key] = plain(output[key])
-		end
-	end
-	return found
-end
 
 -- Raw numbers for the sustain analysis: the build as configured, plus the same numbers with
 -- Arcane Surge flipped and with each enabled buff or condition turned off, so the caller can see
@@ -2461,6 +2617,7 @@ function commands.sustain_raw(params)
 		return values
 	end
 	local result = { base = snapshot(), skill = describeMainSkill(build), scenarios = {} }
+	if result.skill and result.skill.triggerWarning then return result end
 	local surge = configTab.input.buffArcaneSurge and true or false
 	result.arcaneSurgeConfigured = surge
 	result.scenarios[#result.scenarios + 1] = {
@@ -2685,19 +2842,29 @@ function commands.tree_optimize(params)
 			-- Cheapest branches to give up, by primary-metric loss per point.
 			local units, seenKeys = {}, {}
 			if respecPoints < maxRespec then
-				for _, node in pairs(spec.allocNodes) do
+				local allocatedIds = {}
+				for id in pairs(spec.allocNodes) do allocatedIds[#allocatedIds + 1] = id end
+				table.sort(allocatedIds)
+				for _, id in ipairs(allocatedIds) do
 					if os.clock() >= shortlistDeadline then incomplete = true; break end
+					local node = spec.allocNodes[id]
 					local unit = removalUnit(build, node, math.min(maxFreed, maxRespec - respecPoints))
 					if unit and not seenKeys[unit.key] then
 						seenKeys[unit.key] = true
 						local output = eval({ removeNodes = unit.set }, fast)
 						if output then
-							unit.loss = (basePrimary - (metricNumber(output, primary))) / unit.freed
+							unit.loss = (basePrimary - metricNumber(output, primary)) / unit.freed
+							unit.acceptable = acceptable(output)
 							units[#units + 1] = unit
 						end
 					end
 				end
-				table.sort(units, function(a, b) return a.loss < b.loss end)
+				table.sort(units, function(a, b)
+					if a.loss ~= b.loss then return a.loss < b.loss end
+					if a.acceptable ~= b.acceptable then return a.acceptable end
+					if a.freed ~= b.freed then return a.freed > b.freed end
+					return a.key < b.key
+				end)
 				for index = #units, removalPool + 1, -1 do units[index] = nil end
 				local pairsLimit = math.min(#units, 6)
 				for i = 1, pairsLimit do
@@ -2906,7 +3073,7 @@ function commands.tree_whatif(params)
 	local build = requireBuild()
 	local spec = build.spec
 	local metrics = params.metrics or { "CombinedDPS", "TotalEHP", "Life" }
-	local useFullDPS = metrics[1] == "FullDPS"
+	local useFullDPS = not not isValueInArray(metrics, "FullDPS")
 	local index = attributeIndex(spec, params.attribute)
 	local calcFunc, base = miscCalculator(build, useFullDPS)
 	local before = pointsUsed(spec)
@@ -2983,6 +3150,7 @@ function commands.tree_whatif(params)
 		notCalculated = #uncalculated > 0 and uncalculated or nil,
 		grantedSkills = #granted > 0 and granted or nil,
 		configuration = #config > 0 and config or nil,
+		costWarnings = costWarnings(output),
 		summary = metricDeltas(base, output, metrics),
 		changed = params.detail == "full" and changedScalars(base, output) or nil,
 	}
@@ -3032,8 +3200,6 @@ local function parseItem(text)
 	if not item.base then
 		error("PoB could not recognise the item base. Paste the item as copied from the game (Ctrl+C), or start with 'Rarity:', name and base type lines.")
 	end
-	item:NormaliseQuality()
-	item:BuildModList()
 	if item.jewelData and not item.jewelRadiusIndex then
 		item.jewelRadiusIndex = item.jewelData.timeLostJewelRadiusOverride or item.jewelData.radiusIndex
 			or item.base.jewelRadiusIndex or item.base.radiusIndex
@@ -3079,6 +3245,8 @@ local function itemInfo(item, slotName)
 		title = item.title,
 		base = item.baseName,
 		rarity = item.rarity,
+		quality = item.base.quality and item.quality or nil,
+		levelRequirement = item.requirements and item.requirements.level or (item.base.req and item.base.req.level) or 0,
 		unsupportedLines = unparsedLines(item),
 		raw = stripColors(item:BuildRaw()),
 	}
@@ -3105,6 +3273,7 @@ end
 
 local function primarySlot(item)
 	if item.type == "Focus" then return "Weapon 2" end
+	if item.type == "Charm" then return "Charm 1" end
 	if item.type == "Flask" and item.baseName:find("Mana Flask", 1, true) then return "Flask 2" end
 	return item:GetPrimarySlot()
 end
@@ -3447,13 +3616,202 @@ function commands.jewel_sockets(params)
 		note = #results == 0 and "No compatible tree socket is reachable." or nil }
 end
 
+local function slotItem(itemsTab, slotName)
+	local slot = itemsTab.slots[slotName]
+	return slot and itemsTab.items[slot.selItemId]
+end
+
+local function prepareItem(build, item, slotName, carryOver, characterLevel)
+	local itemsTab = build.itemsTab
+	validateSlot(itemsTab, item, slotName)
+	local carried = { requested = not not carryOver }
+	if carryOver and slotItem(itemsTab, slotName) then
+		if not itemsTab.CopyAnointsAndAugments then
+			carried.warning = "This PoB version does not support carrying over runes or anoints."
+		else
+			local previousRunes = copyTable(item.runes or {})
+			local hadEnchant = #(item.enchantModLines or {}) > 0
+			local modifiable = not (item.corrupted or item.mirrored or item.sanctified)
+			itemsTab:CopyAnointsAndAugments(item, modifiable, false, slotName)
+			local runeRequirements = {}
+			if characterLevel and itemsTab.GetValidRunesForItem then
+				for _, rune in ipairs(itemsTab:GetValidRunesForItem(item)) do runeRequirements[rune.name] = rune.req end
+			end
+			local runes, anoints, skipped = {}, {}, {}
+			for index, rune in ipairs(item.runes or {}) do
+				if rune ~= "None" and rune ~= previousRunes[index] then
+					if characterLevel and (not runeRequirements[rune] or runeRequirements[rune] > characterLevel) then
+						item.runes[index] = "None"
+						skipped[#skipped + 1] = rune
+					else
+						runes[#runes + 1] = rune
+					end
+				end
+			end
+			if #skipped > 0 then
+				if item.requirements then item.requirements.runeLevel = 0 end
+				item:UpdateRunes()
+				item:BuildAndParseRaw()
+				carried.skippedRunes = skipped
+			end
+			if not hadEnchant then
+				local limit = item.canHaveFourEnchants and 4 or item.canHaveThreeEnchants and 3
+					or item.canHaveTwoEnchants and 2 or 1
+				local legal = {}
+				for _, line in ipairs(item.enchantModLines or {}) do
+					local text = stripColors(line.line)
+					if #legal < limit and text:match("^Allocates ") then
+						legal[#legal + 1] = line
+						anoints[#anoints + 1] = text
+					end
+				end
+				if #legal < #(item.enchantModLines or {}) then
+					item.enchantModLines = legal
+					if item.BuildAndParseRaw then item:BuildAndParseRaw() else item:BuildModList() end
+				end
+			end
+			if #runes > 0 then carried.runes = runes end
+			if #anoints > 0 then carried.anoints = anoints end
+		end
+	end
+
+	local displaced
+	local suffix = slotName:match("^Weapon 1(.*)$")
+	if suffix then
+		local otherSlot = "Weapon 2" .. suffix
+		local otherItem = slotItem(itemsTab, otherSlot)
+		if otherItem then
+			-- Let PoB check the pairing with the replacement as the main hand.
+			local candidateId = -1
+			local itemSet = setmetatable({ [slotName] = { selItemId = candidateId } }, { __index = itemsTab.activeItemSet })
+			local previous = itemsTab.items[candidateId]
+			itemsTab.items[candidateId] = item
+			local ok, valid = pcall(itemsTab.IsItemValidForSlot, itemsTab, otherItem, otherSlot, itemSet)
+			itemsTab.items[candidateId] = previous
+			if not ok then error(valid) end
+			if not valid then displaced = { slot = otherSlot, name = otherItem.title or otherItem.name } end
+		end
+	end
+	return carried, displaced
+end
+
+local function itemSwapSkills(build, item, slotName, displaced)
+	local player = build.calcsTab.mainEnv.player
+	local main = player.mainSkill
+	local matches, affected, skillsLost = {}, {}, {}
+	for _, grant in ipairs(item.grantedSkills or {}) do
+		matches[grant.skillId] = grant
+	end
+	local lostMain, retainedMain
+	for _, group in ipairs(build.skillsTab.socketGroupList) do
+		if group.sourceItem and (group.slot == slotName or (displaced and group.slot == displaced.slot)) then
+			local first = group.gemList[1]
+			local grant = first and group.slot == slotName and matches[first.skillId]
+			affected[group] = grant or false
+			if not grant and first then
+				skillsLost[#skillsLost + 1] = first.nameSpec
+			end
+			if main and main.socketGroup == group then
+				if grant then
+					retainedMain = { skillId = grant.skillId, effectId = main.activeEffect.grantedEffect.id }
+				else
+					lostMain = main.activeEffect.grantedEffect.name
+				end
+			end
+		end
+	end
+	table.sort(skillsLost)
+	return affected, matches, #skillsLost > 0 and skillsLost or nil, lostMain, retainedMain
+end
+
+local function previewGroups(build, item, slotName, affected, grants)
+	local skillsTab = build.skillsTab
+	local oldGroups = skillsTab.socketGroupList
+	local groups = {}
+	local function copyGroup(group)
+		local copy = copyTable(group or {}, true)
+		copy.gemList = {}
+		for i, gem in ipairs(group and group.gemList or {}) do
+			copy.gemList[i] = copyTable(gem, true)
+		end
+		return copy
+	end
+	local function grantedGroup(group, grant)
+		local copy = copyGroup(group)
+		copy.source, copy.sourceItem, copy.slot = grant.source or "Item", item, slotName
+		local weaponSet = build.itemsTab.slots[slotName].weaponSet
+		if not group and weaponSet then
+			copy.set1, copy.set2 = weaponSet == 1, weaponSet == 2
+		end
+		if not group then copy.enabled = true end
+		copy.noSupports = grant.noSupports
+		local first = copy.gemList[1] or {}
+		copy.gemList[1] = first
+		first.skillId, first.gemId = grant.skillId, nil
+		first.level, first.sourceLevel, first.quality = grant.level, grant.level, 0
+		first.enabled, first.count, first.fromItem = true, 1, true
+		first.enableGlobal1, first.enableGlobal2 = true, true
+		first.noReservation, first.noSupports = grant.noReservation, grant.noSupports
+		first.triggered, first.triggerChance = grant.triggered, grant.triggerChance
+		skillsTab:ProcessSocketGroup(copy)
+		return copy
+	end
+	for index, group in ipairs(oldGroups) do
+		local change = affected[group]
+		if change then
+			groups[index] = grantedGroup(group, change)
+			grants[change.skillId] = nil
+		elseif change == false then
+			groups[index] = { enabled = false, gemList = {}, set1 = group.set1, set2 = group.set2 }
+		else
+			-- Calculations can change a granted gem's effective level. Keep those changes temporary.
+			groups[index] = copyGroup(group)
+		end
+	end
+	for _, grant in ipairs(item.grantedSkills or {}) do
+		if grants[grant.skillId] then
+			groups[#groups + 1] = grantedGroup(nil, grant)
+			grants[grant.skillId] = nil
+		end
+	end
+	return groups
+end
+
+local function itemSwapOutput(build, item, slotName, displaced, calcFunc, useFullDPS, affected, grants, skipWarnings)
+	local itemsTab, skillsTab = build.itemsTab, build.skillsTab
+	local oldGroups, oldMain = skillsTab.socketGroupList, build.mainSocketGroup
+	local groups = (next(affected) or next(grants)) and previewGroups(build, item, slotName, affected, copyTable(grants))
+	local offHand = displaced and itemsTab.slots[displaced.slot]
+	local offHandId = offHand and offHand.selItemId
+	if offHand then offHand.selItemId = 0 end
+	local override = { repSlotName = slotName, repItem = item }
+	local slot, oldId, previous
+	if slotName:match("^Weapon 1") then
+		-- PoB's generic override treats even sceptres as two-handed.
+		slot = itemsTab.slots[slotName]
+		oldId, previous = slot.selItemId, itemsTab.items[-1]
+		itemsTab.items[-1], slot.selItemId = item, -1
+		override = {}
+	end
+	if groups then skillsTab.socketGroupList = groups end
+	local ok, output, warnings = pcall(function()
+		if skipWarnings then return calcFunc(override, useFullDPS) end
+		return warningPreview(build, override, calcFunc, useFullDPS)
+	end)
+	skillsTab.socketGroupList, build.mainSocketGroup = oldGroups, oldMain
+	if slot then itemsTab.items[-1], slot.selItemId = previous, oldId end
+	if offHand then offHand.selItemId = offHandId end
+	if not ok then error(output) end
+	return output, warnings
+end
+
 function commands.item_whatif(params)
 	local build = requireBuild()
 	local item = parseItem(params.text)
 	local slotName = (params.slot or item.type ~= "Jewel")
 		and resolveSlot(build.itemsTab, params.slot or primarySlot(item))
 	local metrics = params.metrics or { "CombinedDPS", "TotalEHP", "Life", "EnergyShield" }
-	local useFullDPS = metrics[1] == "FullDPS"
+	local useFullDPS = not not isValueInArray(metrics, "FullDPS")
 	local calcFunc, base = miscCalculator(build, useFullDPS)
 	local slot = build.itemsTab.slots[slotName]
 	local warningsBefore = buildWarnings(build)
@@ -3483,24 +3841,40 @@ function commands.item_whatif(params)
 		end
 		return best
 	end
-	validateSlot(build.itemsTab, item, slotName)
-	local function evaluate(slot)
-		local output, warnings = warningPreview(build, { repSlotName = slot, repItem = item }, calcFunc, useFullDPS)
-		local equipped = build.itemsTab.items[build.itemsTab.slots[slot].selItemId]
-		return {
-			summary = metricDeltas(base, output, metrics),
-			warnings = appendWarnings(whatifWarnings(base, output, unparsedLines(item)), newWarnings(warningsBefore, warnings)),
-			slot = slot,
-			replacedItem = equipped and itemInfo(equipped, slot) or dkjson.null,
-			item = itemInfo(item, slot),
-			changed = params.detail == "full" and changedScalars(base, output) or nil,
+	local function evaluate(slotName, candidate)
+		local carried, displaced = prepareItem(build, candidate, slotName, params.carryOver)
+		local equipped = slotItem(build.itemsTab, slotName)
+		local affected, grants, skillsLost, lost = itemSwapSkills(build, candidate, slotName, displaced)
+		local result = {
+			slot = slotName, item = itemInfo(candidate, slotName), carryOver = carried,
+			displaced = displaced, skillsLost = skillsLost, replacedItem = equipped and itemInfo(equipped, slotName) or dkjson.null,
 		}
+		if lost then
+			result.mainSkillLost = lost
+			result.warning = lost .. " is granted by the item being removed. Select another main skill to compare damage."
+			return result
+		end
+		local output, warnings = itemSwapOutput(build, candidate, slotName, displaced, calcFunc, useFullDPS, affected, grants)
+		local mainSkill = describeMainSkill(build)
+		result.triggerWarning = mainSkill and mainSkill.triggerWarning
+		result.summary = metricDeltas(base, output, metrics)
+		result.warnings = appendWarnings(whatifWarnings(base, output, unparsedLines(candidate)), newWarnings(warningsBefore, warnings))
+		result.changed = params.detail == "full" and changedScalars(base, output) or nil
+		result.costWarnings = costWarnings(output)
+		if candidate.base.quality and candidate.quality and candidate.quality < 20 and candidate.type ~= "Charm"
+			and not (candidate.corrupted or candidate.mirrored or candidate.sanctified) then
+			candidate.quality = 20
+			candidate:BuildModList()
+			local qualityOutput = itemSwapOutput(build, candidate, slotName, displaced, calcFunc, useFullDPS, affected, grants, true)
+			result.at20Quality = metricDeltas(base, qualityOutput, metrics)
+		end
+		return result
 	end
-	local first = evaluate(slotName)
+	local first = evaluate(slotName, item)
 	if params.slot == nil and slotName == "Ring 1" and build.itemsTab.slots["Ring 2"]
 		and build.itemsTab:IsItemValidForSlot(item, "Ring 2") then
-		local second = evaluate("Ring 2")
-		if second.summary[metrics[1]].delta > first.summary[metrics[1]].delta then
+		local second = evaluate("Ring 2", parseItem(params.text))
+		if second.summary and (not first.summary or second.summary[metrics[1]].delta > first.summary[metrics[1]].delta) then
 			first, second = second, first
 		end
 		first.alternate = second
@@ -3513,16 +3887,35 @@ function commands.equip_item(params)
 	local itemsTab = build.itemsTab
 	local item = parseItem(params.text)
 	local slotName = resolveSlot(itemsTab, params.slot or primarySlot(item))
-	validateSlot(itemsTab, item, slotName)
-	local slot = itemsTab.slots[slotName]
-	itemsTab:CreateDisplayItemFromRaw(params.text, true)
-	item = itemsTab.displayItem
-	itemsTab:AddDisplayItem(true)
-	slot:SetSelItemId(item.id)
+	local carried, displaced = prepareItem(build, item, slotName, params.carryOver)
+	local previous = describeMainSkill(build)
+	local _, _, skillsLost, _, retained = itemSwapSkills(build, item, slotName, displaced)
+	itemsTab:AddItem(item, true)
+	if displaced then itemsTab.slots[displaced.slot]:SetSelItemId(0) end
+	itemsTab.slots[slotName]:SetSelItemId(item.id)
 	itemsTab:PopulateSlots()
 	itemsTab:AddUndoState()
 	recalc()
-	return { equipped = itemInfo(item, slotName), summary = commands.summary() }
+	if retained then
+		for index, group in ipairs(build.skillsTab.socketGroupList) do
+			local first = group.gemList[1]
+			if group.sourceItem == item and group.slot == slotName and first and first.skillId == retained.skillId then
+				for activeIndex, skill in ipairs(group.displaySkillList or {}) do
+					if skill.activeEffect.grantedEffect.id == retained.effectId then
+						selectMainSkill(build, index, activeIndex)
+						break
+					end
+				end
+				break
+			end
+		end
+	end
+	local summary = commands.summary()
+	local changed = previous and (not summary.mainSkill or previous.id ~= summary.mainSkill.id)
+	return {
+		equipped = itemInfo(item, slotName), summary = summary, carryOver = carried, displaced = displaced, skillsLost = skillsLost,
+		mainSkillChanged = changed and { before = previous.name, after = summary.mainSkill and summary.mainSkill.name } or nil,
+	}
 end
 
 function commands.unique_search(params)
@@ -3838,47 +4231,63 @@ function commands.items_whatif_batch(params)
 	local build = requireBuild()
 	local slotName = resolveSlot(build.itemsTab, params.slot)
 	local metrics = params.metrics or { "CombinedDPS", "TotalEHP", "Life", "EnergyShield" }
-	local useFullDPS = metrics[1] == "FullDPS"
+	local useFullDPS = not not isValueInArray(metrics, "FullDPS")
+	local carryOver = params.carryOver ~= false
 	local calcFunc, base = miscCalculator(build, useFullDPS)
+	local mainSkill = describeMainSkill(build)
+	local triggerWarning = mainSkill and mainSkill.triggerWarning
 	local reference = base
 	local referenceWarnings = buildWarnings(build)
-	local referenceInfo
+	local referenceInfo, referenceLost
 	if params.reference then
-		local ok, item = pcall(parseItem, params.reference)
-		if not ok then
-			error("Reference item: " .. tostring(item))
-		end
-		reference, referenceWarnings = warningPreview(build, { repSlotName = slotName, repItem = item }, calcFunc, useFullDPS)
+		local item = parseItem(params.reference)
+		local _, displaced = prepareItem(build, item, slotName, carryOver, params.characterLevel)
 		referenceInfo = itemInfo(item, slotName)
+		local affected, grants, _, lost = itemSwapSkills(build, item, slotName, displaced)
+		referenceLost = lost
+		if not referenceLost then
+			reference, referenceWarnings = itemSwapOutput(build, item, slotName, displaced, calcFunc, useFullDPS, affected, grants)
+		end
 	end
 	local results = {}
 	for index, text in ipairs(params.items or {}) do
-		local ok, item = pcall(parseItem, text)
-		if not ok then
-			results[index] = { index = index, error = tostring(item) }
-		else
-			local valid = build.itemsTab:IsItemValidForSlot(item, slotName)
-			local output, warnings = warningPreview(build, { repSlotName = slotName, repItem = item }, calcFunc, useFullDPS)
-			results[index] = {
-				index = index,
-				name = item.title or item.name,
-				validForSlot = valid and true or false,
-				unsupportedLines = unparsedLines(item),
-				summary = metricDeltas(reference, output, metrics),
-				sideEffects = sideEffects(reference, output),
-				resourceMargins = resourceMargins(output),
-				costWarnings = costWarnings(output),
-				warnings = newWarnings(referenceWarnings, warnings),
+		local ok, result = pcall(function()
+			local item = parseItem(text)
+			local carried, displaced = prepareItem(build, item, slotName, carryOver, params.characterLevel)
+			local row = {
+				index = index, name = item.title or item.name, validForSlot = true,
+				unsupportedLines = unparsedLines(item), carryOver = carried, displaced = displaced,
+				raw = params.returnText and stripColors(item:BuildRaw()) or nil,
 			}
-		end
+			row.levelRequirement = (item.requirements and item.requirements.level) or 0
+			if params.characterLevel and row.levelRequirement > params.characterLevel then
+				error(item.baseName .. " requires level " .. row.levelRequirement)
+			end
+			local affected, grants, skillsLost, lost = itemSwapSkills(build, item, slotName, displaced)
+			row.skillsLost = skillsLost
+			if referenceLost or lost then
+				row.mainSkillLost = referenceLost or lost
+				return row
+			end
+			local output, warnings = itemSwapOutput(build, item, slotName, displaced, calcFunc, useFullDPS, affected, grants)
+			row.summary = metricDeltas(reference, output, metrics)
+			row.sideEffects = sideEffects(reference, output)
+			row.resourceMargins = not triggerWarning and resourceMargins(output) or nil
+			row.costWarnings = costWarnings(output)
+			row.warnings = newWarnings(referenceWarnings, warnings)
+			return row
+		end)
+		results[index] = ok and result or { index = index, validForSlot = false, error = tostring(result):match("^[^\n]+") }
 	end
-	local equipped = build.itemsTab.slots[slotName].selItemId
-	equipped = equipped and equipped ~= 0 and build.itemsTab.items[equipped]
+	local equipped = slotItem(build.itemsTab, slotName)
 	return {
 		slot = slotName,
 		equipped = equipped and itemInfo(equipped, slotName) or nil,
+		enemy = enemyInfo(build),
+		characterLevel = build.characterLevel,
 		reference = referenceInfo,
-		baseResourceMargins = resourceMargins(reference),
+		triggerWarning = triggerWarning,
+		baseResourceMargins = not triggerWarning and resourceMargins(reference) or nil,
 		results = results,
 	}
 end
@@ -3895,7 +4304,7 @@ end
 
 local PLAN_DAMAGE_TYPES = { "Physical", "Fire", "Cold", "Lightning", "Chaos" }
 
-local function stageGemLevel(gem, characterLevel, supportDropLevels, lineageDropLevels)
+function stageGemLevel(gem, characterLevel, supportDropLevels, lineageDropLevels)
 	local effect = gem.grantedEffect
 	local tier = gem.Tier or gem.tier
 	local first = effect.support and 1 or (tier or 1)
@@ -3994,18 +4403,33 @@ local function stageAttributeNeeds(build, output, mainGem)
 		if group.enabled ~= false then
 			for _, gem in ipairs(group.gemList) do
 				if gem.enabled ~= false and gem.gemData then
-					for _, attr in ipairs({ "Str", "Dex", "Int" }) do
-						local missing = math.ceil((gem["req" .. attr] or 0) - (output[attr] or 0))
-						if missing > 0 then
-							needs[attr] = math.max(needs[attr] or 0, missing)
-							if gem == mainGem then mainNeeds[attr] = missing end
-						end
+					for attr, missing in pairs(gemRequirements(gem, output) or {}) do
+						needs[attr] = math.max(needs[attr] or 0, missing)
+						if gem == mainGem then mainNeeds[attr] = missing end
 					end
 				end
 			end
 		end
 	end
 	return needs, mainNeeds
+end
+
+local function resetEnemyConfig(input)
+	for var in pairs(input) do
+		if var:match("^enemy") or var == "presetBossSkills" or var == "conditionEnemyRareOrUnique" then
+			input[var] = nil
+		end
+	end
+end
+
+function commands.item_stage_enemy(params)
+	local build = requireBuild()
+	local config = build.configTab
+	resetEnemyConfig(config.input)
+	for var, value in pairs(params.config) do config.input[var] = value end
+	config:BuildModList()
+	recalc()
+	return enemyInfo(build)
 end
 
 function commands.plan_stage(params)
@@ -4037,11 +4461,7 @@ function commands.plan_stage(params)
 	end
 
 	local input = build.configTab.input
-	for var in pairs(input) do
-		if var:match("^enemy") or var == "presetBossSkills" or var == "conditionEnemyRareOrUnique" then
-			input[var] = nil
-		end
-	end
+	resetEnemyConfig(input)
 	for _, quest in ipairs(build.data.questRewards or {}) do
 		if quest.useConfig ~= false and quest.AreaLevel and quest.AreaLevel > build.characterLevel then
 			local key = "quest" .. quest.Description .. quest.Area .. quest.Info

@@ -69,8 +69,10 @@ when no family query is supplied. Use `detail="full"` or `--detail full` for the
 
 - Load PoB code, PoB XML, Build Planner JSON or a list of passive IDs. Paste the input,
   pass a file path or use a supported build link.
-- Report offence and defence as PoB calculates them, every PoB output value, PoB's breakdowns,
-  and the individual modifiers behind a number.
+- Report offence and defence as PoB calculates them, with the enemy level, boss type and elemental
+  resistance penalty. `breakdown` explains the selected main skill. `main-skill --part` selects a
+  stat set by label or 1-based index. `all-skills` reports each selectable stat set separately.
+  Full DPS includes the skills marked for it in PoB, wherever that metric appears in a comparison.
 - Rank reachable passive nodes by gain per point in any output (DPS, EHP, life, maximum hit
   taken), counting the whole path; evaluate adding or removing nodes without changing the build.
 - Explain any passive node: stats, neighbours, path from the current tree, what removing it also
@@ -89,9 +91,17 @@ when no family query is supplied. Use `detail="full"` or `--detail full` for the
 - Judge sustain (`sustain`): mana, life and energy shield spend per second against regeneration,
   leech and recoup, how long nonstop casting lasts, and the casting uptime recovery supports.
   It times Arcane Surge support uptime and Sigil of Power stages from the mana spend rate, and
-  flips each configured buff to show which assumptions sustain depends on.
-- Swap items and gems hypothetically and report every number that changes, including item lines
-  PoB does not understand. Use `jewel_sockets` to see what each tree socket holds and which
+  flips each configured buff to show which assumptions sustain depends on. For triggered skills
+  it reports when PoB has no trigger rate and leaves the spend-per-second verdict open.
+- Swap items and gems hypothetically. Item swaps validate the slot, identify a displaced off-hand,
+  and say when removing the item loses the main skill. Pasted items keep their quality, with a
+  separate 20% quality estimate when applicable. Use `--carry-over` or MCP `carry_over` to transfer
+  compatible runes and anoints. Swaps report which granted skills the replacement removes and
+  keep the main skill when the replacement grants it. Cost warnings compare a cast with the
+  payable unreserved pool.
+  Gems added without a level use the highest natural level allowed by character level. The
+  result lists unmet character-level and attribute requirements.
+  Use `jewel_sockets` to see what each tree socket holds and which
   passives its radii cover. The compact counts follow the response's radius order. Pass a socket ID
   for notable names, or copied jewel text to evaluate compatible reachable sockets and show the top
   eight. Each valuation gives the jewel's gain and the gain with the socket's path. `item_whatif` picks among allocated sockets when you omit the slot. Use
@@ -111,11 +121,13 @@ when no family query is supplied. Use `detail="full"` or `--detail full` for the
   equals area level, mapped to a campaign zone or a waystone tier using PoB's world area data.
 - Gear theorycrafting for the loaded build. `library rank-uniques` values every unique that fits
   a slot against the equipped item. `library rank-affixes` values each modifier family on a blank
-  base, a stat-weight table for the slot. `library ideal` builds the best rare that can roll (three
-  prefixes, three suffixes, optional required modifiers) and compares it with the equipped item.
-  `library progression` repeats that at character levels from campaign to endgame, with the
-  best uniques wearable at each level. Rankings use weights over output keys, for example
-  `CombinedDPS=1,TotalEHP=0.5`.
+  base. `library ideal` builds a rare with up to three prefixes, three suffixes and one modifier per
+  group, then checks whether swapping one affix improves the score. Rankings show the enemy
+  profile and which compatible runes and anoints were carried from the equipped item. At a
+  specified character level, only runes usable by that level carry over. Use `--no-carry-over` or MCP `carry_over=false` to compare without them.
+  `library progression` uses released bases of the same defence type and the plan-check enemy
+  preset at each stage, with the loaded tree and gems. Rankings use weights such as
+  `CombinedDPS=1,TotalEHP=0.5`. Modifier lookups include jewels, flasks and charms.
 - Data versions for patches (`data`, `refs`, `diff`). `poe2 data update` installs the latest PoB
   (or a branch, tag or commit) and game data as a new version next to the old one, so a bad PoB
   release can be rolled back with `poe2 data use previous`. Reference builds (`poe2 refs add`)

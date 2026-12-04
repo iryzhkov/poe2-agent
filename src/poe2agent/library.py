@@ -47,7 +47,7 @@ ASSUMPTIONS = [
     f"Waystone tier N is area level {WAYSTONE_TIER_OFFSET} + N.",
     f"An item's level requirement is the higher of its base's requirement and {MOD_LEVEL_REQUIREMENT_FACTOR:g} "
     "times its highest modifier level (rule from the first game, not confirmed for PoE2).",
-    "Values are PoB what-if results on the loaded build; levelling stages use the final tree and gems.",
+    "Stage values use the loaded character, tree and gems with the plan-check enemy preset for the stage.",
     "Modifier roll weights are not in PoE2's game files, so 'can roll' never means 'likely to roll'.",
     "Lines listed as unsupported are not calculated by PoB and add nothing to the values.",
 ]
@@ -151,7 +151,7 @@ def _score(summary: dict[str, Any], weights: dict[str, float]) -> float:
 
 
 def _slot_family(slot: str) -> str:
-    return re.sub(r" \d+$", "", slot)
+    return re.sub(r" \d+(?: Swap)?$", "", slot)
 
 
 class ItemLibrary:
@@ -258,7 +258,7 @@ class ItemLibrary:
     ) -> dict[str, Any]:
         """Modifier families on a base with every tier's item level, first drop area and wear level."""
         result = self.gamedata.mods_for_base(base, item_level, kinds, query, include_essence_only)
-        base_level = (result["base"].get("requirements") or {}).get("level", 0)
+        base_level = self._base_level(base, result["base"])
         for family in result["families"]:
             for tier in family["tiers"]:
                 tier["itemLevel"] = tier["level"]
@@ -312,6 +312,30 @@ class ItemLibrary:
     def _resolve_slot(self, slot: str) -> str:
         return self.session.call("item_slot", slot=slot)["slot"]
 
+    @cached_property
+    def _enemy_presets(self) -> tuple[dict[str, dict[str, Any]], list[tuple[int, str]]]:
+        from .plan_check import _presets
+
+        return _presets(self.session)
+
+    def _enemy_context(self, enemy: dict[str, Any], level: int) -> dict[str, Any]:
+        from .plan_check import preset_for_level
+
+        if enemy.get("boss") == "Pinnacle" and level <= WAYSTONE_TIER_OFFSET:
+            _, boundaries = self._enemy_presets
+            preset = preset_for_level(level, boundaries)
+            if preset != "maps-t1":
+                return {**enemy, "warning": f"Pinnacle boss at character level {level}. Use {preset} for a campaign comparison."}
+        return enemy
+
+    def build_summary(self) -> dict[str, Any]:
+        summary = self.session.call("summary")
+        summary["enemy"] = self._enemy_context(summary["enemy"], summary["character"]["level"])
+        return summary
+
+    def _ranking_enemy(self, batch: dict[str, Any]) -> dict[str, Any]:
+        return self._enemy_context(batch["enemy"], batch["characterLevel"])
+
     def _equipped(self, slot: str) -> dict[str, Any] | None:
         for item in self.session.call("items")["items"]:
             if item["slot"] == slot:
@@ -326,6 +350,7 @@ class ItemLibrary:
         weights: dict[str, float] | None = None,
         roll: float = 1.0,
         limit: int = 15,
+        carry_over: bool = True,
     ) -> dict[str, Any]:
         """Every unique that fits a slot, valued against the item equipped there now."""
         metrics = metrics or DEFAULT_METRICS
@@ -343,19 +368,29 @@ class ItemLibrary:
             )
         ]
         texts = [self.unique_text(unique, roll) for unique in candidates]
-        batch = self.session.call("items_whatif_batch", slot=slot, items=texts, metrics=metrics)
-        ranked = []
+        batch = self.session.call(
+            "items_whatif_batch", slot=slot, items=texts, metrics=metrics, carryOver=carry_over, characterLevel=max_level
+        )
+        ranked, lost = [], []
         for unique, result in zip(candidates, batch["results"]):
             if result.get("error") or not result.get("validForSlot"):
                 continue
+            if result.get("mainSkillLost"):
+                lost.append({"name": unique["name"], "mainSkillLost": result["mainSkillLost"]})
+                continue
             entry = self._describe_unique(unique)
             entry.update(
+                carryOver=result.get("carryOver"),
+                levelRequirement=result["levelRequirement"],
+                skillsLost=result.get("skillsLost"),
+                displaced=result.get("displaced"),
                 score=round(_score(result["summary"], weights), 3),
                 summary=result["summary"],
                 sideEffects=result.get("sideEffects"),
                 resourceMargins=result.get("resourceMargins"),
                 newCostWarnings=result.get("costWarnings") or None,
             )
+            entry["availability"]["wearableAtLevel"] = entry["levelRequirement"]
             ranked.append(entry)
         ranked.sort(key=lambda entry: entry["score"], reverse=True)
         return {
@@ -365,15 +400,25 @@ class ItemLibrary:
             "roll": roll,
             "weights": weights,
             "evaluated": len(candidates),
+            "enemy": self._ranking_enemy(batch),
+            "triggerWarning": batch.get("triggerWarning"),
+            "carryOver": carry_over,
+            "unrankedSkillLost": lost or None,
             "results": ranked[:limit],
             "note": "Deltas are against the item equipped in the slot now. Check unsupportedLines: PoB gives them no value.",
         }
+
+    def _base_level(self, base: str, data: dict[str, Any]) -> int:
+        level = (data.get("requirements") or {}).get("level") or 0
+        if not level and (data.get("item_class") or data.get("itemClass")) in {"Ring", "Amulet", "Belt"}:
+            return self.session.call("parse_item", text=f"Rarity: NORMAL\n{base}")["levelRequirement"]
+        return level
 
     def _candidate_families(self, base: str, item_level: int, char_level: int | None, roll: float) -> list[dict[str, Any]]:
         # Tiers are numbered over the whole pool (item level 100), so T1 always means the best tier
         # in the game, and then limited to what this item level and character level allow.
         data = self.gamedata.mods_for_base(base, 100)
-        base_level = (data["base"].get("requirements") or {}).get("level", 0)
+        base_level = self._base_level(base, data["base"])
         families = []
         for family in data["families"]:
             usable = [
@@ -389,6 +434,7 @@ class ItemLibrary:
                 {
                     "kind": family["kind"],
                     "group": family["group"],
+                    "familyId": tier["id"],
                     "tier": tier["tier"],
                     "tierCount": len(family["tiers"]),
                     "modLevel": tier["level"],
@@ -418,6 +464,7 @@ class ItemLibrary:
         weights: dict[str, float] | None = None,
         roll: float = 1.0,
         limit: int = 20,
+        carry_over: bool = True,
     ) -> dict[str, Any]:
         """Value each modifier family's best available tier on its own, on an otherwise blank base."""
         metrics = metrics or DEFAULT_METRICS
@@ -428,10 +475,17 @@ class ItemLibrary:
         families = self._candidate_families(base, item_level, char_level, roll)
         reference = self._rare_text(base, [], roll)
         texts = [self._rare_text(base, family["lines"], roll) for family in families]
-        batch = self.session.call("items_whatif_batch", slot=slot, items=texts, metrics=metrics, reference=reference)
+        batch = self.session.call(
+            "items_whatif_batch", slot=slot, items=texts, metrics=metrics, reference=reference,
+            carryOver=carry_over, characterLevel=char_level
+        )
         ranked = []
+        lost = None
         for family, result in zip(families, batch["results"]):
             if result.get("error"):
+                continue
+            if result.get("mainSkillLost"):
+                lost = result["mainSkillLost"]
                 continue
             ranked.append(
                 {
@@ -452,6 +506,10 @@ class ItemLibrary:
             "weights": weights,
             "results": ranked[:limit],
             "zeroValue": [f"{f['kind']} {f['group']}" for f in ranked if f["score"] == 0][:40],
+            "carryOver": carry_over,
+            "enemy": self._ranking_enemy(batch),
+            "triggerWarning": batch.get("triggerWarning"),
+            "warning": f"The reference item removes {lost}. Select another main skill to rank modifiers." if lost else None,
             "note": "Each value is one modifier alone on a blank base in this slot, compared with the blank base. "
             "Resistances and attributes only show value when the build would fall short without them.",
         }
@@ -473,6 +531,7 @@ class ItemLibrary:
         roll: float = 1.0,
         shortlist: int = 14,
         required: list[str] | None = None,
+        carry_over: bool = True,
     ) -> dict[str, Any]:
         """Greedily build the best rare for the slot: three prefixes and three suffixes at most.
 
@@ -486,9 +545,18 @@ class ItemLibrary:
         weights = weights or {metrics[0]: 1.0, "TotalEHP": 1.0}
         metrics = list(dict.fromkeys([*metrics, *weights]))
         base = base or self._equipped_base(slot)
+        _, base_data = self.gamedata.base_by_name(base)
+        if base_data.get("domain") == "flask":
+            raise ValueError(f"{base} cannot be rare. Use rank_affixes_for_slot to compare its modifiers.")
+        base_level = self._base_level(base, base_data)
+        if char_level is not None and base_level > char_level:
+            raise ValueError(f"{base} requires level {base_level}.")
+        max_prefixes, max_suffixes = (2, 2) if base_data.get("item_class") == "Jewel" else (MAX_PREFIXES, MAX_SUFFIXES)
         families = self._candidate_families(base, item_level, char_level, roll)
-        singles = self.rank_affixes(slot, base, item_level, char_level, metrics, weights, roll, limit=len(families))
-        by_group = {(f["kind"], f["group"]): f for f in families}
+        singles = self.rank_affixes(
+            slot, base, item_level, char_level, metrics, weights, roll, limit=len(families), carry_over=carry_over
+        )
+        by_family = {family["familyId"]: family for family in families}
         chosen: list[dict[str, Any]] = []
         for want in required or []:
             needle = want.lower()
@@ -499,34 +567,47 @@ class ItemLibrary:
             if match is None:
                 raise KeyError(f"No modifier matching {want!r} can roll on {base} at item level {item_level}.")
             if match not in chosen:
+                if any(f["group"] == match["group"] for f in chosen):
+                    raise ValueError(f"Required modifier {want!r} conflicts with another modifier in {match['group']}.")
                 chosen.append(match)
-        pool = [by_group[(entry["kind"], entry["group"])] for entry in singles["results"][:shortlist]]
+        if any(sum(f["kind"] == kind for f in chosen) > maximum
+               for kind, maximum in (("prefix", max_prefixes), ("suffix", max_suffixes))):
+            raise ValueError("Too many required prefixes or suffixes.")
+        required_ids = {f["familyId"] for f in chosen}
+        pool = [by_family[entry["familyId"]] for entry in singles["results"][:shortlist]]
+        swap_pool = {kind: [by_family[entry["familyId"]] for entry in singles["results"]
+                            if entry["kind"] == kind][:shortlist] for kind in ("prefix", "suffix")}
         reference = self._rare_text(base, [], roll)
         current_score = 0.0
         rounds = []
         while True:
             prefixes = sum(1 for f in chosen if f["kind"] == "prefix")
             suffixes = sum(1 for f in chosen if f["kind"] == "suffix")
+            chosen_groups = {f["group"] for f in chosen}
             options = [
                 f
                 for f in pool
-                if f not in chosen
-                and ((f["kind"] == "prefix" and prefixes < MAX_PREFIXES) or (f["kind"] == "suffix" and suffixes < MAX_SUFFIXES))
+                if f["group"] not in chosen_groups
+                and ((f["kind"] == "prefix" and prefixes < max_prefixes) or (f["kind"] == "suffix" and suffixes < max_suffixes))
             ]
             if not options:
                 break
             base_lines = [line for f in chosen for line in f["lines"]]
             if chosen and not rounds:
                 result = self.session.call(
-                    "items_whatif_batch", slot=slot, items=[self._rare_text(base, base_lines, roll)], metrics=metrics, reference=reference
+                    "items_whatif_batch", slot=slot, items=[self._rare_text(base, base_lines, roll)],
+                    metrics=metrics, reference=reference, carryOver=carry_over, characterLevel=char_level,
                 )["results"][0]
                 current_score = _score(result.get("summary") or {}, weights)
             texts = [self._rare_text(base, base_lines + f["lines"], roll) for f in options]
-            batch = self.session.call("items_whatif_batch", slot=slot, items=texts, metrics=metrics, reference=reference)
+            batch = self.session.call(
+                "items_whatif_batch", slot=slot, items=texts, metrics=metrics, reference=reference,
+                carryOver=carry_over, characterLevel=char_level,
+            )
             scored = [
                 (_score(result["summary"], weights), option)
                 for option, result in zip(options, batch["results"])
-                if not result.get("error")
+                if result.get("summary") is not None
             ]
             if not scored:
                 break
@@ -536,14 +617,43 @@ class ItemLibrary:
             rounds.append({"added": f"{best['kind']} {best['group']}", "lines": best["lines"], "gain": round(best_score - current_score, 3)})
             chosen.append(best)
             current_score = best_score
+        for index, replaced in enumerate(chosen):
+            if replaced["familyId"] in required_ids:
+                continue
+            rest = chosen[:index] + chosen[index + 1:]
+            groups = {f["group"] for f in rest}
+            options = [f for f in swap_pool[replaced["kind"]] if f != replaced and f["group"] not in groups]
+            if not options:
+                continue
+            lines = [line for f in rest for line in f["lines"]]
+            batch = self.session.call(
+                "items_whatif_batch", slot=slot, reference=reference, metrics=metrics,
+                items=[self._rare_text(base, lines + f["lines"], roll) for f in options],
+                carryOver=carry_over, characterLevel=char_level,
+            )
+            best_score, best = max(
+                ((_score(row["summary"], weights), option) for option, row in zip(options, batch["results"])
+                 if row.get("summary") is not None),
+                key=lambda pair: pair[0], default=(current_score, replaced),
+            )
+            if best_score > current_score + 1e-6:
+                chosen[index] = best
+                rounds.append({"replaced": replaced["lines"], "lines": best["lines"],
+                               "gain": round(best_score - current_score, 3)})
+                current_score = best_score
         lines = [line for f in chosen for line in f["lines"]]
         text = self._rare_text(base, lines, roll)
-        versus_equipped = self.session.call("items_whatif_batch", slot=slot, items=[text], metrics=metrics)
+        versus_equipped = self.session.call(
+            "items_whatif_batch", slot=slot, items=[text], metrics=metrics,
+            carryOver=carry_over, characterLevel=char_level, returnText=True
+        )
         result = versus_equipped["results"][0]
-        base_level = (self.gamedata._base_summary(*self.gamedata.base_by_name(base)).get("requirements") or {}).get("level", 0)
+        if result.get("error"):
+            raise ValueError(result["error"])
+        lost = result.get("mainSkillLost")
         mod_levels = [f["modLevel"] for f in chosen]
-        open_prefixes = MAX_PREFIXES - sum(1 for f in chosen if f["kind"] == "prefix")
-        open_suffixes = MAX_SUFFIXES - sum(1 for f in chosen if f["kind"] == "suffix")
+        open_prefixes = max_prefixes - sum(1 for f in chosen if f["kind"] == "prefix")
+        open_suffixes = max_suffixes - sum(1 for f in chosen if f["kind"] == "suffix")
         return {
             "slot": slot,
             "base": base,
@@ -556,10 +666,17 @@ class ItemLibrary:
                 for f in chosen
             ],
             "openAffixes": {"prefix": open_prefixes, "suffix": open_suffixes},
-            "levelRequirement": level_requirement(base_level, mod_levels),
+            "levelRequirement": max(result["levelRequirement"], level_requirement(base_level, mod_levels)),
+            "pobLevelRequirement": result["levelRequirement"],
             "needsItemLevel": max(mod_levels, default=1),
             "firstDrops": self.ladder.where(max(mod_levels, default=1))["label"],
-            "text": text,
+            "text": result.get("raw") or text,
+            "enemy": self._ranking_enemy(versus_equipped),
+            "triggerWarning": versus_equipped.get("triggerWarning"),
+            "carryOver": result.get("carryOver"),
+            "displaced": result.get("displaced"),
+            "skillsLost": result.get("skillsLost"),
+            "warning": f"Replacing this item removes {lost}. Select another main skill to rank modifiers." if lost else None,
             "versusEquipped": {
                 "equipped": (versus_equipped.get("equipped") or {}).get("title"),
                 "summary": result.get("summary"),
@@ -571,24 +688,26 @@ class ItemLibrary:
             "note": "Open affixes add nothing the build values; use them for resistances, attributes or other needs.",
         }
 
-    def _base_for_level(self, base: str, char_level: int) -> str:
+    def _base_for_level(self, base: str, char_level: int) -> str | None:
         """The highest-level base of the same class and defence type wearable at a level."""
         _, current = self.gamedata.base_by_name(base)
-        kind_tags = {t for t in current.get("tags", []) if t.endswith(("_armour", "_shield"))}
+        base = current["name"]
+
+        def defences(properties: dict[str, Any]) -> set[str]:
+            return {key for key in ("armour", "evasion", "energy_shield", "ward") if properties.get(key)}
+
+        kind = defences(current.get("properties") or {})
         runeforged = base.startswith("Runeforged")
         options = [
             b
             for b in self.bases_for_class(current.get("item_class") or "", max_level=char_level)
-            if (not kind_tags or kind_tags & set(b.get("tags", [])))
+            if defences(b["properties"]) == kind and (b.get("dropLevel") or 0) <= char_level
             # Runeforged bases are made from other bases rather than found, so they are only
             # suggested when the final item is one.
             and b["name"].startswith("Runeforged") == runeforged
         ]
-        if not options:
-            return base
-        if any(b["name"] == base for b in options):
-            return base
-        return options[-1]["name"]
+        options.sort(key=lambda b: b["name"] == base)
+        return next((b["name"] for b in reversed(options) if self._base_level(b["name"], b) <= char_level), None)
 
     def progression(
         self,
@@ -599,49 +718,86 @@ class ItemLibrary:
         weights: dict[str, float] | None = None,
         roll: float = 0.5,
         uniques_per_stage: int = 3,
+        carry_over: bool = True,
     ) -> dict[str, Any]:
-        """The best rare and uniques for a slot at each character level on the way to endgame.
+        """The best wearable rare and uniques for a slot at each stage."""
+        from .bridge import PobBridge
+        from .plan_check import preset_for_level
+        from .service import Session
 
-        At each stage the character is assumed to be in areas of its own level, so items drop at
-        that item level, and only items it can wear are considered.
-        """
         metrics = metrics or DEFAULT_METRICS
         slot = self._resolve_slot(slot)
+        weights = weights or {metrics[0]: 1.0, "TotalEHP": 1.0}
         base = base or self._equipped_base(slot)
+        _, base_data = self.gamedata.base_by_name(base)
+        can_be_rare = base_data.get("domain") != "flask"
+        presets, boundaries = self._enemy_presets
         report = []
-        for level in stages or DEFAULT_STAGES:
-            stage_base = self._base_for_level(base, level)
-            rare = self.ideal_rare(slot, stage_base, item_level=level, char_level=level, metrics=metrics, weights=weights, roll=roll)
-            uniques = self.rank_uniques(slot, max_level=level, metrics=metrics, weights=rare["weights"], roll=roll, limit=uniques_per_stage)
-            report.append(
-                {
-                    "characterLevel": level,
-                    "where": self.ladder.where(level)["label"],
-                    "rare": {
+        with PobBridge(pob_dir=self.session.bridge.pob_dir) as bridge:
+            staged = Session(bridge=bridge, persist=False)
+            staged.call("load_xml", xml=self.session.build_xml(), name="Item progression")
+            library = ItemLibrary(staged, self.gamedata, self.ladder)
+            for level in stages or DEFAULT_STAGES:
+                preset = preset_for_level(level, boundaries)
+                enemy = staged.call("item_stage_enemy", config=presets[preset])
+                stage_base = self._base_for_level(base, level)
+                rare = None
+                warning = None
+                if not can_be_rare:
+                    warning = f"{base} cannot be rare."
+                elif not stage_base:
+                    warning = f"No released base of the same class and defence as {base} at level {level}."
+                else:
+                    candidate = library.ideal_rare(
+                        slot, stage_base, item_level=level, char_level=level, metrics=metrics,
+                        weights=weights, roll=roll, carry_over=carry_over,
+                    )
+                    rare = {
                         "base": stage_base,
-                        "modifiers": [f"{m['tier']} {' / '.join(m['lines'])}" for m in rare["modifiers"]],
-                        "levelRequirement": rare["levelRequirement"],
+                        "modifiers": [f"{m['tier']} {' / '.join(m['lines'])}" for m in candidate["modifiers"]],
+                        "levelRequirement": candidate["levelRequirement"],
+                        "carryOver": candidate["carryOver"],
+                        "displaced": candidate["displaced"],
+                        "skillsLost": candidate["skillsLost"],
+                        "warning": candidate["warning"],
                         "versusEquipped": {
                             k: round(v["percent"], 2) if v.get("percent") is not None else v.get("delta")
-                            for k, v in (rare["versusEquipped"]["summary"] or {}).items()
+                            for k, v in (candidate["versusEquipped"]["summary"] or {}).items()
                         },
-                    },
-                    "topUniques": [
-                        {
-                            "name": u["name"],
-                            "levelRequirement": u["levelRequirement"],
-                            "score": u["score"],
-                            "restrictedSource": u["availability"]["restrictedSource"],
-                            "unsupportedLines": u["unsupportedLines"] or None,
-                        }
-                        for u in uniques["results"]
-                    ],
-                }
-            )
+                    }
+                uniques = library.rank_uniques(
+                    slot, max_level=level, metrics=metrics, weights=weights, roll=roll,
+                    limit=uniques_per_stage, carry_over=carry_over,
+                )
+                report.append(
+                    {
+                        "characterLevel": level,
+                        "where": self.ladder.where(level)["label"],
+                        "enemy": {**enemy, "preset": preset},
+                        "triggerWarning": uniques.get("triggerWarning"),
+                        "rare": rare,
+                        "warning": warning,
+                        "unrankedSkillLost": uniques["unrankedSkillLost"],
+                        "topUniques": [
+                            {
+                                "name": u["name"],
+                                "levelRequirement": u["levelRequirement"],
+                                "score": u["score"],
+                                "carryOver": u["carryOver"],
+                                "displaced": u["displaced"],
+                                "skillsLost": u["skillsLost"],
+                                "restrictedSource": u["availability"]["restrictedSource"],
+                                "unsupportedLines": u["unsupportedLines"] or None,
+                            }
+                            for u in uniques["results"]
+                        ],
+                    }
+                )
         return {
             "slot": slot,
             "finalBase": base,
             "roll": roll,
+            "carryOver": carry_over,
             "stages": report,
             "assumptions": ASSUMPTIONS,
         }

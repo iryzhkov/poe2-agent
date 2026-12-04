@@ -82,6 +82,8 @@ def _add_library_parser(sub: Any) -> None:
         command.add_argument("--metrics", help="comma-separated output keys to report")
         command.add_argument("--weights", help="metric=weight pairs for ranking, e.g. CombinedDPS=1,TotalEHP=0.5")
         command.add_argument("--roll", type=float, default=0.5 if name == "progression" else 1.0)
+        command.add_argument("--no-carry-over", dest="carry_over", action="store_false",
+                             help="leave equipped runes and anoints out of the comparison")
         if name == "rank-uniques":
             command.add_argument("--max-level", type=int)
             command.add_argument("--limit", type=int, default=15)
@@ -110,15 +112,18 @@ def _run_library(args: argparse.Namespace, library: ItemLibrary) -> Any:
         return library.availability()
     metrics, weights = _csv(args.metrics), _weights(args.weights)
     if sub == "rank-uniques":
-        return library.rank_uniques(args.slot, args.max_level, metrics, weights, args.roll, args.limit)
+        return library.rank_uniques(args.slot, args.max_level, metrics, weights, args.roll, args.limit, args.carry_over)
     if sub == "rank-affixes":
-        return library.rank_affixes(args.slot, args.base, args.ilvl, args.level, metrics, weights, args.roll)
+        return library.rank_affixes(args.slot, args.base, args.ilvl, args.level, metrics, weights, args.roll,
+                                    carry_over=args.carry_over)
     if sub == "ideal":
         return library.ideal_rare(
-            args.slot, args.base, args.ilvl, args.level, metrics, weights, args.roll, required=_csv(args.require)
+            args.slot, args.base, args.ilvl, args.level, metrics, weights, args.roll,
+            required=_csv(args.require), carry_over=args.carry_over
         )
     if sub == "progression":
-        return library.progression(args.slot, args.base, _ints(args.stages), metrics, weights, args.roll)
+        return library.progression(args.slot, args.base, _ints(args.stages), metrics, weights, args.roll,
+                                   carry_over=args.carry_over)
     raise SystemExit(f"Unhandled library command {sub}")
 
 
@@ -598,7 +603,7 @@ def build_parser() -> argparse.ArgumentParser:
     main_skill = sub.add_parser("main-skill", help="choose the main skill")
     main_skill.add_argument("group", type=int)
     main_skill.add_argument("--active", type=int)
-    main_skill.add_argument("--part", type=int)
+    main_skill.add_argument("--part", help="stat set label or 1-based index")
     sub.add_parser("all-skills", help="damage of every active skill")
     mech = sub.add_parser("mechanics", help="model mechanics PoB does not calculate for the main skill")
     mech.add_argument("--embers-per-cast", type=int)
@@ -700,6 +705,7 @@ def build_parser() -> argparse.ArgumentParser:
         change.add_argument("text")
         if name != "parse":
             change.add_argument("--slot")
+            change.add_argument("--carry-over", action="store_true", help="carry compatible runes and anoints")
         if name == "whatif":
             change.add_argument("--detail", choices=("brief", "full"), default="brief")
     uniques = items.add_parser("uniques")
@@ -844,7 +850,7 @@ def run(args: argparse.Namespace, session: Session) -> Any:
     simple: dict[str, Callable[[], Any]] = {
         "setup": lambda: install.setup(update=not args.no_update),
         "new": lambda: session.call("new_build"),
-        "summary": lambda: session.call("summary"),
+        "summary": lambda: ItemLibrary(session).build_summary(),
         "skills": lambda: session.call("skills"),
         "all-skills": lambda: session.call("all_skills"),
         "export": lambda: {"code": session.export_code()},
@@ -948,9 +954,9 @@ def run(args: argparse.Namespace, session: Session) -> Any:
         if sub == "parse":
             return session.call("parse_item", text=_text(args.text))
         if sub == "whatif":
-            return session.call("item_whatif", text=_text(args.text), slot=args.slot, detail=args.detail)
+            return session.call("item_whatif", text=_text(args.text), slot=args.slot, detail=args.detail, carryOver=args.carry_over)
         if sub == "equip":
-            return session.call("equip_item", text=_text(args.text), slot=args.slot)
+            return session.call("equip_item", text=_text(args.text), slot=args.slot, carryOver=args.carry_over)
         if sub == "uniques":
             return session.call("unique_search", query=args.query)
         if sub == "bases":
