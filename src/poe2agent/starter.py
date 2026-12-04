@@ -50,12 +50,21 @@ LONG_WAIT = 5
 EASY_ATTRIBUTES = 0.5
 # Mana that lasts this many seconds of nonstop use is fine with a flask.
 MANA_SECONDS = 5
-# Parts of a skill that only happen when something else was done first.
-CONDITIONAL_PART = re.compile(r"^(Vs|Empowered|Enraged|Perfect)\b|-(Infused|Charged)$")
+# Parts of a skill that need something else first, or that only reach enemies beside the target, from the gem texts.
+CONDITIONAL_PART = re.compile(r"^(Vs|Empowered|Enraged)\b|-(Infused|Charged)$")
+CONDITIONAL_PARTS = {
+    "Ball Lightning": {"Ignited Ground"}, "Blood Hunt": {"Explosion"}, "Boneshatter": {"Shockwave"}, "Cross Slash": {"Shockwave"},
+    "Disengage": {"Shockwave"}, "Earthshatter": {"Explosion"}, "Ember Fusillade": {"Beam"}, "Falling Thunder": {"Projectile"},
+    "Fangs of Frost": {"Explosion"}, "Fireball": {"Firebolts"}, "Firestorm": {"Ice Bolts", "Lightning Bolts"},
+    "Flame Wall": {"Projectile Damage"}, "Forge Hammer": {"Fissures"}, "Frost Darts": {"Explosion", "Ice Chunk"}, "Frostbolt": {"Explosion"},
+    "Gas Arrow": {"Explosion"}, "Gas Grenade": {"Explosion"}, "Gathering Storm": {"Tempest Shockwave"}, "Glacial Lance": {"Explosion"},
+    "Incinerate": {"Ignited Ground"}, "Lightning Arrow": {"Beam"}, "Lightning Spear": {"Lightning Bolts"}, "Magnetic Salvo": {"Explosion"},
+    "Oil Barrage": {"Oil Ground"}, "Oil Grenade": {"Oil Ground"}, "Primal Strikes": {"Spirits"}, "Rapid Assault": {"Explosion"},
+    "Shockchain Arrow": {"Shockwave"}, "Siphoning Strike": {"Shockwave"}, "Snipe": {"Icy Blast"}, "Storm Lance": {"Detonation"},
+    "Sunder": {"Shockwave"}, "Wind Serpent's Fury": {"Serpent"}, "Wing Blast": {"Shockwave"},
+}
 # Close range for projectiles is not how a starter wants to fight.
 AVOID_STATS = ["^projectiles .* within [%d%.]+ ?m"]
-# These marks only pay off when the skill freezes or electrocutes.
-MARK_ELEMENTS = {"Voltaic Mark": "Lightning", "Freezing Mark": "Cold"}
 
 ASSUMPTIONS = [
     "Every direction gets the same gear baseline: estimated flat Life, Energy Shield and Evasion, and capped elemental resistances.",
@@ -81,6 +90,10 @@ def _number(value: Any) -> float:
 def grade(level: int, ratio: float) -> str:
     fine, strong = next((fine, strong) for floor, fine, strong in DAMAGE_GRADES if level >= floor)
     return "strong" if ratio >= strong else "fine" if ratio >= fine else "weak"
+
+
+def always_happens(skill: str, part: str) -> bool:
+    return not CONDITIONAL_PART.search(part) and part not in CONDITIONAL_PARTS.get(skill, ())
 
 
 def _is_gem(info: Row) -> bool:
@@ -223,7 +236,7 @@ class _Stage:
                 and (not minion_skill or (row.get("minionSkill") or "").lower() == minion_skill.lower())]
         rows.sort(key=lambda row: -_number((row.get("offence") or {}).get("CombinedDPS")))
         if len(rows) > 1:
-            always = [row for row in rows if not CONDITIONAL_PART.search(row["statSet"]["label"])] or rows
+            always = [row for row in rows if always_happens(row["name"], row["statSet"]["label"])] or rows
             chosen, best = always[0], rows[0]
             self.call("set_main_skill", group=self.group, activeSkill=self.active,
                       minionSkill=chosen.get("minionSkill"), part=str(chosen["statSet"]["index"]))
@@ -461,8 +474,10 @@ class _Stage:
 
         def works(row: Row) -> bool:
             name, present = row["name"], [gem["name"] or "" for group in self.call("skills")["groups"] for gem in group["gems"]]
-            if name.endswith("Mark") and (any(other.endswith("Mark") for other in present)
-                                          or MARK_ELEMENTS.get(name, types and types[0]) not in types):
+            if name.endswith("Mark") and any(other.endswith("Mark") for other in present):
+                return False
+            # These two only pay off when the skill freezes or electrocutes. Lightning damage alone does not electrocute.
+            if name == "Voltaic Mark" or name == "Freezing Mark" and ("Cold" not in types or "Elemental Focus" in present):
                 return False
             return "Skewer a Skeleton" not in (row.get("description") or "") or any(other.startswith("Skeletal ") for other in present)
 
@@ -482,8 +497,8 @@ class _Stage:
 
     def partners(self) -> list[Row]:
         """Gems whose text names the main skill, or that its text names. PoB gives such a pair no value."""
-        skill = self.direction["skill"]
         gems = {row["name"]: row.get("description") or "" for row in self.call("gem_search", query="", support=False, limit=5000)["results"]}
+        skill = next((name for name in gems if name.lower() == self.direction["skill"].lower()), self.direction["skill"])
         mine = gems.get(skill, "")
         types = (self.call("summary")["mainSkill"] or {}).get("skillTypes", [])
         spreads = {"Chaos", "DamageOverTime"} <= set(types)
@@ -499,8 +514,12 @@ class _Stage:
 
     def other_skills(self) -> list[Row]:
         rows = []
+        main = self.call("summary")["mainSkill"] or {}
         for row in self.call("all_skills")["skills"]:
-            dps = _number((row.get("offence") or {}).get("CombinedDPS"))
+            offence = row.get("offence") or {}
+            dps = _number(offence.get("CombinedDPS"))
+            if main.get("damageIsPerUse") and row["name"] == main["name"]:
+                dps *= _number(offence.get("Speed"))
             if dps > 0 and not row.get("requiresPassive"):
                 stat_set = row.get("statSet") or {}
                 rows.append({"skill": row.get("minionSkill") or row["name"],
@@ -646,6 +665,8 @@ def verdict(stages: list[Row]) -> Row:
         why.append(f"Needs Mana from gear or flasks: {thirsty[-1]['mana']} at level {thirsty[-1]['level']}.")
     last = usable[-1]
     why += last["doubts"]
+    if stronger := last.get("strongerPartWithSetup"):
+        why.append(f"Counts only what always hits the target. {stronger['part']} deals {stronger['timesTheDamage']:g} times that when it happens.")
     if last["missingAttributes"]:
         why.append(f"Its gems need {_attributes(last['missingAttributes'])} more from gear at level {last['level']}.")
     if last["dpsWithoutEasyItems"] and last["dps"]:
@@ -698,6 +719,8 @@ def check(pob_dir, game: GameData, *, ascendancy: str | None, skill: str, name: 
         raise ValueError("Levels must be integers from 2 through 100.")
     if len(selected) > 4:
         raise ValueError("Check at most four levels at once.")
+    if both := {name.lower() for name in avoid or []} & {name.lower() for name in [*(passives or []), *(ascendancy_passives or [])]}:
+        raise ValueError(f"{', '.join(sorted(both))} cannot be both wanted and avoided.")
     options = None
     if not ascendancy:
         if ascendancy_passives:

@@ -84,8 +84,12 @@ def test_check_says_when_gear_must_make_the_main_skill_usable():
 
 
 def test_parts_that_need_a_setup_are_recognised():
-    assert all(starter.CONDITIONAL_PART.search(label) for label in ("Vs Dazed", "Cold-Infused", "Frenzy-Charged", "Empowered", "Perfect Dash"))
-    assert not any(starter.CONDITIONAL_PART.search(label) for label in ("Base", "Explosion", "Aftershock", "Beam"))
+    assert not any(starter.always_happens(*row) for row in (
+        ("Vaulting Impact", "Vs Dazed"), ("Spark", "Cold-Infused"), ("Boneshatter", "Shockwave"), ("Lightning Arrow", "Beam")))
+    assert all(starter.always_happens(*row) for row in (
+        ("Spark", "Base"), ("Earthquake", "Aftershock"), ("Perfect Strike", "Perfect Strike"), ("Essence Drain", "Damage over Time")))
+    with pytest.raises(ValueError, match="both wanted and avoided"):
+        starter.check(None, None, ascendancy="x", skill="y", passives=["Beef"], avoid=["beef"])
 
 
 @needs_engine
@@ -97,10 +101,12 @@ def test_automatic_picks_work_in_normal_play():
         result = starter.check(paths.pob_dir(), GameData(), seconds=5, save=False, **direction)
         return result, result["stages"][-1]
 
-    bow, archer = one(ascendancy="Deadeye", skill="Lightning Arrow", levels=[28, 68], avoid=["Agile Succession"],
+    bow, archer = one(ascendancy="Deadeye", skill="lightning arrow", levels=[28, 68], avoid=["Agile Succession"],
                       supports=["Elemental Armament III"])
     assert "Hit and Run" not in {row["name"] for row in archer["supports"]}
-    assert sum(row["name"].endswith("Mark") for row in archer["helpers"]) <= 1
+    assert archer["part"] == "Projectile"
+    marks = [row["name"] for row in archer["helpers"] if row["name"].endswith("Mark")]
+    assert len(marks) <= 1 and "Voltaic Mark" not in marks
     assert not any("within 2m" in line for pick in archer["passiveOrder"] for line in pick["stats"])
     assert "Agile Succession" not in archer["notables"] and "Lightning Rod" in {row["name"] for row in archer["worksWith"]}
     assert bow["class"] == "Ranger" and "refundedSinceLastLevel" in archer
@@ -108,6 +114,7 @@ def test_automatic_picks_work_in_normal_play():
     assert early[0].startswith("Elemental Armament") and early[0] != late[0]
     # One use of Earthquake is counted as often as it is used.
     _, slam = one(ascendancy="Titan", skill="Earthquake", levels=[68])
+    assert slam["otherSkills"][0]["dps"] == pytest.approx(slam["dps"], rel=0.01)
     assert not slam["doubts"] and any("once per use" in note for note in slam["problems"])
     _, caster = one(ascendancy="Lich", skill="Essence Drain", levels=[68])
     assert [row["name"] for row in caster["worksWith"]] == ["Contagion"]
