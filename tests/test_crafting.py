@@ -4,7 +4,7 @@ from random import Random
 
 import pytest
 
-from poe2agent import affix_weights, crafting, crafting_tools, economy
+from poe2agent import affix_weights, crafting, crafting_chain, crafting_tools, economy
 from poe2agent.gamedata import GameData
 
 
@@ -83,7 +83,7 @@ def test_whittling_ties_and_loss_policy_against_independent_simulation():
                 break
     assert wins / 20_000 == pytest.approx(odds["stopOnLoss"]["success"], abs=0.01)
     assert used / 20_000 == pytest.approx(odds["stopOnLoss"]["mean"], abs=0.04)
-    assert odds["continue"]["calculation"] == "seeded simulation"
+    assert "continue" not in odds
 
 
 def test_double_exalt_recalculates_the_second_pool():
@@ -136,41 +136,45 @@ def test_tiers_do_not_renumber_at_low_item_level_and_filter_keeps_denominator(ri
     assert tier["tier"] == 2
     assert tier["chance"] == pytest.approx(2/7, abs=0.0005)
     assert result["weightCoverage"]["unmatchedWeight"] == 1
-    assert result["weightCoverage"]["possibleUnmatchedWeight"] == 1
+    assert result["weightCoverage"]["eligibleUnmatchedWeight"] == 0
+    normal = crafting_tools.craft_mods(ring, "Sapphire Ring", 80, "lightning res", method="exalt")
+    assert normal["weightCoverage"]["eligibleUnmatchedWeight"] == 1
+    assert normal["families"][0][0]["chance"] == pytest.approx(2 / 18, abs=0.0005)
 
 
 def test_pasted_roll_ambiguity_and_advanced_fracture(ring):
     plain = "Item Class: Rings\nRarity: Rare\nTest Ring\nSapphire Ring\n--------\nItem Level: 82\n--------\n"
-    with pytest.raises(ValueError, match="ambiguous"):
-        crafting_tools.craft_odds(ring, plain + "+20 to maximum Life", ["lightning res T2"], methods=["chaos"])
+    ambiguous = crafting_tools.craft_odds(ring, plain + "+20 to maximum Life", ["lightning res T2"], methods=["chaos"], detail="full")
+    assert "ambiguous" in ambiguous["answer"]
+    assert {row[0]["tier"] for row in ambiguous["alternatives"]} == {1, 2}
     copied = plain + '{ Fractured Prefix Modifier "Healthy" (Tier: 2) }\n+20(10-20) to maximum Life'
-    result = crafting_tools.craft_odds(ring, copied, ["lightning res T2"], methods=["chaos", "exalt"])
+    result = crafting_tools.craft_odds(ring, copied, ["lightning res T2"], methods=["chaos", "exalt"], detail="full")
     assert result["fractured"][0]["id"] == "LowLife"
     assert result["methods"][0]["method"] == "exalt"
-    assert result["methods"][0]["next"] == 1
+    assert result["methods"][0]["next"] == 0.75
     assert "no removable" in result["methods"][1]["unavailable"]
     assert result["withoutFracture"]["methods"][0]["method"] == "chaos"
 
 
 def test_prices_impossible_tier_and_missing_target_weight(ring):
     item = {"base": "Sapphire Ring", "item_level": 82, "mods": ["maximum life T2"]}
-    result = crafting_tools.craft_odds(ring, item, ["lightning res T2"], methods=["chaos", "greater-chaos"])
+    result = crafting_tools.craft_odds(ring, item, ["lightning res T2"], methods=["chaos", "greater-chaos"], detail="full")
     assert result["methods"][0]["method"] == "greater-chaos"
-    assert "Cheapest" in result["answer"] and "greater-chaos" in result["answer"]
+    assert "Cheapest" in result["answer"] and "Greater Chaos Orb" in result["answer"]
     assert result["methods"][0]["continue"]["expectedCurrencies"] == {"Greater Chaos Orb": 2.67}
 
     item["item_level"] = 80
-    result = crafting_tools.craft_odds(ring, item, [">=40% lightning resistance"], methods=["chaos"])
+    result = crafting_tools.craft_odds(ring, item, [">=40% lightning resistance"], methods=["chaos"], detail="full")
     assert "level 82" in result["notes"][0] and result["methods"][0]["unavailable"]
 
     ring.mods["NewLightning"] = make_mod("of Storms", "+(46-50)% to Lightning Resistance", 80, "lr", "suffix", 46, 50)
-    result = crafting_tools.craft_odds(ring, item, ["NewLightning"], methods=["chaos"])
+    result = crafting_tools.craft_odds(ring, item, ["NewLightning"], methods=["chaos"], detail="full")
     assert "no matched" in result["methods"][0]["unavailable"] and "next" not in result["methods"][0]
 
 
 def test_one_use_and_side_replacement_methods(ring):
     normal = {"base": "Sapphire Ring", "item_level": 82, "rarity": "normal"}
-    results = crafting_tools.craft_odds(ring, normal, ["lightning res T2"], methods=["perfect-transmute", "chaos"])
+    results = crafting_tools.craft_odds(ring, normal, ["lightning res T2"], methods=["perfect-transmute", "chaos"], detail="full")
     assert results["methods"][0]["method"] == "perfect-transmute"
     assert results["methods"][0]["next"] == 3 / 8
     assert "requires a rare" in results["methods"][1]["unavailable"]
@@ -180,7 +184,7 @@ def test_one_use_and_side_replacement_methods(ring):
         "perfect-annul-exalt+suffix-annulment+suffix-exaltation",
         "perfect-annul-exalt+prefix-annulment+suffix-exaltation",
         "chaos+prefix-erasure",
-    ])["methods"]
+    ], detail="full")["methods"]
     rows = {row["method"]: row for row in rows}
     suffix = rows["perfect-annul-exalt+suffix-annulment+suffix-exaltation"]
     assert suffix["next"] == pytest.approx(1 / 3, abs=0.001)
@@ -211,3 +215,74 @@ def test_cli_and_mcp_use_the_same_pool(ring, monkeypatch, capsys):
                      "--query", "lightning resistance", "--method", "perfect-exalt"]) == 0
     printed = json.loads(capsys.readouterr().out)
     assert printed == mcp_server.craft_mods("Sapphire Ring", 80, "lightning resistance", method="perfect-exalt")
+
+
+@pytest.mark.parametrize(("limit", "add_side"), [(1, ""), (2, "suffix")])
+def test_markov_chain_against_independent_enumeration_with_group_and_side_locks(limit, add_side):
+    fixed = affix("fixed", 1, 1)
+    protected_group = affix("blocked", 1, 1, 50, "suffix")
+    competing_prefix = affix("full or wrong side", 1, 2, 50)
+    wrong = affix("wrong tier", 1, 4, 1, "suffix")
+    right = affix("right tier", 5, 4, 1, "suffix")
+    other = affix("other", 3, 8, 1, "suffix")
+    pool = crafting.Pool([fixed, protected_group, competing_prefix, wrong, right, other], set(), [fixed])
+    state = (fixed, wrong)
+    goal = crafting.Goal((frozenset({right}),))
+    method = crafting.Method(0, limit, removes=True, remove_side="suffix", add_side=add_side, repeat=True)
+    first = tuple(pool.step(state, method))
+    expected = crafting_chain.replacement(pool, state, method, goal, frozenset(), first, CALC)
+    # All three equally weighted suffix rolls remain possible after either miss.
+    # The fractured prefix keeps its group blocked at both limits.
+    assert expected["success"] == 1
+    assert expected["mean"] == pytest.approx(3)
+    assert expected["quantiles"] == {"0.5": 2, "0.9": 6}
+    assert sum(chance for row, _, chance in first if right in row) == pytest.approx(1 / 3)
+
+    rng = Random(93)
+    times = []
+    for _ in range(6000):
+        used = 1
+        while rng.choice(("wrong", "right", "other")) != "right":
+            used += 1
+        times.append(used)
+    assert sum(times) / len(times) == pytest.approx(expected["mean"], abs=0.12)
+    sampled, _, _ = crafting.simulate(pool, state, method, goal, frozenset(), CALC)
+    assert sampled["mean"] == pytest.approx(expected["mean"], abs=0.12)
+    assert sampled["quantiles"] == expected["quantiles"]
+
+
+def test_plain_sum_and_granted_skill_and_reversed_range(ring):
+    ring.mods["Hybrid"] = make_mod("Hybrid Name", "(10-20)% increased Damage\n+(10-19) to maximum Mana",
+                                  12, "hybrid", "prefix", 10, 20)
+    ring.mods["OnlyDamage"] = make_mod("Pure Damage", "(20-30)% increased Damage",
+                                      12, "damage", "prefix", 20, 30)
+    ring.mods["LowDamage"] = make_mod("Small Damage", "(5-10)% increased Damage",
+                                     12, "small_damage", "prefix", 5, 10)
+    ring.mods["OnlyMana"] = make_mod("Pure Mana", "+(10-19) to maximum Mana",
+                                    12, "mana", "prefix", 10, 19)
+    ring.mods["Reduced"] = make_mod("Reduced", "(50-46)% reduced Poison Duration",
+                                   12, "reduction", "suffix", 46, 50)
+    base = ("Item Class: Rings\nRarity: Rare\nTest Ring\nSapphire Ring\n--------\nItem Level: 82\n"
+            "--------\nGrants Skill: Level 18 Mana Drain\n--------\n")
+    ambiguous = crafting_tools.craft_odds(ring, base + "25% increased Damage\n+15 to maximum Mana",
+                                         ["T2 lightning res"], methods=["chaos"])
+    assert "ambiguous" in ambiguous["answer"]
+    alternatives = {frozenset(row["id"] for row in found) for found in ambiguous["alternatives"]}
+    assert {frozenset(("Hybrid", "LowDamage")), frozenset(("OnlyDamage", "OnlyMana"))} <= alternatives
+    advanced = base + '{ Suffix Modifier "Reduced" (Tier: 99) }\n49(50-46)% reduced Poison Duration'
+    item = crafting_tools.CraftItem(ring, advanced)
+    assert [a.id for a in item.state] == ["Reduced"]
+
+
+def test_tier_grammar_and_missing_price_in_compact_answer(ring):
+    import json
+
+    item = {"base": "Sapphire Ring", "item_level": 82, "mods": ["maximum life T2"]}
+    for selector in ("lightning resistance tier 2", "T2 lightning res"):
+        result = crafting_tools.craft_odds(ring, item, [selector], methods=["chaos", "perfect-chaos"])
+        assert result["methods"][0].startswith("chaos: ")
+        assert "among comparable methods" in result["answer"]
+        assert "Cached prices missing for perfect-chaos" in result["answer"]
+        assert len(json.dumps(result)) < 4096
+    with pytest.raises(ValueError, match="suffix.*has 2 tiers"):
+        crafting_tools.craft_odds(ring, item, ["lightning res T9"])

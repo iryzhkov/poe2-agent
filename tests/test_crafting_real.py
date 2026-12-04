@@ -51,9 +51,15 @@ def test_real_crafting_examples(scratch_home):
     start = perf_counter()
     ring = crafting_tools.craft_odds(
         game, _item("Sapphire Ring", "IncreasedLife8", "IncreasedMana12", "ColdResist8", "FireResist8"),
-        ["lightning res T2"], methods=["chaos", "greater-chaos", "perfect-chaos"], league="Forbidden Rites",
+        ["lightning res T2"], methods=["chaos", "greater-chaos", "perfect-chaos"], league="Forbidden Rites", detail="full",
     )
     assert all(row["next"] > 0 for row in ring["methods"])
+    rare_target = crafting_tools.craft_odds(
+        game, _item("Sapphire Ring", "IncreasedLife8", "IncreasedMana12", "ColdResist8", "FireResist8",
+                    "IncreasedAccuracy8", "Strength8"), ["T3 lightning res", "chaos resistance tier 3"],
+        methods=["chaos", "greater-chaos", "perfect-chaos"], detail="full",
+    )
+    assert all(row["continue"]["mean"] and row["continue"]["quantiles"]["0.9"] for row in rare_target["methods"])
     elapsed = perf_counter() - start
     print("chaos ring", round(elapsed, 2), ring["answer"], _rows(ring))
 
@@ -61,7 +67,7 @@ def test_real_crafting_examples(scratch_home):
         game, _item("Siphoning Wand", "GlobalSpellGemsLevelWeapon4", "IncreasedCastSpeed2",
                     "IncreasedMana10", "ManaRegeneration2"),
         ["GlobalSpellGemsLevelWeapon4", "increased cast speed T2"], methods=["perfect-chaos", "perfect-exalt"],
-        fractured=["GlobalSpellGemsLevelWeapon4"], league="Forbidden Rites",
+        fractured=["GlobalSpellGemsLevelWeapon4"], league="Forbidden Rites", detail="full",
     )
     assert wand["withoutFracture"]["fracturingOrb"]["wantedHitChance"] == 0.25
     print("wand fracture", _rows(wand), "without", _rows(wand["withoutFracture"]))
@@ -71,16 +77,17 @@ def test_real_crafting_examples(scratch_home):
         game, _item("Sacramental Robe", "LocalIncreasedEnergyShield11", "LocalIncreasedEnergyShieldPercent8",
                     "IncreasedSpirit8", "Intelligence8", "ChaosResist5", "StunThreshold1"),
         ["lightning resistance T2"],
-        methods=["chaos+whittling", "greater-chaos+whittling", "perfect-chaos+whittling"], league="Forbidden Rites",
+        methods=["chaos+whittling", "greater-chaos+whittling", "perfect-chaos+whittling"], league="Forbidden Rites", detail="full",
     )
     assert all(row["loseKeepNext"] == 0 for row in robe["methods"])
     elapsed = perf_counter() - start
-    assert robe["safestWhittle"]["method"] == "chaos+whittling"
+    assert len({row["stopOnLoss"]["success"] for row in robe["methods"]}) == 1
+    assert all("continue" not in row for row in robe["methods"])
     print("robe whittle", round(elapsed, 2), robe["answer"], robe.get("cheapestWhittleStoppingOnLoss"), _rows(robe))
 
     magic = crafting_tools.craft_odds(
         game, _item("Sapphire Ring", "IncreasedLife8", rarity="magic"), [">=40% lightning resistance"],
-        methods=["perfect-augment", "perfect-regal"], league="Forbidden Rites",
+        methods=["perfect-augment", "perfect-regal"], league="Forbidden Rites", detail="full",
     )
     values = {row["method"]: row["next"] for row in magic["methods"]}
     assert values["perfect-augment"] > values["perfect-regal"] > 0

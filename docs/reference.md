@@ -20,10 +20,12 @@ open slots, before any removal. Query and side filters leave the probability den
 object such as `{"base":"Sapphire Ring","item_level":82,"mods":["maximum life T2"]}`. The
 object defaults to rare. Supply `"rarity":"magic"` or `"rarity":"normal"` for those crafts.
 Use advanced item copy if a roll is fractured, has multiple lines or overlaps another tier.
-When plain copy leaves several explanations for the lines, the tool asks for more information.
+Plain copy can sum rolls from multiple affixes into one line. When several explanations fit,
+the tool shows alternatives with sides and tiers and asks you to hold Alt while copying.
 You can also supply a list of original affixes in `fractured`.
 
-- For `want`, use names such as `lightning res T2`, meaning tier 2 or better, or
+- For `want`, use `lightning res T2`, `T2 lightning res` or `lightning resistance tier 2`
+  for tier 2 or better, or
   `>=40% lightning resistance`, meaning a tier whose lowest roll meets the value. Use
   `match="all"` (default) or `match="any"`. Current modifiers, `keep` and `fractured` name
   exact tiers. A modifier ID can disambiguate similar lines.
@@ -39,14 +41,15 @@ You can also supply a list of original affixes in `fractured`.
   above the first removable tier's required level and all fractures. Other methods keep
   wanted modifiers already on the item. Pass `keep` to override this. Stop on loss halts
   when an original kept affix is removed, even if the same tier rolls again immediately.
-  Whittling also reports the risk of removing an original kept modifier on the next use
-  given that this use misses.
-- Quantiles count attempts from the starting item and are unconditional. If fewer than
-  90% of attempts can reach the goal, there is no 90% count. Single-use odds and fixed-pool
-  repeat cases are exact given the mapped weights. Larger repeat cases use a seeded
-  simulation with a stated horizon, a 95% interval on success and a standard error for
-  mean uses. A run that reaches its horizon contributes to the through-horizon figures.
-  When trials are still unfinished, there is no estimate of the full mean or total cost.
+  Whittling stops on loss and compares success per item, uses per item and currency cost per
+  success across identical starting items. Replacement items are excluded from the cost.
+- Quantiles count attempts from the starting item. If fewer than 90% of attempts can
+  reach the goal, there is no 90% count. The first use is enumerated. Repeat estimates use
+  an absorbing Markov chain that tracks target groups, blocked slots, fractures and affixes
+  that change spawn tags. Large pools group interchangeable unwanted affixes by side and
+  approximate their blocked weight. Long percentiles may use a checked geometric tail.
+  Oversized chains use seeded simulation. Unfinished runs report spend through the horizon
+  as a lower bound, and the headline names methods without comparable estimates.
 - Costs use the cached Currency and Ritual categories for the chosen league. If a price is
   missing, the tool still reports the currency counts. The answer ranks comparable
   repeat-to-hit costs and includes one-use results for the player to judge separately.
@@ -54,8 +57,9 @@ You can also supply a list of original affixes in `fractured`.
 The CLI exposes the same results as `poe2 craft mods` and `poe2 craft odds`. Both accept
 `@file` or `-` for stdin. Use repeated `--want` and `--method` flags to compare targets
 and methods. The [0.5.x rules file](../src/poe2agent/data/crafting.yaml) records the sources and
-assumptions. Weight coverage distinguishes unmatched Craft of Exile weight from game tiers
-with unknown weight. Odds are conditional on mapped weights.
+assumptions. Weight coverage distinguishes anonymous Craft of Exile weight included in the
+pool from game tiers with unknown weight. The default gives one line per method or family
+when no family query is supplied. Use `detail="full"` or `--detail full` for the full breakdown.
 
 ## What it can do
 

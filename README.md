@@ -11,7 +11,8 @@ network can open.
 
 Use `craft_mods` to see what can fill the open slots on a base or a copied item. Use
 `craft_odds` to compare currency tiers and omens, including the risk to affixes you want to
-keep. Advanced copy includes tier and fracture information. From a shell:
+keep. Hold Alt while copying to include modifier ranges and fracture information. Use
+`--detail full` for the full breakdown.
 
 ```sh
 poe2 craft mods 'Sapphire Ring' --ilvl 82 --query 'lightning resistance' --method perfect-exalt

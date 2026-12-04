@@ -127,9 +127,9 @@ def _ranges(mod: dict) -> tuple:
 
 def _text_key(text: str) -> str:
     from .gamedata import clean_text
-    text = clean_text(text)
-    text = re.sub(r"\([0-9.]+-[0-9.]+\)|[0-9]+(?:\.[0-9]+)?", "#", text)
-    return " ".join(text.lower().split())
+    text = clean_text(text).replace("\n", ", ")
+    text = re.sub(r"\(-?\d+(?:\.\d+)?--?\d+(?:\.\d+)?\)|-?\d+(?:\.\d+)?", "#", text)
+    return " ".join(text.lower().replace("+#", "#").split())
 
 
 def rarity(share: float) -> str:
@@ -154,10 +154,10 @@ class AffixWeights:
         return f"Craft of Exile estimates ({date})"
 
     def mapped(self, game, base: dict, item_level: int = 100) -> dict | None:
-        base_id = self.bases.get(item_key(base))
+        base_id = self.bases.get((base.get("name"), None)) or self.bases.get(item_key(base))
         if base_id is None:
             return None
-        candidates = {}
+        candidates, templates = {}, {}
         tags = set(base.get("tags", []))
         for mod_id, mod in game.mods.items():
             if (mod.get("domain") != base.get("domain", "item") or mod.get("is_essence_only")
@@ -166,6 +166,8 @@ class AffixWeights:
             key = (mod.get("generation_type"), tuple(sorted(mod.get("groups", []))),
                    mod.get("required_level", 0), _ranges(mod))
             candidates.setdefault(key, []).append(mod_id)
+            template = (key[0], key[2], _text_key(mod.get("text") or ""))
+            templates.setdefault(template, []).append(mod_id)
         weights, totals = {}, {"prefix": 0, "suffix": 0}
         matched = unmatched = 0
         unmatched_rows = []
@@ -176,6 +178,7 @@ class AffixWeights:
             if kind not in totals or str(modifier.get("id_mgroup", "1")) != "1":
                 continue
             groups = tuple(sorted(_decoded(modifier.get("modgroups") or "[]")))
+            label = _text_key(modifier.get("name_modifier", ""))
             for tier in by_base.get(base_id, []):
                 level, weight = int(tier["ilvl"]), int(tier["weighting"])
                 if weight < 0:
@@ -183,14 +186,17 @@ class AffixWeights:
                 ranges = tuple(sorted(tuple(map(float, pair)) if isinstance(pair, list)
                                       else (float(pair), float(pair))
                                       for pair in (_decoded(tier["nvalues"]) or [])))
-                ids = candidates.get((kind, groups, level, ranges), [])
-                if len(ids) > 1:
-                    label = _text_key(modifier.get("name_modifier", ""))
-                    ids = [mod_id for mod_id in ids if _text_key(game.mods[mod_id].get("text", "")) == label]
+                by_text = templates.get((kind, level, label), [])
+                if by_text:
+                    ids = by_text if len(by_text) == 1 else [
+                        mod_id for mod_id in by_text if _ranges(game.mods[mod_id]) == ranges
+                    ]
+                else:
+                    ids = candidates.get((kind, groups, level, ranges), [])
                 if len(ids) == 1:
                     matched += 1
                     if level <= item_level:
-                        weights[ids[0]] = weight
+                        weights[ids[0]] = weights.get(ids[0], 0) + weight
                 else:
                     unmatched += 1
                     if level <= item_level:

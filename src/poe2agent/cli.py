@@ -460,6 +460,7 @@ def build_parser() -> argparse.ArgumentParser:
     odds = craft_sub.add_parser("odds", help="compare crafting methods")
     for command in (mods, odds):
         command.add_argument("item", help="base, JSON item, copied item text, @file or - for stdin")
+        command.add_argument("--detail", choices=("compact", "full"), default="compact")
     mods.add_argument("--ilvl", type=int)
     mods.add_argument("--query")
     mods.add_argument("--side", choices=("prefix", "suffix"))
@@ -787,9 +788,9 @@ def run(args: argparse.Namespace, session: Session) -> Any:
         item = json.loads(raw) if raw.lstrip().startswith("{") else raw
         game = search_goals.game_data()
         if args.craft_command == "mods":
-            return crafting_tools.craft_mods(game, item, args.ilvl, args.query, args.side, args.method)
+            return crafting_tools.craft_mods(game, item, args.ilvl, args.query, args.side, args.method, args.detail)
         return crafting_tools.craft_odds(game, item, args.want, args.match, args.keep,
-                                         args.method, args.fractured, args.league)
+                                         args.method, args.fractured, args.league, args.detail)
     if args.command == "data" and args.data_command == "affix-weights":
         from . import affix_weights
 

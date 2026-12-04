@@ -59,8 +59,9 @@ PoB does not calculate and uniques with a restricted source.
 
 Crafting. craft_mods shows the current addition pool. craft_odds compares currency and omens on
 a copied item or a base with explicit tiers. Lead with the lowest comparable cost, then give
-the chance of removing a kept affix. Use advanced copy to identify fractures and hybrid affixes.
-Mention the Craft of Exile cache date, incomplete weight coverage and any simulation horizon.
+the chance of removing a kept affix. For Whittling lead with success and cost when stopping on loss.
+Use detail="full" for the breakdown. Ask for Alt copy when merged affixes have several explanations.
+Mention the Craft of Exile cache date and any methods with incomparable costs.
 
 Item filters. The filter_* tools manage .filter files in the game's filter folder. Local filters
 are editable; website subscriptions are 'online:NAME' and read-only, so fork one first. Find
@@ -713,11 +714,12 @@ def craft_mods(
     query: str | None = None,
     side: Literal["prefix", "suffix"] | None = None,
     method: str | None = None,
+    detail: Literal["compact", "full"] = "compact",
 ) -> dict[str, Any]:
     """Show what can fill an open slot on this item. Example method: greater-exalt."""
     from . import crafting_tools
 
-    return crafting_tools.craft_mods(search_goals.game_data(), item, item_level, query, side, method)
+    return crafting_tools.craft_mods(search_goals.game_data(), item, item_level, query, side, method, detail)
 
 
 @mcp.tool()
@@ -729,11 +731,12 @@ def craft_odds(
     methods: list[str] | None = None,
     fractured: list[str] | None = None,
     league: str | None = None,
+    detail: Literal["compact", "full"] = "compact",
 ) -> dict[str, Any]:
     """Compare crafting odds, kept-affix risk and cached costs. Example: greater-chaos+whittling, lightning res T2."""
     from . import crafting_tools
 
-    return crafting_tools.craft_odds(search_goals.game_data(), item, want, match, keep, methods, fractured, league)
+    return crafting_tools.craft_odds(search_goals.game_data(), item, want, match, keep, methods, fractured, league, detail)
 
 
 @mcp.tool()

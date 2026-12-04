@@ -11,12 +11,11 @@ from typing import Any
 
 import yaml
 
-from . import affix_weights, crafting, economy, item_check, search_goals
+from . import affix_weights, crafting, crafting_copy, economy, item_check, search_goals
 from .gamedata import clean_text
 
 _HEADER_NAME = re.compile(r'\bModifier\s+"([^"]+)"', re.I)
-_HEADER_TIER = re.compile(r"\bTier:\s*(\d+)", re.I)
-_TIER = re.compile(r"\s+T(\d+)$", re.I)
+_TIER = re.compile(r"^(?:t(?:ier\s*)?(\d+)\s+(.+)|(.+?)\s+t(?:ier\s*)?(\d+))$", re.I)
 _MINIMUM = re.compile(r"^>=\s*(\d+(?:\.\d+)?)\s*(%?)\s*(.+)$")
 
 
@@ -112,6 +111,17 @@ class CraftItem:
             self.ranks.update((a, rank) for rank, a in enumerate(family, 1))
         self.natural = tuple(self.affixes.values())
         self.tiers = tuple(a for a in self.natural if a.level <= self.level)
+        by_group = defaultdict(set)
+        for a in self.natural:
+            by_group[(a.side, tuple(sorted(a.family[1])))].add(a.family)
+        anonymous = []
+        for index, row in enumerate(self.mapping["unmatchedRows"] if self.mapping else ()):
+            groups = row["groups"] or (f"unknown:{row['label']}",)
+            siblings = by_group[(row["side"], groups)]
+            family = next(iter(siblings)) if len(siblings) == 1 else (row["side"], groups, row["label"])
+            anonymous.append(crafting.Affix(f"unknown:{index}", row["side"], row["level"], family,
+                                            self.bits(groups), row["weight"]))
+        self.rolls = (*self.tiers, *anonymous)
 
         existing = item.get("mods", [])
         if not isinstance(existing, list) or not all(isinstance(s, str) for s in existing):
@@ -125,7 +135,7 @@ class CraftItem:
             raise ValueError("Item modifiers exceed the slot limits or share an exclusive modifier group.")
         if self.rarity == "magic" and not self.state:
             raise ValueError("A magic item must have at least one modifier.")
-        self.pool = crafting.Pool(self.tiers, self.tags, self.fractured)
+        self.pool = crafting.Pool(self.rolls, self.tags, self.fractured)
 
     def limit(self, rarity):
         return self.rare_limit if rarity == "rare" else rules()["limits"][rarity]
@@ -162,19 +172,25 @@ class CraftItem:
     def line(self, affix):
         return clean_text(self.game.mods[affix.id].get("text")).replace("\n", " / ")
 
+    def label(self, a):
+        mod = self.game.mods[a.id]
+        return f"{a.side} {self.line(a)} ({mod.get('name') or 'unnamed'}, T{self.ranks.get(a, '?')})"
+
     def describe(self, a):
         return {"modifier": self.line(a), "name": self.game.mods[a.id].get("name"), "tier": self.ranks.get(a),
                 "level": a.level, "side": a.side, "id": a.id}
 
     def select(self, selector, pool, *, exact_tier=False):
-        tier = _TIER.search(selector)
+        selector = selector.strip()
+        tier = _TIER.fullmatch(selector)
+        rank = int(tier[1] or tier[4]) if tier else None
         minimum = _MINIMUM.fullmatch(selector.strip())
         if selector.strip().startswith(">=") and minimum is None:
             raise ValueError(f"Write a value target like >=40% lightning resistance. Got {selector!r}.")
-        query = minimum[3] if minimum else selector[:tier.start()] if tier else selector
+        query = minimum[3] if minimum else (tier[2] or tier[3]) if tier else selector
         query = query.strip()
         needle = _words(query)
-        if not needle or (tier and int(tier[1]) < 1):
+        if not needle or rank == 0:
             raise ValueError(f"Invalid modifier selector {selector!r}.")
         by_id = [a for a in pool if a.id.casefold() == query.casefold()]
         if by_id and not tier and not minimum:
@@ -184,11 +200,13 @@ class CraftItem:
                             or any(_words(group) == needle for group in a.family[1])]
         distinct = {a.family for a in matches}
         if len(distinct) > 1:
-            labels = list(dict.fromkeys(self.line(a) for a in matches[:12]))
+            labels = list(dict.fromkeys(self.label(a) for a in matches[:12]))
             raise ValueError(f"{selector!r} matches several modifier families. Use a more specific name or modifier ID. "
                              + " Examples: " + ", ".join(labels[:4]))
-        if tier:
-            rank = int(tier[1])
+        if rank is not None and matches:
+            maximum = max((self.ranks.get(a, 0) for a in self.natural if a.family in distinct), default=0)
+            if rank > maximum:
+                raise ValueError(f"{selector!r} asks for T{rank}, but {self.label(matches[0])} has {maximum} tiers.")
             matches = [a for a in matches if a in self.ranks and
                        (self.ranks[a] == rank if exact_tier else self.ranks[a] <= rank)]
         if minimum:
@@ -243,10 +261,27 @@ class CraftItem:
                     return False
                 # Advanced tooltips give the roll and sometimes the exact tier range.
                 if numbers[pos] and len(numbers[pos]) == len(rolls):
-                    ranges = tuple((Decimal(m[2]), Decimal(m[3])) for m in numbers[pos])
+                    ranges = tuple(tuple(sorted((Decimal(m[2]), Decimal(m[3])))) for m in numbers[pos])
                     if ranges != rolls:
                         return False
             return True
+
+        if not any(row.get("header") for row in rows) and all(len(line) == 1 for line in copied):
+            shapes = [crafting_copy.shape(line[0][0]) for line in copied]
+            if len(set(shapes)) == len(shapes):
+                special = [row["kind"] for row in rows if row["kind"] in ("crafted", "desecrated")]
+                available = list(natural)
+                if special:
+                    for key, mod in self.game.mods.items():
+                        if (mod.get("domain") == self.base.get("domain")
+                                and mod.get("generation_type") in ("prefix", "suffix") and key not in self.affixes):
+                            parsed = search_goals._translations(mod)
+                            if parsed and all(crafting_copy.shape(words) in shapes for words, _ in parsed):
+                                available.append(self.make_affix(key, mod))
+                solutions, complete = crafting_copy.explain(
+                    rows, copied, numbers, available, self.rows, self.valid_state,
+                )
+                return self.resolve_copy(solutions, complete)
 
         candidates = []
         for index, row in enumerate(rows):
@@ -273,11 +308,6 @@ class CraftItem:
             options = [a for a in choices if matches(a, index)
                        and (not named or (self.game.mods[a.id].get("name") or "").casefold() == named[1].casefold())
                        and (not side or a.side == side[1].lower())]
-            rank = _HEADER_TIER.search(header)
-            if rank and len(options) > 1:
-                ranked = [a for a in options if self.ranks.get(a) == int(rank[1])]
-                if ranked:
-                    options = ranked
             if header:
                 end = index + 1
                 while end < len(rows) and rows[end].get("header") == header:
@@ -297,13 +327,16 @@ class CraftItem:
                     cover(end, new, marks | ({affix} if marked else set()))
 
         cover(0, (), set())
-        if not found:
-            raise ValueError("Could not identify every copied modifier. Try advanced copy or give the base and exact tiers.")
-        if len(found) > 1:
-            difference = set(found[0][0]) ^ set(found[1][0])
-            raise ValueError("Copied modifiers are ambiguous. Use advanced copy or give exact tiers. Possible rolls include "
-                             + ", ".join(f"{self.line(a)} (level {a.level})" for a in sorted(difference, key=lambda a: a.id)))
-        return found[0]
+        return self.resolve_copy(found, len(found) < 2)
+
+    def resolve_copy(self, found, complete):
+        if len(found) == 1 and complete:
+            return found[0]
+        if not found and complete:
+            raise ValueError("Could not identify every copied modifier. Use Alt while copying or give the base and exact tiers.")
+        alternatives = [[self.describe(a) for a in state] for state, _ in found[:3]]
+        shared = set(found[0][0]).intersection(*(set(state) for state, _ in found[1:])) if found and complete else set()
+        raise crafting_copy.AmbiguousCopy(alternatives, [self.describe(a) for a in sorted(shared, key=lambda a: a.id)])
 
     def coverage(self, state=None, method=None, pool=None):
         if self.mapping is None or self.estimates is None:
@@ -317,9 +350,8 @@ class CraftItem:
                   "unmatchedTiers": len(missing),
                   "gameTiersWithoutWeight": sum(a.weight is None for a in self.tiers)}
         if state is not None and method is not None and pool is not None:
-            _, _, sides, occupied = pool.constraints(state, method)
-            result["possibleUnmatchedWeight"] = sum(row["weight"] for row in missing
-                                                     if row["side"] in sides and not self.bits(row["groups"]) & occupied)
+            eligible = pool.eligible(state, method)
+            result["eligibleUnmatchedWeight"] = sum(a.weight or 0 for a in eligible if a not in self.ranks)
         return result
 
     def goal(self, want, match):
@@ -403,7 +435,7 @@ def _kept(item, method, keep, goal, pool):
     return frozenset(a for a in item.state if any(a in choices for choices in goal.choices))
 
 
-def _price(policy, currencies, snapshot, calibration):
+def _price(policy, currencies, snapshot):
     if policy["mean"] is None:
         key = "currenciesThroughHorizon"
         uses = policy.get("meanUsesThroughHorizon")
@@ -424,8 +456,8 @@ def _price(policy, currencies, snapshot, calibration):
     if rate is not None:
         cost["exalted"] = divine * rate
     policy["cost" if key == "expectedCurrencies" else "costThroughHorizon"] = cost
-    if policy.get("calculation") == "seeded simulation" and uses:
-        policy["costCalibration"] = calibration
+    if key == "currenciesThroughHorizon":
+        policy["boundNote"] = "Spend through this horizon is a lower bound on mean uncapped spend."
 
 
 def _can_coexist(choices, fixed, limit):
@@ -494,40 +526,120 @@ def _compare(item, goal, selected, keep, pricing, pool, calculation):
             continue
 
         row.update(crafting.odds(pool, item.state, method, goal, kept, calculation))
-        if "continue" in row:
-            for policy in (row["continue"], row["stopOnLoss"]):
-                _price(policy, currencies, pricing, "Estimate from simulated uses. The reported standard error is in uses.")
+        for key in ("continue", "stopOnLoss"):
+            if key in row:
+                _price(row[key], currencies, pricing)
+        if code.endswith("+whittling") and "stopOnLoss" in row:
+            policy = row["stopOnLoss"]
+            rate = policy.get("success", policy.get("successByHorizon"))
+            if rate and "cost" in policy:
+                policy["divinePerSuccess"] = policy["cost"]["divine"] / rate
     return sorted(results, key=_sort_key)
 
 
+def _primary(row):
+    return row.get("stopOnLoss" if row["method"].endswith("+whittling") else "continue", {})
+
+
 def _sort_key(row):
-    policy = row.get("continue", {})
-    rate = policy.get("success")
-    return (row.get("unavailable") is not None, not row["repeat"],
-            row["repeat"] and rate is not None and rate < 1, policy.get("cost", {}).get("divine", math.inf))
+    policy = _primary(row)
+    rate = policy.get("success", 1)
+    cost = policy.get("divinePerSuccess", policy.get("cost", {}).get("divine", math.inf))
+    if row["repeat"] and "divinePerSuccess" not in policy and rate < 1:
+        cost = math.inf
+    return (bool(row.get("unavailable")), not row["repeat"], cost)
 
 
-def _best(results, pricing):
-    if any(row.get("continue", {}).get("mean") == 0 for row in results):
-        return "The item already meets the goal. No currency is needed."
-    possible = [row for row in results if not row.get("unavailable")]
+def _currency_name(row):
+    return " + ".join(row["currencyPerUse"])
+
+
+def _best(results, coverage):
+    source = coverage.get("source")
+    tail = f" {source}." if source else ""
+    missing = [r["method"] for r in results if _primary(r).get("missingPrices")]
+    if missing:
+        tail += " Cached prices missing for " + ", ".join(missing) + "."
+    possible = [r for r in results if not r.get("unavailable")]
     if not possible:
-        return "No selected method has a calculable route. See the reason for each method."
-    priced = [row for row in possible if row["repeat"] and row["continue"].get("success", 1) == 1
-              and "cost" in row["continue"]]
-    if not priced:
-        return ("No comparable cost to reach the goal. Check the one-use odds, simulation horizon and missing prices.")
-    if any(row["repeat"] and row not in priced for row in possible):
-        qualifier = "Lowest calculated repeat-to-hit cost"
-    else:
-        qualifier = "Cheapest repeat-to-hit method"
-    row = min(priced, key=lambda row: row["continue"]["cost"]["divine"])
-    if any(row["continue"]["calculation"] == "seeded simulation" for row in priced):
-        qualifier = "Lowest estimated repeat-to-hit cost"
-    cost = row["continue"]["cost"]
-    unit = "exalted" if "exalted" in cost else "divine"
-    date = pricing["fetched"][:10]
-    return f"{qualifier} is {row['method']} at {cost[unit]:.3g} {unit} orbs on average (poe.ninja cache, {date})."
+        return "No selected method can be calculated. See the reason for each method." + tail
+    if any(_primary(row).get("mean") == 0 for row in possible):
+        return "The item already meets the goal. No currency is needed." + tail
+
+    whittles = [r for r in possible if r["method"].endswith("+whittling")]
+    repeats = [r for r in possible if r["repeat"] and r not in whittles]
+    parts = []
+    if whittles and not repeats:
+        priced = [r for r in whittles if "divinePerSuccess" in _primary(r)]
+        candidates = priced or [r for r in whittles if _primary(r).get("mean") is not None]
+        if candidates:
+            row = min(candidates, key=lambda r: (_primary(r).get("divinePerSuccess", math.inf), _primary(r)["mean"]))
+            p = _primary(row)
+            rate = p.get("success", p.get("successByHorizon"))
+            cost = f" and {p['divinePerSuccess']:.3g} Divine per success" if "divinePerSuccess" in p else ""
+            parts.append(f"Whittling with {_currency_name(row)}: {rate:.1%} success and {p['mean']:.3g} uses per item "
+                         f"when stopping on loss{cost}. Cost per success excludes replacement items.")
+        else:
+            parts.append("Whittling did not yield a full cost estimate. See the stop-on-loss bounds.")
+        if len(priced) < len(whittles):
+            parts.append("Whittling costs unavailable for " + ", ".join(r["method"] for r in whittles if r not in priced) + ".")
+
+    if repeats:
+        priced = [r for r in repeats if _primary(r).get("success", 1) == 1 and "cost" in _primary(r)]
+        if priced:
+            row = min(priced, key=lambda r: _primary(r)["cost"]["divine"])
+            p = _primary(row)
+            q50, q90 = (p["quantiles"].get(q) for q in ("0.5", "0.9"))
+            limits = f" (half the time within {q50:,}, 90% within {q90:,})" if q50 is not None and q90 is not None else ""
+            qualifier = "Cheapest" if len(priced) == len(repeats) else "Cheapest among comparable methods"
+            unit = "orbs" if len(row["currencyPerUse"]) == 1 else "cycles"
+            parts.insert(0, f"{qualifier}: {_currency_name(row)}, about {p['mean']:.3g} {unit} on average{limits}, "
+                            f"about {p['cost']['divine']:.3g} Divine.")
+        else:
+            parts.append("No comparable repeat-to-hit cost.")
+        missing_comparison = [r["method"] for r in repeats if r not in priced]
+        if missing_comparison:
+            parts.append("Cost to reach the goal unavailable for " + ", ".join(missing_comparison) + ".")
+    if not parts:
+        row = max(possible, key=lambda r: r.get("next") or 0)
+        parts.append(f"Best chance in one use: {_currency_name(row)}, {row.get('next', 0):.2%}.")
+    return " ".join(parts) + tail
+
+
+def _compact_methods(rows):
+    compact = []
+    for row in rows:
+        if "unavailable" in row:
+            summary = row["unavailable"]
+        else:
+            p = _primary(row)
+            parts = []
+            if row.get("next") is not None:
+                parts.append(f"{row['next']:.2%} next use")
+            if p.get("mean") is not None and row["repeat"]:
+                parts.append(f"{p['mean']:.3g} uses avg")
+                q50, q90 = (p["quantiles"].get(q) for q in ("0.5", "0.9"))
+                if q50 is not None or q90 is not None:
+                    parts.append(f"50%/90%: {q50 or '—'}/{q90 or '—'}")
+            if p.get("horizon") and p.get("mean") is None:
+                parts.append(f"{p['successByHorizon']:.2%} by {p['horizon']} uses, mean ≥{p['meanUsesThroughHorizon']:.3g}")
+            if "cost" in p:
+                parts.append(f"{p['cost']['divine']:.3g} Div")
+            if p.get("missingPrices"):
+                parts.append("price missing")
+            if "divinePerSuccess" in p:
+                parts.append(f"{p['divinePerSuccess']:.3g} Div per success")
+            stop = row.get("stopOnLoss", {})
+            if row.get("keep") and stop.get("success") is not None:
+                parts.append(f"{stop['success']:.2%} before loss")
+            if row["method"].endswith("+whittling"):
+                if "loseKeepOnNextWhittleGivenMiss" in row:
+                    parts.append(f"{row['loseKeepOnNextWhittleGivenMiss']:.2%} loss risk next after a miss")
+            if p.get("note"):
+                parts.append(p["note"])
+            summary = ", ".join(parts)
+        compact.append(f"{row['method']}: {summary}")
+    return compact
 
 
 def _fracture(item, goal, pool):
@@ -539,11 +651,17 @@ def _fracture(item, goal, pool):
     return {"available": True, "wantedHitChance": wanted / count, "wantedOnItem": wanted, "eligibleModifiers": count}
 
 
-def craft_odds(game, item, want, match="all", keep=None, methods=None, fractured=None, league=None) -> dict[str, Any]:
+def craft_odds(game, item, want, match="all", keep=None, methods=None, fractured=None, league=None,
+               detail="compact") -> dict[str, Any]:
     """Compare currency methods without altering the item or refreshing market data."""
     if not want or match not in ("all", "any"):
         raise ValueError("Supply modifiers in want and set match to all or any.")
-    current = CraftItem(game, item, fractured=fractured or ())
+    if detail not in ("compact", "full"):
+        raise ValueError("Choose compact or full detail.")
+    try:
+        current = CraftItem(game, item, fractured=fractured or ())
+    except crafting_copy.AmbiguousCopy as exc:
+        return {"answer": str(exc), "modifiers": exc.recognised, "alternatives": exc.alternatives}
     goal, level_notes = current.goal(want, match)
     selected = list(dict.fromkeys(methods if methods is not None else _default_methods(current)))
     if not selected:
@@ -558,9 +676,13 @@ def craft_odds(game, item, want, match="all", keep=None, methods=None, fractured
         )
     methods = _compare(current, goal, selected, keep, pricing, current.pool, calculation)
     metadata = {key: pricing.get(key) for key in ("source", "league", "observed", "ratesObserved", "cacheStatus")}
-    result = {"answer": _best(methods, pricing), "base": current.base["name"], "itemLevel": current.level,
+    coverage = current.coverage()
+    modifiers = [current.describe(a) | {"fractured": a in current.fractured} for a in current.state]
+    if detail == "compact":
+        modifiers = [{k: row[k] for k in ("modifier", "side", "tier", "fractured")} for row in modifiers]
+    result = {"answer": _best(methods, coverage), "base": current.base["name"], "itemLevel": current.level,
               "want": want, "match": match, "methods": methods, "notes": current.notes + level_notes,
-              "priceCache": metadata, "weightCoverage": current.coverage(),
+              "modifiers": modifiers, "priceCache": metadata, "weightCoverage": coverage,
               "fracturingOrb": _fracture(current, goal, current.pool),
               "policy": ("Repeat replacement methods until the goal is present. One-use methods stop after one use. "
                          "Continue can lose and regain wanted affixes. Stop on loss counts removal of any original "
@@ -568,10 +690,6 @@ def craft_odds(game, item, want, match="all", keep=None, methods=None, fractured
               "assumptions": rules()["assumptions"], "sources": rules()["sources"], "patch": rules()["patch"]}
     whittles = [row for row in methods if "loseKeepOnNextWhittleGivenMiss" in row]
     if whittles:
-        safest = min(whittles, key=lambda row: (row["loseKeepNext"], row["loseKeepOnNextWhittleGivenMiss"]))
-        result["safestWhittle"] = {key: safest[key] for key in
-                                   ("method", "loseKeepNext", "loseKeepOnNextWhittleGivenMiss")}
-        result["safestWhittle"]["criterion"] = "Least immediate risk, then least risk on the next use after a miss."
         prices = []
         for row in whittles:
             policy = row["stopOnLoss"]
@@ -587,14 +705,21 @@ def craft_odds(game, item, want, match="all", keep=None, methods=None, fractured
             }
     if current.fractured:
         result["fractured"] = [current.describe(a) for a in current.state if a in current.fractured]
-        unfractured = crafting.Pool(current.tiers, current.tags)
+        unfractured = crafting.Pool(current.rolls, current.tags)
         comparison = _compare(current, goal, selected, keep, pricing, unfractured, calculation)
-        result["withoutFracture"] = {"answer": _best(comparison, pricing), "methods": comparison,
+        result["withoutFracture"] = {"answer": _best(comparison, coverage if detail == "full" else {}),
+                                     "methods": comparison if detail == "full" else _compact_methods(comparison),
                                      "fracturingOrb": _fracture(current, goal, unfractured)}
+    if detail == "compact":
+        result["methods"] = _compact_methods(methods)
+        result.pop("fractured", None)  # Already marked on the original affixes.
+        result.pop("cheapestWhittleStoppingOnLoss", None)  # Included in the answer and method lines.
+        for key in ("policy", "sources", "assumptions"):
+            result.pop(key)
     return _round(result)
 
 
-def craft_mods(game, item, item_level=None, query=None, side=None, method=None) -> dict[str, Any]:
+def craft_mods(game, item, item_level=None, query=None, side=None, method=None, detail="compact") -> dict[str, Any]:
     """List the addition pool for the item's open slots. Currency minima apply before filtering."""
     if side not in (None, "prefix", "suffix"):
         raise ValueError("Choose prefix or suffix.")
@@ -605,7 +730,12 @@ def craft_mods(game, item, item_level=None, query=None, side=None, method=None) 
         item = {"base": item, "rarity": rules()["actions"].get(action, {}).get("rarity", "rare")}
         if item["rarity"] == "magic":
             raise ValueError("Supply a magic item with its current modifier or modifiers.")
-    current = CraftItem(game, item, item_level)
+    if detail not in ("compact", "full"):
+        raise ValueError("Choose compact or full detail.")
+    try:
+        current = CraftItem(game, item, item_level)
+    except crafting_copy.AmbiguousCopy as exc:
+        return {"answer": str(exc), "modifiers": exc.recognised, "alternatives": exc.alternatives}
     if method:
         model, _, unavailable = _method(current, method)
         if unavailable:
@@ -619,6 +749,8 @@ def craft_mods(game, item, item_level=None, query=None, side=None, method=None) 
     total = sum(a.weight or 0 for a in legal)
     families = defaultdict(list)
     for a in legal:
+        if a not in current.ranks:
+            continue
         if side and side != a.side or query and not _contains(_words(query), current.line(a)):
             continue
         row = current.describe(a)
@@ -628,9 +760,19 @@ def craft_mods(game, item, item_level=None, query=None, side=None, method=None) 
             row["oddsNote"] = "No matched Craft of Exile weight."
         families[a.family].append(row)
     ordered = [sorted(tiers, key=lambda a: (-a["level"], a["id"])) for tiers in families.values()]
+    if detail == "compact" and not query:
+        ordered = [
+            f"{tiers[0]['side']} {tiers[0]['modifier']} | " + ", ".join(
+                f"T{row['tier']} at {row['level']}" +
+                (f" {row['chance']:.2%}" if "chance" in row else " unknown odds")
+                for row in tiers
+            )
+            for tiers in ordered
+        ]
     return _round({"base": current.base["name"], "itemLevel": current.level, "method": method,
                    "minimumModifierLevel": model.minimum, "families": ordered,
                    "weightCoverage": current.coverage(current.state, model, pool),
-                   "notes": [*current.notes, "Chances are for the first addition, conditional on mapped weights. "
+                   "modifiers": [current.describe(a) | {"fractured": a in current.fractured} for a in current.state],
+                   "notes": [*current.notes, "Chances are for the first addition and include unmatched Craft of Exile weight. "
                              "Filters leave the denominator unchanged. "
                              "This preview uses the current openings, before any removal."]})

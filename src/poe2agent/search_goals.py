@@ -171,7 +171,7 @@ def _translations(mod: dict) -> tuple:
         for match in ROLL.finditer(line):
             words.append(line[end:match.start()])
             low, high = (match[1], match[2]) if match[1] else (match[3], match[3])
-            numbers.append((Decimal(low), Decimal(high)))
+            numbers.append((min(Decimal(low), Decimal(high)), max(Decimal(low), Decimal(high))))
             end = match.end()
         lines.append((tuple([*words, line[end:]]), tuple(numbers)))
     return tuple(lines)

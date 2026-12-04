@@ -116,7 +116,7 @@ def parse_text(text: str, *, modifier_headers: bool = False) -> dict[str, Any]:
                 continue
             if line in _FLAGS or line.startswith("Note: "):
                 continue
-            if not modifier_headers and _PROPERTY.match(line):
+            if (not modifier_headers or header is None) and _PROPERTY.match(line):
                 continue
             suffix = _SUFFIX.search(line)
             row = {"line": _SUFFIX.sub("", line), "kind": suffix.group(1).lower() if suffix else "explicit"}

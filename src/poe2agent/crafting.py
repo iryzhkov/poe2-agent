@@ -10,6 +10,8 @@ from itertools import accumulate
 from random import Random
 from typing import Any
 
+from . import crafting_chain
+
 
 @dataclass(frozen=True, eq=False)
 class Affix:
@@ -162,7 +164,9 @@ class Pool:
 
 
 def _exact(success, reach, mean, quantiles):
-    return {"calculation": "exact on mapped weights", "success": success, "mean": mean,
+    if math.isclose(success, 1.0, rel_tol=0, abs_tol=1e-12):
+        success = 1.0
+    return {"calculation": "exact on modeled weights", "success": success, "mean": mean,
             "quantiles": {str(q): reach(q) for q in quantiles}}
 
 
@@ -318,9 +322,17 @@ def odds(pool, state, method, goal, keep, config) -> dict[str, Any]:
         output["everLoseKeep"] = loss
         return output
 
-    continued = renewal(pool, method, goal, frozenset(), first, quantiles)
-    stopped = renewal(pool, method, goal, keep, first, quantiles) if keep else continued
-    if continued is None or stopped is None:
+    def repeat(keep):
+        result = renewal(pool, method, goal, keep, first, quantiles)
+        if result is not None:
+            return result
+        if method.lowest:
+            return crafting_chain.whittle(pool, state, method, goal, keep, config)
+        return crafting_chain.replacement(pool, state, method, goal, keep, first, config)
+
+    continued = None if method.lowest else repeat(frozenset())
+    stopped = repeat(keep) if keep or method.lowest else continued
+    if stopped is None or (not method.lowest and continued is None):
         sampled, sampled_stop, lost = simulate(pool, state, method, goal, keep, config)
         continued = continued or sampled
         stopped = stopped or sampled_stop
@@ -331,6 +343,8 @@ def odds(pool, state, method, goal, keep, config) -> dict[str, Any]:
     if not keep:
         output["everLoseKeep"] = 0.0
     elif "success" in stopped and stopped["mean"] is not None:
-        output["everLoseKeep"] = 1 - stopped["success"]
-    output["continue"], output["stopOnLoss"] = continued, stopped
+        output["everLoseKeep"] = max(0.0, 1 - stopped["success"])
+    if not method.lowest:
+        output["continue"] = continued
+    output["stopOnLoss"] = stopped
     return output
