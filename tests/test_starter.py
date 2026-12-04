@@ -39,6 +39,9 @@ def test_verdict_names_what_is_wrong():
     doubtful = starter.verdict([stage(68, doubts=["PoB guesses."])])
     assert doubtful["viable"] == "with caveats" and doubtful["why"][0] == "PoB guesses."
     assert starter.verdict([stage(28), stage(68, damageGrade="weak")])["viable"] == "no"
+    infused = stage(68, damageGrade="weak", monsterLivesPerSecond=1.1, strongerPartWithSetup={"part": "Cold-Infused", "timesTheDamage": 2.0})
+    assert starter.verdict([infused])["viable"] == "with caveats"
+    assert starter.verdict([{**infused, "monsterLivesPerSecond": 0.5}])["viable"] == "no"
     assert starter.verdict([{"level": 28, "usable": False, "why": "No."}]) == {"viable": "no", "why": ["No."]}
 
 

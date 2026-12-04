@@ -674,7 +674,8 @@ def verdict(stages: list[Row]) -> Row:
         lines = ", ".join(f"{item['slot']}: {' / '.join(item['lines'])}" for item in last["easyItems"])
         why.append(f"{share:.0f}% of its level {last['level']} damage comes from two single-modifier items ({lines}).")
     dry = [stage for stage in thirsty if (found := re.search(r"after ([\d.]+)", stage["mana"])) is None or float(found[1]) < MANA_SECONDS]
-    if last["damageGrade"] == "weak":
+    with_setup = (last.get("strongerPartWithSetup") or {}).get("timesTheDamage", 1) * last["monsterLivesPerSecond"]
+    if last["damageGrade"] == "weak" and grade(last["level"], with_setup) == "weak":
         answer = "no"
     elif weak or danger or late or dry or last["doubts"]:
         answer = "with caveats"
