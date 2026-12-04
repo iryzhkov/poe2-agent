@@ -437,6 +437,9 @@ class Content:
         for act in self.acts:
             name = act.get("_file", "?")
             out += [f"{name}: missing {key}" for key in ACT_KEYS if key not in act]
+            for item in act.get("canSkip") or []:
+                if not isinstance(item, dict) or not item.get("what") or not item.get("lose") or not known_zone(item.get("zone")):
+                    out.append(f"{name}: canSkip needs what, lose and a known zone each")
             for chain in act.get("chains") or []:
                 where = f"{name}: chain {chain.get('id') if isinstance(chain, dict) else chain!r}"
                 links = chain.get("links") if isinstance(chain, dict) else None

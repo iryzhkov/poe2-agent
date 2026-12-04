@@ -36,12 +36,16 @@ chains:
   - {at: G1_5, do: Activate the 3 obelisks and take the Runed Girdles, detect: {boss: The Rust King}}
   - {at: G1_town, do: Talk to Renly for the Runed Spikes}
   - {at: G1_7, do: Kill Lachlann and take his ring, detect: {boss: Lachlann of Endless Lament}}
-  - {at: G1_town, do: Give Una the ring and free the Hooded One}
 - id: unas-lute
   quest: Una's Lute
   links:
   - {at: G1_13_1, do: Loot Una's Lute Box in her hut near a checkpoint, pickup: true}
   - {at: G1_town, do: Give the lute to Una, detect: {upgrade: Una's Lute}}
+# What nothing later needs, besides the side bosses with verdict skip: what it is, where, and what is lost.
+# The ring: poe2wiki.net (The Mysterious Shade), and a recorded run that entered the Hunting Grounds first.
+canSkip:
+- {what: Taking Lachlann's ring to Una, zone: G1_7, lose: 'nothing lasting: the Hooded One comes to town later, and killing Count Geonor completes it'}
+- {what: Renly's Smithing Tools, zone: G1_13_2, lose: 'the Salvage Bench, needed once on a first character'}
 # The act's last boss, and the lines that say it is beaten (heard in its zone only): after Geonor
 # falls the Hooded One clears his mind and he speaks as himself. From a 0.5.5 Client.txt.
 actBoss:
@@ -242,7 +246,8 @@ zones:
       kind: sideboss
       at: N
       atConfidence: high
-    - text: Enter Mud Burrow and kill The Devourer for a level 1 uncut support gem
+    - text: 'Optional: Mud Burrow, The Devourer for a level 1 uncut support gem'
+      optional: true
       kind: zone-exit
       at: E
       atConfidence: medium
@@ -535,9 +540,9 @@ zones:
       kind: boss
       at: S
       atConfidence: medium
-    - text: Waypoint to town, give Una the ring, revive the Hooded One
+    - text: 'Optional: give Una the ring on a later trip to town; killing Count Geonor completes it too'
       kind: quest
-      doneWhen: {zone: G1_town}
+      optional: true
     - text: Exit to the Hunting Grounds through Lachlann's arena and take its waypoint
       # The way on is through Lachlann's arena, behind the Memorial Gate.
       opensAfter: {text: Lachlann, step: 4, boss: Lachlann of Endless Lament}

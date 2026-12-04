@@ -1502,6 +1502,12 @@ key written twice or a zone id claimed twice. Steps that lead into another zone 
 themselves when you enter that zone after entering this one; any step can be tapped done or not
 done, and that mark wins over the log.
 
+What nothing later needs is listed, with what you lose by leaving it out: the side bosses with verdict `skip`
+(`lose` replaces the words made from the reward) and the act file's `canSkip` (`what`, `zone`, `lose`). The exit
+card names those that are here or start here ("Can skip · Mud Burrow W"), and the Run view lists them for the
+picked act with what each costs. An `optional` step never
+leads, and its way in is not one to find.
+
 A step says what else in the log shows it done in `doneWhen`: `{boss: name}` (the line that proves the
 boss beaten, from `actBoss`, a side boss's `defeat` or the act's `defeats`), `{upgrade: name}` (the
 reward was announced) or `{zone: id}` (you went straight from this zone to that one, such as a portal to

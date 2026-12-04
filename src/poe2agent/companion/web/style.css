@@ -1590,7 +1590,8 @@ button {
 .btn.hold span { position: relative; }
 .cols.report .btns { flex: none; margin-top: 1em; }
 .cols.report .runs { flex: none; }
-.cols.report .col:last-child { overflow-y: auto; }
+.cols.report .col:last-child, .cols.report .col:nth-child(2) { overflow-y: auto; }
+.cols.report .col:nth-child(2) > * { flex: none; }
 .cols.report .col:last-child > * { flex: none !important; } /* the runs list has an inline flex: 1 */
 /* Unspent points are not a thing to do in the zone: neutral, wherever they show. */
 #points, #points.chip { color: var(--soft); background: #222; box-shadow: none; }
@@ -1775,7 +1776,7 @@ button {
 /* A portrait screen scrolls as a whole, so the runs column does not scroll on its own (it scrolled
    sideways by the runs list's bleed). */
 @container app (orientation: portrait) {
-  .cols.report .col:last-child { overflow: visible; }
+  .cols.report .col:last-child, .cols.report .col:nth-child(2) { overflow: visible; }
   /* Under the title on a portrait screen the run's two lead lines start at the left edge like
      everything else, instead of sitting right-aligned in the middle of the screen. */
   .runhead .leads { align-items: flex-start; }

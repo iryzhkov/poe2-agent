@@ -842,7 +842,7 @@
     "id": "runed-spikes",
     "quest": "Freeing the Hooded One",
     "optional": false,
-    "total": 4,
+    "total": 3,
     "due": 0,
     "started": false,
     "links": [
@@ -862,12 +862,6 @@
       "at": "G1_7",
       "atName": "Cemetery of the Eternals",
       "do": "Kill Lachlann and take his ring",
-      "done": false
-     },
-     {
-      "at": "G1_town",
-      "atName": "Clearfell Encampment",
-      "do": "Give Una the ring and free the Hooded One",
       "done": false
      }
     ]

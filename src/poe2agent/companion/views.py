@@ -774,10 +774,10 @@ def zone_exits(
         target = content.canonical(raw["zone"])
         if target == zone_id or not content.zone(target) or target in items:
             continue  # a town is not an exit to discover
-        # A side zone with an uncut gem from its boss (Mud Burrow's Devourer) is worth entering on a
-        # campaign run, so its way in is counted like any other, whatever the step or route says.
+        # A side zone with an uncut gem from its boss is worth entering on a campaign run, so its way in is
+        # counted like any other, unless the step itself is optional (Mud Burrow).
         gems = any(boss.get("gems") and content.canonical(boss.get("zone") or "") == target for boss in (content.act(target) or {}).get("sideBosses") or [])
-        optional = not gems and (raw.get("kind") == "skip" or (content.zone(target) or {}).get("route") == "skip")
+        optional = bool(raw.get("optional")) or not gems and (raw.get("kind") == "skip" or (content.zone(target) or {}).get("route") == "skip")
         gate = raw.get("opensAfter") if isinstance(raw.get("opensAfter"), dict) else None
         opened = gate is None or target in entered or gate.get("step") in done_steps or (bool(gate.get("zone")) and content.canonical(gate["zone"]) in entered)
         if gate is not None and gate.get("boss") and not opened:
@@ -1924,6 +1924,8 @@ def live_state(
         "sideBosses": [],
         # Permanent rewards of this act and those still missing from earlier acts (permanent_upgrades).
         "upgrades": permanent_upgrades(content, area, {}, []),
+        # What nothing later needs in this act (act_skips).
+        "skips": act_skips(content, area),
         # The next ascendancy trial and whether the character is ready for it (next_trial).
         "nextTrial": None,
         "zoneComplete": False,
@@ -2372,6 +2374,32 @@ def next_trial(
             "now": here in {content.canonical(zone_id) for zone_id in trial.get("near") or []},
         }
     return None
+
+
+def act_skips(content: Content, area: str) -> list[dict[str, Any]]:
+    """What can be left out in this act because nothing later needs it: the side objectives with verdict
+    skip and the act's canSkip, each {what, zone, zoneName, lose, here}. here is also true in the zone
+    the way into it starts from."""
+    act_doc = content.act(area) or {}
+    zone = content.zone(area) or {}
+    near = {content.canonical(area), *(content.canonical(step["zone"]) for step in zone.get("steps") or [] if isinstance(step, dict) and step.get("zone") and (step.get("optional") or step.get("kind") == "skip"))}
+
+    def lose(boss: dict[str, Any]) -> str:
+        gems = [f"an uncut {gem['type']} gem" + (f" (level {gem['level']})" if gem.get("level") else "") for gem in boss.get("gems") or []]
+        return str(boss.get("lose") or " and ".join(gems) or boss.get("reward") or "nothing lasting")
+
+    items = [{"what": boss["name"], "zone": boss.get("zone"), "lose": lose(boss)} for boss in act_doc.get("sideBosses") or [] if boss.get("verdict") == "skip"]
+    items += act_doc.get("canSkip") or []
+    order = [content.canonical(zone_id) for zone_id in act_doc.get("route") or []]
+    # A side zone stands where its way in is.
+    way_in = {content.canonical(step["zone"]): zone_id for zone_id, notes in (act_doc.get("zones") or {}).items() for step in notes.get("steps") or [] if isinstance(step, dict) and step.get("zone")}
+
+    def place(zone_id: str) -> int:
+        at = zone_id if zone_id in order else way_in.get(zone_id)
+        return order.index(at) if at in order else len(order)
+
+    out = [{**item, "zone": content.canonical(item["zone"]), "zoneName": content.zone_name(item["zone"]), "here": content.canonical(item["zone"]) in near} for item in items if item.get("zone")]
+    return sorted(out, key=lambda item: place(item["zone"]))
 
 
 def permanent_upgrades(
@@ -2860,6 +2888,7 @@ def run_report(tracker: Tracker, content: Content, run_id: int, baseline: int | 
         items = ((permanent_upgrades(content, last_zone, seen, visits, ascendancy) or {}).get("items") or []) if last_zone else []
         ups = zone_upgrades(items, finished=finished)
         split = _report_split(content, act, [row for row in rows if row["act"] == act], baselines[act]["run"], best_by_act[act], records, ups)
+        split["skips"] = act_skips(content, last_zone) if last_zone else []
         if act_number(act) and not any(content.act_key(doc) == act for doc in content.acts):
             split["title"], split["provisional"] = f"{act} (no notes)", True
         if known_end and known_end["act"] == act:

@@ -83,7 +83,7 @@
         "marked": null
       },
       {
-        "text": "Waypoint to town, give Una the ring, revive the Hooded One",
+        "text": "Optional: give Una the ring on a later trip to town; killing Count Geonor completes it too",
         "kind": "quest",
         "zone": "G1_town",
         "index": 6,

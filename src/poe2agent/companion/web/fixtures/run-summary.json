@@ -1226,7 +1226,86 @@
      "missed": [],
      "todo": []
     },
-    "deaths": 1
+    "deaths": 1,
+    "skips": [
+     {
+      "what": "The Devourer",
+      "zone": "G1_3",
+      "lose": "an uncut support gem (level 1)",
+      "zoneName": "Mud Burrow",
+      "here": true
+     },
+     {
+      "what": "Abandoned Stash (Clearfell)",
+      "zone": "G1_2",
+      "lose": "an uncut skill gem (level 1)",
+      "zoneName": "Clearfell",
+      "here": true
+     },
+     {
+      "what": "Gerung, the Brambleghast",
+      "zone": "G1_4",
+      "lose": "an uncut skill gem",
+      "zoneName": "The Grelwood",
+      "here": false
+     },
+     {
+      "what": "Areagne",
+      "zone": "G1_4",
+      "lose": "an uncut support gem (level 1)",
+      "zoneName": "The Grelwood",
+      "here": false
+     },
+     {
+      "what": "Ervig, the Rotted Druid",
+      "zone": "G1_6",
+      "lose": "an uncut support gem",
+      "zoneName": "The Grim Tangle",
+      "here": false
+     },
+     {
+      "what": "Taking Lachlann's ring to Una",
+      "zone": "G1_7",
+      "lose": "nothing lasting: the Hooded One comes to town later, and killing Count Geonor completes it",
+      "zoneName": "Cemetery of the Eternals",
+      "here": false
+     },
+     {
+      "what": "Embattled Trove (Tomb of the Consort)",
+      "zone": "G1_9",
+      "lose": "an uncut support gem (level 1)",
+      "zoneName": "Tomb of the Consort",
+      "here": false
+     },
+     {
+      "what": "Dryadic Ritual (Hunting Grounds)",
+      "zone": "G1_11",
+      "lose": "an uncut support gem (level 1)",
+      "zoneName": "Hunting Grounds",
+      "here": false
+     },
+     {
+      "what": "Crop Circle (Ogham Farmlands)",
+      "zone": "G1_13_1",
+      "lose": "an uncut skill gem",
+      "zoneName": "Ogham Farmlands",
+      "here": false
+     },
+     {
+      "what": "Renly's Smithing Tools",
+      "zone": "G1_13_2",
+      "lose": "the Salvage Bench, needed once on a first character",
+      "zoneName": "Ogham Village",
+      "here": false
+     },
+     {
+      "what": "The Gallows (Manor Ramparts)",
+      "zone": "G1_14",
+      "lose": "an uncut support gem (level 1)",
+      "zoneName": "The Manor Ramparts",
+      "here": false
+     }
+    ]
    },
    {
     "act": "Act 2",
@@ -1472,7 +1551,51 @@
      ],
      "todo": []
     },
-    "deaths": 1
+    "deaths": 1,
+    "skips": [
+     {
+      "what": "L'im the Impaler",
+      "zone": "G2_3",
+      "lose": "an uncut skill gem (level 6)",
+      "zoneName": "The Halani Gates",
+      "here": false
+     },
+     {
+      "what": "Balbala, the Traitor",
+      "zone": "G2_2",
+      "lose": "her Djinn Barya: the first Trial of the Sekhemas needs one, and the two vultures in Deshar drop it as well",
+      "zoneName": "Traitor's Passage",
+      "here": true
+     },
+     {
+      "what": "Shrine of Bones (Mastodon Badlands)",
+      "zone": "G2_5_1",
+      "lose": "an uncut support gem",
+      "zoneName": "Mastodon Badlands",
+      "here": false
+     },
+     {
+      "what": "Golden Chest (Lost City)",
+      "zone": "G2_4_2",
+      "lose": "an uncut spirit gem (level 6)",
+      "zoneName": "The Lost City",
+      "here": false
+     },
+     {
+      "what": "Guarded Sarcophagus (Buried Shrines)",
+      "zone": "G2_4_3",
+      "lose": "an uncut skill gem",
+      "zoneName": "Buried Shrines",
+      "here": false
+     },
+     {
+      "what": "Hushed Urn (Path of Mourning)",
+      "zone": "G2_9_1",
+      "lose": "an uncut support gem (level 2)",
+      "zoneName": "Path of Mourning",
+      "here": false
+     }
+    ]
    },
    {
     "act": "Act 3",
@@ -1681,7 +1804,23 @@
       "+2 ascendancy"
      ]
     },
-    "deaths": 0
+    "deaths": 0,
+    "skips": [
+     {
+      "what": "Rootdredge",
+      "zone": "G3_1",
+      "lose": "an uncut skill gem (level 9)",
+      "zoneName": "Sandswept Marsh",
+      "here": false
+     },
+     {
+      "what": "Mektul, the Forgemaster",
+      "zone": "G3_9",
+      "lose": "the Reforging Bench (first character only) and an uncut skill gem (level 10)",
+      "zoneName": "The Molten Vault",
+      "here": false
+     }
+    ]
    }
   ],
   "pace": {

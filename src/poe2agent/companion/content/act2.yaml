@@ -53,6 +53,7 @@ sideBosses:
   reward: Djinn Barya (opens Trial of the Sekhemas, first Ascendancy)
   verdict: skip
   reason: Mobile fight off the main path; speed meta takes a backup level 28 Barya from the Deshar vultures instead.
+  lose: 'her Djinn Barya: the first Trial of the Sekhemas needs one, and the two vultures in Deshar drop it as well'
   confidence: medium
 - id: lim-the-impaler
   name: L'im the Impaler

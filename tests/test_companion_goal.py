@@ -201,6 +201,23 @@ def test_a_hand_in_or_a_later_errand_never_leads_like_an_item_to_take():
     assert marked == ["Loot Una's Lute Box in her hut near a checkpoint", "Loot the letter from the Fallen Dekhara"]
 
 
+def test_what_can_be_skipped_is_listed_and_never_leads(tmp_path):
+    # The Devourer's cave is not a goal, and its way in is not one to find.
+    log = begun().zone("G1_town", 15).zone("G1_2", 2)
+    state = state_of(tmp_path / "a", log)
+    assert "Beira" in state["goal"]["text"]
+    assert [item["name"] for item in state["exits"]["items"] if not item["optional"]] == ["The Grelwood"]
+    here = [item["what"] for item in state["skips"] if item["here"]]
+    assert sorted(here) == ["Abandoned Stash (Clearfell)", "The Devourer"]
+    assert all(item["lose"] and item["zoneName"] for item in state["skips"])
+    # Lachlann's ring can wait: the way on leads once he is beaten, and town has no errand for it.
+    log.zone("G1_4", 4).zone("G1_5", 5).line("The Rust King: For the clan!").zone("G1_town", 15).zone("G1_7", 7).zone("G1_8", 7)
+    log.zone("G1_7", 7).zone("G1_9", 8).zone("G1_7", 7).line("Lachlann of Endless Lament: Together... at last...")
+    assert goal_of(tmp_path / "b", log).startswith("Exit to the Hunting Grounds")
+    town = state_of(tmp_path / "c", log.zone("G1_town", 15))
+    assert not any(chain["id"] == "runed-spikes" for chain in town["chains"])
+
+
 def test_reminders_on_the_glasses(tmp_path):
     spikes = begun().zone("G1_5", 5).line("The Rust King: For the clan!").zone("G1_town", 15)
     town = glasses.view(state_of(tmp_path / "a", spikes))

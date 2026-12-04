@@ -97,6 +97,7 @@ sideBosses:
   gems: [{type: skill, level: 10, from: Oswald}]
   verdict: skip
   reason: Timed fight under a molten flood; account unlock, not character power.
+  lose: 'the Reforging Bench (first character only) and an uncut skill gem (level 10)'
   confidence: medium
 - id: sacrificial-dais
   detect: manual

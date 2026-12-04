@@ -1399,14 +1399,17 @@ function exitWaits(st, exits) {
 // is recognised; a side zone already entered carries a tick.
 function sideExitsHtml(st) {
   const side = ((st.exits && st.exits.items) || []).filter((item) => item.optional);
-  if (!side.length) return "";
+  // And what else here nothing later needs (a chest, a side boss).
+  const zones = side.map((item) => item.zone);
+  const rest = (st.skips || []).filter((item) => item.here && !zones.includes(item.zone)).map((item) => shortBoss(item.what));
+  if (!side.length && !rest.length) return "";
   const steps = stepsOf(st);
   const one = (item) => {
     const step = steps.find((s) => s.zone === item.zone && compass(s.at));
     const at = step ? ` ${compass(step.at)}` : "";
     return `${String(item.name).replace(/^The /, "")}${at}${item.found ? " ✓" : ""}`;
   };
-  return `<span class="side">Side · ${esc(side.map(one).join(" · "))}</span>`;
+  return `<span class="side">Can skip · ${esc([...side.map(one), ...rest].join(" · "))}</span>`;
 }
 
 // The exits tile is outline only, never filled, so it is never taken for the upgrade tile. The number
@@ -2145,6 +2148,12 @@ function runHtml() {
   let middle = `<div class="lab">Splits · ${esc(pick ? pick.title : "")}</div><div class="sps">${zoneRows || `<div class="empty">No zones timed.</div>`}</div>`;
   if (pick && pick.coaching) middle += pick.coaching.length ? `<div class="sub">${coachHtml(pick.coaching, 3)}</div>` : `<div class="sub"><div class="lab">Where time went</div><div class="empty">No zone lost much against the baseline.</div></div>`;
   else middle += `<div class="sub"><div class="lab">Slowest against the baseline</div>${slow.length ? slow.map((z) => `<div class="kv noted"><span>${esc(z.shortName || z.name)}<small>${clock(z.seconds)} · baseline ${clock(z.best)}</small></span><b class="bad">+${clock(z.seconds - z.best)}</b></div>`).join("") : `<div class="empty">Every zone matched the baseline.</div>`}</div>`;
+
+  // What nothing later needs in the picked act, and what leaving it out costs.
+  const skips = (pick && pick.skips) || [];
+  if (skips.length) {
+    middle += `<div class="sub"><div class="lab">Can be skipped · ${esc(pick.title)}</div>${skips.map((item) => `<div class="kv noted"><span>${esc(shortBoss(item.what))}<small>${esc(String(item.zoneName).replace(/^The /, ""))} · you lose ${esc(item.lose)}</small></span></div>`).join("")}</div>`;
+  }
 
   // Upgrades and deaths per act, one line each.
   let right = `${stopButton ? `<div class="stoprow">${stopButton}</div>` : ""}<div class="lab">Upgrades and deaths</div><div class="uds">${splits.map((s) => {
