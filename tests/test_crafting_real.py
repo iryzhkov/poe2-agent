@@ -1,0 +1,87 @@
+"""Crafting smoke examples with the installed RePoE export and optional local CoE data."""
+
+from shutil import copy2
+from time import perf_counter
+
+import pytest
+
+from poe2agent import affix_weights, crafting_tools, paths
+from poe2agent.gamedata import GameData
+
+
+DATA = paths.home()
+WEIGHTS = affix_weights.cache_path()
+
+
+pytestmark = pytest.mark.skipif(
+    not (paths.repoe_dir() / "mods.json").is_file() or not WEIGHTS.is_file(),
+    reason="RePoE or the optional Craft of Exile cache is missing",
+)
+
+
+def _item(base, *mods, rarity="rare"):
+    return {"base": base, "rarity": rarity, "item_level": 82, "mods": list(mods)}
+
+
+def _rows(result):
+    return [{key: row[key] for key in ("method", "next", "loseKeepNext", "loseKeepOnNextWhittleGivenMiss",
+                                     "continue", "stopOnLoss", "unavailable") if key in row}
+            for row in result["methods"]]
+
+
+def test_real_crafting_examples(scratch_home):
+    destination = affix_weights.cache_path()
+    assert destination.is_relative_to(scratch_home)
+    destination.parent.mkdir()
+    copy2(WEIGHTS, destination)
+    prices = scratch_home / "prices"
+    prices.mkdir()
+    for kind in ("Currency", "Ritual"):
+        cached = DATA / "prices" / f"Forbidden_Rites_{kind}.json"
+        if cached.is_file():
+            copy2(cached, prices)
+    game = GameData()
+    addition = crafting_tools.craft_mods(game, "Sapphire Ring", 82, "lightning resistance", method="perfect-exalt")
+    tiers = [row for family in addition["families"] for row in family]
+    assert [row["level"] for row in tiers] == [82, 71, 60]
+    assert sum(row["chance"] for row in tiers) < 1
+    print("ring pool", [(row["tier"], row["level"], row["weight"], row["chance"]) for row in tiers],
+          addition["weightCoverage"])
+
+    start = perf_counter()
+    ring = crafting_tools.craft_odds(
+        game, _item("Sapphire Ring", "IncreasedLife8", "IncreasedMana12", "ColdResist8", "FireResist8"),
+        ["lightning res T2"], methods=["chaos", "greater-chaos", "perfect-chaos"], league="Forbidden Rites",
+    )
+    assert all(row["next"] > 0 for row in ring["methods"])
+    elapsed = perf_counter() - start
+    print("chaos ring", round(elapsed, 2), ring["answer"], _rows(ring))
+
+    wand = crafting_tools.craft_odds(
+        game, _item("Siphoning Wand", "GlobalSpellGemsLevelWeapon4", "IncreasedCastSpeed2",
+                    "IncreasedMana10", "ManaRegeneration2"),
+        ["GlobalSpellGemsLevelWeapon4", "increased cast speed T2"], methods=["perfect-chaos", "perfect-exalt"],
+        fractured=["GlobalSpellGemsLevelWeapon4"], league="Forbidden Rites",
+    )
+    assert wand["withoutFracture"]["fracturingOrb"]["wantedHitChance"] == 0.25
+    print("wand fracture", _rows(wand), "without", _rows(wand["withoutFracture"]))
+
+    start = perf_counter()
+    robe = crafting_tools.craft_odds(
+        game, _item("Sacramental Robe", "LocalIncreasedEnergyShield11", "LocalIncreasedEnergyShieldPercent8",
+                    "IncreasedSpirit8", "Intelligence8", "ChaosResist5", "StunThreshold1"),
+        ["lightning resistance T2"],
+        methods=["chaos+whittling", "greater-chaos+whittling", "perfect-chaos+whittling"], league="Forbidden Rites",
+    )
+    assert all(row["loseKeepNext"] == 0 for row in robe["methods"])
+    elapsed = perf_counter() - start
+    assert robe["safestWhittle"]["method"] == "chaos+whittling"
+    print("robe whittle", round(elapsed, 2), robe["answer"], robe.get("cheapestWhittleStoppingOnLoss"), _rows(robe))
+
+    magic = crafting_tools.craft_odds(
+        game, _item("Sapphire Ring", "IncreasedLife8", rarity="magic"), [">=40% lightning resistance"],
+        methods=["perfect-augment", "perfect-regal"], league="Forbidden Rites",
+    )
+    values = {row["method"]: row["next"] for row in magic["methods"]}
+    assert values["perfect-augment"] > values["perfect-regal"] > 0
+    print("magic ring", _rows(magic))
