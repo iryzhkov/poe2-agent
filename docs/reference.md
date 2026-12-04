@@ -1427,9 +1427,9 @@ after loading game data and 171 MiB during a filter compile. The unit's memory p
 515 MiB including file cache. The workload completed with `MemoryMax=768M`. Use at least that
 much if setting a cap. Larger game data or filter profiles may need more headroom.
 
-The service keeps five SQLite snapshots in `companion.db.backups` in the data directory.
-It backs up an existing database before startup migrations and backfills, and takes a snapshot
-for each UTC day it runs. If SQLite finds a damaged database during startup, the service leaves
+The service keeps up to five daily and five pre-change SQLite snapshots in
+`companion.db.backups` in the data directory. It takes a snapshot before a pending schema or
+history change, once per change version, and for each UTC day it runs. If SQLite finds a damaged database during startup, the service leaves
 it and its sidecar files under a `companion.db.corrupt-*` name. It tries the newest readable
 snapshot first and otherwise rebuilds from the available log. The journal and Desk show what
 happened.

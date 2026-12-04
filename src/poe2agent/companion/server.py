@@ -53,7 +53,7 @@ from .journal import Journal
 from .logwatch import UNMATCHED_LOADING_LIMIT, LogTailer, is_chat, line_time, parse_line
 from .stage import FilterStage
 from .tracker import BOSS_STATUSES, PERSISTED_OBSERVATION, Tracker
-from .trials import for_tracker as trials_for
+from .trials import for_tracker as trials_for, historical_trial_version
 from .views import run_report, snapshot
 
 WEB_DIR = Path(__file__).parent / "web"
@@ -81,10 +81,15 @@ class Companion:
         recover_filter_writes()
         db_path = db_path or paths.home() / "companion.db"
         self.backups = DatabaseBackups(db_path)
-        recovery = self.backups.prepare()
+        try:
+            recovery = self.backups.prepare()
+        except (sqlite3.Error, OSError):
+            print("companion: database recovery could not finish; startup will retry with the existing files", flush=True)
+            raise
         self.tracker = Tracker(db_path)
         if recovery:
             self.tracker.set_meta("database_recovery", recovery)
+            self.tracker.set_meta("database_recovery_at", time.time())
             self.tracker.commit()
             print(f"companion: {recovery}", flush=True)
         # Anything with poll() returning the time of the last controller input (or None). Without
@@ -169,6 +174,7 @@ class Companion:
         db = self.tracker.db
         warn_before = self.tracker.log_format_warning()
         log_warning = self._log_problem()
+        skipped = []
         for line in (() if log_warning else self.tailer.read()):
             # Each line is applied on its own savepoint inside one transaction that also saves the
             # log offset below: a line that fails is skipped without undoing the others, and the
@@ -177,15 +183,21 @@ class Companion:
                 db.execute("begin")
             db.execute("savepoint line")
             memory, journal_memory = self.tracker.memory(), self.journal.memory()
+            activity, town_entry = self._activity, self._entered_vendor_zone
             try:
                 changed = self._apply_line(line) or changed
-            except (ValueError, OverflowError):
-                # A malformed timestamp or duration cannot be recovered by retrying it.
-                # Database and unexpected application errors abort the complete poll instead.
+            except (OSError, sqlite3.OperationalError, MemoryError):
+                raise  # the batch can succeed when its environment recovers
+            except Exception:
                 db.execute("rollback to line")
                 self.tracker.restore(memory)  # undo the in-memory part too, such as the line's time
                 self.journal.restore(journal_memory)
-                print("companion: skipped an unreadable log line", flush=True)
+                self._activity, self._entered_vendor_zone = activity, town_entry
+                try:
+                    event = parse_line(line, self.speakers, self.defeats)
+                except (ValueError, OverflowError, OSError):
+                    event = None
+                skipped.append(event.kind if event else "unrecognised")
             db.execute("release line")
         self.tracker.heartbeat(now)  # lets the MCP tools and the CLI tell a live server from stale data
         if inputs and self.controller is not None:
@@ -215,6 +227,8 @@ class Companion:
         if self.tracker.db.in_transaction:
             self.tracker.commit()
         self._observed, self._saved = observed, saved
+        for kind in skipped:
+            print(f"companion: skipped a log line ({kind})", flush=True)
         if log_warning != self._log_warning:
             self._log_warning = log_warning
             changed = True
@@ -271,6 +285,7 @@ class Companion:
                     head = handle.read(end)
             except OSError:
                 return  # no log to read: try again on the next start
+            self.backups.before_change("rewards backfill:1")
             self.tracker.backfill_rewards(raw.decode("utf-8", errors="replace") for raw in head.split(b"\n"))
         self.tracker.set_meta("rewards_backfill", "1")
         self.tracker.commit()
@@ -288,6 +303,7 @@ class Companion:
         key = f"{run['id']}:{digest}"
         if self.tracker._meta("defeats_backfill") == key:
             return
+        self.backups.before_change(f"defeats backfill:{digest}")
         start = max(0, end - DEFEAT_BACKFILL_BYTES)
         try:
             with self.tailer.path.open("rb") as handle:
@@ -319,9 +335,11 @@ class Companion:
             except OSError:
                 return
             with handle, TemporaryDirectory(dir=self.tracker.path.parent, prefix=".trials-") as directory:
+                self.backups.before_change("trials backfill:1")
                 replay = Tracker(Path(directory) / "replay.db")
                 try:
                     trials = trials_for(replay)
+                    trials.version_at = historical_trial_version
                     while handle.tell() < end:
                         raw = handle.readline(end - handle.tell())
                         if not raw.endswith(b"\n"):
@@ -537,8 +555,9 @@ class Companion:
             state["filterWarning"] = None if warning["kind"] == "reload" else {
                 key: value for key, value in warning.items() if key != "reload"
             }
-        if recovery := self.tracker._meta("database_recovery"):
-            state["databaseRecovery"] = recovery
+        recovery_at = float(self.tracker._meta("database_recovery_at") or 0)
+        if time.time() - recovery_at < 3 * 86400:
+            state["databaseRecovery"] = self.tracker._meta("database_recovery")
         if reminder := self.filter_reminder.message(self.tracker):
             state["filterReminder"] = reminder
         state["mapping"] = self.tracker.mapping()

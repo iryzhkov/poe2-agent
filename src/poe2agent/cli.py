@@ -337,12 +337,9 @@ def _run_filters(args: argparse.Namespace, session: Session) -> Any:
         compiler.ranges(plan)
         return plans.save(plan)
     if command == "edit":
-        plan = plans.get(args.name)
-        applied = filter_store.edit_plan(plan, _json_arg(args.operations))
-        compiler.ranges(plan)
-        return {"applied": applied, "plan": plans.save(plan)}
+        return plans.edit(args.name, _json_arg(args.operations), compiler)
     if command == "compile":
-        return compiler.compile(plans.get(args.name), write=not args.dry_run)
+        return plans.compile(args.name, compiler, write=not args.dry_run)
     if command == "timeline":
         return compiler.timeline(plans.get(args.name), _csv(args.classes), None, _ints(args.levels))
     if command == "delete":

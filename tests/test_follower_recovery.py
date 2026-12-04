@@ -28,8 +28,8 @@ def test_follower_retries_failed_commit(tmp_path, monkeypatch, message):
     assert int(companion.tracker._meta("log_offset")) == log.stat().st_size
 
 
-@pytest.mark.parametrize("error", [sqlite3.OperationalError, RuntimeError])
-def test_follower_retries_failure_in_line(tmp_path, monkeypatch, error):
+@pytest.mark.parametrize("error", [sqlite3.OperationalError, OSError])
+def test_follower_retries_environment_failure_in_line(tmp_path, monkeypatch, error):
     log = tmp_path / "Client.txt"
     companion = Companion(db_path=tmp_path / "companion.db", log=log)
     log.write_text('2026/12/01 12:00:00 1 af [INFO Client 1] Generating level 1 area "G1_1" with seed 42\n')

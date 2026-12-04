@@ -288,6 +288,19 @@ _VERSION: list[Any] = []  # [checked at, (league, patch)]
 VERSION_CACHE_SECONDS = 600
 
 
+def historical_trial_version(when: float) -> tuple[str | None, str | None]:
+    from datetime import datetime, timezone
+
+    from ..economy_history import KNOWN_STARTS
+
+    day = datetime.fromtimestamp(when, timezone.utc).date().isoformat()
+    starts = sorted((start, name) for name, start in KNOWN_STARTS.items())
+    # Beyond the last pre-launch league, the log alone does not establish the new league.
+    if day >= "2026-12-11":
+        return None, None
+    return next((name for start, name in reversed(starts) if start <= day), None), None
+
+
 def league_version() -> tuple[str | None, str | None]:
     """The league (game.league, or the current softcore league from saved data, never fetched here)
     and the patch (major.minor of the game data installed) a trial is played in. Either may be None
@@ -459,7 +472,14 @@ class Trials:
     def __init__(self, tracker: Any, lines: Path = LINES_FILE) -> None:
         self.tracker = tracker
         self.lines = lines
+        self.version_at = None
         self.connection = tracker.db  # the connection the table was made on (a replaced file gets a new one)
+        if tracker._meta("log_offset") and not tracker.db.execute(
+            "select 1 from sqlite_schema where name = 'trial_runs'"
+        ).fetchone():
+            from .database_backups import DatabaseBackups
+
+            DatabaseBackups(tracker.path).before_change(f"trial schema:{SCHEMA}")
         tracker.db.executescript(SCHEMA)
 
     @property
@@ -498,9 +518,11 @@ class Trials:
         meta = self.tracker._meta
         named = meta("char_class")
         base = base_class(named)
-        league, patch = league_version()
+        league, patch = self.version_at(when) if self.version_at else league_version()
         mode = "campaign" if (level or 0) < ENDGAME_AREA_LEVEL else "endgame"
         data: dict[str, Any] = {"lobby": before, "lastAt": when, "deathTimes": []}
+        if self.version_at:
+            data["historical"] = True
         if kind == "sekhema":
             number = int(SEKHEMA_FLOOR.match(area).group(1))  # type: ignore[union-attr]
             data |= {"floors": [_new_floor(number, 1, area, level, seed, when)], "keys": {}, "runOver": False}
@@ -814,8 +836,10 @@ class Trials:
         """Finished runs of the same kind, league, patch and mode, oldest first (this run included)."""
         rows = self.db.execute(
             "select * from trial_runs where kind = ? and coalesce(league, '') = ? and coalesce(patch, '') = ? and coalesce(mode, '') = ? "
-            "and (outcome != 'active' or id = ?) order by started, id",
-            (run["kind"], run["league"] or "", run["patch"] or "", run["mode"] or "", run["id"]),
+            "and (outcome != 'active' or id = ?) "
+            "and (id = ? or not coalesce(json_extract(data, '$.historical'), 0) or (league is not null and patch is not null)) "
+            "order by started, id",
+            (run["kind"], run["league"] or "", run["patch"] or "", run["mode"] or "", run["id"], run["id"]),
         ).fetchall()
         return [self._load(row) for row in rows]  # type: ignore[misc]
 
@@ -1521,7 +1545,8 @@ def plan(trials: Trials) -> dict[str, Any]:
     character = tracker._meta("char")
     rows = trials.db.execute(
         "select * from trial_runs where kind = 'sekhema' and outcome != 'active' and coalesce(league, '') = ? "
-        "and coalesce(patch, '') = ? and coalesce(mode, '') = ? order by started, id",
+        "and coalesce(patch, '') = ? and coalesce(mode, '') = ? "
+        "and (not coalesce(json_extract(data, '$.historical'), 0) or (league is not null and patch is not null)) order by started, id",
         (league or "", patch or "", mode),
     ).fetchall()
     runs = [trials._load(row) for row in rows]

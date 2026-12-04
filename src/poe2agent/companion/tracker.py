@@ -28,6 +28,7 @@ them (companion.silence_seconds, companion.afk_idle_seconds, companion.under_lev
 from __future__ import annotations
 
 import json
+import re
 import secrets
 import sqlite3
 import time
@@ -37,6 +38,7 @@ from typing import Any
 from .. import settings
 from .areas import act_of, is_campaign, is_endgame, is_town, place
 from .logwatch import Event
+from .database_backups import DatabaseBackups
 
 FIRST_ZONE = "G1_1"
 EARLY_ZONES = frozenset({FIRST_ZONE, "G1_2", "G1_town"})  # where a character a few minutes old can be
@@ -152,6 +154,11 @@ class Tracker:
         self.path = db_path
         self.db = sqlite3.connect(db_path, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
+        try:
+            self._backup_before_migration()
+        except Exception:
+            self.db.close()
+            raise
         self.db.execute("pragma journal_mode=wal")  # the CLI and MCP tools can read while the server writes
         self.db.executescript(SCHEMA)
         self._migrate()
@@ -199,6 +206,17 @@ class Tracker:
 
     def save_observation(self) -> None:
         self.set_meta("observation", json.dumps({key: getattr(self, key) for key in PERSISTED_OBSERVATION}))
+
+    def _backup_before_migration(self) -> None:
+        names = {row[0] for row in self.db.execute("select name from sqlite_schema where name not like 'sqlite_%'")}
+        if not names:
+            return  # new database
+        expected = set(re.findall(r"create (?:table|index) if not exists (\w+)", SCHEMA, re.IGNORECASE))
+        missing = expected - names
+        changed = any({name for name, _ in columns} - {row[1] for row in self.db.execute(f"pragma table_info({table})")}
+                      for table, columns in _ADDED_COLUMNS.items())
+        if missing or changed:
+            DatabaseBackups(self.path).before_change(f"tracker schema:{SCHEMA}:{_ADDED_COLUMNS}")
 
     def _migrate(self) -> None:
         for table, columns in _ADDED_COLUMNS.items():

@@ -20,7 +20,7 @@ from starlette.routing import Route
 from .. import loot_policy, loot_policy_schema, loot_policy_styles, paths
 from ..filter_base import BaseChanged, BaseUpdater
 from ..filter_store import (FilterStore, Milestones, PlanCompiler, PlanStore, _check_name, _file_hash, _name_stem,
-                            _recover_files, _replace, _serial_filter_write, game_items, new_plan)
+                            _recover_files, _remove, _replace, _serial_filter_write, game_items, new_plan)
 from ..filters import FilterError
 from ..gamedata import REPOE_FILES
 from ..library import MAX_WAYSTONE_TIER
@@ -363,7 +363,8 @@ class FilterManager:
         backups = [self.store._backup_dir(compiled.stem)] if compiled else []
         with _recover_files(files, backups):
             if history.exists():
-                history.rename(archive)
+                _replace(archive, history.read_bytes())
+                _remove(history)
             # The backup path stays on the server; the web response only names the profile.
             result = {"deleted": self.plans.delete(name)["deleted"]}
             if compiled is not None:
@@ -424,10 +425,10 @@ class FilterManager:
                 stat = path.stat()
                 _replace(path, json.dumps({**document, "base": new_name}, indent=2).encode())
                 os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns))
-            source.unlink()
+            _remove(source)
             for old, _, data in copies:
                 if data is not None:
-                    old.unlink()
+                    _remove(old)
         backups = self.store._backup_dir(output)
         if compiled is not None and backups.is_dir() and not backups.is_symlink():
             with suppress(OSError):

@@ -1046,11 +1046,7 @@ def filter_plan_edit(name: str, operations: list[dict[str, Any]]) -> dict[str, A
     when the plan is compiled. A plan with a loot policy takes drop levels from the base filter's
     NeverSink tiers.
     """
-    plans = filter_store.PlanStore()
-    plan = plans.get(name)
-    applied = filter_store.edit_plan(plan, operations)
-    filter_store.PlanCompiler(_filters()).ranges(plan)  # refuse milestones that do not resolve
-    return {"applied": applied, "plan": plans.save(plan)}
+    return filter_store.PlanStore().edit(name, operations, filter_store.PlanCompiler(_filters()))
 
 
 @mcp.tool()
@@ -1060,7 +1056,7 @@ def filter_plan_compile(name: str, write: bool = True) -> dict[str, Any]:
     Reports each rule's area-level range and the zone it starts in, errors, and warnings when a
     hide rule would hide gold, currency, uncut gems or uniques.
     """
-    return filter_store.PlanCompiler(_filters()).compile(filter_store.PlanStore().get(name), write)
+    return filter_store.PlanStore().compile(name, filter_store.PlanCompiler(_filters()), write)
 
 
 @mcp.tool()

@@ -20,12 +20,14 @@ import copy
 import dataclasses
 import datetime as dt
 import difflib
+import errno
 import hashlib
 import json
 import os
 import re
 import shutil
 import threading
+import time
 from uuid import uuid4
 from contextlib import contextmanager
 from functools import cached_property, lru_cache, wraps
@@ -266,11 +268,14 @@ def base_fields(base: dict[str, Any]) -> dict[str, Any]:
 
 
 def _replace(path, data):
+    _record_filter_write(path, hashlib.sha256(data).hexdigest())
     path.parent.mkdir(parents=True, exist_ok=True)
     with NamedTemporaryFile(dir=path.parent, delete=False) as file:
         temporary = Path(file.name)
         try:
             file.write(data)
+            file.flush()
+            os.fsync(file.fileno())
             file.close()
             os.replace(temporary, path)
         finally:
@@ -288,29 +293,101 @@ _filter_thread_lock = threading.RLock()
 _filter_lock_state = threading.local()
 
 
-def _restore_filter_files(journal: Path) -> None:
-    files, folders = json.loads((journal / "files.json").read_text(encoding="utf-8"))
-    for name, previous in folders.items():
-        folder = Path(name)
-        for entry in folder.glob("*"):
-            if entry.name not in previous:
-                entry.unlink()
-    for name, saved in files.items():
+def _sync_directory(path: Path) -> None:
+    if os.name != "nt":
+        fd = os.open(path, os.O_RDONLY)
+        try:
+            try:
+                os.fsync(fd)
+            except OSError as exc:
+                if exc.errno not in (errno.EINVAL, errno.ENOTSUP):
+                    raise
+        finally:
+            os.close(fd)
+
+
+def _record_filter_write(path: Path, digest: str | None) -> None:
+    active = getattr(_filter_lock_state, "journal", None)
+    if active is None:
+        return
+    journal, entries, folders = active
+    name = str(path.absolute())
+    if name not in entries:
+        if str(path.parent.absolute()) not in folders or path.exists():
+            return
+        entries[name] = [None, None, []]
+    expected = entries[name][2]
+    if digest not in expected:
+        expected.append(digest)
+        _replace(journal / "files.json", json.dumps(entries).encode())
+        _sync_directory(journal)
+
+
+def _remove(path: Path, *, missing_ok: bool = False) -> None:
+    _record_filter_write(path, None)
+    path.unlink(missing_ok=missing_ok)
+
+
+def _restore_filter_files(journal: Path) -> bool:
+    entries = json.loads((journal / "files.json").read_text(encoding="utf-8"))
+    if not isinstance(entries, dict):
+        raise ValueError("unknown filter recovery format")
+    conflicts = False
+    for name, (saved, original, expected) in entries.items():
         path = Path(name)
+        if path.is_symlink() or not path.parent.is_dir():
+            conflicts = True
+            continue
+        current = _file_hash(path)
+        if current == original:
+            continue
+        if current not in expected:
+            conflicts = True
+            continue
         if saved is None:
             path.unlink(missing_ok=True)
         else:
             copy = journal / saved
-            modified = copy.stat().st_mtime_ns
-            if _file_hash(path) != _file_hash(copy) or path.stat().st_mtime_ns != modified:
-                _replace(path, copy.read_bytes())
-                os.utime(path, ns=(copy.stat().st_atime_ns, modified))
+            data = copy.read_bytes()
+            if hashlib.sha256(data).hexdigest() != original:
+                raise ValueError("invalid filter recovery copy")
+            _replace(path, data)
+            os.utime(path, ns=(copy.stat().st_atime_ns, copy.stat().st_mtime_ns))
+    return conflicts
 
 
 def _discard_filter_journal(journal: Path) -> None:
     retired = journal.with_name(f".filter-finished-{uuid4().hex}")
-    journal.rename(retired)  # the transaction is complete once the journal is no longer visible
-    shutil.rmtree(retired)
+    journal.rename(retired)
+    _sync_directory(retired.parent)
+    shutil.rmtree(retired, ignore_errors=True)
+
+
+def _recover_filter_journal(journal: Path) -> None:
+    try:
+        if not _restore_filter_files(journal):
+            _discard_filter_journal(journal)
+            return
+        reason = "a filter file or folder has changed"
+    except (OSError, ValueError, TypeError) as exc:
+        reason = f"the recovery journal could not be used ({type(exc).__name__})"
+    kept = journal.with_name(f".filter-conflict-{uuid4().hex}")
+    journal.rename(kept)
+    print(f"filter recovery: {reason}. Kept the recovery copies in {kept.name}.", flush=True)
+
+
+def _lock_windows(lock, msvcrt) -> None:
+    deadline = time.monotonic() + 120
+    while True:
+        try:
+            msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+            return
+        except OSError as exc:
+            if exc.errno not in (errno.EACCES, errno.EAGAIN, errno.EDEADLK):
+                raise
+            if time.monotonic() >= deadline:
+                raise FilterError("Another filter change is running.") from exc
+            time.sleep(0.1)
 
 
 @contextmanager
@@ -327,7 +404,7 @@ def _filter_write_lock():
             if os.name == "nt":
                 import msvcrt
 
-                msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK, 1)
+                _lock_windows(lock, msvcrt)
             else:
                 import fcntl
 
@@ -336,8 +413,7 @@ def _filter_write_lock():
             try:
                 journal = home / ".filter-recovery"
                 if journal.exists():
-                    _restore_filter_files(journal)
-                    _discard_filter_journal(journal)
+                    _recover_filter_journal(journal)
                 yield
             finally:
                 _filter_lock_state.held = False
@@ -353,9 +429,12 @@ def _serial_filter_write(method):
 
 
 def recover_filter_writes() -> None:
-    if (paths.home() / ".filter-recovery").exists():
-        with _filter_write_lock():
-            pass
+    try:
+        if (paths.home() / ".filter-recovery").exists():
+            with _filter_write_lock():
+                pass
+    except (OSError, FilterError) as exc:
+        print(f"filter recovery: will retry later ({exc})", flush=True)
 
 
 @contextmanager
@@ -380,21 +459,30 @@ def _recover_files(files, backup_dirs=()):
                 saved = None
                 if path.is_file():
                     saved = str(index)
-                    shutil.copy2(path, staging / saved)
-                originals[str(path.absolute())] = saved
-            (staging / "files.json").write_text(json.dumps([originals, directories]), encoding="utf-8")
+                    copy = staging / saved
+                    shutil.copyfile(path, copy)
+                    with copy.open("r+b") as file:
+                        os.fsync(file.fileno())
+                    shutil.copystat(path, copy)
+                originals[str(path.absolute())] = [saved, _file_hash(staging / saved) if saved else None, []]
+            _replace(staging / "files.json", json.dumps(originals).encode())
+            _sync_directory(staging)
             staging.rename(journal)
+            _sync_directory(journal.parent)
         finally:
             if staging.exists():
                 shutil.rmtree(staging)
+        _filter_lock_state.journal = journal, originals, directories
         try:
             yield
         except Exception:
-            _restore_filter_files(journal)
-            _discard_filter_journal(journal)
+            _filter_lock_state.journal = None
+            _recover_filter_journal(journal)
             raise
         else:
             _discard_filter_journal(journal)
+        finally:
+            _filter_lock_state.journal = None
 
 
 def _without_online_header(text: str) -> str:
@@ -502,7 +590,7 @@ class FilterStore:
         kept.reverse()
         _replace(folder / "index.json", json.dumps(kept, indent=1).encode())
         for entry in older:
-            (folder / entry["file"]).unlink(missing_ok=True)
+            _remove(folder / entry["file"], missing_ok=True)
 
     @_serial_filter_write
     def prune_backups(self, name: str) -> None:
@@ -519,7 +607,7 @@ class FilterStore:
         folder = self._backup_dir(name)
         folder.mkdir(parents=True, exist_ok=True)
         stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%S%f")
-        (folder / f"{stamp}.filter").write_bytes(path.read_bytes())
+        _replace(folder / f"{stamp}.filter", path.read_bytes())
         history = self._history(name)
         history.append({"file": f"{stamp}.filter", "time": _now(), "reason": reason})
         self._save_history(name, history)
@@ -557,7 +645,7 @@ class FilterStore:
         path = self._local(name)
         with _recover_files([path], [self._backup_dir(name)]):
             _replace(path, backup.read_bytes())
-            backup.unlink(missing_ok=True)
+            _remove(backup, missing_ok=True)
             self._save_history(name, history)
         return {"name": path.stem, "restored": entry, "remainingUndo": len(history),
                 "revertedPriceRefresh": entry.get("reason") == "before: price refresh"}
@@ -605,7 +693,7 @@ class FilterStore:
             raise FilterError("Only a regular filter file in the filter folder can be deleted.")
         with _recover_files([path], [self._backup_dir(path.stem)]):
             self._backup(path.stem, "before: delete", path)
-            path.unlink()
+            _remove(path)
         return {"deleted": path.stem, "undo": "undo restores it from the backup"}
 
     # Reading
@@ -963,6 +1051,17 @@ class PlanStore:
             raise FileNotFoundError(f"No filter plan named {name!r}.") from exc
 
     @_serial_filter_write
+    def edit(self, name: str, operations: list[dict[str, Any]], compiler: PlanCompiler) -> dict[str, Any]:
+        plan = self.get(name)
+        applied = edit_plan(plan, operations)
+        compiler.ranges(plan)
+        return {"applied": applied, "plan": self.save(plan)}
+
+    @_serial_filter_write
+    def compile(self, name: str, compiler: PlanCompiler, write: bool = True) -> dict[str, Any]:
+        return compiler.compile(self.get(name), write=write)
+
+    @_serial_filter_write
     def save(self, plan: dict[str, Any]) -> dict[str, Any]:
         check_plan(plan)
         plan["updated"] = _now()
@@ -1021,18 +1120,7 @@ class PlanStore:
             source = self.dir / self.SHARED_FILE
             backup = self.dir / f"{self.SHARED_FILE}.{stamp}.bak"
             backup.write_bytes(source.read_bytes())
-        with NamedTemporaryFile(mode="w", dir=self.dir, encoding="utf-8", delete=False) as output:
-            temporary = Path(output.name)
-            try:
-                output.write(json.dumps(overrides, indent=2) + "\n")
-            except BaseException:
-                output.close()
-                temporary.unlink(missing_ok=True)
-                raise
-        try:
-            os.replace(temporary, self.dir / self.SHARED_FILE)
-        finally:
-            temporary.unlink(missing_ok=True)
+        _replace(self.dir / self.SHARED_FILE, (json.dumps(overrides, indent=2) + "\n").encode())
         return effective
 
     @staticmethod
@@ -1091,6 +1179,7 @@ class PlanStore:
             backup = backup.with_name(f"{source.stem}.{stamp}.{copy}.json")
         backup.parent.mkdir(parents=True, exist_ok=True)
         try:
+            _record_filter_write(source, None)
             source.rename(backup)
         except FileNotFoundError:
             # The message must not carry file paths, because the desk shows errors in the browser.
