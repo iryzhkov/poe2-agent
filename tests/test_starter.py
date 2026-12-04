@@ -13,7 +13,7 @@ KELARI = "Kelari, the Tainted Sands"
 
 def stage(level, **changes):
     row = {"level": level, "usable": True, "dps": 1000.0, "monsterLivesPerSecond": 2.0, "damageGrade": "fine", "ehp": 5000,
-           "survival": "ok", "mana": "free", "problems": [], "doubts": [], "dpsWithoutEasyItems": 500.0,
+           "survival": "ok", "mana": "free", "problems": [], "doubts": [], "missingAttributes": None, "dpsWithoutEasyItems": 500.0,
            "easyItems": [{"slot": "Helmet", "lines": ["+2 to Level of all Minion Skills"]}]}
     return {**row, **changes}
 
@@ -61,6 +61,19 @@ def test_compare_ranks_filters_and_reads_one(tmp_path, monkeypatch):
     assert starter.saved("good")["name"] == "Good"
     with pytest.raises(ValueError, match="No saved starter"):
         starter.saved("missing")
+
+
+@needs_engine
+@pytest.mark.skipif(not (paths.repoe_dir() / "mods.json").exists(), reason="Game data is not installed")
+def test_check_says_when_gear_must_make_the_main_skill_usable():
+    from poe2agent.gamedata import GameData
+
+    result = starter.check(paths.pob_dir(), GameData(), ascendancy="Titan", skill="Fireball", levels=[68],
+                           seconds=1, save=False)
+    late = result["stages"][0]
+    assert late["missingAttributes"]["Int"] > 0
+    assert any("main skill only works" in doubt for doubt in late["doubts"])
+    assert result["verdict"]["viable"] != "yes"
 
 
 @pytest.mark.parametrize("levels", [[1], [101], [True], [10, 20, 30, 40, 50]])
@@ -113,7 +126,7 @@ def test_helper_scan_reports_gains_and_leaves_the_build_alone(djinn):
     session = djinn[0]
     xml = session.call("export_xml")["xml"]
     # Scavenged Plating grants a second group of its own.
-    rows = session.call("helper_scan", names=["Pain Offering", "Scavenged Plating"])["results"]
+    rows = session.call("helper_scan", names=["Pain Offering", "Scavenged Plating", "Spectre: Frost Wraith"])["results"]
     assert next(row for row in rows if row["name"] == "Pain Offering")["percent"] > 5
     assert session.call("export_xml")["xml"] == xml
     minions = {row["name"] for row in session.call("helper_scan", minions=True)["results"]}
@@ -145,15 +158,17 @@ def test_check_finds_minion_levels_and_muster_for_a_djinn(tmp_path, monkeypatch)
     directory = paths.repoe_dir()
     monkeypatch.setattr(paths, "home", lambda: tmp_path)
     result = starter.check(paths.pob_dir(), GameData(directory), ascendancy="Disciple of Varashta", skill=KELARI,
-                           minion_skill="Kelari's Deception", levels=[14, 68])
+                           minion_skill="kelari's deception", name="Djinn", levels=[14, 68])
     early, late = result["stages"]
     assert not early["usable"] and "ascendancy" in early["why"]
     assert late["weapon"].endswith("Sceptre")
     assert all("Level of all Minion Skills" in item["lines"][0] for item in late["easyItems"])
     assert "Muster" in {row["name"] for row in late["supports"]}
     assert {"Skeletal Sniper", "Skeletal Arsonist"} <= {row["name"] for row in late["helpers"]}
+    assert late["dpsUsingAllCommands"] > late["dps"]
     assert late["mana"] == "free" and late["dps"] > late["dpsWithoutEasyItems"]
-    assert starter.compare()["starters"][0]["name"] == "Disciple of Varashta Kelari's Deception"
+    assert starter.compare()["starters"][0]["name"] == "Djinn"
+    assert "Kelari's Deception" in late["ascendancyPassives"] and not late["doubts"]
     with PobBridge() as bridge:
         session = Session(bridge=bridge, persist=False)
         session.load(result["builds"]["68"])

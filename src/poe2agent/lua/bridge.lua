@@ -4718,6 +4718,8 @@ function commands.helper_scan(params)
 	end
 	local list = build.skillsTab.socketGroupList
 	local count = #list
+	local rosters = { build.spectreList or {}, build.beastList or {} }
+	local sizes = { #rosters[1], #rosters[2] }
 	for _, name in ipairs(names) do
 		local ok, err = pcall(function()
 			commands.add_socket_group({ text = name })
@@ -4733,6 +4735,10 @@ function commands.helper_scan(params)
 		end)
 		-- The new group is right after the old ones. Groups a gem grants follow it and go away with it.
 		if list[count + 1] then commands.remove_socket_group({ group = count + 1 }) end
+		-- Adding a spectre or companion also adds its monster to the build's list.
+		for index, roster in ipairs(rosters) do
+			while #roster > sizes[index] do table.remove(roster) end
+		end
 		if build.mainSocketGroup ~= saved then
 			build.mainSocketGroup = saved
 			recalc()

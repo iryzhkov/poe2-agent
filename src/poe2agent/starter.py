@@ -15,6 +15,7 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 from . import build_plan, paths, plan_check
+from ._lock import file_lock
 from .bridge import PobBridge
 from .gamedata import GameData
 from .library import ItemLibrary
@@ -64,6 +65,10 @@ def _number(value: Any) -> float:
 def grade(level: int, ratio: float) -> str:
     fine, strong = next((fine, strong) for floor, fine, strong in DAMAGE_GRADES if level >= floor)
     return "strong" if ratio >= strong else "fine" if ratio >= fine else "weak"
+
+
+def _attributes(needs: Row) -> str:
+    return " and ".join(f"{value:g} {name}" for name, value in needs.items())
 
 
 def _family(name: str) -> str:
@@ -140,8 +145,9 @@ class _Stage:
     def choose_skill(self) -> str | None:
         """Make the direction's skill the main one. Returns why it cannot be used yet."""
         wanted, minion_skill = self.direction["skill"], self.direction.get("minion_skill")
+        lines = {f"grants skill: {name}".lower() for name in (wanted, minion_skill) if name}
         granting = [node["name"] for node in self.direction["_ascendancy"]["nodes"]
-                    if any(f"Grants Skill: {name}" in node.get("stats", []) for name in (wanted, minion_skill) if name)]
+                    if any(line.lower() in lines for line in node.get("stats", []))]
         if granting and self.ascendancy_points < len(granting):
             return (f"{minion_skill or wanted} comes from the ascendancy, so it needs {len(granting)} ascendancy points. "
                     f"Level with another skill until then.")
@@ -156,7 +162,10 @@ class _Stage:
         if group is None:
             return f"PoB does not list {wanted} as a usable skill in this setup."
         self.group, self.active = group
-        self.call("set_main_skill", group=self.group, activeSkill=self.active, minionSkill=minion_skill)
+        main = self.call("set_main_skill", group=self.group, activeSkill=self.active, minionSkill=minion_skill)["mainSkill"]
+        self.direction["skill"] = main["name"] if minion_skill else wanted
+        if minion_skill:
+            self.direction["minion_skill"] = main["minionSkill"]["name"]
         return None
 
     def _group(self, name: str) -> tuple[int, int] | None:
@@ -472,6 +481,10 @@ class _Stage:
         ratio = max(dps, combined or 0) / life if life else 0
         skill = raw["summary"]["mainSkill"] or {}
         doubts = []
+        if short := stage["gear_needs"]["main_skill_attributes"]:
+            doubts.append(f"The main skill only works once gear gives {_attributes(short)}.")
+        if skill.get("minionSkillWarning"):
+            doubts.append(skill["minionSkillWarning"])
         if skill.get("triggerWarning"):
             doubts.append("PoB does not know how often this skill triggers, so its damage per second is a guess.")
         if skill.get("damageIsPerUse"):
@@ -527,6 +540,8 @@ def verdict(stages: list[Row]) -> Row:
         why.append(f"Needs Mana from gear or flasks: {thirsty[-1]['mana']} at level {thirsty[-1]['level']}.")
     last = usable[-1]
     why += last["doubts"]
+    if last["missingAttributes"]:
+        why.append(f"Its gems need {_attributes(last['missingAttributes'])} more from gear at level {last['level']}.")
     if last["dpsWithoutEasyItems"] and last["dps"]:
         share = 100 * (1 - last["dpsWithoutEasyItems"] / last["dps"])
         lines = ", ".join(f"{item['slot']}: {' / '.join(item['lines'])}" for item in last["easyItems"])
@@ -578,14 +593,12 @@ def check(pob_dir, game: GameData, *, ascendancy: str, skill: str, name: str | N
     }
     if save:
         folder = _folder()
-        folder.mkdir(parents=True, exist_ok=True)
-        builds = {}
-        for level, text in xml.items():
-            path = folder / f"{slug(label)}-{level}.xml"
-            _atomic_write(path, text.encode())
-            builds[str(level)] = str(path)
-        result["builds"] = builds
-        _atomic_write(folder / f"{slug(label)}.json", json.dumps(result, indent=1).encode())
+        result["builds"] = {str(level): str(folder / f"{slug(label)}-{level}.xml") for level in xml}
+        # The report and its builds belong together, also when two checks use the same name.
+        with file_lock(folder / ".lock"):
+            for level, text in xml.items():
+                _atomic_write(folder / f"{slug(label)}-{level}.xml", text.encode())
+            _atomic_write(folder / f"{slug(label)}.json", json.dumps(result, indent=1).encode())
     return result
 
 
