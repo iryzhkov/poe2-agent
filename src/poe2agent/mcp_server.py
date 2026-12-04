@@ -59,8 +59,8 @@ PoB does not calculate and uniques with a restricted source.
 
 Crafting. craft_mods shows the current addition pool. craft_odds compares currency and omens on
 a copied item or a base with explicit tiers. Lead with the lowest comparable cost, then give
-the chance of losing a kept affix. When the tool protects existing affixes, lead with success and
-cost when stopping on loss. That cost excludes replacement items.
+the chance of losing a kept affix. When the tool protects existing affixes, lead with the chance
+on this one item, then how many such items and how much currency one success takes.
 Use detail="full" for the breakdown. Ask for Alt copy when merged affixes have several explanations.
 Mention the Craft of Exile cache date and any methods with incomparable costs.
 
@@ -717,7 +717,11 @@ def craft_mods(
     method: str | None = None,
     detail: Literal["compact", "full"] = "compact",
 ) -> dict[str, Any]:
-    """Show what can fill an open slot on this item. Example method: greater-exalt."""
+    """Show what can fill an open slot on this item. Example method: greater-exalt.
+
+    item is a base name, copied item text (hold Alt) or {"base": "Sapphire Ring", "item_level": 82,
+    "rarity": "rare", "mods": ["cold res T2"]}.
+    """
     from . import crafting_tools
 
     return crafting_tools.craft_mods(search_goals.game_data(), item, item_level, query, side, method, detail)
@@ -734,7 +738,11 @@ def craft_odds(
     league: str | None = None,
     detail: Literal["compact", "full"] = "compact",
 ) -> dict[str, Any]:
-    """Compare crafting odds, kept-affix risk and cached costs. Example: greater-chaos+whittling, lightning res T2."""
+    """Compare crafting odds, kept-affix risk and cached costs of every chaos, exalt, annul and omen method.
+
+    item as in craft_mods. want: ["lightning res T2", ">=40% cold resistance"], a tier means that tier or
+    better. keep and fractured name modifiers on the item. Example method: greater-chaos+whittling.
+    """
     from . import crafting_tools
 
     return crafting_tools.craft_odds(search_goals.game_data(), item, want, match, keep, methods, fractured, league, detail)

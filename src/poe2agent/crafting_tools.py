@@ -76,6 +76,9 @@ class CraftItem:
             item = {"base": item, "rarity": "normal"}
         if not isinstance(item, dict) or not isinstance(item.get("base"), str):
             raise ValueError("Supply a base name, copied item text or an object with base and item_level.")
+        unknown = set(item) - {"base", "item_level", "rarity", "mods"}
+        if unknown:
+            raise ValueError(f"Unknown item field {', '.join(sorted(unknown))}. Use base, item_level, rarity and mods.")
         self.level = item.get("item_level") if item_level is None else item_level
         if not isinstance(self.level, int) or isinstance(self.level, bool) or self.level < 1:
             raise ValueError("Supply the item's actual item_level.")
@@ -574,13 +577,11 @@ def _primary(row):
 
 def _sort_key(row):
     policy = _primary(row)
-    if row["preferStopOnLoss"]:
-        cost = policy.get("divinePerSuccess", math.inf)
-        uses = policy.get("usesPerSuccess", math.inf)
-    else:
-        cost = policy.get("cost", {}).get("divine", math.inf)
-        uses = policy["mean"] if policy.get("mean") is not None else math.inf
-    return bool(row.get("unavailable")), not (row["repeat"] or row["preferStopOnLoss"]), cost, uses
+    cost = policy.get("cost", {}).get("divine", math.inf)
+    uses = policy["mean"] if policy.get("mean") is not None else math.inf
+    # A player with one good item wants the best chance on it. Cost decides between equal chances.
+    chance = round(policy.get("success") or 0, 3) if row["preferStopOnLoss"] else 0
+    return bool(row.get("unavailable")), not (row["repeat"] or row["preferStopOnLoss"]), -chance, cost, uses
 
 
 def _currency_name(row):
@@ -620,26 +621,21 @@ def _best(results, coverage, level_notes, preserve):
     if priced:
         comparable = priced
     parts = []
+    row = None
     if comparable:
-        row = min(comparable, key=score)
+        row = min(choices if preserve else comparable, key=_sort_key)
         p = _primary(row)
         amount = score(row)[0]
         estimated = p.get("meanEstimateSE")
         error = f" (estimated, ±{_fmt(estimated)} uses sampling SE)" if estimated is not None else ""
         if preserve:
-            prefix = "Lowest cost when stopping on loss" if priced else "Fewest uses per success when stopping on loss"
-            cost = f", {_fmt(amount)} Divine per success, excluding replacement items" if priced else ""
-            parts.append(f"{prefix}: {_currency_name(row)}, {_fmt(p['success'] * 100)}% success, "
-                         f"{_fmt(p['mean'])} uses per item{error}{cost}.")
-            whittles = [r for r in choices if r["method"].endswith("+whittling") and math.isfinite(score(r)[1])]
-            if whittles and not row["method"].endswith("+whittling"):
-                safer = min(whittles, key=score)
-                alternative = _primary(safer)
-                if alternative["success"] > p["success"]:
-                    whittle_cost = (f", {_fmt(score(safer)[0])} Divine per success"
-                                    if math.isfinite(score(safer)[0]) else "")
-                    parts.append(f"{_currency_name(safer)} succeeds on {_fmt(alternative['success'] * 100)}% of items "
-                                 f"in {_fmt(alternative['mean'])} uses per item{whittle_cost}.")
+            cost = f", {_fmt(p['cost']['divine'])} Divine" if "cost" in p else ""
+            parts.append(f"Best chance on this item: {_currency_name(row)}, {_fmt(p['success'] * 100)}%, "
+                         f"about {_fmt(p['mean'])} uses{error}{cost} until it hits or loses a kept modifier.")
+            if p["success"] < 1:
+                each = f" and {_fmt(amount)} Divine" if math.isfinite(amount) else ""
+                parts.append(f"That is about {_fmt(1 / p['success'])} such items{each} per success, "
+                             "not counting what the items cost.")
         else:
             prefix = ("Cheapest" if len(priced) == len(choices) else "Cheapest among comparable methods") if priced else "Fewest estimated uses"
             unit = "orbs" if len(row["currencyPerUse"]) == 1 else "cycles"
@@ -677,9 +673,10 @@ def _best(results, coverage, level_notes, preserve):
         chaos = next((r for r in possible if r["method"] == "chaos" and r.get("keep")), None)
         if chaos is not None:
             rate = _primary(chaos).get("success")
-            if rate and rate < 1:
+            if rate and rate < 1 and row is not chaos:
                 count = len(chaos["keep"])
-                parts.append(f"With plain Chaos, only {_fmt(rate * 100)}% finish with all {count} kept modifiers.")
+                kept = f"all {count} kept modifiers" if count > 1 else "the kept modifier"
+                parts.append(f"With plain Chaos, only {_fmt(rate * 100)}% finish with {kept}.")
     missing = [r["method"] for r in possible if _primary(r).get("missingPrices")]
     if missing:
         parts.append("Cached prices missing for " + ", ".join(missing) + ".")

@@ -134,11 +134,9 @@ def test_review_headlines(installed_game, monkeypatch):
     ring = _item("Sapphire Ring", *good, "Strength2")
     for want, keep in [(["lightning res T2", "cold res T1", "fire res T1"], None), (["lightning res T2"], good)]:
         result = crafting_tools.craft_odds(game, ring, want, keep=keep, detail="full")
-        assert "when stopping on loss" in result["answer"]
-        assert "Greater Chaos Orb + Omen of Whittling" in result["answer"]
+        assert result["answer"].startswith("Best chance on this item: Greater Chaos Orb + Omen of Whittling, 10.8%")
         assert "Divine per success" in result["answer"] and "all 5 kept modifiers" in result["answer"]
         plain = next(row for row in result["methods"] if row["method"] == "chaos")
         assert plain["stopOnLoss"]["success"] == pytest.approx(0.00523, rel=0.02)
-        best = min(row["stopOnLoss"]["divinePerSuccess"] for row in result["methods"]
-                   if "divinePerSuccess" in row.get("stopOnLoss", {}))
-        assert result["methods"][0]["stopOnLoss"]["divinePerSuccess"] == best
+        chances = [row["stopOnLoss"]["success"] for row in result["methods"] if row.get("stopOnLoss")]
+        assert chances[0] == pytest.approx(max(chances))

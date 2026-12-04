@@ -12,7 +12,7 @@ network can open.
 Use `craft_mods` to see what can fill the open slots on a base or a copied item. Use
 `craft_odds` to compare currency tiers and omens, including the risk to affixes you want to
 keep. Hold Alt while copying to include modifier ranges and fracture information.
-When the item has affixes to protect, the comparison uses the cost of stopping on loss.
+When the item has affixes to protect, the best chance on that one item leads.
 Use `--detail full` for the full breakdown.
 
 ```sh

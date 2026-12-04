@@ -53,8 +53,9 @@ You can also supply a list of original affixes in `fractured`.
   observed spend through the horizon. Sampled quantiles cover the observed distribution.
 - Costs use the cached Currency and Ritual categories for the chosen league. If a price is
   missing, the tool still reports the currency counts. With an explicit keep list, a wanted
-  affix already present, or a nearly finished Whittling candidate, the headline compares
-  costs per success under a shared stop-on-loss policy. Those costs exclude replacement items.
+  affix already present, or a nearly finished Whittling candidate, the headline gives the
+  method with the best chance on this item under a shared stop-on-loss policy, the cheaper one
+  when chances are equal, and the items and currency per success. Replacement items are not priced.
   Otherwise it compares repeat-to-hit costs and reports one-use results separately.
 
 The CLI exposes the same results as `poe2 craft mods` and `poe2 craft odds`. Both accept

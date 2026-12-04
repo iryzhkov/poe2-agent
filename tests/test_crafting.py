@@ -318,6 +318,11 @@ def test_impossible_headline_names_the_slot_and_group_conflicts(ring):
     assert "more open slots on one side" in result["answer"]
 
 
+def test_unknown_item_field_is_refused(ring):
+    with pytest.raises(ValueError, match="Unknown item field modifiers"):
+        crafting_tools.craft_odds(ring, {"base": "Sapphire Ring", "item_level": 82, "modifiers": []}, ["life T1"])
+
+
 def test_goal_with_mutual_spawn_tags_cannot_be_added():
     fire = affix("fire", 1, 1, tags=frozenset({"no_cold"}), spawn=(("no_fire", 0), ("base", 1)))
     cold = affix("cold", 1, 2, tags=frozenset({"no_fire"}), spawn=(("no_cold", 0), ("base", 1)))
