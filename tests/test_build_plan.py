@@ -422,6 +422,9 @@ def test_real_authored_specs_use_respec_and_set_boundaries():
         session = Session(bridge=bridge, persist=False)
         session.load(str(FIXTURES / "authored-leveling.xml"))
         before = session.call("build_plan_input")
+        ember = session.call("gem_info", name="Ember Fusillade")
+        tier = ember["gem"]["tier"]
+        first_ember_level = session.call("gem_info", name="Ember Fusillade", level=tier)["levelData"]["levelRequirement"]
         plan = build_plan.from_session(session)
         assert session.call("build_plan_input") == before
     exported = plan.to_build_file()
@@ -430,8 +433,9 @@ def test_real_authored_specs_use_respec_and_set_boundaries():
         [12, 27], [40, 100],
     ]
     skill = next(row for row in exported["skills"] if row["id"] == EMBER)
-    assert skill["level_interval"] == [12, 29]
-    assert any(row["id"] == FIRE_MASTERY and row["level_interval"] == [12, 29] for row in skill["support_skills"])
+    expected = [max(12, first_ember_level), 29]
+    assert skill["level_interval"] == expected
+    assert any(row["id"] == FIRE_MASTERY and row["level_interval"] == expected for row in skill["support_skills"])
     assert exported["inventory_slots"] == [
         {"inventory_id": "Belt1", "slot_x": 0, "unique_name": "Ingenuity", "level_interval": [55, 100]},
     ]

@@ -797,6 +797,9 @@ function commands.mod_sources(params)
 	local build = requireBuild()
 	local env = build.calcsTab.mainEnv
 	local store, cfg
+	if params.scope and not isValueInTable({ "player", "enemy", "skill" }, params.scope) then
+		error("Unknown modifier scope. Valid scopes: player, enemy, skill.")
+	end
 	if params.scope == "player" then
 		store = env.player.modDB
 	elseif params.scope == "enemy" then
@@ -807,6 +810,9 @@ function commands.mod_sources(params)
 		cfg = skill.skillCfg
 	end
 	local modType = params.type
+	if modType and not isValueInTable({ "BASE", "INC", "MORE", "FLAG", "LIST", "OVERRIDE" }, modType) then
+		error("Unknown modifier type. Valid types: BASE, INC, MORE, FLAG, LIST, OVERRIDE.")
+	end
 	local rows = {}
 	for _, row in ipairs(store:Tabulate(modType, cfg, params.name)) do
 		local mod = row.mod
@@ -818,6 +824,9 @@ function commands.mod_sources(params)
 			keywordFlags = mod.keywordFlags,
 			tags = plain(mod[1] and { mod[1], mod[2], mod[3] } or nil),
 		}
+	end
+	if #rows == 0 then
+		error("No " .. (modType or "matching") .. " modifier named '" .. tostring(params.name) .. "' in this scope. Use stat_breakdown to find the stats PoB calculates.")
 	end
 	local result = { name = params.name, type = modType, rows = rows }
 	if modType == "BASE" or modType == "INC" then
@@ -1285,27 +1294,36 @@ local function detailedNodeInfo(spec, node)
 	return info
 end
 
-function commands.tree_search(params)
-	local build = requireBuild()
-	local spec = build.spec
-	local query = (params.query or ""):lower()
-	local results, types, valid = {}, {}, {}
+local function passiveTypes(spec, requested)
+	local types, valid, selected = {}, {}, {}
 	for _, node in pairs(spec.nodes) do
 		if node.type and not types[node.type:lower()] then
 			types[node.type:lower()] = node.type
 			valid[#valid + 1] = node.type
 		end
 	end
-	local wanted = params.type and types[params.type:lower()]
-	if params.type and not wanted then
-		table.sort(valid)
-		error("Unknown passive node type: " .. params.type .. ". Valid types: " .. table.concat(valid, ", "))
+	for _, kind in ipairs(requested) do
+		local canonical = types[kind:lower()]
+		if not canonical then
+			table.sort(valid)
+			error("Unknown passive node type: " .. kind .. ". Valid types: " .. table.concat(valid, ", "))
+		end
+		selected[canonical] = true
 	end
+	return selected
+end
+
+function commands.tree_search(params)
+	local build = requireBuild()
+	local spec = build.spec
+	local query = (params.query or ""):lower()
+	local results = {}
+	local types = passiveTypes(spec, { params.type })
 	for _, node in pairs(spec.nodes) do
 		local ownAscendancy = not node.ascendancyName or node.ascendancyName == spec.curAscendClassName
 		if node.dn and ownAscendancy and node.type ~= "ClassStart" and node.type ~= "AscendClassStart" then
 			local text = node.dn:lower() .. "\n" .. table.concat(node.sd or {}, "\n"):lower()
-			if matchesWords(text, query) and (not wanted or node.type == wanted) then
+			if matchesWords(text, query) and (not next(types) or types[node.type]) then
 				results[#results + 1] = nodeInfo(spec, node, true)
 			end
 		end
@@ -1367,10 +1385,7 @@ function commands.tree_suggest(params)
 	local primary = metrics[1]
 	local maxCost = tonumber(params.maxCost) or 3
 	local useFullDPS = primary == "FullDPS"
-	local typeFilter = {}
-	for _, kind in ipairs(params.types or {}) do
-		typeFilter[kind:lower()] = true
-	end
+	local typeFilter = passiveTypes(spec, params.types or {})
 	local calcFunc, base = miscCalculator(build, useFullDPS)
 	local results = {}
 	local evaluated = 0
@@ -1379,7 +1394,7 @@ function commands.tree_suggest(params)
 			and node.path and #node.path > 0 and #node.path <= maxCost
 			and node.type ~= "ClassStart" and node.type ~= "AscendClassStart" and node.type ~= "Mastery"
 			and (not node.ascendancyName or (params.includeAscendancy and node.ascendancyName == spec.curAscendClassName))
-			and (not next(typeFilter) or (node.type and typeFilter[node.type:lower()]))
+			and (not next(typeFilter) or typeFilter[node.type])
 		if eligible then
 			local addNodes = {}
 			local pathNames = {}
@@ -2773,18 +2788,20 @@ function commands.config_set(params)
 		return placeholder[option.var]
 	end
 	for var, value in pairs(params.values or {}) do
-		local option = options[var]
-		local old = effective(option, input[var])
+		local old = effective(options[var], input[var])
+		changes[var] = { old = old == nil and dkjson.null or plain(old) }
 		if value == "__unset__" then
 			input[var] = nil
 		else
 			input[var] = value
 		end
-		local new = effective(option, input[var])
-		changes[var] = { old = old == nil and dkjson.null or plain(old), new = new == nil and dkjson.null or plain(new) }
 	end
 	build.configTab:BuildModList()
 	recalc()
+	for var, change in pairs(changes) do
+		local new = effective(options[var], input[var])
+		change.new = new == nil and dkjson.null or plain(new)
+	end
 	local summary = commands.summary()
 	summary.configChanges = changes
 	return summary

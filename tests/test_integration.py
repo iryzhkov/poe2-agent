@@ -169,6 +169,23 @@ def test_failed_changes_keep_xml_and_output(session):
     assert session.call("summary") == before
 
 
+def test_import_reports_unknown_gem_and_passive(session):
+    import xml.etree.ElementTree as ET
+
+    from poe2agent.buildcode import encode_xml
+
+    root = ET.fromstring(session.build_xml())
+    gem = root.find(".//Gem")
+    gem.set("nameSpec", "Future Test Gem")
+    gem.set("gemId", "Metadata/Items/Gems/SkillGemFutureTest")
+    gem.set("skillId", "FutureTestPlayer")
+    spec = root.find("./Tree/Spec")
+    spec.set("nodes", spec.get("nodes", "") + ",7777777")
+    result = session.load(encode_xml(ET.tostring(root, encoding="unicode")))
+    assert any(row.get("name") == "Future Test Gem" for row in result["unmapped"])
+    assert any(row.get("pob_id") == 7777777 for row in result["unmapped"])
+
+
 def test_recalc_failure_and_timeout_recover_the_same_build(scratch_home, monkeypatch):
     script = paths.bridge_script()
     probe = scratch_home / "bridge-faults.lua"
