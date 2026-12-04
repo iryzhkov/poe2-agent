@@ -23,6 +23,9 @@ class GrowthTree:
         self.roots = {node_id: mode for node_id, mode in self.base.items()
                       if self.nodes[node_id]["type"] in _START_TYPES}
         self.ascendancies = {graph["ascendancy"], graph.get("secondaryAscendancy")} - {None, "None"}
+        self.unlock_ascendancies = self.ascendancies | {
+            graph.get("ascendancyDisplayName"), graph.get("secondaryAscendancyDisplayName")
+        } - {None, "None"}
         self.ids = {node["gameId"].casefold(): node_id for node_id, node in self.nodes.items() if node.get("gameId")}
         self.standalone = {node_id for node_id, node in self.nodes.items()
                            if node.get("free") and not node["links"]}
@@ -58,19 +61,42 @@ class GrowthTree:
                 return False
         return (
             (not asc or (asc in self.ascendancies and level >= TRIAL_LEVELS[0]))
-            and (not unlock or ((not unlock.get("ascendancy") or unlock["ascendancy"] in self.ascendancies)
+            and (not unlock or ((not unlock.get("ascendancy") or unlock["ascendancy"] in self.unlock_ascendancies)
                                 and all(required in have for required in unlock.get("nodes", []))))
             and (node_id in have or node["type"] != "Keystone" or level >= hold)
         )
+
+    def connected(self, have: dict[int, int], mode: int) -> set[int]:
+        """Find allocations that can carry a path from an actual start."""
+        connected = set(self.roots)
+        frontier = list(connected)
+        while frontier:
+            node_id = frontier.pop()
+            node = self.nodes[node_id]
+            if node["type"] == "Mastery":
+                continue
+            for other_id in node["links"]:
+                if other_id in connected or have.get(other_id) not in (0, mode):
+                    continue
+                other = self.nodes[other_id]
+                if other.get("ascendancy") in (node.get("ascendancy"), None):
+                    connected.add(other_id)
+                    frontier.append(other_id)
+        return connected
+
+    def has_leap(self, node_id: int, have: dict[int, int]) -> bool:
+        return any(provider in have for provider in self.nodes[node_id].get("leapProviders", []))
 
     def paths(self, have: dict[int, int], allowed: dict[int, int] | None,
               asc: str | None, mode: int, level: int, hold: int) -> dict[int, tuple[int, ...]]:
         """Cheapest new allocations, with shorter routes breaking zero-cost ties."""
         best: dict[int, tuple[int, int]] = {}
         pending: list[tuple[int, int, int, tuple[int, ...]]] = []
+        connected = self.connected(have, mode)
         for node_id, current_mode in have.items():
             node = self.nodes[node_id]
             if ((node.get("ascendancy") == asc or asc is None) and current_mode in (0, mode)
+                    and (not node.get("leapProviders") or node_id in connected)
                     and self.eligible(node_id, have, level, hold)):
                 best[node_id] = (0, 0)
                 pending.append((0, 0, node_id, ()))
@@ -105,6 +131,11 @@ class GrowthTree:
                 if distance < best.get(other_id, (float("inf"), 0)):
                     best[other_id] = distance
                     heapq.heappush(pending, (*distance, other_id, (*path, other_id)))
+        for node_id, node in self.nodes.items():
+            if (node_id not in have and node.get("ascendancy") == asc and self.has_leap(node_id, have)
+                    and (allowed is None or allowed.get(node_id) == mode)
+                    and self.eligible(node_id, have, level, hold)):
+                paths[node_id] = (node_id,)
         return paths
 
     def fits(self, have: dict[int, int], level: int, rewards: list[Row]) -> bool:
@@ -130,14 +161,18 @@ class GrowthTree:
         have = self.roots.copy()
         while True:
             added = False
+            connected = {mode: self.connected(have, mode) for mode in (0, 1, 2)}
             for node_id, mode in final.items():
                 if node_id in have or not self.eligible(node_id, have, level, hold):
                     continue
                 node = self.nodes[node_id]
                 asc = node.get("ascendancy")
-                if node_id in self.standalone or any(other in have and have[other] in (0, mode)
-                       and (self.nodes[other].get("ascendancy") == asc or asc is None)
-                       and self.nodes[other]["type"] != "Mastery" for other in node["links"]):
+                if node_id in self.standalone or self.has_leap(node_id, have) or any(
+                    other in have and have[other] in (0, mode)
+                    and (not self.nodes[other].get("leapProviders") or other in connected[mode])
+                    and (self.nodes[other].get("ascendancy") == asc or asc is None)
+                    and self.nodes[other]["type"] != "Mastery" for other in node["links"]
+                ):
                     have[node_id] = mode
                     added = True
             if not added:
@@ -309,4 +344,6 @@ def grow(session: Session, targets: list[str | int], base: str | None = None,
     return {"base": source.get("title") or "Current tree", "stages": rows,
             "base_nodes": [{"id": node, **({"weapon_set": mode} if mode else {})}
                            for node, mode in sorted(graph.base.items()) if node not in graph.roots],
-            "unreached": [describe(node) for node in unreached], "applied": apply and not unreached}
+            "unreached": [describe(node) | ({"reason": graph.nodes[node]["reason"]}
+                           if graph.nodes[node].get("reason") else {}) for node in unreached],
+            "applied": apply and not unreached}
