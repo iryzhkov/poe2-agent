@@ -33,6 +33,9 @@ def test_verdict_names_what_is_wrong():
     assert early["viable"] == "with caveats" and early["why"][0] == "Not usable at level 14: Needs the trial."
     thirsty = starter.verdict([stage(68, mana="empty after 2s of nonstop use")])
     assert thirsty["viable"] == "with caveats" and "Needs Mana" in thirsty["why"][0]
+    # A flask covers a skill that empties the Mana slowly.
+    slow = starter.verdict([stage(68, mana="empty after 9.5s of nonstop use")])
+    assert slow["viable"] == "yes" and "Needs Mana" in slow["why"][0]
     doubtful = starter.verdict([stage(68, doubts=["PoB guesses."])])
     assert doubtful["viable"] == "with caveats" and doubtful["why"][0] == "PoB guesses."
     assert starter.verdict([stage(28), stage(68, damageGrade="weak")])["viable"] == "no"
@@ -78,6 +81,47 @@ def test_check_says_when_gear_must_make_the_main_skill_usable():
     assert late["missingAttributes"]["Int"] > 0
     assert any("main skill only works" in doubt for doubt in late["doubts"])
     assert result["verdict"]["viable"] != "yes"
+
+
+def test_parts_that_need_a_setup_are_recognised():
+    assert all(starter.CONDITIONAL_PART.search(label) for label in ("Vs Dazed", "Cold-Infused", "Frenzy-Charged", "Empowered", "Perfect Dash"))
+    assert not any(starter.CONDITIONAL_PART.search(label) for label in ("Base", "Explosion", "Aftershock", "Beam"))
+
+
+@needs_engine
+@pytest.mark.skipif(not (paths.repoe_dir() / "mods.json").exists(), reason="Game data is not installed")
+def test_automatic_picks_work_in_normal_play():
+    from poe2agent.gamedata import GameData
+
+    def one(**direction):
+        result = starter.check(paths.pob_dir(), GameData(), seconds=5, save=False, **direction)
+        return result, result["stages"][-1]
+
+    bow, archer = one(ascendancy="Deadeye", skill="Lightning Arrow", levels=[28, 68], avoid=["Agile Succession"],
+                      supports=["Elemental Armament III"])
+    assert "Hit and Run" not in {row["name"] for row in archer["supports"]}
+    assert sum(row["name"].endswith("Mark") for row in archer["helpers"]) <= 1
+    assert not any("within 2m" in line for pick in archer["passiveOrder"] for line in pick["stats"])
+    assert "Agile Succession" not in archer["notables"] and "Lightning Rod" in {row["name"] for row in archer["worksWith"]}
+    assert bow["class"] == "Ranger" and "refundedSinceLastLevel" in archer
+    early, late = ([row["name"] for row in level["supports"]] for level in bow["stages"])
+    assert early[0].startswith("Elemental Armament") and early[0] != late[0]
+    # One use of Earthquake is counted as often as it is used.
+    _, slam = one(ascendancy="Titan", skill="Earthquake", levels=[68])
+    assert not slam["doubts"] and any("once per use" in note for note in slam["problems"])
+    _, caster = one(ascendancy="Lich", skill="Essence Drain", levels=[68])
+    assert [row["name"] for row in caster["worksWith"]] == ["Contagion"]
+    assert "Soul Offering" not in {row["name"] for row in caster["helpers"]}
+    _, infused = one(ascendancy="Stormweaver", skill="Spark", levels=[68])
+    assert infused["part"] == "Base" and infused["strongerPartWithSetup"]["timesTheDamage"] > 1
+
+
+@needs_engine
+def test_ascendancies_that_fit_a_gem():
+    fits = {row["ascendancy"] for row in starter.ascendancies_for(paths.pob_dir(), "Earthquake")}
+    assert {"Titan", "Warbringer", "Shaman", "Tactician"} <= fits and not fits & {"Deadeye", "Stormweaver", "Invoker"}
+    with pytest.raises(ValueError, match="Name the ascendancy"):
+        starter.ascendancies_for(paths.pob_dir(), "Chaos Bolt")
 
 
 @pytest.mark.parametrize("levels", [[1], [101], [True], [10, 20, 30, 40, 50]])

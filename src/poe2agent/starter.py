@@ -43,14 +43,29 @@ ATTRIBUTES = ("Str", "Dex", "Int")
 # Which ascendancy tries a gem in the scan. Any ascendancy can use any gem.
 SCAN_ASCENDANCY = {"Str": "Titan", "Dex": "Deadeye", "Int": "Stormweaver"}
 SCAN_LEVEL = 68
+CLASS_ATTRIBUTES = {"Warrior": "Str", "Mercenary": "Str Dex", "Ranger": "Dex", "Huntress": "Dex", "Monk": "Dex Int",
+                    "Sorceress": "Int", "Witch": "Int", "Druid": "Str Int"}
 LONG_WAIT = 5
+# Missing attributes per character level that a modifier or two on jewellery cover.
+EASY_ATTRIBUTES = 0.5
+# Mana that lasts this many seconds of nonstop use is fine with a flask.
+MANA_SECONDS = 5
+# Parts of a skill that only happen when something else was done first.
+CONDITIONAL_PART = re.compile(r"^(Vs|Empowered|Enraged|Perfect)\b|-(Infused|Charged)$")
+# Close range for projectiles is not how a starter wants to fight.
+AVOID_STATS = ["^projectiles .* within [%d%.]+ ?m"]
+# These marks only pay off when the skill freezes or electrocutes.
+MARK_ELEMENTS = {"Voltaic Mark": "Lightning", "Freezing Mark": "Cold"}
 
 ASSUMPTIONS = [
     "Every direction gets the same gear baseline: estimated flat Life, Energy Shield and Evasion, and capped elemental resistances.",
     f"On top of that it wears the {EASY_ITEMS} items that help most, each with one useful modifier at an average roll "
     "that can drop by that level. No uniques, lineage supports, quality or jewels.",
     "Support sockets: 2 below level 30, 3 below 60, then 4. Ascendancy points: 2 each at levels 22, 38, 60 and 75.",
-    "The passive tree is a greedy fill by damage and effective health per point. A hand-made tree is usually better. "
+    "When the ascendancy is chosen for you, it is by damage times effective health with what PoB can measure. Leech, triggers, "
+    "speed and area are not in it, so read the passives of the runners-up too.",
+    "worksWith lists skills whose game text names the main skill or spreads it. PoB gives the pair no value.",
+    "The passive tree is a greedy fill by damage and effective health per point, without keystones. A hand-made tree is usually better. "
     "Name your own passives, or lower defence_weight to 0.3 for a tree with more damage and less survival.",
     "Damage is against one target with every hit landing. Cooldown skills assume use on cooldown, buffs and helpers assume "
     "constant uptime. It does not judge area clear, movement or how the skill feels.",
@@ -102,6 +117,7 @@ class _Stage:
         self.weapon_base: str | None = None
         self.weapon_class: str | None = None
         self.part: str | None = None
+        self.better_part: Row | None = None
         self.item_skill = False
         self.steps: list[Row] = []
         self.notes: list[str] = []
@@ -112,7 +128,11 @@ class _Stage:
 
     def measure(self) -> tuple[float, float]:
         summary = self.call("summary")
-        return _number(summary["offence"].get("CombinedDPS")), _number(summary["defence"].get("TotalEHP"))
+        offence = summary["offence"]
+        dps = _number(offence.get("CombinedDPS"))
+        if (summary["mainSkill"] or {}).get("damageIsPerUse"):
+            dps *= _number(offence.get("Speed"))
+        return dps, _number(summary["defence"].get("TotalEHP"))
 
     def step(self, name: str) -> None:
         dps, ehp = self.measure()
@@ -196,16 +216,22 @@ class _Stage:
         return None
 
     def choose_part(self) -> None:
-        """Measure the strongest part of a skill that has several, such as an explosion."""
+        """Measure the strongest part of a skill that has several, such as an explosion, if it always happens."""
         minion_skill = self.direction.get("minion_skill")
         rows = [row for row in self.call("all_skills")["skills"]
                 if row["group"] == self.group and row["activeSkill"] == self.active and row.get("statSet")
                 and (not minion_skill or (row.get("minionSkill") or "").lower() == minion_skill.lower())]
         rows.sort(key=lambda row: -_number((row.get("offence") or {}).get("CombinedDPS")))
         if len(rows) > 1:
+            always = [row for row in rows if not CONDITIONAL_PART.search(row["statSet"]["label"])] or rows
+            chosen, best = always[0], rows[0]
             self.call("set_main_skill", group=self.group, activeSkill=self.active,
-                      minionSkill=rows[0].get("minionSkill"), part=str(rows[0]["statSet"]["index"]))
-            self.part = rows[0]["statSet"]["label"]
+                      minionSkill=chosen.get("minionSkill"), part=str(chosen["statSet"]["index"]))
+            self.part = chosen["statSet"]["label"]
+            plain = _number((chosen.get("offence") or {}).get("CombinedDPS"))
+            if best is not chosen and plain:
+                self.better_part = {"part": best["statSet"]["label"],
+                                    "timesTheDamage": round(_number(best["offence"].get("CombinedDPS")) / plain, 1)}
 
     # Gear ----------------------------------------------------------------------------------------
 
@@ -309,6 +335,27 @@ class _Stage:
         return (_number(defence.get("SpiritUnreserved")) >= 0
                 and _number(offence.get("ManaCost")) <= max(_number(defence.get("ManaUnreserved")), 1))
 
+    def _by_level(self, names: list[str]) -> list[str]:
+        """The named supports, with a lower rank where this level cannot have the named one yet."""
+        if not names:
+            return []
+        levels, _ = plan_check._support_requirements()
+        rows = self.call("support_options")["supports"]
+        found = []
+        for name in names:
+            row = next((row for row in rows if row["name"].lower() == name.lower()), None)
+            needs = None if row is None or row["lineage"] else levels.get(str(row.get("tier")))
+            if needs is None or needs <= self.level:
+                found.append(name)
+                continue
+            lower = [other for other in rows if not other["lineage"] and _family(other["name"]) == _family(row["name"])
+                     and (levels.get(str(other.get("tier"))) or 101) <= self.level]
+            if lower:
+                found.append(max(lower, key=lambda other: other["tier"])["name"])
+            else:
+                self.notes.append(f"{name} drops from level {needs}.")
+        return found
+
     def supports(self) -> list[Row]:
         sockets = next(count for level, count in SUPPORT_SOCKETS if self.level >= level)
         chosen: list[Row] = []
@@ -324,7 +371,7 @@ class _Stage:
             chosen.append({"name": name, "gainPercent": round((after / before - 1) * 100, 1) if before else None})
             return True
 
-        for name in self.direction["supports"][:sockets]:
+        for name in self._by_level(self.direction["supports"])[:sockets]:
             if not add(name):
                 self.notes.append(f"{name} costs more Mana or Spirit than the build has at level {self.level}.")
         rejected: set[str] = set()
@@ -336,7 +383,9 @@ class _Stage:
                          and _number((row.get("gain") or {}).get("percent")) > 1), None)
             if best is None:
                 break
-            if not add(best["name"]):
+            # Conditional supports only let the skill be used after something else, at a damage PoB counts as constant.
+            tags = (self.call("gem_info", name=best["name"]).get("gem") or {}).get("tags") or ""
+            if "Conditional" in tags or not add(best["name"]):
                 rejected.add(_family(best["name"]))
         return chosen
 
@@ -408,10 +457,19 @@ class _Stage:
         named = [name for name in dict.fromkeys(self.direction["helpers"]) if self._group(name) is None]
         for name in named:
             add(self.call("helper_scan", names=[name])["results"][0])
+        types = (self.call("summary")["mainSkill"] or {}).get("skillTypes", [])
+
+        def works(row: Row) -> bool:
+            name, present = row["name"], [gem["name"] or "" for group in self.call("skills")["groups"] for gem in group["gems"]]
+            if name.endswith("Mark") and (any(other.endswith("Mark") for other in present)
+                                          or MARK_ELEMENTS.get(name, types and types[0]) not in types):
+                return False
+            return "Skewer a Skeleton" not in (row.get("description") or "") or any(other.startswith("Skeletal ") for other in present)
+
         names = None
         while len(chosen) < max(MAX_HELPERS, len(named)):
             rows = [row for row in self.call("helper_scan", names=names)["results"]
-                    if _number(row["percent"]) > 3 and _number(row.get("spiritUnreserved")) >= 0]
+                    if _number(row["percent"]) > 3 and _number(row.get("spiritUnreserved")) >= 0 and works(row)]
             if not rows:
                 break
             add(rows[0])
@@ -421,6 +479,23 @@ class _Stage:
         return chosen
 
     # Result --------------------------------------------------------------------------------------
+
+    def partners(self) -> list[Row]:
+        """Gems whose text names the main skill, or that its text names. PoB gives such a pair no value."""
+        skill = self.direction["skill"]
+        gems = {row["name"]: row.get("description") or "" for row in self.call("gem_search", query="", support=False, limit=5000)["results"]}
+        mine = gems.get(skill, "")
+        types = (self.call("summary")["mainSkill"] or {}).get("skillTypes", [])
+        spreads = {"Chaos", "DamageOverTime"} <= set(types)
+        found = []
+        for name, text in gems.items():
+            # Short names are also ordinary words, such as Grenade or Snap.
+            if name != skill and " " in name and "{0}" not in name and (
+                    " " in skill and skill in text or name in mine) or (
+                    name != skill and spreads and "spreads itself" in text and "Chaos damage over time" in text):
+                if _is_gem(self.call("gem_info", name=name)):
+                    found.append({"name": name, "what": text})
+        return found[:4]
 
     def other_skills(self) -> list[Row]:
         rows = []
@@ -433,6 +508,10 @@ class _Stage:
                              "dps": round(dps, 1), "cooldown": row.get("cooldown"), "uses": row.get("storedUses")})
         return sorted(rows, key=lambda row: -row["dps"])
 
+    def _named_first(self, name: str) -> int:
+        named = [other.lower() for other in self.direction["ascendancy_passives"]]
+        return named.index(name.lower()) if name.lower() in named else len(named)
+
     def fill_tree(self, points: int, seconds: float) -> Row:
         """Spend the passive points, with travel attributes going to whatever the gems still need."""
         needs = self.call("stage_report")["attributeNeeds"] or {}
@@ -441,7 +520,8 @@ class _Stage:
         left, timed_out = points, False
         for index, attribute in enumerate(order):
             share = left if index == len(order) - 1 else left // (len(order) - index)
-            filled = self.call("tree_fill", points=share, weights=self.weights, attribute=attribute, maxSeconds=seconds / len(order))
+            filled = self.call("tree_fill", points=share, weights=self.weights, attribute=attribute,
+                               maxSeconds=seconds / len(order), avoid=self.direction["avoid"], avoidStats=AVOID_STATS)
             picks += filled["picks"]
             left -= share - filled["unspent"]
             timed_out = timed_out or filled["timedOut"]
@@ -465,7 +545,7 @@ class _Stage:
         self.step("helper skills")
         spent = self.call("summary")["character"]
         ascendancy = self.call("tree_fill", points=self.ascendancy_points - spent["ascendancyPointsUsed"], ascendancy=True,
-                               weights=self.weights, maxSeconds=seconds)
+                               weights=self.weights, maxSeconds=seconds, avoid=self.direction["avoid"], keystones=True)
         self.step("ascendancy")
         named = self.allocate(self.direction["passives"], "passive")
         spent = self.call("summary")["character"]
@@ -479,7 +559,8 @@ class _Stage:
 
         raw = self.call("stage_report")
         stage = plan_check._stage_result(raw, self.level, self.preset, self.gear, [])
-        dps = _number(stage["dps"]) or _number(stage["combined_dps"])
+        skill = raw["summary"]["mainSkill"] or {}
+        dps = self.measure()[0] if skill.get("damageIsPerUse") else _number(stage["dps"]) or _number(stage["combined_dps"])
         life = raw["monsterLife"]
         hit = _number(raw["summary"]["offence"].get("AverageHit"))
         upgrades = sorted((row for slot, base in self.slots().items() if slot not in {item["slot"] for item in items}
@@ -499,9 +580,9 @@ class _Stage:
                 commands[row["skill"]] = max(commands.get(row["skill"], 0), row["dps"])
         combined = round(sum(commands.values()), 1) if len(commands) > 1 and self.direction.get("minion_skill") in commands else None
         ratio = max(dps, combined or 0) / life if life else 0
-        skill = raw["summary"]["mainSkill"] or {}
         doubts = []
-        if short := stage["gear_needs"]["main_skill_attributes"]:
+        # One modifier or two on rings and amulet cover a small gap.
+        if (short := stage["gear_needs"]["main_skill_attributes"]) and sum(short.values()) > self.level * EASY_ATTRIBUTES:
             doubts.append(f"The main skill only works once gear gives {_attributes(short)}.")
         if self.item_skill:
             doubts.append("No gem gives this skill. It needs the unique or weapon base that grants it, at the level that item gives.")
@@ -510,7 +591,7 @@ class _Stage:
         if skill.get("triggerWarning"):
             doubts.append("PoB does not know how often this skill triggers, so its damage per second is a guess.")
         if skill.get("damageIsPerUse"):
-            doubts.append("PoB gives the damage of one use here, not damage per second.")
+            self.notes.append("The damage comes some time after each use. It is counted once per use.")
         speed = _number(raw["summary"]["offence"].get("Speed"))
         if (skill.get("minionSkill") or {}).get("cooldown") and 0 < speed < 1 / LONG_WAIT:
             doubts.append(f"One use every {1 / speed:.0f} seconds, so the damage comes in bursts with gaps.")
@@ -520,6 +601,7 @@ class _Stage:
         defence = raw["summary"]["defence"]
         return {
             "level": self.level, "usable": True, "enemy": self.preset, "part": self.part,
+            **({"strongerPartWithSetup": self.better_part} if self.better_part else {}),
             "dps": round(dps, 1), "ehp": round(_number(stage["ehp"])),
             "monsterLife": life, "monsterLivesPerSecond": round(ratio, 1),
             "normalMonsterDiesIn": f"{max(1, -(-life // hit)):g} hits" if hit else None,
@@ -534,9 +616,9 @@ class _Stage:
             "steps": self.steps, "weapon": self.weapon_base, "easyItems": items,
             "dpsWithoutEasyItems": round(without, 1) if without is not None else None,
             "nextUpgrades": upgrades[:4], "supports": supports, "helpers": helpers,
-            "otherSkills": others[:6],
-            "ascendancyPassives": [node["name"] for node in self.call("tree_allocated")["nodes"]
-                                   if node.get("ascendancy") and node["type"] == "Notable"],
+            "otherSkills": others[:6], "worksWith": self.partners(),
+            "ascendancyPassives": sorted((node["name"] for node in self.call("tree_allocated")["nodes"]
+                                          if node.get("ascendancy") and node["type"] == "Notable"), key=self._named_first),
             "notables": notables, "passiveOrder": [{key: pick[key] for key in ("name", "cost", "stats")} for pick in order],
             "unspentPoints": tree["unspent"],
             "notCalculated": sorted({line for pick in [*ascendancy["picks"], *tree["picks"]] for line in pick.get("notCalculated") or []}),
@@ -570,29 +652,63 @@ def verdict(stages: list[Row]) -> Row:
         share = 100 * (1 - last["dpsWithoutEasyItems"] / last["dps"])
         lines = ", ".join(f"{item['slot']}: {' / '.join(item['lines'])}" for item in last["easyItems"])
         why.append(f"{share:.0f}% of its level {last['level']} damage comes from two single-modifier items ({lines}).")
+    dry = [stage for stage in thirsty if (found := re.search(r"after ([\d.]+)", stage["mana"])) is None or float(found[1]) < MANA_SECONDS]
     if last["damageGrade"] == "weak":
         answer = "no"
-    elif weak or danger or late or thirsty or last["doubts"]:
+    elif weak or danger or late or dry or last["doubts"]:
         answer = "with caveats"
     else:
         answer = "yes"
     return {"viable": answer, "why": why}
 
 
-def check(pob_dir, game: GameData, *, ascendancy: str, skill: str, name: str | None = None, minion_skill: str | None = None,
+def ascendancies_for(pob_dir, skill: str) -> list[Row]:
+    """The ascendancies that start in a part of the tree that fits the skill's attributes."""
+    with PobBridge(pob_dir=pob_dir) as bridge:
+        info = bridge.call("gem_info", name=skill)
+        if not _is_gem(info):
+            raise ValueError(f"{skill} is not a gem everyone can use. Name the ascendancy that grants it.")
+        needs = {attr: _number(info["gem"].get(f"req{attr}")) for attr in ATTRIBUTES}
+        wanted = {attr for attr in ATTRIBUTES if needs[attr] and needs[attr] >= max(needs.values()) / 2} or set(ATTRIBUTES)
+        return [{"class": group["name"], "ascendancy": ascendancy} for group in bridge.call("ascendancies")["classes"]
+                if wanted & set(CLASS_ATTRIBUTES.get(group["name"], " ".join(ATTRIBUTES)).split()) for ascendancy in group["ascendancies"]]
+
+
+def compare_ascendancies(pob_dir, game: GameData, skill: str, *, level: int = SCAN_LEVEL, seconds: float = 8, **direction: Any) -> list[Row]:
+    """Try a gem with every ascendancy that fits it, the best mix of damage and survival first."""
+    def one(row: Row) -> Row:
+        stage = check(pob_dir, game, ascendancy=row["ascendancy"], skill=skill, levels=[level], seconds=seconds, save=False, **direction)["stages"][0]
+        if not stage["usable"]:
+            return {**row, "usable": False, "why": stage["why"], "score": 0.0}
+        return {**row, **{key: stage[key] for key in ("dps", "ehp", "mana", "ascendancyPassives")}, "score": stage["dps"] * stage["ehp"]}
+
+    with ThreadPoolExecutor(max_workers=MAX_ENGINES) as pool:
+        rows = sorted(pool.map(one, ascendancies_for(pob_dir, skill)), key=lambda row: (-row["score"], row["ascendancy"]))
+    best = rows[0]["score"] or 1
+    return [{**row, "score": round(row["score"] / best, 2)} for row in rows]
+
+
+def check(pob_dir, game: GameData, *, ascendancy: str | None, skill: str, name: str | None = None, minion_skill: str | None = None,
           weapon: str | None = None, ascendancy_passives: list[str] | None = None, passives: list[str] | None = None,
           supports: list[str] | None = None, helpers: list[str] | None = None, levels: list[int] | None = None,
           defence_weight: float = 1.0, seconds: float = 40, notes: str | None = None, save: bool = True,
-          source: str = "direction") -> Row:
+          source: str = "direction", avoid: list[str] | None = None) -> Row:
     selected = sorted(set(levels or DEFAULT_LEVELS))
     if any(type(level) is not int or not 2 <= level <= 100 for level in selected):
         raise ValueError("Levels must be integers from 2 through 100.")
     if len(selected) > 4:
         raise ValueError("Check at most four levels at once.")
+    options = None
+    if not ascendancy:
+        if ascendancy_passives:
+            raise ValueError("Name the ascendancy together with its passives.")
+        options = compare_ascendancies(pob_dir, game, skill, level=selected[-1], minion_skill=minion_skill, weapon=weapon, passives=passives,
+                                       supports=supports, helpers=helpers, defence_weight=defence_weight, avoid=avoid)
+        ascendancy = options[0]["ascendancy"]
     direction: Row = {
         "ascendancy": ascendancy, "skill": skill, "minion_skill": minion_skill, "weapon": weapon,
         "ascendancy_passives": ascendancy_passives or [], "passives": passives or [], "supports": supports or [],
-        "helpers": helpers or [], "defence_weight": defence_weight,
+        "helpers": helpers or [], "defence_weight": defence_weight, "avoid": avoid or [],
     }
     label = name or f"{ascendancy} {minion_skill or skill}"
     started = time.monotonic()
@@ -603,14 +719,19 @@ def check(pob_dir, game: GameData, *, ascendancy: str, skill: str, name: str | N
             mine = dict(direction)
             mine["class"], mine["_ascendancy"] = _class_of(session, ascendancy)
             mine["ascendancy"] = mine["_ascendancy"]["name"]
-            return _Stage(session, ItemLibrary(session, game), mine, level).run(seconds)
+            return {**_Stage(session, ItemLibrary(session, game), mine, level).run(seconds), "class": mine["class"]}
 
     # One engine per level. They share nothing, so the levels can run side by side.
     with ThreadPoolExecutor(max_workers=MAX_ENGINES) as pool:
         stages = list(pool.map(run, selected))
     xml = {stage["level"]: stage.pop("xml") for stage in stages if "xml" in stage}
+    class_name = [stage.pop("class") for stage in stages][0]
+    usable = [stage for stage in stages if stage["usable"]]
+    for before, after in zip(usable, usable[1:]):
+        # Every level has its own best tree, so some passives are only good for a while.
+        after["refundedSinceLastLevel"] = [notable for notable in before["notables"] if notable not in after["notables"]]
     result = {
-        "name": label, "direction": {key: value for key, value in direction.items() if value and not key.startswith("_")},
+        "name": label, "class": class_name, **({"ascendancyOptions": options} if options else {}), "direction": {key: value for key, value in direction.items() if value and not key.startswith("_")},
         "source": source, "verdict": verdict(stages), "stages": stages, "notes": notes, "checked": time.strftime("%Y-%m-%d"),
         "engine": str(pob_dir.name if hasattr(pob_dir, "name") else pob_dir), "seconds": round(time.monotonic() - started, 1),
         "assumptions": ASSUMPTIONS,
@@ -627,9 +748,17 @@ def check(pob_dir, game: GameData, *, ascendancy: str, skill: str, name: str | N
 
 
 def brief(result: Row) -> Row:
-    """The result without the passive-by-passive order, which the saved file keeps."""
-    return {**result, "stages": [{key: value for key, value in stage.items() if key not in {"passiveOrder", "notCalculated"}}
-                                 for stage in result["stages"]]}
+    """The result without the passive-by-passive order, which the saved file keeps, and texts only once."""
+    hidden = {"passiveOrder", "notCalculated"}
+    last = len(result["stages"]) - 1
+    stages = []
+    for index, stage in enumerate(result["stages"]):
+        row = {key: value for key, value in stage.items()
+               if key not in hidden and (index == last or key not in {"skillDescription", "worksWith", "otherSkills"})}
+        if index < last and "helpers" in row:
+            row["helpers"] = [{key: value for key, value in helper.items() if key != "what"} for helper in row["helpers"]]
+        stages.append(row)
+    return {**result, "stages": stages}
 
 
 def saved(name: str) -> Row:
@@ -696,7 +825,7 @@ def _about(saved: Row) -> str:
     chosen = [[stage.get(key) for key in ("skillDescription", "weapon", "ascendancyPassives", "notables")]
               + [[row.get("name"), row.get("lines")] for key in ("supports", "helpers", "easyItems", "passiveOrder") for row in stage.get(key) or []]
               for stage in saved["stages"]]
-    return json.dumps([saved["name"], saved["direction"], saved.get("notes"), chosen], ensure_ascii=False).lower()
+    return json.dumps([saved["name"], saved.get("class"), saved["direction"], saved.get("notes"), chosen], ensure_ascii=False).lower()
 
 
 def compare(limit: int = 20, query: str | None = None, source: str | None = None) -> Row:
@@ -711,7 +840,7 @@ def compare(limit: int = 20, query: str | None = None, source: str | None = None
                        ("level", "usable", "dps", "dpsUsingAllCommands", "monsterLivesPerSecond", "damageGrade", "ehp",
                         "survival", "mana", "dpsWithoutEasyItems") if stage.get(key) is not None}
                       for stage in saved["stages"]]
-            rows.append({"name": saved["name"], "source": saved.get("source"), "direction": saved["direction"],
+            rows.append({"name": saved["name"], "class": saved.get("class"), "source": saved.get("source"), "direction": saved["direction"],
                          "verdict": saved["verdict"], "stages": stages,
                          **({"notes": saved["notes"]} if saved.get("notes") else {}), "checked": saved["checked"]})
         except (OSError, ValueError, KeyError) as error:

@@ -321,14 +321,15 @@ def build_plan(levels: list[int] | None = None, detail: Literal["brief", "full"]
 
 @tool(read_only=False)
 def starter_check(
-    ascendancy: str,
     skill: str,
+    ascendancy: str | None = None,
     minion_skill: str | None = None,
     weapon: str | None = None,
     ascendancy_passives: list[str] | None = None,
     passives: list[str] | None = None,
     supports: list[str] | None = None,
     helpers: list[str] | None = None,
+    avoid: list[str] | None = None,
     levels: list[int] | None = None,
     defence_weight: float = 1.0,
     name: str | None = None,
@@ -337,23 +338,25 @@ def starter_check(
 ) -> dict[str, Any]:
     """Is this build direction viable as a league starter on cheap campaign gear?
 
-    Give an ascendancy and a main skill (a gem, or a skill the ascendancy grants). For a minion,
+    Give a main skill (a gem, or a skill the ascendancy grants) and an ascendancy. Without an ascendancy
+    every one that fits the gem is tried and ascendancyOptions ranks them. For a minion,
     minion_skill names the skill it uses, for example "Kelari's Deception" with skill "Kelari, the
     Tainted Sands". Whatever you leave out is chosen for you at each level (default 28, 50 and 68):
     weapon type, the two single-modifier items that help most, supports, helper skills such as curses,
     offerings or one of each minion, ascendancy passives and the passive tree. Anything you name is
-    used as given. A higher defence_weight spends more passives on survival, and 0.3 goes for damage. The
+    used as given, and avoid lists passives never to take. worksWith names skills made for the main one,
+    which PoB cannot value. A higher defence_weight spends more passives on survival, and 0.3 goes for damage. The
     chosen tree is only a start: naming the passives you would take often gives more.
 
     steps shows how much each part adds, so you can see what carries the build. The result is saved
     under name for starter_compare, and builds holds a file per level for load_build. The loaded
-    build does not change. Takes about a minute. Read assumptions before quoting numbers. It is
+    build does not change. Takes half a minute, or two minutes without an ascendancy. Read assumptions before quoting numbers. It is
     for starters, not for endgame builds that depend on crafted gear, uniques or interactions. Look
     online for players using the idea before advising it, since PoB says nothing about clear or feel.
     """
     result = starter.check(
         paths.pob_dir(), gamedata(), ascendancy=ascendancy, skill=skill, minion_skill=minion_skill, weapon=weapon,
-        ascendancy_passives=ascendancy_passives, passives=passives, supports=supports, helpers=helpers, levels=levels,
+        ascendancy_passives=ascendancy_passives, passives=passives, supports=supports, helpers=helpers, levels=levels, avoid=avoid,
         defence_weight=defence_weight, name=name, notes=notes)
     return result if detail == "full" else starter.brief(result)
 

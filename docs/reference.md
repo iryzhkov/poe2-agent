@@ -565,8 +565,19 @@ the weapon, passives, supports or helper skills. It chooses the rest:
 3. Ascendancy passives, then the passive tree by damage and effective health per point.
 4. The two items again, now that the tree is there.
 
-The chosen tree is only a start. Name the passives you would take yourself, or lower `defence_weight` to
-0.3 for more damage and less survival. `passiveOrder` lists the named ones first.
+Leave the ascendancy out (`any` on the command line) to try all that start in a part of the tree that fits
+the gem. `ascendancyOptions` ranks them by damage times effective health. Leech, triggers and speed are not in
+that, so read the passives of the runners-up too.
+
+It does not choose what only pays off in special situations: supports that need a condition first, a second
+mark, an offering without skeletons, keystones, or passives for projectiles at close range. Name them to use
+them. A part of a skill that needs a setup, such as an infusion, is shown as `strongerPartWithSetup`. A named
+support becomes its lower rank at levels where the named one does not drop yet. `worksWith` lists skills whose
+game text names the main skill or spreads it, such as Contagion for Essence Drain.
+
+The chosen tree is only a start. Name the passives you would take yourself, list others in `avoid`, or lower
+`defence_weight` to 0.3 for more damage and less survival. `passiveOrder` lists the named ones first, and
+`refundedSinceLastLevel` the notables that an earlier level had and this one does not.
 
 `steps` shows what each part added. `monsterLivesPerSecond` is the damage measured in lives of a
 normal monster of that area, so levels can be compared. `dpsWithoutEasyItems` shows how much depends
@@ -585,6 +596,7 @@ minion types for Muster, and it leaves out bonuses for using a Djinn command sev
 
 ```sh
 poe2 starter check 'Disciple of Varashta' 'Kelari, the Tainted Sands' --minion-skill "Kelari's Deception"
+poe2 starter check any 'Essence Drain'
 poe2 starter check Titan Boneshatter --weapon 'Two Hand Mace' --levels 14,28,50,68
 poe2 starter scan
 poe2 starter compare

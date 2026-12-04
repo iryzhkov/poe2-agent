@@ -4753,9 +4753,28 @@ function commands.helper_scan(params)
 end
 
 -- Spend unused passive points one route at a time on the best weighted gain per point.
+-- avoid lists names and patterns for stats that must not be taken. Keystones change how a build works,
+-- which the score does not see, so only keystones = true takes them.
 function commands.tree_fill(params)
 	local build = requireBuild()
 	local spec = build.spec
+	local avoided = {}
+	for _, name in ipairs(params.avoid or {}) do avoided[name:lower()] = true end
+	local function unwanted(node)
+		if avoided[(node.dn or ""):lower()] or node.type == "Keystone" and not params.keystones then return true end
+		for _, line in ipairs(node.sd or {}) do
+			for _, pattern in ipairs(params.avoidStats or {}) do
+				if line:lower():find(pattern) then return true end
+			end
+		end
+		return false
+	end
+	local function clear(path)
+		for _, step in ipairs(path) do
+			if not step.alloc and unwanted(step) then return false end
+		end
+		return true
+	end
 	local weights = params.weights or { CombinedDPS = 1, TotalEHP = 0.5 }
 	local metrics = {}
 	for metric in pairs(weights) do metrics[#metrics + 1] = metric end
@@ -4772,7 +4791,7 @@ function commands.tree_fill(params)
 			if not node.alloc and not isStartNode(node) and node.type ~= "Mastery" and node.type ~= "Socket"
 				and (params.ascendancy and node.ascendancyName or not params.ascendancy and not node.ascendancyName) then
 				local path, cost = passiveRoute(spec, node)
-				if path and cost > 0 and cost <= math.min(maxCost, left) then
+				if path and cost > 0 and cost <= math.min(maxCost, left) and clear(path) then
 					rows[#rows + 1] = { node = node, path = path, cost = cost, stale = scores[node.id] or math.huge }
 				end
 			end

@@ -631,11 +631,11 @@ def build_parser() -> argparse.ArgumentParser:
     starters = sub.add_parser("starter", help="test and compare league starter ideas on cheap campaign gear")
     starter_commands = starters.add_subparsers(dest="starter_command", required=True)
     starter_check = starter_commands.add_parser("check", help="is an ascendancy with a main skill viable?")
-    starter_check.add_argument("ascendancy")
+    starter_check.add_argument("ascendancy", help="an ascendancy, or any to try all that fit the gem")
     starter_check.add_argument("skill")
     starter_check.add_argument("--minion-skill", help="which of the minion's skills to calculate")
     starter_check.add_argument("--weapon", help="weapon class or base (default: the best one)")
-    for option in ("ascendancy-passives", "passives", "supports", "helpers"):
+    for option in ("ascendancy-passives", "passives", "supports", "helpers", "avoid"):
         starter_check.add_argument(f"--{option}", type=_csv, metavar="NAME,NAME")
     starter_check.add_argument("--levels", type=_ints, metavar="28,50,68")
     starter_check.add_argument("--defence-weight", type=float, default=1.0)
@@ -936,7 +936,8 @@ def run(args: argparse.Namespace, session: Session) -> Any:
     if command == "starter":
         if args.starter_command == "check":
             return starter.brief(starter.check(
-                paths.pob_dir(), data, ascendancy=args.ascendancy, skill=args.skill, minion_skill=args.minion_skill,
+                paths.pob_dir(), data, ascendancy=None if args.ascendancy.lower() == "any" else args.ascendancy,
+                skill=args.skill, minion_skill=args.minion_skill, avoid=args.avoid,
                 weapon=args.weapon, ascendancy_passives=args.ascendancy_passives, passives=args.passives,
                 supports=args.supports, helpers=args.helpers, levels=args.levels, defence_weight=args.defence_weight,
                 name=args.name, notes=args.notes))
