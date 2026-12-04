@@ -115,3 +115,143 @@ def test_sustain_reports_mana(session):
 def test_errors_come_back_as_bridge_errors(session):
     with pytest.raises(BridgeError, match="Unknown passive node"):
         session.call("tree_whatif", add=["No Such Node Anywhere"])
+
+
+def test_restart_recovers_committed_build(session):
+    saved = session.state_file.read_bytes()
+    process = session.bridge._process
+    process.kill()
+    process.wait()
+    assert session.call("summary")["mainSkill"]["name"] == "Ember Fusillade"
+    assert session.state_file.read_bytes() == saved
+    session.call("config_set", values={"buffOnslaught": True})
+    assert session.call("summary")["mainSkill"]["name"] == "Ember Fusillade"
+
+
+def test_replacement_history_and_conflict(session, tmp_path):
+    initial = session.state_file.read_bytes()
+    other = Session(state_dir=tmp_path)
+    try:
+        other.call("new_build", className="sorceress", ascendancy="stormweaver", level=36)
+        saved = other.state_file.read_bytes()
+        session.close()  # Losing the engine must not silently adopt another session's build.
+        with pytest.raises(BridgeError, match="Another session changed"):
+            session.call("summary")
+        with pytest.raises(BridgeError, match="Another session changed"):
+            session.call("new_build")
+        assert session.state_file.read_bytes() == saved
+        assert session.restore("current")["character"]["level"] == 36
+        entry, = session.history()
+        assert entry["class"] and entry["level"] == "1" and entry["date"]
+        assert session.restore(entry["id"])["mainSkill"]["name"] == "Ember Fusillade"
+        assert session.state_file.read_bytes() == initial
+    finally:
+        other.close()
+
+
+def test_failed_changes_keep_xml_and_output(session):
+    import re
+
+    from poe2agent.buildcode import BuildSourceError, encode_xml
+
+    xml = session.build_xml()
+    saved = session.state_file.read_bytes()
+    before = session.call("summary")
+    with pytest.raises(BridgeError, match="Unknown gem"):
+        session.call("gem_whatif", group=1, set=[{"name": "Ember Fusillade", "level": 1}], add=["Unknown Gem"])
+    with pytest.raises(BridgeError, match="Valid values: None, Boss, Pinnacle, Uber"):
+        session.call("config_set", values={"buffOnslaught": True, "enemyIsBoss": "Pinacle"})
+    with pytest.raises(BuildSourceError, match="incomplete"):
+        session.load(encode_xml(xml[:len(xml) // 2]))
+    with pytest.raises(BridgeError, match="needs a newer Path of Building.*data_update"):
+        session.load(encode_xml(re.sub(r'treeVersion="[^"]+"', 'treeVersion="99_0"', xml)))
+    assert session.state_file.read_bytes() == saved
+    assert session.call("summary") == before
+
+
+def test_recalc_failure_and_timeout_recover_the_same_build(scratch_home, monkeypatch):
+    script = paths.bridge_script()
+    probe = scratch_home / "bridge-faults.lua"
+    fault = """
+commands.test_calc_error = function()
+	getBuild().calcsTab.BuildOutput = function() error("injected calculation failure") end
+	return {}
+end
+commands.test_timeout = function()
+	while true do end
+end
+
+"""
+    marker = "respond({ id = 0, ok = true"
+    probe.write_text(script.read_text().replace(marker, fault + marker), encoding="utf-8")
+    monkeypatch.setattr(paths, "bridge_script", lambda: probe)
+    with PobBridge() as bridge:
+        session = Session(bridge=bridge)
+        session.call("new_build", level=36)
+        before = session.call("summary")
+        saved = session.state_file.read_bytes()
+        bridge.call("test_calc_error")
+        with pytest.raises(BridgeError, match="injected calculation failure"):
+            session.call("config_set", values={"buffOnslaught": True})
+        assert session.call("summary") == before
+        process = bridge._process
+        bridge.request_timeout = 0.25
+        with pytest.raises(BridgeError, match="did not answer"):
+            bridge.call("test_timeout")
+        assert process.poll() is not None
+        bridge.request_timeout = 10
+        assert session.call("summary") == before
+        assert session.state_file.read_bytes() == saved
+
+
+def test_mcp_client_receives_a_readable_error(session, monkeypatch):
+    import asyncio
+
+    from mcp.client import Client
+
+    from poe2agent import mcp_server
+
+    monkeypatch.setattr(mcp_server, "_session", session)
+
+    async def call():
+        async with Client(mcp_server.mcp) as client:
+            response = await client.call_tool("gem_info", {"name": "No Such Gem Anywhere"})
+            assert response.is_error
+            message, = response.content
+            assert "Unknown gem: No Such Gem Anywhere" in message.text
+            assert "\n" not in message.text and ".lua:" not in message.text
+
+    asyncio.run(call())
+
+
+def test_item_whatif_compares_both_rings_without_saving(session):
+    before = session.state_file.read_bytes()
+    text = "Rarity: Rare\nTest Loop\nSapphire Ring\n30% increased Fire Damage"
+    result = session.call("item_whatif", text=text)
+    assert {result["slot"], result["alternate"]["slot"]} == {"Ring 1", "Ring 2"}
+    assert result["warnings"] and "changed" not in result
+    explicit = session.call("item_whatif", text=text, slot="ring 2", detail="full")
+    assert explicit["slot"] == "Ring 2" and explicit["changed"]
+    assert session.state_file.read_bytes() == before
+
+
+def test_duplicate_gem_names_can_be_addressed_by_id(session):
+    rows = [entry for entry in session.call("gem_search", query="Unleash")["results"] if entry["name"] == "Unleash"]
+    assert {row["support"] for row in rows} == {True, False}
+    assert session.call("gem_info", name="Unleash")["support"] is False
+    explicit = next(row["id"] for row in rows if row["support"])
+    assert session.call("gem_info", name=explicit)["support"] is True
+
+
+def test_pinned_calculation_numbers(session):
+    from poe2agent.versions import describe_pob
+
+    if describe_pob(session.bridge.pob_dir)["commit"] != "601768bd105869618c3d6581b883e5d7aeec91b2":
+        pytest.skip("exact numbers are for the pinned CI engine")
+    session.call("new_build", className="Sorceress", level=36)
+    session.call("add_socket_group", text="Spark 20/0", makeMain=True)
+    summary = session.call("summary")
+    assert summary["treeVersion"] == "0_5"
+    assert summary["defence"]["Life"] == 506
+    assert summary["offence"]["CombinedDPS"] == pytest.approx(88.367857142857)
+    assert summary["offence"]["Speed"] == pytest.approx(1.4285714285714)

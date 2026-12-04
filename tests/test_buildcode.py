@@ -43,10 +43,16 @@ def test_resolve_link_fetches_and_decodes(monkeypatch):
         return encode_xml(POE2_XML)
 
     monkeypatch.setattr(buildcode, "fetch_text", fake_fetch)
-    resolved = resolve("https://pobb.in/Igv-YtdqJ4qk")
+    resolved = resolve("pobb.in/Igv-YtdqJ4qk?source=share#build")
     assert seen == ["https://pobb.in/pob/Igv-YtdqJ4qk"]
     assert resolved.source == "pobb.in"
     assert resolved.xml == POE2_XML
+
+
+def test_bad_share_page_has_a_readable_error(monkeypatch):
+    monkeypatch.setattr(buildcode, "fetch_text", lambda url: "<html>not found</html>")
+    with pytest.raises(BuildSourceError, match="Could not load the pobb.in build"):
+        resolve("pobb.in/example")
 
 
 def test_resolve_raw_xml_and_file(tmp_path):

@@ -112,11 +112,41 @@ when no family query is supplied. Use `detail="full"` or `--detail full` for the
   volley from zero, and sustained DPS by volley size, next to PoB's own number. Wildshards I/II
   and Sione's Temper procs are modelled exactly (expected, median and 90th percentile time to a
   full volley), as is the mana cost averaged over the volley cycle.
-- Change PoB configuration (enemy type, charges, conditions) and the build itself; the current
-  build is saved after every change.
+- Change PoB configuration (enemy type, charges, conditions) and the build itself. `config_set`
+  validates option names and values and returns the old and new values. Pass `"__unset__"` to use
+  PoB's default. The server saves successful changes and reloads the last committed build if PoB stops.
 - Coach the in-game economy (`economy`): how currency, essences, omens, catalysts and other
   stackable items moved over a whole archived league, and what to sell, convert or hold on a
   given league day.
+
+### MCP build state
+
+`new_build` accepts `class_name`, `ascendancy` and `level`. Before replacing a build, the server keeps
+a copy in `build_history`. Call it without arguments for the date, class, level and ID of each of
+the last five copies. Pass `restore` with the ID to recover one. If another session saves to the
+same file, use `build_history(restore="current")` to adopt that build explicitly.
+
+`load_build` validates XML before loading and lists unmapped gems and passives. Share links from
+pobb.in can omit the scheme and may include a query or fragment. `compare_build` measures a second
+build in a separate engine. `build_summary` reports the active tree, engine date and game data version.
+`tree_convert` saves the build on the latest tree and lists passives that were lost.
+
+`gem_info` resolves exact names before prefixes and substrings. If a skill and a support share an
+exact name, it picks the skill. Use a gem ID from `gem_search` for a specific gem. Ambiguous partial
+names return the matching names. Gem and tree searches match every word in any order.
+
+The what-if tools return the requested deltas and warnings. Pass `detail="full"` for the full list of
+changed stats. An item comparison without a ring slot tries both rings and reports which item
+each result replaces.
+
+### Checking patch data
+
+`poe2 data check` parses the installed RePoE files and runs a small PoB calculation. An update
+downloads and runs these checks in a staging directory before switching versions. If the PoB
+calculation fails, the previous version stays active and the report names the failed check.
+`poe2 data update --force` or `data_update(force=true)` can activate the candidate despite a failed
+PoB calculation. Updates require valid RePoE data. Running MCP servers pick up switches on their
+next tool call. `data_versions` shows the paths in use, including environment overrides.
 
 Character pages on poe.ninja cannot be imported: poe.ninja blocks automated character fetches.
 Use the page's Path of Building export and paste the code or link instead.

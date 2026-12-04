@@ -149,7 +149,73 @@ def test_refs_and_diff_with_real_pob(home):
     assert result["build"]["metrics"] == {}
     assert result["data"]["uniques"]["changed"]["count"] == 0
     assert result["data"]["gems"]["added"]["count"] == 0
+    assert result["data"]["gems"]["changed"]["count"] == 0
     with pytest.raises(ValueError):
         compare.diff("one", "one")
     compare.remove_ref("spark")
     assert compare.list_refs() == []
+
+
+def test_legacy_skill_keys_compare_to_the_same_skill():
+    before = {"metrics": {}, "skills": {"3.1 Icestorm": 123}}
+    after = {"metrics": {}, "skills": {"Icestorm": 123}}
+    assert compare.compare_measurements(before, after) == {"metrics": {}}
+
+
+def test_data_update_stages_candidate_and_keeps_active_on_failure(home, monkeypatch):
+    import json
+    import subprocess
+
+    from poe2agent import gamedata
+
+    monkeypatch.delenv("POE2AGENT_POB")
+    monkeypatch.delenv("POE2AGENT_REPOE")
+    upstream = home["home"] / "upstream"
+    _fake_pob(upstream)
+
+    def git(*args, cwd=upstream):
+        subprocess.run(["git", "-C", str(cwd), *args], check=True, capture_output=True)
+
+    git("init", "-q")
+    git("add", ".")
+    git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "engine")
+    git("clone", "-q", str(upstream), str(paths.pob_clone()))
+    original = versions.bootstrap()["active"]
+
+    def download(directory):
+        directory.mkdir()
+        for name in gamedata.REPOE_FILES:
+            value = ["test"] if name == "tags.json" else {"test": {}}
+            (directory / name).write_text(json.dumps(value))
+        (directory / "version.json").write_text('{"gameVersion":"1.0.0"}')
+        if corrupt:
+            (directory / "tags.json").write_text("<html>rate limited</html>")
+
+    corrupt = True
+    monkeypatch.setattr(gamedata, "download", download)
+    with pytest.raises(ValueError, match="Invalid RePoE data.*tags.json"):
+        versions.update(force=True)
+    assert versions.load_registry()["active"] == original
+    assert not list(paths.versions_dir().iterdir())
+
+    corrupt = False
+    failed = versions.update()
+    assert not failed["activated"]
+    assert failed["smoke"]["dataOk"] and not failed["smoke"]["ok"]
+    assert "PoB calculation" in failed["smoke"]["checks"]
+    assert versions.load_registry()["active"] == original
+    assert not list(paths.versions_dir().iterdir())
+
+    forced = versions.update(force=True)
+    assert forced["activated"]
+    assert versions.load_registry()["active"] == forced["version"]["id"]
+    assert forced["warnings"]
+    assert (paths.pob_dir() / "src" / "Launch.lua").is_file()
+    assert (paths.repoe_dir() / "tags.json").is_file()
+    assert not list(paths.versions_dir().glob(".update-*"))
+
+
+def test_second_data_update_refuses_held_lock(home):
+    with versions._registry_lock():
+        with pytest.raises(ValueError, match="Another data update"):
+            versions.update()

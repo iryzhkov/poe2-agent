@@ -45,7 +45,7 @@ jobs:
           uv run poe2 settings show
           # The runner has no game, so doctor reports problems (exit 1); any other exit is a crash.
           uv run poe2 doctor || test $? -eq 1
-      # Integration tests need Path of Building and LuaJIT, which CI does not install; they skip.
+      # Engine tests run in the dedicated Linux job.
       # Tests marked linux_only (evdev, /proc, Wayland/X clipboards, systemd) skip on Windows and macOS.
       - name: Check setup drafts
         shell: bash
@@ -57,3 +57,29 @@ jobs:
           fi
       - name: Unit tests
         run: uv run pytest -q
+
+  engine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      POE2AGENT_POB: ${{ runner.temp }}/pob2
+      POE2AGENT_HOME: ${{ runner.temp }}/poe2agent-home
+      TMPDIR: ${{ runner.temp }}/poe2agent-tmp
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: Install LuaJIT and pinned Path of Building
+        run: |
+          mkdir -p "$TMPDIR" "$POE2AGENT_HOME"
+          sudo apt-get update -qq
+          sudo apt-get install -y luajit liblua5.1-0-dev luarocks
+          sudo luarocks --lua-version=5.1 install luautf8
+          git init -q "$POE2AGENT_POB"
+          git -C "$POE2AGENT_POB" fetch --quiet --depth=1 https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2.git 601768bd105869618c3d6581b883e5d7aeec91b2
+          git -C "$POE2AGENT_POB" checkout --quiet --detach FETCH_HEAD
+      - name: Run engine tests
+        run: |
+          uv sync --python 3.13
+          luajit -e 'require("lua-utf8")'
+          test -f "$POE2AGENT_POB/src/Launch.lua"
+          uv run pytest -q tests/test_integration.py

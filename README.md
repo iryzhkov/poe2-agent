@@ -24,6 +24,13 @@ Run `poe2 data affix-weights update` to cache Craft of Exile estimates. Currency
 from the existing poe.ninja cache. See the [crafting reference](docs/reference.md#crafting-odds)
 for selectors, supported methods and how to read the estimates.
 
+## Build tools
+
+Load a PoB code, link or Build Planner export and use `build_summary` to see the calculated build
+and the versions behind it. The MCP server keeps the last five replaced builds in `build_history`.
+After a patch, run `poe2 data update` to check and activate new data, or `poe2 data check` to test the
+active install. See the [tool reference](docs/reference.md) for build and patch workflows.
+
 ## The companion: a second screen for campaign speed-runs
 
 Run `poe2 companion` on the PC that plays the game. It follows the game's log file and serves a page
