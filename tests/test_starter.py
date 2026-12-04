@@ -122,6 +122,12 @@ def test_minion_skill_is_chosen_and_survives_a_reload(djinn):
 
 
 @needs_engine
+def test_skills_that_only_items_grant_are_not_gems(engine):
+    assert starter._is_gem(engine.call("gem_info", name="Comet"))
+    assert not starter._is_gem(engine.call("gem_info", name="Chaos Bolt"))
+
+
+@needs_engine
 def test_helper_scan_reports_gains_and_leaves_the_build_alone(djinn):
     session = djinn[0]
     xml = session.call("export_xml")["xml"]

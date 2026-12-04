@@ -67,6 +67,11 @@ def grade(level: int, ratio: float) -> str:
     return "strong" if ratio >= strong else "fine" if ratio >= fine else "weak"
 
 
+def _is_gem(info: Row) -> bool:
+    """PoB also lists skills that only uniques and weapon bases grant. Those have no gem tier."""
+    return bool(_number((info.get("gem") or {}).get("tier")))
+
+
 def _attributes(needs: Row) -> str:
     return " and ".join(f"{value:g} {name}" for name, value in needs.items())
 
@@ -96,6 +101,7 @@ class _Stage:
         self.weapon_base: str | None = None
         self.weapon_class: str | None = None
         self.part: str | None = None
+        self.item_skill = False
         self.steps: list[Row] = []
         self.notes: list[str] = []
         self.weights = {"CombinedDPS": 1.0, "TotalEHP": direction["defence_weight"]}
@@ -155,6 +161,7 @@ class _Stage:
         group = self._group(wanted)
         if group is None:
             added = self.call("add_socket_group", text=wanted, makeMain=True)
+            self.item_skill = not _is_gem(self.call("gem_info", name=wanted))
             needs = [row for row in added.get("gemRequirements") or [] if row.get("requiresLevel", 0) > self.level]
             if needs:
                 return f"{wanted} needs character level {needs[0]['requiresLevel']}."
@@ -483,6 +490,8 @@ class _Stage:
         doubts = []
         if short := stage["gear_needs"]["main_skill_attributes"]:
             doubts.append(f"The main skill only works once gear gives {_attributes(short)}.")
+        if self.item_skill:
+            doubts.append("No gem gives this skill. It needs the unique or weapon base that grants it, at the level that item gives.")
         if skill.get("minionSkillWarning"):
             doubts.append(skill["minionSkillWarning"])
         if skill.get("triggerWarning"):
@@ -633,6 +642,8 @@ def scan_list(pob_dir) -> list[Row]:
             if "{0}" in gem["name"]:
                 continue
             info = bridge.call("gem_info", name=gem["name"])
+            if not _is_gem(info):
+                continue
             needs = {attr: _number((info.get("gem") or {}).get(f"req{attr}")) for attr in ATTRIBUTES}
             best = max(ATTRIBUTES, key=lambda attr: needs[attr])
             if needs[best]:
