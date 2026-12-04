@@ -345,7 +345,9 @@ def starter_check(
 
     steps shows how much each part adds, so you can see what carries the build. The result is saved
     under name for starter_compare, and builds holds a file per level for load_build. The loaded
-    build does not change. Takes about half a minute. Read assumptions before quoting numbers.
+    build does not change. Takes about half a minute. Read assumptions before quoting numbers. It is
+    for starters, not for endgame builds that depend on crafted gear, uniques or interactions. Look
+    online for players using the idea before advising it, since PoB says nothing about clear or feel.
     """
     result = starter.check(
         paths.pob_dir(), gamedata(), ascendancy=ascendancy, skill=skill, minion_skill=minion_skill, weapon=weapon,

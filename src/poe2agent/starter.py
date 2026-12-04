@@ -42,6 +42,7 @@ ATTRIBUTES = ("Str", "Dex", "Int")
 # Which ascendancy tries a gem in the scan. Any ascendancy can use any gem.
 SCAN_ASCENDANCY = {"Str": "Titan", "Dex": "Deadeye", "Int": "Stormweaver"}
 SCAN_LEVEL = 68
+LONG_WAIT = 5
 
 ASSUMPTIONS = [
     "Every direction gets the same gear baseline: estimated flat Life, Energy Shield and Evasion, and capped elemental resistances.",
@@ -51,6 +52,8 @@ ASSUMPTIONS = [
     "The passive tree is a greedy fill by damage and effective health per point. A hand-made tree is usually better.",
     "Damage is against one target with every hit landing. Cooldown skills assume use on cooldown, buffs and helpers assume "
     "constant uptime. It does not judge area clear, movement or how the skill feels.",
+    "This is for league starters. It cannot judge endgame builds that depend on crafted gear, uniques, jewels or "
+    "triggers and breakpoints working together, so a weak result here says nothing about those.",
 ]
 
 
@@ -87,6 +90,7 @@ class _Stage:
         self.session, self.library, self.direction, self.level = session, library, direction, level
         self.weapon_base: str | None = None
         self.weapon_class: str | None = None
+        self.part: str | None = None
         self.steps: list[Row] = []
         self.notes: list[str] = []
         self.weights = {"CombinedDPS": 1.0, "TotalEHP": direction["defence_weight"]}
@@ -151,8 +155,8 @@ class _Stage:
             group = self._group(wanted)
         if group is None:
             return f"PoB does not list {wanted} as a usable skill in this setup."
-        self.group, active = group
-        self.call("set_main_skill", group=self.group, activeSkill=active, minionSkill=minion_skill)
+        self.group, self.active = group
+        self.call("set_main_skill", group=self.group, activeSkill=self.active, minionSkill=minion_skill)
         return None
 
     def _group(self, name: str) -> tuple[int, int] | None:
@@ -166,6 +170,18 @@ class _Stage:
                 if skill["name"].lower() == name.lower():
                     return group["index"], skill["index"]
         return None
+
+    def choose_part(self) -> None:
+        """Measure the strongest part of a skill that has several, such as an explosion."""
+        minion_skill = self.direction.get("minion_skill")
+        rows = [row for row in self.call("all_skills")["skills"]
+                if row["group"] == self.group and row["activeSkill"] == self.active and row.get("statSet")
+                and (not minion_skill or (row.get("minionSkill") or "").lower() == minion_skill.lower())]
+        rows.sort(key=lambda row: -_number((row.get("offence") or {}).get("CombinedDPS")))
+        if len(rows) > 1:
+            self.call("set_main_skill", group=self.group, activeSkill=self.active,
+                      minionSkill=rows[0].get("minionSkill"), part=str(rows[0]["statSet"]["index"]))
+            self.part = rows[0]["statSet"]["label"]
 
     # Gear ----------------------------------------------------------------------------------------
 
@@ -411,6 +427,7 @@ class _Stage:
             return {"level": self.level, "usable": False, "why": blocked}
         self.step("main skill alone")
         self.choose_weapon()
+        self.choose_part()
         self.step("plain weapon")
         if self.measure()[0] <= 0:
             return {"level": self.level, "usable": False, "why": "PoB calculates no damage for this skill."}
@@ -459,11 +476,14 @@ class _Stage:
             doubts.append("PoB does not know how often this skill triggers, so its damage per second is a guess.")
         if skill.get("damageIsPerUse"):
             doubts.append("PoB gives the damage of one use here, not damage per second.")
+        speed = _number(raw["summary"]["offence"].get("Speed"))
+        if (skill.get("minionSkill") or {}).get("cooldown") and 0 < speed < 1 / LONG_WAIT:
+            doubts.append(f"One use every {1 / speed:.0f} seconds, so the damage comes in bursts with gaps.")
         if "Flask" in (skill.get("description") or ""):
             doubts.append("Every use spends flask charges, which PoB does not limit.")
         notables = [name for pick in tree["picks"] for name in pick["notables"]]
         return {
-            "level": self.level, "usable": True, "enemy": self.preset,
+            "level": self.level, "usable": True, "enemy": self.preset, "part": self.part,
             "dps": round(dps, 1), "ehp": round(_number(stage["ehp"])),
             "monsterLife": life, "monsterLivesPerSecond": round(ratio, 1),
             "normalMonsterDiesIn": f"{max(1, -(-life // hit)):g} hits" if hit else None,
