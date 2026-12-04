@@ -46,13 +46,28 @@ def test_recipe_cost_matches_the_exact_odds():
     pool = crafting.Pool([target, affix("b", 2), affix("c", 4), affix("d", 8)], set())
     item = fake_item(pool)
     steps = craft_profit.recipe_steps(item, [{"use": "transmute", "until": 1, "max": 1}], 1)
-    run = craft_profit.simulate(item, steps, (frozenset({target}),), seconds=60)
-    row = craft_profit.cost(run, {"Orb of Transmutation": {"divine": 0.5}}, 1.5)
-    assert row["successPerBase"] == pytest.approx(0.25, abs=0.015)
-    assert row["cost"] == pytest.approx(8, rel=0.06)
+    run = craft_profit.simulate(item, pool, steps, (frozenset({target}),), seconds=60)
+    prices = {"Orb of Transmutation": {"divine": 0.5}}
+    row = craft_profit.cost(run, prices, 1.5)
+    assert run["finished"] == craft_profit.ENOUGH_FINISHED
+    assert row["successPerBase"] == pytest.approx(0.25, abs=0.02)
+    assert row["cost"] == pytest.approx(8, rel=0.08) and row["cost"] < row["costAtWorst"] < row["cost"] * 1.1
     assert row["uses"] == pytest.approx(row["basesPerItem"])
-    again = craft_profit.simulate(item, steps, (frozenset({target}),), seconds=60)
-    assert again == run
+    assert craft_profit.simulate(item, pool, steps, (frozenset({target}),), seconds=60) == run
+    unpriced = craft_profit.cost(run, prices, None)
+    assert unpriced["cost"] is None and unpriced["currencyCost"] == pytest.approx(2, rel=0.08)
+
+
+def test_a_removal_without_an_addition_is_paid_for_and_changes_the_item():
+    wanted, others = affix("wanted", 1), [affix("p2", 2), affix("p3", 4)]
+    suffix = affix("suffix", 8, side="suffix")
+    pool = crafting.Pool([wanted, *others, suffix], set())
+    item = fake_item(pool)
+    item.state, item.rarity = (wanted, *others, suffix), "rare"
+    steps = craft_profit.recipe_steps(item, [{"use": "annul-exalt+suffix-annulment+prefix-exaltation"}], 1)
+    spent = Counter()
+    assert not craft_profit.run_once(item, pool, steps, (frozenset({suffix}),), Random(1), spent)
+    assert spent["Orb of Annulment"] == spent["Exalted Orb"] == 1
 
 
 def test_chaos_repeats_on_the_same_base_and_unpriced_currency_gives_no_cost():
@@ -63,7 +78,7 @@ def test_chaos_repeats_on_the_same_base_and_unpriced_currency_gives_no_cost():
     recipe = [{"use": "transmute"}, {"use": "regal"}, {"use": "chaos", "until": "all"}]
     steps = craft_profit.recipe_steps(item, recipe, 1)
     spent = Counter()
-    assert all(craft_profit.run_once(item, steps, (frozenset({target}),), Random(seed), spent) for seed in range(40))
+    assert all(craft_profit.run_once(item, pool, steps, (frozenset({target}),), Random(seed), spent) for seed in range(40))
     assert spent["Orb of Transmutation"] == spent["Regal Orb"] == 40 and spent["Chaos Orb"] > 0
     run = {"basesTried": 40, "finished": 40, "spent": spent}
     row = craft_profit.cost(run, {"Chaos Orb": {"divine": 1}}, 0)
@@ -75,6 +90,8 @@ def test_chaos_repeats_on_the_same_base_and_unpriced_currency_gives_no_cost():
     ([], "list of steps"),
     ([{"use": "chaos"}], "needs a rare item"),
     ([{"use": "transmute"}, {"use": "exalt"}], "needs a rare item, but it is magic"),
+    ([{}], "must name a crafting method"),
+    (["chaos"], "must name a crafting method"),
     ([{"use": "transmute", "until": 0}], "until"),
     ([{"use": "transmute", "max": 0}], "max"),
     ([{"use": "transmute", "typo": 1}], "typo"),
@@ -89,7 +106,11 @@ def test_built_in_recipes_are_legal_and_own_ones_are_kept(tmp_path, monkeypatch)
     monkeypatch.setattr(paths, "home", lambda: tmp_path)
     for rows in craft_profit.recipes().values():
         assert craft_profit.recipe_steps(fake_item(crafting.Pool([], set())), rows, 3)
-    mine = [{"use": "transmute"}]
+    for broken in ([{}], [{"use": "transmute"}]):
+        with pytest.raises(ValueError, match="crafting method|ends with a magic item"):
+            craft_profit.save_recipe("broken", broken)
+    assert "broken" not in craft_profit.recipes()
+    mine = [{"use": "transmute"}, {"use": "regal"}]
     craft_profit.save_recipe("mine", mine)
     assert craft_profit.recipes()["mine"] == mine
     craft_profit.save_recipe("mine", None)
@@ -110,6 +131,7 @@ class Market:
     def stats(self):
         return {"result": [{"id": "explicit", "entries": [
             {"id": "explicit.fire", "text": "#% to [Resistances|Fire Resistance]"},
+            {"id": "explicit.coldres", "text": "#% to [Resistances|Cold Resistance]"},
             {"id": "explicit.cold", "text": "Adds # to # Cold damage to Attacks"},
             {"id": "explicit.phys", "text": "Adds # to # Physical Damage"},
             {"id": "explicit.local", "text": "Adds # to # Physical Damage (Local)"}]}]}
@@ -153,21 +175,21 @@ def game(tmp_path, monkeypatch):
 
 
 @needs_data
-def test_profit_uses_the_worst_accepted_roll_and_falls_back_to_any_base(game):
+def test_profit_prices_the_roll_it_crafts_and_falls_back_to_any_base(game):
     market = Market([9], [4, 4.1, 4.2], [0.1, 0.1, 0.1])
-    result = craft_profit.evaluate(game, "Sapphire Ring", 82, [">=30 #% to Fire Resistance", "cold damage to attacks T3"],
+    result = craft_profit.evaluate(game, "Sapphire Ring", 82, [">=34 #% to Fire Resistance", "cold damage to attacks T3"],
                                    client=market, seconds=1)
     first, second, plain = market.bodies
     assert first["type"] == "Sapphire Ring" and "type" not in second and plain["type"] == "Sapphire Ring"
     assert second["filters"]["type_filters"]["filters"]["category"]["option"] == "accessory.ring"
     stats = {row["id"]: row["value"]["min"] for row in second["stats"][0]["filters"]}
     assert set(stats) == {"explicit.fire", "explicit.cold"}
-    assert 25 < stats["explicit.fire"] <= 32
+    assert stats["explicit.fire"] == 34
     assert plain["filters"]["type_filters"]["filters"]["rarity"]["option"] == "normal"
     assert (result["sale"]["divine"], result["basePrice"]["divine"]) == (4, 0.1)
     best = result["cheapest"]
     assert result["profit"] == pytest.approx(4 - best["cost"])
-    assert best["cost"] == min(way["cost"] for way in result["ways"] if way["cost"] is not None)
+    assert result["profitAtWorst"] < result["profit"] and best is result["ways"][0]
     assert best["cost"] >= 0.1 * best["basesPerItem"]
     craft_profit.evaluate(game, "Sapphire Ring", 82, ["cold resistance"], sell_price=0.01, base_price=0.1, name="Bad", seconds=1)
     ranked = craft_profit.compare()["crafts"]
@@ -175,11 +197,48 @@ def test_profit_uses_the_worst_accepted_roll_and_falls_back_to_any_base(game):
 
 
 @needs_data
+def test_only_rolls_at_or_above_the_minimum_count(game):
+    item = craft_profit.CraftItem(game, {"base": "Sapphire Ring", "item_level": 82, "rarity": "normal"})
+    want = craft_profit.wish(item, ">=44 #% to Fire Resistance")
+    top, = want.tiers
+    assert craft_profit.roll_chance(item, top, 44) == pytest.approx(2 / 5)  # 41 to 45
+    assert craft_profit.roll_chance(item, top, 41) == 1
+    pool, (good,) = craft_profit.rolled_pool(item, [want])
+    total = sum(affix.weight for affix in pool.tiers if affix.id == top.id)
+    assert sum(affix.weight for affix in good) / total == pytest.approx(2 / 5)
+    assert total == top.weight * craft_profit.ROLL_PARTS
+
+
+@needs_data
+def test_an_unpriced_base_never_gives_a_profit(game):
+    market = Market([4, 4.1, 4.2], [])
+    result = craft_profit.evaluate(game, "Sapphire Ring", 82, ["cold resistance"], client=market, seconds=1)
+    assert result["profit"] is None and result["returnPercent"] is None
+    best = result["cheapest"]
+    assert result["breakEvenBase"] == pytest.approx((4 - best["currencyCost"]) / best["basesPerItem"])
+    priced = craft_profit.evaluate(game, "Sapphire Ring", 82, ["cold resistance"], sell_price=4,
+                                   base_price=result["breakEvenBase"], seconds=1)
+    assert priced["profit"] == pytest.approx(0, abs=0.5)
+    craft_profit.evaluate(game, "Sapphire Ring", 75, ["cold resistance"], sell_price=4, base_price=0, seconds=1)
+    assert craft_profit.compare()["total"] == 2
+
+
+@needs_data
+def test_hybrid_modifiers_search_every_line(game):
+    item = craft_profit.CraftItem(game, {"base": "Sapphire Ring", "item_level": 82, "rarity": "normal"})
+    hybrid = next(affix for affix in item.tiers if len(item.rows[affix.id]) == 2)
+    texts = ["#".join(words) for words, _ in item.rows[hybrid.id]]
+    ids = {craft_profit.trade_study._stat_text(text): f"explicit.{index}" for index, text in enumerate(texts)}
+    filters = craft_profit._stat_filters(item, craft_profit.Want(frozenset({hybrid}), 1), ids)
+    assert [row["id"] for row in filters] == ["explicit.0", "explicit.1"]
+
+
+@needs_data
 def test_local_weapon_damage_uses_the_local_search(game):
     item = craft_profit.CraftItem(game, {"base": "Aegis Quarterstaff", "item_level": 82, "rarity": "normal"})
-    options = craft_profit.choices(item, ">=20 Adds # to # Physical Damage")
+    want = craft_profit.wish(item, ">=20 Adds # to # Physical Damage")
     ids = craft_profit.trade_study.stat_ids(Market().stats())
-    assert craft_profit._stat_filter(item, options, ids)["id"] == "explicit.local"
+    assert craft_profit._stat_filters(item, want, ids) == [{"id": "explicit.local", "value": {"min": 20}}]
 
 
 @needs_data

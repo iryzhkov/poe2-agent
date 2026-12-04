@@ -500,6 +500,11 @@ Three questions, in this order:
    price of finished items and plain bases. If too few are listed on that base, it searches the whole
    item class. Trade searches need `trade.studies` in the settings and are half a minute apart. Give
    `sell_price` and `base_price` to skip them.
+
+   A wanted minimum such as `>=44` means exactly that: lower rolls of the same tier count as misses, and
+   the trade search asks for 44 too. Recipes must end with a rare item, because rare items are what is
+   priced. Without a price for the base the profit is unknown, and `breakEvenBase` says the most a base
+   may cost. `profitAtWorst` allows for the luck of the simulation.
 3. **Which craft is best?** `craft_compare` ranks the saved results by return on cost. `uses` is the
    number of currency clicks one finished item takes.
 

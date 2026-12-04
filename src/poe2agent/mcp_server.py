@@ -1025,6 +1025,8 @@ def craft_profit(
     ("fire resistance T3"). Without recipe, every known way is simulated from a normal base and the
     cheapest leads. A recipe is a name from craft_recipes or steps such as [{"use": "greater-transmute"},
     {"use": "greater-augment", "until": 1}, {"use": "greater-regal"}, {"use": "greater-exalt", "until": "all"}].
+    It must end with a rare item. A minimum such as >=28 counts lower rolls as misses. Without a base
+    price the profit is null and breakEvenBase is the most a base may cost.
     Prices are in Divine Orbs. Give sell_price and base_price to skip the trade site, which is slow on
     purpose: up to three searches, about a minute and a half. Results are saved for craft_compare.
     """
