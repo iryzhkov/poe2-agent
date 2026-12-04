@@ -64,7 +64,23 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
-      - name: Install LuaJIT and pinned Path of Building
+      - name: Cache the LuaJIT build pinned by PoB
+        id: luajit
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/pob-luajit
+          key: pob-luajit-${{ runner.os }}-${{ runner.arch }}-2460b3ff93a1c955de3d62cfc825de7d68dc272e
+      - name: Build LuaJIT
+        if: steps.luajit.outputs.cache-hit != 'true'
+        run: |
+          git init -q "$RUNNER_TEMP/luajit-src"
+          git -C "$RUNNER_TEMP/luajit-src" fetch -q --depth=1 https://github.com/LuaJIT/LuaJIT.git 2460b3ff93a1c955de3d62cfc825de7d68dc272e
+          git -C "$RUNNER_TEMP/luajit-src" checkout -q --detach FETCH_HEAD
+          make -C "$RUNNER_TEMP/luajit-src" -j2
+          install -D "$RUNNER_TEMP/luajit-src/src/luajit" "$RUNNER_TEMP/pob-luajit/luajit"
+      - name: Use the pinned LuaJIT
+        run: echo "$RUNNER_TEMP/pob-luajit" >> "$GITHUB_PATH"
+      - name: Install lua-utf8 and pinned Path of Building
         env:
           POE2AGENT_POB: ${{ runner.temp }}/pob2
           POE2AGENT_HOME: ${{ runner.temp }}/poe2agent-home
@@ -72,7 +88,7 @@ jobs:
         run: |
           mkdir -p "$TMPDIR" "$POE2AGENT_HOME"
           sudo apt-get update -qq
-          sudo apt-get install -y luajit liblua5.1-0-dev luarocks
+          sudo apt-get install -y liblua5.1-0-dev luarocks
           sudo luarocks --lua-version=5.1 install luautf8
           git init -q "$POE2AGENT_POB"
           git -C "$POE2AGENT_POB" fetch --quiet --depth=1 https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2.git 601768bd105869618c3d6581b883e5d7aeec91b2
