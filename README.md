@@ -19,6 +19,9 @@ cases where PoB's DPS can miss their cost. `poe2 tree optimize --max-seconds 20`
 
 ## Crafting odds and profit
 
+For a rough cost, say what you want: `poe2 craft cost ring life 'two resistances'`. It tries every known recipe
+and answers with the average cost and the steps.
+
 `craft_profit` compares what an item costs to craft with what it sells for, and `gear_demand` shows which
 modifiers the players of a build want in each slot. The [reference](docs/reference.md) has the details.
 

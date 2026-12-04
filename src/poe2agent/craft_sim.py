@@ -42,9 +42,22 @@ def template(line: str) -> str:
 
 @dataclass(frozen=True)
 class Want:
-    """Modifier tiers that can satisfy a wish, and the roll it takes. The market is searched for the same roll."""
+    """Modifier tiers that can satisfy a wish, and the roll it takes. The market is searched for the same roll.
+
+    options are the single modifiers when any of several will do, such as any elemental resistance.
+    """
     tiers: frozenset
     floor: float
+    options: tuple = ()
+
+    def least(self, affix) -> float:
+        return next((want.floor for want in self.options if affix in want.tiers), self.floor)
+
+
+def either(wants: list[Want]) -> Want:
+    if len(wants) == 1:
+        return wants[0]
+    return Want(frozenset().union(*(want.tiers for want in wants)), min(want.floor for want in wants), tuple(wants))
 
 
 def affix_template(item: CraftItem, affix) -> str:
@@ -161,7 +174,7 @@ def bench(item: CraftItem, wants: list[Want], table: dict[str, dict[str, str]], 
     def grade(affix) -> tuple:
         if affix not in graded:
             hits = [index for index, want in enumerate(wants) if affix in want.tiers]
-            chance = roll_chance(item, affix, wants[hits[0]].floor) if hits else 0.0
+            chance = roll_chance(item, affix, wants[hits[0]].least(affix)) if hits else 0.0
             whole = (affix.weight or 0) * ROLL_PARTS
             passing = round(whole * chance)
             rows = []
@@ -184,10 +197,14 @@ def bench(item: CraftItem, wants: list[Want], table: dict[str, dict[str, str]], 
 
 @dataclass(frozen=True)
 class Buy:
-    """The base a recipe starts from: how many of the wanted modifiers, in order, and modifiers in all."""
+    """The base a recipe starts from: how many of the wanted modifiers, in order, and modifiers in all.
+
+    fractured means the first wanted one is fractured already.
+    """
     rarity: str = "normal"
     wanted: int = 0
     mods: int = 0
+    fractured: bool = False
 
 
 @dataclass(frozen=True)
@@ -203,6 +220,7 @@ class Use:
     gives: tuple = ()
     lord: str = ""
     reroll: str = ""
+    needed: bool = False
 
 
 @dataclass(frozen=True)
@@ -237,12 +255,16 @@ def _essence(bench: Bench, name: str, omens: list[str], bought: int) -> list[Use
     """An essence by name, or the best one for each wanted modifier that is not on the bought base."""
     swap = name == "perfect-essence" or name != "essence" and replaces(name, bench.table)
     if name in ("essence", "perfect-essence"):
-        best = [min(options) for wanted in bench.goal[bought:] if (options := [
-            (-chance, bench.prices.get(key, {}).get("divine", float("inf")), key)
-            for key, rows in bench.essences.items() if replaces(key, bench.table) == swap
-            for affix, chance in rows if affix in wanted])]
+        wanted = frozenset().union(*bench.goal[bought:])
+        best: dict[int, tuple] = {}
+        for key, rows in bench.essences.items():
+            for affix, chance in rows:
+                if affix in wanted and replaces(key, bench.table) == swap:
+                    option = (-chance, bench.prices.get(key, {}).get("divine", float("inf")), key)
+                    best[affix.groups] = min(best.get(affix.groups, option), option)
         if best:
-            return [use for key in dict.fromkeys(key for *_, key in sorted(best)) for use in _essence(bench, key, omens, bought)]
+            return [replace(use, needed=True) for key in dict.fromkeys(key for *_, key in sorted(best.values()))
+                    for use in _essence(bench, key, omens, bought)]
         if not bench.blank:
             raise ValueError("No essence gives a wanted modifier on this base.")
     elif name not in bench.table:
@@ -290,8 +312,10 @@ def _lord(bench: Bench, bought: int) -> list[str]:
 def left_for_last(bench: Bench, bought: int) -> int:
     """The wanted modifier the last desecration should give: one only it can give, else the rarest."""
     abyssal = {affix for rows in bench.abyssal for affix, _ in rows}
-    return min(range(len(bench.goal)), key=lambda index: (
+    last = min(range(len(bench.goal)), key=lambda index: (
         index < bought, not bench.goal[index] & abyssal, sum(affix.weight or 0 for affix in bench.goal[index])))
+    # Of two from the same options, the second one is missing longer.
+    return max(index for index, options in enumerate(bench.goal) if options == bench.goal[last])
 
 
 def _uses(bench: Bench, code: str, bought: int) -> list[Use]:
@@ -333,8 +357,8 @@ def _whole(row: Row, key: str, number: int, low: int, high: int) -> int | None:
 
 
 def _buy(bench: Bench, row: Row) -> Buy:
-    if unknown := set(row) - {"buy", "with", "mods"}:
-        raise ValueError(f"Step 1 has unknown fields {', '.join(sorted(unknown))}. Use buy, with and mods.")
+    if unknown := set(row) - {"buy", "with", "mods", "fractured"}:
+        raise ValueError(f"Step 1 has unknown fields {', '.join(sorted(unknown))}. Use buy, with, mods and fractured.")
     if row["buy"] not in ("normal", "magic", "rare"):
         raise ValueError("buy is normal, magic or rare.")
     wanted = _whole(row, "with", 1, 0, 6) or 0
@@ -347,10 +371,13 @@ def _buy(bench: Bench, row: Row) -> Buy:
         raise ValueError(f"The base has {wanted} of the wanted modifiers, but only {len(bench.goal)} are wanted.")
     if not bench.blank and any(not any(affix.weight for affix in options) for options in bench.goal[:wanted]):
         raise ValueError("The base cannot drop with the first wanted modifiers. Put modifiers it can drop with first.")
-    return Buy(row["buy"], wanted, mods)
+    if fractured := bool(row.get("fractured")):
+        if row["buy"] != "rare" or not wanted:
+            raise ValueError("A fractured base is rare and has at least one of the wanted modifiers.")
+    return Buy(row["buy"], wanted, mods, fractured)
 
 
-def read_recipe(bench: Bench, rows: list[Row]) -> Recipe:
+def read_recipe(bench: Bench, rows: list[Row], ends: str = "rare") -> Recipe:
     """Check a recipe against the currency rules. It must end with a rare item, because those are priced."""
     if not isinstance(rows, list) or not rows:
         raise ValueError("A recipe is a list of steps such as {\"use\": \"greater-chaos\", \"until\": \"all\"}.")
@@ -384,7 +411,7 @@ def read_recipe(bench: Bench, rows: list[Row]) -> Recipe:
         maximum = _whole(row, "max", number, 1, 5000) or (DEFAULT_MAX_USES if until is not None or mods else 1)
         steps.append(Step(uses, None if until is None else min(until, count), rest, mods, maximum,
                           bool(row.get("restart", until is not None))))
-    if rarity != "rare" or not steps:
+    if rarity != ends or not steps:
         raise ValueError(f"The recipe ends with a {rarity} item, but prices are for rare items.")
     return Recipe(buy, tuple(steps))
 
@@ -406,12 +433,17 @@ class Work:
         self.state: tuple = ()
         self.fractured = self.crafted = self.desecrated = None
         self.last = left_for_last(bench, buy.wanted)
+        # The same options can be wanted several times, such as two of three resistances.
+        self.place = [bench.goal[:index].count(options) for index, options in enumerate(bench.goal)]
         method = crafting.Method(0, bench.item.limit(buy.rarity))
         for options in bench.goal[:buy.wanted]:
             blocked = self.groups()
             rows, cumulative = crafting.weighted(sorted((a for a in options if not a.groups & blocked), key=lambda a: a.id))
             if rows:
                 self.state += tuple(rng.choices(rows, cum_weights=cumulative))
+        if buy.fractured and self.state:
+            self.fractured = self.state[0]
+            self.pool.fractured = frozenset((self.fractured,))
         wanted = frozenset().union(*bench.goal)
         for _ in range(50):
             if len(self.state) >= buy.mods:
@@ -424,16 +456,24 @@ class Work:
     def groups(self) -> int:
         return sum(affix.groups for affix in self.state)
 
+    def lacks(self, index: int, state=None) -> bool:
+        options, state = self.bench.goal[index], self.state if state is None else state
+        if not self.place[index]:
+            return options.isdisjoint(state)
+        return sum(affix in options for affix in state) <= self.place[index]
+
     def missing(self) -> list[frozenset]:
-        return [options for options in self.bench.goal if options.isdisjoint(self.state)]
+        return [options for index, options in enumerate(self.bench.goal) if self.lacks(index)]
 
     def wanted(self, affix) -> bool:
-        return any(affix in options for options in self.bench.goal)
+        """Whether the item needs this modifier. A third resistance is spare when two are wanted."""
+        return any(affix in options and sum(other in options for other in self.state) <= self.bench.goal.count(options)
+                   for options in self.bench.goal)
 
     def reached(self, step: Step) -> bool:
         if step.rest:
             state = [affix for affix in self.state if affix is not self.desecrated]
-            return all(not options.isdisjoint(state) for index, options in enumerate(self.bench.goal) if index != self.last)
+            return not any(self.lacks(index, state) for index in range(len(self.bench.goal)) if index != self.last)
         return step.until is not None and len(self.bench.goal) - len(self.missing()) >= step.until
 
     def safe(self, use: Use) -> bool:
@@ -450,7 +490,7 @@ class Work:
         if len(self.state) - (self.fractured in self.state) <= 1:
             return True
         sides = {affix.side for index, options in enumerate(self.bench.goal) if index != self.last
-                 and options.isdisjoint(self.state) for affix in options}
+                 and self.lacks(index) for affix in options}
         return all(affix.side in sides and all(self.full(side, use.method.limit) for side in SIDES if side != affix.side)
                    for affix in losses)
 
@@ -484,6 +524,8 @@ class Work:
         if use.kind == "fracture":
             return self.fractured is None and len(self.state) >= rules()["fracture_minimum"]
         if use.kind == "essence" and (self.crafted in self.state or self.groups() & use.gives[0][0].groups):
+            return False
+        if use.needed and not any(affix in options for options in self.missing() for affix, _ in use.gives):
             return False
         if use.kind == "desecrate" and self.desecrated in self.state and not replace_desecrated:
             return False
@@ -625,8 +667,13 @@ def run_once(bench: Bench, recipe: Recipe, rng: Random, spent: Counter) -> tuple
 
 
 def simulate(bench: Bench, recipe: Recipe, *, seconds: float, seed: int = 52) -> Row:
-    """Craft until enough items are finished. The time limit cuts off recipes that rarely finish."""
+    """Craft until enough items are finished. The time limit cuts off recipes that rarely finish.
+
+    items has what each finished item took, its failed bases included.
+    """
     rng = Random(seed)
+    items: list[tuple[int, Counter]] = []
+    bases, used = 0, Counter()
     batches = [{"basesTried": 0, "finished": 0, "clicks": 0, "spent": Counter()} for _ in range(BATCHES)]
     started, finished = time.monotonic(), 0
     for tried in range(SIM_BASES):
@@ -637,14 +684,41 @@ def simulate(bench: Bench, recipe: Recipe, *, seconds: float, seed: int = 52) ->
             if spent_time > seconds or spent_time > seconds / 2 and not finished:
                 break
         batch = batches[tried % BATCHES]
-        done, clicks = run_once(bench, recipe, rng, batch["spent"])
+        spent: Counter = Counter()
+        done, clicks = run_once(bench, recipe, rng, spent)
+        batch["spent"].update(spent)
+        used.update(spent)
+        bases += 1
+        if done:
+            items.append((bases, used))
+            bases, used = 0, Counter()
         batch["basesTried"] += 1
         batch["finished"] += done
         batch["clicks"] += clicks
         finished += done
     total = sum((batch["spent"] for batch in batches), Counter())
     return {**{key: sum(batch[key] for batch in batches) for key in ("basesTried", "finished", "clicks")},
-            "spent": total, "batches": batches}
+            "spent": total, "batches": batches, "items": items}
+
+
+def make_base(bench: Bench, buy: Buy, *, seconds: float) -> list[Row]:
+    """Simulate rolling the base a recipe starts from yourself, with each tier of currency.
+
+    What a base costs to make is a fair guess at its price when none is listed. Wrong rolls are thrown away.
+    """
+    part = replace(bench, goal=bench.goal[:buy.wanted])
+    runs = []
+    for tier in ("", "greater-", "perfect-"):
+        steps: list[Row] = [{"use": f"{tier}transmute"}]
+        if buy.wanted:
+            steps.append({"use": f"{tier}augment", "until": min(buy.wanted, 2)})
+        if buy.rarity == "rare":
+            steps.append({"use": f"{tier}regal"})
+            steps.append({"use": f"{tier}exalt", "mods": max(buy.mods, 3)})
+            if buy.fractured:
+                steps += [{"use": f"{tier}exalt", "mods": rules()["fracture_minimum"]}, {"use": "fracture"}]
+        runs.append(simulate(part, read_recipe(part, steps, ends=buy.rarity), seconds=seconds))
+    return runs
 
 
 def fits(item: CraftItem, wants: list[Want]) -> bool:

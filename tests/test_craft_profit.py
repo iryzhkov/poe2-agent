@@ -408,14 +408,15 @@ def test_each_recipe_is_priced_with_the_base_it_buys(game, monkeypatch):
     assert "magic" in searched
     assert [row["id"] for row in searched["magic"]["stats"][0]["filters"]] == ["explicit.cold", "pseudo.pseudo_number_of_affix_mods"]
     way = next(row for row in result["ways"] if row["recipe"].startswith("essence"))
-    assert way["buys"] == {"rarity": "magic", "wanted": 1, "mods": 1} and way["basePrice"] in (0.5, 0.1)
+    assert way["buys"] == {"rarity": "magic", "wanted": 1, "mods": 1, "fractured": False} and way["basePrice"] in (0.5, 0.1)
     assert way["currency"]["Greater Essence of Insulation"] == pytest.approx(way["basesPerItem"])
-    # A price for the normal base does not price the magic one, but the result says when it would be better.
-    given = craft_profit.evaluate(game, "Sapphire Ring", 82, want, sell_price=4000, base_price=1, seconds=1)
-    assert given["cheapest"]["recipe"] == "greater slam" and any("essence, bone" in note for note in given["notes"])
-    # When the known way is a loss, the one that can still pay for its base leads.
-    loss = craft_profit.evaluate(game, "Sapphire Ring", 82, want, sell_price=4, base_price=1, seconds=1)
-    assert loss["cheapest"]["recipe"].startswith("essence") and loss["profit"] is None and loss["breakEvenBase"] > 0
+    # Without a listed magic base it costs what rolling it from normal ones costs, and a cheaper one is worth a note.
+    for sale in (4000, 4):
+        given = craft_profit.evaluate(game, "Sapphire Ring", 82, want, sell_price=sale, base_price=1, seconds=1)
+        magic = next(row for row in given["ways"] if row["recipe"].startswith("essence"))
+        assert magic["basePrice"] > 1 and magic["basePriceFrom"] == "rolling it yourself"
+        assert given["cheapest"]["cost"] == pytest.approx(min(row["cost"] for row in given["ways"]), rel=0.2)
+        assert any("essence, bone" in note for note in given["notes"])
 
 
 @needs_data

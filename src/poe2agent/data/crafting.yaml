@@ -113,6 +113,11 @@ recipes:
     - {use: essence}
     - {use: desecrate+side+lord+echoes}
     - {use: greater-exalt, until: all}
+  regal, bone, greater exalts:
+    - {buy: magic, with: 1}
+    - {use: regal}
+    - {use: desecrate+side+lord+echoes}
+    - {use: greater-exalt, until: all}
   own magic base, essence, bone, greater exalts:
     - {use: greater-transmute}
     - {use: greater-augment, until: 1}
@@ -154,6 +159,28 @@ recipes:
     - {use: desecrate+fill}
     - {use: [greater-chaos+whittling, greater-exalt+fill, greater-exalt], until: rest, max: 1000}
     - {use: desecrate+side+lord+echoes, until: all}
+# Ways to finish a base the player already has, by its rarity. The first step, the base, is added.
+finishing:
+  magic:
+    regal, greater exalts:
+      - {use: greater-regal}
+      - {use: greater-exalt, until: all}
+  rare:
+    cheap exalts:
+      - {use: exalt, until: all}
+    greater exalts:
+      - {use: greater-exalt, until: all}
+    bone, greater exalts:
+      - {use: desecrate+side+lord+echoes}
+      - {use: greater-exalt, until: all}
+    greater chaos:
+      - {use: greater-chaos, until: all, max: 1000}
+    greater chaos, bones:
+      - {use: greater-chaos, until: rest, max: 1000}
+      - {use: desecrate+side+lord+echoes, until: all}
+    whittling, bones:
+      - {use: [greater-chaos+whittling, greater-exalt+fill, greater-exalt], until: rest, max: 1000}
+      - {use: desecrate+side+lord+echoes, until: all}
 calculation:
   trials: 128
   horizon: 512

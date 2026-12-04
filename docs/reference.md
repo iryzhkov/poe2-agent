@@ -508,6 +508,22 @@ Three questions, in this order:
 3. **Which craft is best?** `craft_compare` ranks the saved results by return on cost. `uses` is the
    number of currency clicks one finished item takes.
 
+**Only a rough cost?** `craft_cost` (or `poe2 craft cost`) takes plain words, tries every recipe and answers in
+5 to 30 seconds without the trade site:
+
+```sh
+poe2 craft cost ring life 'two resistances'
+poe2 craft cost 'energy shield boots' '30+ movement speed' '2 of fire res, cold res, chaos res' --quality decent
+poe2 craft cost quarterstaff 'flat phys' 'attack speed' --have '% physical damage' --fractured
+```
+
+- `understood` says which modifier and which least roll every wish was taken for. Without a number or a tier,
+  `quality` decides: `top` is the best tier, `good` the best third, `decent` the best two thirds.
+- `cost` is for one finished item with its failed bases: the average, and what half and nine of ten items stay under.
+- A base that comes with a modifier is priced at what rolling it yourself costs. `ifYouFindCheapBases` says what
+  you may pay for a listed one.
+- `have` names the modifiers your own base already has, and `fractured` that the first of them is fractured.
+
 `craft_recipes` lists the recipes. The cheap ones put an essence, a bone and exalts on a magic base. The
 expensive ones fracture a bought rare, then use chaos, whittling and bones with the side, lord and second
 reveal omens. Save your own way of crafting there and it is tried too:

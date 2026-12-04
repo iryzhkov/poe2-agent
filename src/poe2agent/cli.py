@@ -470,6 +470,16 @@ def build_parser() -> argparse.ArgumentParser:
     for command in (mods, odds):
         command.add_argument("item", help="base, JSON item, copied item text, @file or - for stdin")
         command.add_argument("--detail", choices=("compact", "full"), default="compact")
+    craft_cost = craft_sub.add_parser("cost", help="roughly what an item costs to craft, in plain words")
+    craft_cost.add_argument("item", help='a base or a kind of item, such as "energy shield boots"')
+    craft_cost.add_argument("want", nargs="+", help='such as "80+ life" "two resistances"')
+    craft_cost.add_argument("--have", action="append", metavar="MODIFIER", help="a modifier your base already has")
+    craft_cost.add_argument("--fractured", action="store_true", help="the first --have is fractured")
+    craft_cost.add_argument("--rarity", choices=("magic", "rare"))
+    craft_cost.add_argument("--ilvl", type=int, default=82)
+    craft_cost.add_argument("--quality", choices=("top", "good", "decent", "any"), default="good")
+    craft_cost.add_argument("--base-price", type=float, default=0.02, help="Divine Orbs for a normal base")
+    craft_cost.add_argument("--league")
     profit = craft_sub.add_parser("profit", help="cost, asking price and profit of crafting an item to sell")
     profit.add_argument("base")
     profit.add_argument("--ilvl", type=int, required=True)
@@ -860,6 +870,12 @@ def run(args: argparse.Namespace, session: Session) -> Any:
     if args.command == "craft":
         from . import craft_profit, crafting_tools
 
+        if args.craft_command == "cost":
+            from . import craft_cost
+
+            return craft_cost.estimate(search_goals.game_data(), args.item, args.want, have=args.have, fractured=args.fractured,
+                                       rarity=args.rarity, item_level=args.ilvl, quality=args.quality, base_price=args.base_price,
+                                       league=args.league)
         if args.craft_command == "demand":
             return craft_profit.demand(paths.pob_dir(), GameData(), [_text(source) for source in args.builds], args.item_class)
         if args.craft_command == "compare":

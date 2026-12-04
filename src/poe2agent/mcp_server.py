@@ -29,7 +29,7 @@ Path of Exile 2 tool map
 - Start or switch builds with load_build, new_build (class_name, ascendancy, level), build_history and build_summary. Compare with compare_build or export with export_build.
 - Skills and damage: list_skills, set_main_skill, gem_search, gem_info, support_options, gem_whatif and skill_mechanics. For mana, life and buffs use sustainability and config_list. For why a number changed use stat_breakdown or mod_sources.
 - Passives and ascendancies: ascendancies, tree_search, tree_node, tree_path, tree_suggest and tree_optimize. Use jewel_sockets to find sockets and evaluate jewels. Use tree_convert for the newest passive tree.
-- Gear: parse_item, item_whatif, rank_uniques_for_slot, rank_affixes_for_slot, ideal_rare and item_progression. Find items with base_search, library_uniques and affix_tiers. For crafting use craft_mods and craft_odds.
+- Gear: parse_item, item_whatif, rank_uniques_for_slot, rank_affixes_for_slot, ideal_rare and item_progression. Find items with base_search, library_uniques and affix_tiers. For crafting use craft_mods and craft_odds, and craft_cost for what an item costs to make.
 - Which build to play, or is an idea viable as a league starter: starter_compare ranks saved ideas, starter_check tests one.
 - Progression: build_plan, plan_check and availability_ladder. Follow campaign progress with companion_state, companion_runs and companion_run_report.
 - Patch day: data_versions, data_update, patch_diff and refs_check.
@@ -1009,6 +1009,37 @@ def gear_demand(builds: list[str], item_class: str | None = None) -> dict[str, A
     return crafts.demand(paths.pob_dir(), gamedata(), builds, item_class)
 
 
+@tool()
+def craft_cost(
+    item: str,
+    want: list[str],
+    have: list[str] | None = None,
+    fractured: bool = False,
+    rarity: Literal["magic", "rare"] | None = None,
+    item_level: int = 82,
+    quality: Literal["top", "good", "decent", "any"] = "good",
+    base_price: float = 0.02,
+    league: str | None = None,
+) -> dict[str, Any]:
+    """Roughly what would it cost to craft this? Use this first for any crafting cost question.
+
+    Plain words work. item is a base or a kind of item: "ring", "energy shield boots", "quarterstaff". want
+    takes "life", "80+ life", "+3 minion skills", "flat phys", "% physical damage", "fire res T2", "two
+    resistances", "cold res or fire res", "2 of fire res, cold res, chaos res". Without a number or tier,
+    quality decides: good is the best third of the tiers, decent the best two thirds. Check understood, which
+    says what each wish was taken for, and tell the player.
+    For a base the player already has, put its modifiers worth keeping in have, and set fractured if the first
+    one is. Costs are in Divine Orbs for one finished item, failed bases included: average, what half of the
+    tries stay under and what nine of ten stay under. ifYouFindCheapBases says when buying bases that
+    already have a modifier is better. No trade site and nothing is saved. Takes 5 to 30 seconds. For what the
+    item sells for use craft_profit, for the next click on an item use craft_odds.
+    """
+    from . import craft_cost as costs
+
+    return costs.estimate(search_goals.game_data(), item, want, have=have, fractured=fractured, rarity=rarity,
+                          item_level=item_level, quality=quality, base_price=base_price, league=league)
+
+
 @tool(read_only=False)
 def craft_profit(
     base: str,
@@ -1023,13 +1054,13 @@ def craft_profit(
     """Is this item worth crafting to sell? Cost per finished item, asking price now, profit and return.
 
     want uses texts from gear_demand (">=28 Adds # to # Cold Damage to Attacks") or craft_odds selectors
-    ("fire resistance T3"). Put the modifier a bought base should already have first. Modifiers from perfect
+    ("fire resistance T3"), and the plain words of craft_cost. accepts shows what was understood. Put the modifier a bought base should already have first. Modifiers from perfect
     essences and desecration work too. Without recipe, every known way is simulated and the cheapest leads:
     slamming, chaos, essence with a bone and exalts, and fracturing with whittling and bones. A recipe is a
     name from craft_recipes or steps, described there.
     It must end with a rare item. A minimum such as >=28 counts lower rolls as misses. Without a base
-    price the profit is null and breakEvenBase is the most a base may cost. Read the notes: a way whose
-    base is not listed can still be cheaper. Simulating takes half a minute. Prices are in Divine Orbs.
+    price the profit is null and breakEvenBase is the most a base may cost. A base nobody lists is priced at
+    what rolling it yourself costs, so read the notes: finding one cheaper lowers the cost. Simulating takes half a minute. Prices are in Divine Orbs.
     Give sell_price and base_price to skip the trade site, which is slow on purpose: two to five searches,
     half a minute apart. base_price is for the base the recipe buys, or a normal base without a recipe. Results are saved for craft_compare.
     """
@@ -1055,7 +1086,7 @@ def craft_recipes(save: str | None = None, steps: list[dict[str, Any]] | None = 
     """List the crafting recipes, save how the player crafts under a name with steps, or delete an own one.
 
     The first step can be the base to buy: {"buy": "rare", "with": 1, "mods": 4} has the first wanted modifier
-    and four in all. Without it the base is normal. Every other step has use, once: a craft_odds method, an
+    and four in all. Add "fractured": true when that one is fractured already. Without it the base is normal. Every other step has use, once: a craft_odds method, an
     essence name, essence or perfect-essence (the one that gives a wanted modifier), fracture, or desecrate
     (also ancient-desecrate and gnawed-desecrate). Add omens with +, as in chaos+whittling or
     desecrate+side+lord+echoes. +side picks the side omen that helps, +fill the side to fill up first, +lord the
