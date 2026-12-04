@@ -36,6 +36,8 @@ def clean_error(message: str) -> str:
     detail = re.sub(r"^(?:[^\n]*?\.lua:\d+:\s*)+", "", detail)
     if category == "PoB failed to start: " and re.search(r"(unexpected symbol|syntax error).*['\"](?:\+|=|-|\*)['\"]", detail):
         return f"PoB could not parse its Lua syntax. Install {LUAJIT_MINIMUM}."
+    detail = re.sub(r"""(['"])(?:[A-Za-z]:[\\/]|/)(?!/)[^'"\r\n]*\1""", "[path]", detail)
+    detail = re.sub(r"""(?<![\w:/])(?:[A-Za-z]:[\\/]|/)(?!/)[^\s'";,)]+""", "[path]", detail)
     return category + detail
 
 

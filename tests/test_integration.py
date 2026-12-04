@@ -209,6 +209,12 @@ def test_gem_level_quality_and_support_selection(session):
     added, = result["addedGems"]
     assert added["support"]
     assert session.call("gem_info", name=added["id"])["support"]
+    saved = session.state_file.read_bytes()
+    with pytest.raises(BridgeError, match="Valid skills: 1"):
+        session.call("set_main_skill", group=1, activeSkill=999)
+    with pytest.raises(BridgeError, match="Valid stat sets:"):
+        session.call("set_main_skill", group=1, statSet=999)
+    assert session.state_file.read_bytes() == saved
 
 
 def test_socket_group_validates_all_lines(session):

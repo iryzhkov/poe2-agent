@@ -145,6 +145,7 @@ def test_doctor_reports_old_luajit(computer, tmp_path, monkeypatch):
     failure = "PoB failed to start: Error:\nIn 'OnInit': /private/Build.lua:21: unexpected symbol near '+'"
     assert "2460b3ff" in clean_error(failure)
     assert "/private" not in clean_error(failure)
+    assert clean_error("Game data file /home/test/private/mods.json is missing") == "Game data file [path] is missing"
 
 
 def test_missing_clipboard_tools_and_pob(computer):
