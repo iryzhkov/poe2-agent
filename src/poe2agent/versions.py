@@ -14,11 +14,14 @@ import json
 import re
 import shutil
 import subprocess
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 from . import gamedata, install, paths
+from ._lock import file_lock
+from .bridge import BridgeError, PobBridge
 
 
 def _git(*args: str, cwd: Path) -> str:
@@ -92,8 +95,20 @@ def _entry(version_id: str, pob: Path, repoe: Path) -> dict[str, Any]:
     }
 
 
+def _registry_lock(*, blocking: bool = True):
+    return file_lock(paths.home() / "versions.lock", blocking=blocking)
+
+
 def bootstrap() -> dict[str, Any]:
     """Register the original pob2/ and repoe/ install as the first version, once."""
+    registry = load_registry()
+    if registry["versions"]:
+        return registry
+    with _registry_lock():
+        return _bootstrap()
+
+
+def _bootstrap() -> dict[str, Any]:
     registry = load_registry()
     if registry["versions"]:
         return registry
@@ -134,7 +149,10 @@ def list_versions() -> list[dict[str, Any]]:
 
 
 def get(version_id: str | None = None) -> dict[str, Any]:
-    registry = bootstrap()
+    return _get(bootstrap(), version_id)
+
+
+def _get(registry: dict[str, Any], version_id: str | None) -> dict[str, Any]:
     version_id = version_id or registry.get("active")
     if version_id == "previous":
         version_id = registry.get("previous")
@@ -146,56 +164,146 @@ def get(version_id: str | None = None) -> dict[str, Any]:
 
 
 def use(version_id: str) -> dict[str, Any]:
-    registry = bootstrap()
-    entry = get(version_id)
-    if entry["id"] != registry.get("active"):
-        registry["previous"], registry["active"] = registry.get("active"), entry["id"]
+    with _registry_lock():
+        registry = _bootstrap()
+        entry = _get(registry, version_id)
+        _activate(registry, entry["id"])
+        return {"active": entry, "previous": registry.get("previous"), "warnings": version_warnings(entry)}
+
+
+def _activate(registry: dict[str, Any], version_id: str) -> None:
+    if version_id != registry.get("active"):
+        registry["previous"], registry["active"] = registry.get("active"), version_id
         save_registry(registry)
-    return {"active": entry, "previous": registry.get("previous"), "note": "Restart the MCP server to use it there."}
+
+
+def version_warnings(entry: dict[str, Any]) -> list[str]:
+    tree, game = entry.get("treeVersion"), entry.get("gameVersion")
+    if tree and game:
+        tree_patch, game_patch = tree.split("_")[:2], game.split(".")[:2]
+        if tree_patch != game_patch:
+            relation = "differs from"
+            if all(piece.isdecimal() for piece in tree_patch + game_patch):
+                if tuple(map(int, tree_patch)) < tuple(map(int, game_patch)):
+                    relation = "is older than"
+            return [f"PoB's tree patch ({tree.replace('_', '.')}) {relation} the game data patch ({game})."]
+    if game is None:
+        return ["The installed game data does not identify its game version."]
+    return []
 
 
 # Updating -------------------------------------------------------------------------
 
 
-def update(ref: str | None = None, activate: bool = True) -> dict[str, Any]:
-    """Fetch a PoB commit and the current RePoE export as a new version, keeping the old one."""
-    registry = bootstrap()
+def _check_data(repoe: Path) -> dict[str, str]:
+    checks = {}
+    for name in (*gamedata.REPOE_FILES, "version.json"):
+        try:
+            value = json.loads((repoe / name).read_bytes())
+            expected = list if name == "tags.json" else dict
+            if not isinstance(value, expected) or not value:
+                raise ValueError(f"expected a nonempty JSON {expected.__name__}")
+            checks[name] = "ok"
+        except (OSError, ValueError) as exc:
+            checks[name] = str(exc)
+    return checks
+
+
+def check(pob: Path | None = None, repoe: Path | None = None) -> dict[str, Any]:
+    """Parse the game data and run a small calculation with the candidate PoB."""
+    checks = _check_data(repoe if repoe is not None else paths.repoe_dir())
+    data_ok = all(result == "ok" for result in checks.values())
+    if data_ok:
+        try:
+            with PobBridge(pob_dir=pob, startup_timeout=20, request_timeout=10) as bridge:
+                bridge.call("new_build")
+                bridge.call("add_socket_group", text="Spark 20/0 1", makeMain=True)
+                result = bridge.call("summary")
+                if (result.get("mainSkill") or {}).get("name") != "Spark" or result["offence"].get("TotalDPS", 0) <= 0:
+                    raise BridgeError("PoB did not calculate damage for the Spark smoke build")
+                checks["PoB calculation"] = "ok"
+        except (BridgeError, OSError) as exc:
+            checks["PoB calculation"] = str(exc)
+    return {"ok": all(result == "ok" for result in checks.values()), "dataOk": data_ok, "checks": checks}
+
+
+def update(ref: str | None = None, activate: bool = True, force: bool = False) -> dict[str, Any]:
+    """Stage and check a candidate before making it available."""
+    try:
+        with _registry_lock(blocking=False):
+            return _update(ref, activate, force)
+    except BlockingIOError as exc:
+        raise ValueError("Another data update or version change is running. Try again when it finishes.") from exc
+    except OSError as exc:
+        raise ValueError(f"Data update failed. The version registry was not switched. {exc}") from exc
+
+
+def _update(ref: str | None, activate: bool, force: bool) -> dict[str, Any]:
+    registry = _bootstrap()
     clone = paths.pob_clone()
     if not (clone / ".git").exists():
         install.install_pob(update=False)
-        registry = bootstrap()
     _git("fetch", "--quiet", "--depth", "1", "origin", ref or "HEAD", cwd=clone)
     commit = _git("rev-parse", "FETCH_HEAD", cwd=clone)
     pob_version = _pob_version_from_manifest(_git("show", f"{commit}:manifest.xml", cwd=clone))
-    game_version = gamedata.remote_game_version()
-    version_id = make_id(pob_version, commit, game_version)
-    if version_id in registry["versions"]:
-        result = {"unchanged": True, "version": registry["versions"][version_id]}
-        if activate and registry.get("active") != version_id:
-            result.update(use(version_id))
-        return result
-    target = paths.versions_dir() / version_id
+    directory = paths.versions_dir()
+    directory.mkdir(parents=True, exist_ok=True)
+    for leftover in directory.glob(".update-*"):
+        _remove_version_files(leftover)
+    stage = Path(tempfile.mkdtemp(prefix=".update-", dir=directory))
+    target = None
     try:
-        target.mkdir(parents=True, exist_ok=False)
-        _git("worktree", "add", "--quiet", "--detach", str(target / "pob2"), commit, cwd=clone)
-        gamedata.download(target / "repoe")
-    except BaseException:
-        _remove_version_files(target)
-        raise
-    entry = _entry(version_id, target / "pob2", target / "repoe")
-    registry = load_registry()
-    registry["versions"][version_id] = entry
-    previous = registry.get("active")
-    if activate:
-        registry["previous"], registry["active"] = previous, version_id
-    save_registry(registry)
-    return {
-        "unchanged": False,
-        "version": entry,
-        "previous": previous,
-        "activated": activate,
-        "next": "Run `poe2 refs check` to re-measure reference builds and `poe2 diff` to see what changed.",
-    }
+        gamedata.download(stage / "repoe")
+        data_checks = _check_data(stage / "repoe")
+        broken = [f"{name}: {status}" for name, status in data_checks.items() if status != "ok"]
+        if broken:
+            raise ValueError("Invalid RePoE data. The previous data is still active. " + " | ".join(broken))
+        game_version = gamedata.local_game_version(stage / "repoe")
+        if not game_version:
+            raise ValueError("RePoE did not identify its game version. The previous data is still active.")
+        version_id = make_id(pob_version, commit, game_version)
+        entry = registry["versions"].get(version_id)
+        if entry is not None:
+            smoke = check(Path(entry["pob"]), Path(entry["repoe"]))
+            if activate and (smoke["ok"] or (force and smoke["dataOk"])):
+                _activate(registry, version_id)
+            return _update_result(registry, entry, smoke, unchanged=True)
+
+        _git("worktree", "add", "--quiet", "--detach", str(stage / "pob2"), commit, cwd=clone)
+        smoke = check(stage / "pob2", stage / "repoe")
+        entry = _entry(version_id, stage / "pob2", stage / "repoe")
+        if not smoke["dataOk"] or (not smoke["ok"] and not force):
+            result = _update_result(registry, entry, smoke, unchanged=False)
+            result["version"] = {key: value for key, value in entry.items() if key not in {"pob", "repoe"}}
+            return result
+
+        target = directory / version_id
+        if target.exists():
+            _remove_version_files(target)
+        target.mkdir()
+        _git("worktree", "move", str(stage / "pob2"), str(target / "pob2"), cwd=clone)
+        (stage / "repoe").replace(target / "repoe")
+        entry = _entry(version_id, target / "pob2", target / "repoe")
+        registry["versions"][version_id] = entry
+        if activate:
+            registry["previous"], registry["active"] = registry.get("active"), version_id
+        save_registry(registry)
+        target = None  # The registry now owns these files.
+        return _update_result(registry, entry, smoke, unchanged=False)
+    finally:
+        _remove_version_files(stage)
+        if target is not None:
+            _remove_version_files(target)
+
+
+def _update_result(registry: dict[str, Any], entry: dict[str, Any], smoke: dict[str, Any], *, unchanged: bool) -> dict[str, Any]:
+    active = registry.get("active") == entry["id"]
+    result = {"unchanged": unchanged, "version": entry, "previous": registry.get("previous"),
+              "activated": active, "smoke": smoke, "warnings": version_warnings(entry)}
+    if not smoke["ok"] and not active:
+        result["next"] = ("The previous data is still active. Fix the failed checks and retry."
+                          if not smoke["dataOk"] else "The previous data is still active. Retry with force=true (CLI: --force) to activate despite the PoB check.")
+    return result
 
 
 def _remove_version_files(target: Path) -> None:
@@ -215,7 +323,12 @@ def _remove_version_files(target: Path) -> None:
 
 def prune(keep: int = 3) -> dict[str, Any]:
     """Delete the oldest versions beyond `keep`, never the active, previous or original one."""
-    registry = bootstrap()
+    with _registry_lock():
+        return _prune(keep)
+
+
+def _prune(keep: int) -> dict[str, Any]:
+    registry = _bootstrap()
     protected = {registry.get("active"), registry.get("previous")}
     entries = sorted(registry["versions"].values(), key=lambda e: e["created"], reverse=True)
     removed = []

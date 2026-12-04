@@ -23,6 +23,7 @@ from __future__ import annotations
 import math
 import re
 from dataclasses import dataclass
+from difflib import get_close_matches
 from functools import cached_property
 from pathlib import Path
 from typing import Any
@@ -240,8 +241,9 @@ class ItemLibrary:
         for unique in self._uniques:
             if unique["name"].lower() == wanted:
                 return self._describe_unique(unique, roll)
-        close = [u["name"] for u in self._uniques if wanted in u["name"].lower()][:8]
-        hint = f" Did you mean: {', '.join(close)}?" if close else ""
+        names = {u["name"].lower(): u["name"] for u in self._uniques}
+        close = [names[key] for key in get_close_matches(wanted, names, n=8)]
+        hint = f" Did you mean: {', '.join(close)}?" if close else " Use library_uniques to find valid names."
         raise KeyError(f"No unique named {name!r}.{hint}")
 
     # Bases and affixes ---------------------------------------------------------
@@ -287,9 +289,19 @@ class ItemLibrary:
 
     def availability(self) -> dict[str, Any]:
         """The area level ladder used for every availability answer."""
+        from .companion.content import Content
+
+        notes = Content()
+        warnings = []
+        for area in self.ladder.campaign:
+            zone = notes.zone(area.key)
+            documented = zone.get("areaLevel") if zone else None
+            if documented and documented != area.level and area.act >= 5:
+                warnings.append(f"{area.name} is area level {area.level} in PoB and {documented} in the companion notes.")
         return {
             "acts": self.ladder.acts(),
             "campaignMaxAreaLevel": self.ladder.campaign_max,
+            "warnings": warnings,
             "waystones": f"tier N is area level {WAYSTONE_TIER_OFFSET} + N",
             "assumptions": ASSUMPTIONS[:3],
         }

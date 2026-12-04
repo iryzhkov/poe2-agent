@@ -127,9 +127,15 @@ def test_verdict_sells_the_rest():
 
 class FakeBridge:
     pob_dir = None
+    generation = 1
 
     def __init__(self, fail=None):
         self.calls, self.fail, self.closed = [], fail, False
+
+    def transaction(self):
+        from contextlib import nullcontext
+
+        return nullcontext()
 
     def call(self, cmd, **params):
         self.calls.append(cmd)

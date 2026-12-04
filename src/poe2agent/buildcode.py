@@ -7,13 +7,16 @@ those formats, and links to pobb.in, poe.ninja or Pastebin.
 from __future__ import annotations
 
 import base64
+import errno
 import json
 import re
 import urllib.error
 import urllib.request
+import xml.etree.ElementTree as ET
 import zlib
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import urlsplit
 
 USER_AGENT = "Mozilla/5.0 (X11; Linux x86_64) poe2-agent/0.1"
 
@@ -93,11 +96,17 @@ def resolve(text: str) -> ResolvedBuild:
     return resolved
 
 
-def check_poe2(xml: str) -> None:
-    """Refuse Path of Exile 1 builds, which PoB2 would misread."""
-    root = re.search(r"<(PathOfBuilding\w*)", xml)
-    if root and root.group(1) == "PathOfBuilding":
+def check_poe2(xml: str) -> ET.Element:
+    """Validate the full document before passing it to PoB."""
+    try:
+        root = ET.fromstring(xml)
+    except ET.ParseError as exc:
+        raise BuildSourceError(f"Invalid or incomplete Path of Building XML ({exc}).") from exc
+    if root.tag == "PathOfBuilding":
         raise BuildSourceError("This is a Path of Exile 1 build. Only Path of Exile 2 builds can be loaded.")
+    if root.tag != "PathOfBuilding2":
+        raise BuildSourceError("Expected Path of Building 2 XML.")
+    return root
 
 
 def _resolve(text: str) -> ResolvedBuild:
@@ -122,14 +131,17 @@ def _resolve(text: str) -> ResolvedBuild:
             return ResolvedBuild(source="Build Planner JSON", planner_json=data)
         raise BuildSourceError("Expected a Build Planner object or a list of passive IDs.")
 
-    if value.startswith(("http://", "https://")):
+    if value.startswith(("http://", "https://")) or re.match(r"^(?:www\.)?pobb\.in/", value, re.I):
         site = paste_url(value)
         if site:
             url, label = site
-            body = fetch_text(url).strip()
-            if looks_like_xml(body):
-                return ResolvedBuild(source=label, xml=body)
-            return ResolvedBuild(source=label, xml=decode_code(body))
+            try:
+                body = fetch_text(url).strip()
+                xml = body if looks_like_xml(body) else decode_code(body)
+                check_poe2(xml)
+            except (BuildSourceError, UnicodeError, TimeoutError) as exc:
+                raise BuildSourceError(f"Could not load the {label} build: {exc}") from exc
+            return ResolvedBuild(source=label, xml=xml)
         from . import ninja
 
         if ninja.is_character_link(value):
@@ -140,7 +152,11 @@ def _resolve(text: str) -> ResolvedBuild:
 
     if len(value) < 4096 and "\n" not in value:
         candidate = Path(value).expanduser()
-        if candidate.is_file():
-            return _resolve(candidate.read_text(encoding="utf-8-sig"))
+        try:
+            if candidate.is_file():
+                return _resolve(candidate.read_text(encoding="utf-8-sig"))
+        except OSError as exc:
+            if exc.errno != errno.ENAMETOOLONG:
+                raise BuildSourceError(f"Could not read the build file: {exc.strerror}") from exc
 
     return ResolvedBuild(source="code", xml=decode_code(value))

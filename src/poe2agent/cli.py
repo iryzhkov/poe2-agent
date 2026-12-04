@@ -356,9 +356,11 @@ def _add_version_parsers(sub: Any) -> None:
     weights_sub.add_parser("status")
     data_sub.add_parser("status", help="the active version and what is in use")
     data_sub.add_parser("list", help="every installed version")
+    data_sub.add_parser("check", help="check the active RePoE files and run a small PoB calculation")
     update = data_sub.add_parser("update", help="install the latest PoB and game data as a new version, keeping the old one")
     update.add_argument("--ref", help="PoB branch, tag or commit (default: the default branch)")
     update.add_argument("--no-activate", action="store_true", help="install without switching to it")
+    update.add_argument("--force", action="store_true", help="allow activation if only the PoB calculation check fails")
     update.add_argument("--no-check", action="store_true", help="skip re-measuring reference builds")
     use = data_sub.add_parser("use", help="switch the active version ('previous' rolls back)")
     use.add_argument("version")
@@ -407,9 +409,11 @@ def _run_versions(args: argparse.Namespace, session: Session) -> Any:
             return versions.status()
         if sub == "list":
             return versions.list_versions()
+        if sub == "check":
+            return versions.check()
         if sub == "update":
-            result = versions.update(args.ref, activate=not args.no_activate)
-            if not args.no_check and not result.get("unchanged") and compare.list_refs():
+            result = versions.update(args.ref, activate=not args.no_activate, force=args.force)
+            if not args.no_check and not result["unchanged"] and result["smoke"]["ok"] and compare.list_refs():
                 result["refs"] = compare.check_refs(version=result["version"]["id"])
             return result
         if sub == "use":
@@ -1293,6 +1297,12 @@ def main(argv: list[str] | None = None) -> int:
     finally:
         session.close()
     print(json.dumps(result, indent=None if args.compact else 2, ensure_ascii=False))
+    if args.command == "data":
+        if args.data_command == "check":
+            return int(not result["ok"])
+        if args.data_command == "update":
+            forced = args.force and result["activated"] and result["smoke"]["dataOk"]
+            return int(not (result["smoke"]["ok"] or forced))
     return 0
 
 

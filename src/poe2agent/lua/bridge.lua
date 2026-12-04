@@ -122,6 +122,13 @@ end
 -- Helpers
 ---------------------------------------------------------------------------
 
+local function matchesWords(text, query)
+	for word in query:gmatch("%S+") do
+		if not text:find(word, 1, true) then return false end
+	end
+	return true
+end
+
 local function stripColors(text)
 	if type(text) ~= "string" then
 		return text
@@ -218,10 +225,23 @@ local function typeExpressionNames(expression)
 	return names
 end
 
+local function checkPrompt()
+	if __mainObject__.promptMsg then
+		local message = stripColors(tostring(__mainObject__.promptMsg))
+		local detail = message:match("In '[^']+': ([^\n]+)") or message
+		error("PoB reported an error: " .. detail, 0)
+	end
+end
+
+local function runFrame()
+	runCallback("OnFrame")
+	checkPrompt()
+end
+
 local function recalc()
 	local build = getBuild()
 	build.buildFlag = true
-	runCallback("OnFrame")
+	runFrame()
 end
 
 local function requireBuild()
@@ -370,7 +390,18 @@ local function findNode(spec, ref)
 		end
 	end
 	if not best then
-		error("Unknown passive node: " .. tostring(ref))
+		local names = {}
+		for _, candidate in pairs(spec.nodes) do
+			if candidate.dn and #wanted >= 3 and candidate.dn:lower():find(wanted:sub(1, 3), 1, true) then
+				names[candidate.dn] = true
+			end
+		end
+		local candidates = {}
+		for name in pairs(names) do candidates[#candidates + 1] = name end
+		table.sort(candidates)
+		local hint = #candidates > 0 and (" Nearby names: " .. table.concat(candidates, ", ", 1, math.min(8, #candidates)))
+			or " Use tree_search to find valid names or IDs."
+		error("Unknown passive node: " .. tostring(ref) .. "." .. hint)
 	end
 	return best
 end
@@ -378,6 +409,10 @@ end
 local function metricDeltas(base, output, metrics)
 	local deltas = {}
 	for _, metric in ipairs(metrics) do
+		if base[metric] == nil and output[metric] == nil
+			and not isValueInTable(OFFENCE_KEYS, metric) and not isValueInTable(DEFENCE_KEYS, metric) then
+			error("Unknown or unavailable metric: " .. tostring(metric) .. ". Use build_output for metrics calculated for this build.")
+		end
 		local before = tonumber(base[metric]) or 0
 		local after = tonumber(output[metric]) or 0
 		deltas[metric] = {
@@ -385,12 +420,52 @@ local function metricDeltas(base, output, metrics)
 			after = after,
 			delta = after - before,
 			percent = before ~= 0 and (after - before) / math.abs(before) * 100 or nil,
+			warning = base[metric] == nil and output[metric] == nil and "PoB did not calculate this metric." or nil,
 		}
 	end
 	return deltas
 end
 
 -- Every scalar output whose value changed, for "what changed?" answers.
+-- Recovery minus spend per second for the main skill's resource costs. Positive is sustainable.
+local function resourceMargins(output)
+	local function n(key) return tonumber(output[key]) or 0 end
+	-- Net regeneration is only present in some builds; fall back to plain regeneration.
+	local function regen(net, plainKey) return output[net] ~= nil and n(net) or n(plainKey) end
+	return {
+		Mana = regen("NetManaRegen", "ManaRegenRecovery") + n("ManaLeechGainRate") + n("ManaRecoupRecoveryAvg") - n("ManaPerSecondCost"),
+		Life = regen("NetLifeRegen", "LifeRegenRecovery") + n("LifeLeechGainRate") + n("LifeRecoupRecoveryAvg") - n("LifePerSecondCost"),
+		ES = regen("NetEnergyShieldRegen", "EnergyShieldRegenRecovery") + n("EnergyShieldLeechGainRate") - n("ESPerSecondCost"),
+	}
+end
+
+local function whatifWarnings(base, output, unsupported)
+	local warnings = {}
+	for _, element in ipairs({ "Fire", "Cold", "Lightning", "Chaos" }) do
+		local resist = output[element .. "Resist"]
+		local missing = output["Missing" .. element .. "Resist"]
+		if type(resist) == "number" and type(missing) == "number" and missing > 0 then
+			warnings[#warnings + 1] = element .. " resistance is " .. missing .. " points below its cap."
+		end
+	end
+	for _, names in ipairs({ { "Str", "Strength" }, { "Dex", "Dexterity" }, { "Int", "Intelligence" } }) do
+		local have, need = output[names[1]], output["Req" .. names[1]]
+		if type(have) == "number" and type(need) == "number" and have < need then
+			warnings[#warnings + 1] = names[2] .. " is short by " .. (need - have) .. "."
+		end
+	end
+	local old, new = resourceMargins(base), resourceMargins(output)
+	for _, resource in ipairs({ "Mana", "Life" }) do
+		if new[resource] < old[resource] - 0.05 then
+			warnings[#warnings + 1] = string.format("%s sustain falls from %.1f to %.1f per second.", resource, old[resource], new[resource])
+		end
+	end
+	if unsupported and #unsupported > 0 then
+		warnings[#warnings + 1] = "PoB could not read " .. #unsupported .. " item modifier line(s)."
+	end
+	return warnings
+end
+
 local function changedScalars(base, output)
 	local changes = {}
 	for key, after in pairs(output) do
@@ -412,32 +487,76 @@ local function miscCalculator(build, useFullDPS)
 	return calcFunc, base
 end
 
-local function findGem(name)
+local function findGem(name, allowMissing)
 	local wanted = tostring(name):lower()
-	for _, gem in pairs(data.gems) do
-		if gem.name and gem.name:lower() == wanted then
-			return gem
+	local matches, hints = {}, {}
+	local bestRank = 4
+	for id, gem in pairs(data.gems) do
+		local effect = gem.grantedEffect
+		if id:lower() == wanted then return gem, id end
+		if effect and not effect.hidden and gem.name then
+			local lower = gem.name:lower()
+			local at = wanted ~= "" and lower:find(wanted, 1, true)
+			if at then
+				local rank = lower == wanted and 1 or (at == 1 and 2 or 3)
+				if rank < bestRank then
+					matches, bestRank = {}, rank
+				end
+				if rank == bestRank then
+					matches[#matches + 1] = { gem = gem, id = id, support = effect.support or false }
+				end
+			elseif #wanted >= 3 and lower:find(wanted:sub(1, 3), 1, true) then
+				hints[gem.name] = true
+			end
 		end
 	end
-	for _, gem in pairs(data.gems) do
-		if gem.name and gem.name:lower():find(wanted, 1, true) then
-			return gem
-		end
+	table.sort(matches, function(a, b)
+		if a.gem.name ~= b.gem.name then return a.gem.name < b.gem.name end
+		if a.support ~= b.support then return not a.support end
+		local aDefault, bDefault = a.id == a.gem.gameId, b.id == b.gem.gameId
+		if aDefault ~= bDefault then return aDefault end
+		return a.id < b.id
+	end)
+	local first, last = matches[1], matches[#matches]
+	if first and (bestRank == 1 or first.gem.name == last.gem.name) then
+		-- A display name shared by an active and support gem selects the active gem.
+		return first.gem, first.id
 	end
-	return nil
+	if first then
+		local options, seen = {}, {}
+		for _, match in ipairs(matches) do
+			if not seen[match.gem.name] then
+				seen[match.gem.name] = true
+				options[#options + 1] = match.gem.name
+			end
+		end
+		error("Ambiguous gem '" .. tostring(name) .. "'. Matches: " .. table.concat(options, ", ", 1, math.min(15, #options)))
+	end
+	if allowMissing then return nil end
+	local options = {}
+	for hint in pairs(hints) do options[#options + 1] = hint end
+	table.sort(options)
+	local hint = #options > 0 and (" Close names: " .. table.concat(options, ", ", 1, math.min(8, #options))) or " Use gem_search to find valid names and IDs."
+	error("Unknown gem: " .. tostring(name) .. "." .. hint)
 end
 
 local function findGrantedEffect(name)
-	local gem = findGem(name)
+	local gem, gemId = findGem(name, true)
 	if gem and gem.grantedEffect then
-		return gem.grantedEffect, gem
+		return gem.grantedEffect, gem, gemId
 	end
 	local wanted = tostring(name):lower()
+	local ids = {}
 	for id, effect in pairs(data.skills) do
-		if id:lower() == wanted or (effect.name and effect.name:lower() == wanted) then
-			return effect, nil
-		end
+		if id:lower() == wanted then return effect, nil end
+		if effect.name and effect.name:lower() == wanted then ids[#ids + 1] = id end
 	end
+	table.sort(ids)
+	if #ids == 1 then return data.skills[ids[1]], nil end
+	if #ids > 1 then
+		error("Ambiguous skill '" .. tostring(name) .. "'. Use a skill ID: " .. table.concat(ids, ", "))
+	end
+	findGem(name)
 	error("Unknown skill or gem: " .. tostring(name))
 end
 
@@ -507,12 +626,44 @@ function commands.ping()
 	return { pong = true }
 end
 
-function commands.new_build()
+local function frameBuild(name, xml)
 	if GlobalCache and GlobalCache.cachedData then
 		wipeGlobalCache()
 	end
-	main:SetMode("BUILD", false, "New build")
-	runCallback("OnFrame")
+	main:SetMode("BUILD", false, name, xml)
+	runFrame()
+end
+
+local function integerInRange(value, low, high, label)
+	if type(value) ~= "number" or value % 1 ~= 0 or value < low or value > high then
+		error(label .. " must be an integer from " .. low .. " to " .. high)
+	end
+	return value
+end
+
+local function namedChoice(choices, name, label)
+	local names = {}
+	for id, choice in pairs(choices) do
+		if choice.name:lower() == name:lower() then return id end
+		names[#names + 1] = choice.name
+	end
+	table.sort(names)
+	error("Unknown " .. label .. ": " .. name .. ". Valid names: " .. table.concat(names, ", "))
+end
+
+function commands.new_build(params)
+	local level = integerInRange(params.level or 1, 1, 100, "Character level")
+	frameBuild("New build")
+	local build = requireBuild()
+	local spec = build.spec
+	local classId = params.className and namedChoice(spec.tree.classes, params.className, "class") or spec.curClassId
+	local ascendancyId = params.ascendancy and namedChoice(spec.tree.classes[classId].classes, params.ascendancy, "ascendancy") or 0
+	if classId ~= spec.curClassId then spec:SelectClass(classId) end
+	if ascendancyId ~= spec.curAscendClassId then spec:SelectAscendClass(ascendancyId) end
+	build.characterLevel = level
+	build.characterLevelAutoMode = false
+	build.controls.characterLevel:SetText(level)
+	recalc()
 	return commands.summary()
 end
 
@@ -520,16 +671,22 @@ function commands.load_xml(params)
 	if type(params.xml) ~= "string" or params.xml == "" then
 		error("load_xml needs the build XML in params.xml")
 	end
-	if GlobalCache and GlobalCache.cachedData then
-		wipeGlobalCache()
+	local document, parseError = common.xml.ParseXML(params.xml)
+	local db = document and document[1]
+	if not db or db.elem ~= "PathOfBuilding2" then
+		error("Invalid Path of Building 2 XML. " .. tostring(parseError or ""))
 	end
-	main:SetMode("BUILD", false, params.name or "Imported build", params.xml)
-	runCallback("OnFrame")
-	if main.promptMsg then
-		local message = main.promptMsg
-		main.promptMsg = nil
-		error("PoB reported an error while loading: " .. stripColors(tostring(message)))
+	for _, section in ipairs(db) do
+		if type(section) == "table" and section.elem == "Tree" then
+			for _, spec in ipairs(section) do
+				local version = type(spec) == "table" and spec.elem == "Spec" and spec.attrib.treeVersion
+				if version and not isValueInTable(treeVersionList, version) then
+					error("Tree version " .. version .. " needs a newer Path of Building. Run data_update.")
+				end
+			end
+		end
 	end
+	frameBuild(params.name or db.attrib.buildName or "Imported build", params.xml)
 	return commands.summary()
 end
 
@@ -543,11 +700,7 @@ function commands.load_character_json(params)
 		error("Character JSON could not be decoded")
 	end
 	local character = decoded.character or decoded
-	if GlobalCache and GlobalCache.cachedData then
-		wipeGlobalCache()
-	end
-	main:SetMode("BUILD", false, params.name or character.name or "Imported character")
-	runCallback("OnFrame")
+	frameBuild(params.name or character.name or "Imported character")
 	local build = getBuild()
 	build.importTab:ImportPassiveTreeAndJewels(character)
 	build.calcsTab:BuildOutput()
@@ -596,6 +749,8 @@ function commands.summary()
 			passivePointsUsed = mainPoints,
 			ascendancyPointsUsed = ascendancyPoints,
 		},
+		treeVersion = build.spec.treeVersion,
+		latestTreeVersion = latestTreeVersion,
 		mainSkill = describeMainSkill(build),
 		offence = pick(output, OFFENCE_KEYS),
 		defence = pick(output, DEFENCE_KEYS),
@@ -624,7 +779,7 @@ function commands.breakdown(params)
 	if not breakdown then
 		error("PoB has not produced breakdowns for this build")
 	end
-	if stat then
+	if stat and breakdown[stat] then
 		return { stat = stat, breakdown = plain(breakdown[stat]) }
 	end
 	local keys = {}
@@ -632,6 +787,9 @@ function commands.breakdown(params)
 		keys[#keys + 1] = key
 	end
 	table.sort(keys)
+	if stat then
+		error("No breakdown for " .. tostring(stat) .. ". Valid stats for this build: " .. table.concat(keys, ", "))
+	end
 	return { available = keys }
 end
 
@@ -802,11 +960,26 @@ function commands.main_skill_stats()
 	return info
 end
 
-local function gemInstance(spec)
+local function validateGemValues(spec, effect)
+	if spec.level ~= nil then
+		local maxLevel = 1
+		for level in pairs(effect and effect.levels or {}) do
+			if type(level) == "number" then maxLevel = math.max(level, maxLevel) end
+		end
+		integerInRange(spec.level, 1, maxLevel, "Gem level")
+	end
+	if spec.quality ~= nil then integerInRange(spec.quality, 0, 100, "Gem quality") end
+	if spec.enabled ~= nil and type(spec.enabled) ~= "boolean" then
+		error("Gem enabled must be true or false")
+	end
+end
+
+local function gemInstance(spec, gem, id)
 	return {
-		nameSpec = spec.name,
-		level = tonumber(spec.level) or 20,
-		quality = tonumber(spec.quality) or 0,
+		nameSpec = gem.name,
+		gemId = id,
+		level = spec.level or gem.naturalMaxLevel or (gem.grantedEffect.support and 1 or 20),
+		quality = spec.quality or 0,
 		enabled = spec.enabled ~= false,
 		count = 1,
 		corrupted = false,
@@ -822,41 +995,52 @@ local function changeGems(build, params)
 	if not group then
 		error("No socket group " .. tostring(params.group))
 	end
-	local saved = {}
-	for index, gem in ipairs(group.gemList) do
-		saved[index] = gem
+	local saved = group.gemList
+	local savedFields, newList, edits = {}, {}, {}
+	local validNames = {}
+	for _, gem in ipairs(saved) do
+		validNames[#validNames + 1] = gem.nameSpec
 	end
-	local savedFields = {}
-	local newList = {}
-	local removeSet = {}
-	for _, name in ipairs(params.remove or {}) do
-		removeSet[name:lower()] = true
-	end
-	for _, gem in ipairs(group.gemList) do
-		if not removeSet[(gem.nameSpec or ""):lower()] then
-			newList[#newList + 1] = gem
+	local function matchesIn(list, name)
+		local wanted = tostring(name):lower()
+		local matches = {}
+		for _, gem in ipairs(list) do
+			if (gem.nameSpec or ""):lower() == wanted or (gem.gemId or ""):lower() == wanted then
+				matches[#matches + 1] = gem
+			end
 		end
+		if #matches == 0 then
+			error("No gem '" .. tostring(name) .. "' in that socket group. Gems: " .. table.concat(validNames, ", "))
+		end
+		return matches
+	end
+	local removed = {}
+	for _, name in ipairs(params.remove or {}) do
+		for _, gem in ipairs(matchesIn(saved, name)) do removed[gem] = true end
+	end
+	for _, gem in ipairs(saved) do
+		if not removed[gem] then newList[#newList + 1] = gem end
 	end
 	for _, change in ipairs(params.set or {}) do
-		for _, gem in ipairs(newList) do
-			if (gem.nameSpec or ""):lower() == change.name:lower() then
-				savedFields[gem] = { level = gem.level, quality = gem.quality, enabled = gem.enabled }
-				if change.level then gem.level = change.level end
-				if change.quality then gem.quality = change.quality end
-				if change.enabled ~= nil then gem.enabled = change.enabled end
-			end
+		for _, gem in ipairs(matchesIn(newList, change.name)) do
+			validateGemValues(change, gem.grantedEffect)
+			edits[#edits + 1] = {gem = gem, change = change}
 		end
 	end
 	for _, spec in ipairs(params.add or {}) do
-		if type(spec) == "string" then
-			spec = { name = spec }
+		if type(spec) == "string" then spec = { name = spec } end
+		local gem, id = findGem(spec.name)
+		validateGemValues(spec, gem.grantedEffect)
+		newList[#newList + 1] = gemInstance(spec, gem, id)
+	end
+	for _, edit in ipairs(edits) do
+		local gem, change = edit.gem, edit.change
+		if not savedFields[gem] then
+			savedFields[gem] = { level = gem.level, quality = gem.quality, enabled = gem.enabled }
 		end
-		local gem = findGem(spec.name)
-		if not gem then
-			error("Unknown gem: " .. tostring(spec.name))
-		end
-		spec.name = gem.name
-		newList[#newList + 1] = gemInstance(spec)
+		if change.level ~= nil then gem.level = change.level end
+		if change.quality ~= nil then gem.quality = change.quality end
+		if change.enabled ~= nil then gem.enabled = change.enabled end
 	end
 	group.gemList = newList
 	build.skillsTab:ProcessSocketGroup(group)
@@ -882,9 +1066,10 @@ function commands.gem_whatif(params)
 		error(err)
 	end
 	return {
-		mainSkillAfter = mainSkill,
 		summary = metricDeltas(before, after, params.metrics or { "CombinedDPS", "TotalDPS", "AverageHit", "Speed", "ManaCost", "TotalEHP" }),
-		changed = changedScalars(before, after),
+		warnings = whatifWarnings(before, after),
+		mainSkillAfter = mainSkill,
+		changed = params.detail == "full" and changedScalars(before, after) or nil,
 	}
 end
 
@@ -939,10 +1124,10 @@ function commands.remove_socket_group(params)
 end
 
 function commands.gem_info(params)
-	local effect, gem = findGrantedEffect(params.name)
+	local effect, gem, gemId = findGrantedEffect(params.name)
 	local info = grantedEffectInfo(effect, tonumber(params.level) or 20)
 	if gem then
-		info.gem = { name = gem.name, tags = plain(gem.tagString or gem.tags), reqStr = gem.reqStr, reqDex = gem.reqDex, reqInt = gem.reqInt, gemType = gem.gemType, tier = gem.Tier or gem.tier }
+		info.gem = { id = gemId, name = gem.name, tags = plain(gem.tagString or gem.tags), reqStr = gem.reqStr, reqDex = gem.reqDex, reqInt = gem.reqInt, gemType = gem.gemType, tier = gem.Tier or gem.tier }
 		if gem.secondaryGrantedEffect then
 			info.secondary = grantedEffectInfo(gem.secondaryGrantedEffect, tonumber(params.level) or 20)
 		end
@@ -953,17 +1138,20 @@ end
 function commands.gem_search(params)
 	local query = (params.query or ""):lower()
 	local results = {}
-	for _, gem in pairs(data.gems) do
+	for id, gem in pairs(data.gems) do
 		local effect = gem.grantedEffect
 		if effect and not effect.hidden then
 			local haystack = (gem.name or ""):lower() .. " " .. (effect.description or ""):lower() .. " " .. (gem.tagString or ""):lower()
 			local wantSupport = params.support
-			if haystack:find(query, 1, true) and (wantSupport == nil or (effect.support or false) == wantSupport) then
-				results[#results + 1] = { name = gem.name, support = effect.support or false, tags = gem.tagString, description = effect.description }
+			if matchesWords(haystack, query) and (wantSupport == nil or (effect.support or false) == wantSupport) then
+				results[#results + 1] = { id = id, name = gem.name, support = effect.support or false, tags = gem.tagString, description = effect.description }
 			end
 		end
 	end
-	table.sort(results, function(a, b) return a.name < b.name end)
+	table.sort(results, function(a, b)
+		if a.name ~= b.name then return a.name < b.name end
+		return a.id < b.id
+	end)
 	local limit = tonumber(params.limit) or 50
 	local trimmed = {}
 	for index = 1, math.min(limit, #results) do
@@ -1015,6 +1203,7 @@ end
 local SIDE_EFFECT_KEYS = {
 	"Duration", "AreaOfEffectRadius", "AreaOfEffectRadiusMetres", "ProjectileCount", "ProjectileSpeedMod",
 	"ChainMax", "PierceCount", "Cooldown", "Speed", "ManaCost", "LifeCost", "CritChance", "HitChance",
+	"ManaRegenRecovery", "ManaLeechGainRate", "NetManaRegen",
 	"EffectiveMovementSpeedMod", "Life", "EnergyShield", "Mana", "Spirit", "TotalEHP",
 	"FireResist", "ColdResist", "LightningResist", "ChaosResist",
 }
@@ -1100,12 +1289,23 @@ function commands.tree_search(params)
 	local build = requireBuild()
 	local spec = build.spec
 	local query = (params.query or ""):lower()
-	local results = {}
+	local results, types, valid = {}, {}, {}
+	for _, node in pairs(spec.nodes) do
+		if node.type and not types[node.type:lower()] then
+			types[node.type:lower()] = node.type
+			valid[#valid + 1] = node.type
+		end
+	end
+	local wanted = params.type and types[params.type:lower()]
+	if params.type and not wanted then
+		table.sort(valid)
+		error("Unknown passive node type: " .. params.type .. ". Valid types: " .. table.concat(valid, ", "))
+	end
 	for _, node in pairs(spec.nodes) do
 		local ownAscendancy = not node.ascendancyName or node.ascendancyName == spec.curAscendClassName
 		if node.dn and ownAscendancy and node.type ~= "ClassStart" and node.type ~= "AscendClassStart" then
 			local text = node.dn:lower() .. "\n" .. table.concat(node.sd or {}, "\n"):lower()
-			if text:find(query, 1, true) and (not params.type or node.type == params.type) then
+			if matchesWords(text, query) and (not wanted or node.type == wanted) then
 				results[#results + 1] = nodeInfo(spec, node, true)
 			end
 		end
@@ -1169,7 +1369,7 @@ function commands.tree_suggest(params)
 	local useFullDPS = primary == "FullDPS"
 	local typeFilter = {}
 	for _, kind in ipairs(params.types or {}) do
-		typeFilter[kind] = true
+		typeFilter[kind:lower()] = true
 	end
 	local calcFunc, base = miscCalculator(build, useFullDPS)
 	local results = {}
@@ -1179,7 +1379,7 @@ function commands.tree_suggest(params)
 			and node.path and #node.path > 0 and #node.path <= maxCost
 			and node.type ~= "ClassStart" and node.type ~= "AscendClassStart" and node.type ~= "Mastery"
 			and (not node.ascendancyName or (params.includeAscendancy and node.ascendancyName == spec.curAscendClassName))
-			and (not next(typeFilter) or typeFilter[node.type])
+			and (not next(typeFilter) or (node.type and typeFilter[node.type:lower()]))
 		if eligible then
 			local addNodes = {}
 			local pathNames = {}
@@ -1321,18 +1521,6 @@ local SUSTAIN_KEYS = {
 	"EnergyShieldProtectsMana", "CombinedDPS", "TotalEHP",
 }
 local COST_WARNINGS = { "LifeCostWarningList", "ManaCostWarningList", "ESCostWarningList", "LifePercentCostPercentCostWarningList", "ManaPercentCostPercentCostWarningList" }
-
--- Recovery minus spend per second for the main skill's resource costs. Positive is sustainable.
-local function resourceMargins(output)
-	local function n(key) return tonumber(output[key]) or 0 end
-	-- Net regeneration is only present in some builds; fall back to plain regeneration.
-	local function regen(net, plainKey) return output[net] ~= nil and n(net) or n(plainKey) end
-	return {
-		Mana = regen("NetManaRegen", "ManaRegenRecovery") + n("ManaLeechGainRate") + n("ManaRecoupRecoveryAvg") - n("ManaPerSecondCost"),
-		Life = regen("NetLifeRegen", "LifeRegenRecovery") + n("LifeLeechGainRate") + n("LifeRecoupRecoveryAvg") - n("LifePerSecondCost"),
-		ES = regen("NetEnergyShieldRegen", "EnergyShieldRegenRecovery") + n("EnergyShieldLeechGainRate") - n("ESPerSecondCost"),
-	}
-end
 
 local function costWarnings(output)
 	local found = {}
@@ -1729,30 +1917,31 @@ function commands.tree_whatif(params)
 	for node in pairs(addNodes) do added[#added + 1] = node.dn end
 	for node in pairs(removeNodes) do removed[#removed + 1] = node.dn end
 	return {
+		summary = metricDeltas(base, output, metrics),
+		warnings = whatifWarnings(base, output),
 		addedNodes = added,
 		removedNodes = removed,
-		summary = metricDeltas(base, output, metrics),
-		changed = changedScalars(base, output),
+		changed = params.detail == "full" and changedScalars(base, output) or nil,
 	}
 end
 
 function commands.tree_alloc(params)
 	local build = requireBuild()
 	local spec = build.spec
+	local add, remove = {}, {}
 	for _, ref in ipairs(params.add or {}) do
 		local node = findNode(spec, ref)
-		if not spec.allocNodes[node.id] then
-			if not node.path then
-				error("Node " .. tostring(node.dn) .. " cannot be connected to the tree")
-			end
-			spec:AllocNode(node)
+		if not spec.allocNodes[node.id] and (not node.path or not meetsUnlock(spec, node)) then
+			error("Node " .. tostring(node.dn) .. " cannot be allocated from this tree")
 		end
+		add[#add + 1] = node
 	end
-	for _, ref in ipairs(params.remove or {}) do
-		local node = findNode(spec, ref)
-		if spec.allocNodes[node.id] then
-			spec:DeallocNode(node)
-		end
+	for _, ref in ipairs(params.remove or {}) do remove[#remove + 1] = findNode(spec, ref) end
+	for _, node in ipairs(add) do
+		if not spec.allocNodes[node.id] then spec:AllocNode(node) end
+	end
+	for _, node in ipairs(remove) do
+		if spec.allocNodes[node.id] then spec:DeallocNode(node) end
 	end
 	spec:AddUndoState()
 	recalc()
@@ -1836,38 +2025,63 @@ function commands.parse_item(params)
 	return info
 end
 
+local function resolveSlot(itemsTab, name)
+	local slots = {}
+	for slot in pairs(itemsTab.slots) do
+		if name and slot:lower() == name:lower() then return slot end
+		slots[#slots + 1] = slot
+	end
+	table.sort(slots)
+	error("Unknown item slot: " .. tostring(name) .. ". Valid slots: " .. table.concat(slots, ", "))
+end
+
+local function validateSlot(itemsTab, item, slot)
+	if not itemsTab:IsItemValidForSlot(item, slot) then
+		error(tostring(item.baseName) .. " cannot be equipped in " .. slot)
+	end
+end
+
 function commands.item_whatif(params)
 	local build = requireBuild()
 	local item = parseItem(params.text)
-	local slotName = params.slot or item:GetPrimarySlot()
-	if not build.itemsTab.slots[slotName] then
-		error("Unknown item slot: " .. tostring(slotName))
-	end
+	local slotName = resolveSlot(build.itemsTab, params.slot or item:GetPrimarySlot())
+	validateSlot(build.itemsTab, item, slotName)
 	local metrics = params.metrics or { "CombinedDPS", "TotalEHP", "Life", "EnergyShield" }
 	local useFullDPS = metrics[1] == "FullDPS"
 	local calcFunc, base = miscCalculator(build, useFullDPS)
-	local output = calcFunc({ repSlotName = slotName, repItem = item }, useFullDPS)
-	return {
-		slot = slotName,
-		item = itemInfo(item, slotName),
-		summary = metricDeltas(base, output, metrics),
-		changed = changedScalars(base, output),
-	}
+	local function evaluate(slot)
+		local output = calcFunc({ repSlotName = slot, repItem = item }, useFullDPS)
+		local equipped = build.itemsTab.items[build.itemsTab.slots[slot].selItemId]
+		return {
+			summary = metricDeltas(base, output, metrics),
+			warnings = whatifWarnings(base, output, unparsedLines(item)),
+			slot = slot,
+			replacedItem = equipped and itemInfo(equipped, slot) or dkjson.null,
+			item = itemInfo(item, slot),
+			changed = params.detail == "full" and changedScalars(base, output) or nil,
+		}
+	end
+	local first = evaluate(slotName)
+	if params.slot == nil and slotName == "Ring 1" and build.itemsTab.slots["Ring 2"]
+		and build.itemsTab:IsItemValidForSlot(item, "Ring 2") then
+		local second = evaluate("Ring 2")
+		if second.summary[metrics[1]].delta > first.summary[metrics[1]].delta then
+			first, second = second, first
+		end
+		first.alternate = second
+	end
+	return first
 end
 
 function commands.equip_item(params)
 	local build = requireBuild()
 	local itemsTab = build.itemsTab
-	itemsTab:CreateDisplayItemFromRaw(params.text, true)
-	local item = itemsTab.displayItem
-	if not item or not item.base then
-		error("PoB could not recognise the item base")
-	end
-	local slotName = params.slot or item:GetPrimarySlot()
+	local item = parseItem(params.text)
+	local slotName = resolveSlot(itemsTab, params.slot or item:GetPrimarySlot())
+	validateSlot(itemsTab, item, slotName)
 	local slot = itemsTab.slots[slotName]
-	if not slot then
-		error("Unknown item slot: " .. tostring(slotName))
-	end
+	itemsTab:CreateDisplayItemFromRaw(params.text, true)
+	item = itemsTab.displayItem
 	itemsTab:AddDisplayItem(true)
 	slot:SetSelItemId(item.id)
 	itemsTab:PopulateSlots()
@@ -2072,10 +2286,11 @@ function commands.build_plan_input()
 		end
 	end
 
-	local postActRewards = {}
+	local questRewards = {}
 	for _, reward in ipairs(build.data.questRewards or {}) do
-		if reward.Act > 4 and reward.questPoints and reward.AreaLevel then
-			postActRewards[#postActRewards + 1] = {
+		if reward.Act and reward.questPoints and reward.AreaLevel then
+			questRewards[#questRewards + 1] = {
+				act = reward.Act,
 				name = reward.Info or reward.Area,
 				level = reward.AreaLevel,
 				points = reward.questPoints,
@@ -2097,7 +2312,7 @@ function commands.build_plan_input()
 		groups = groups,
 		items = commands.items().items,
 		inventorySlots = build.data.buildFileInventorySlotMap,
-		postActRewards = postActRewards,
+		questRewards = questRewards,
 	}
 end
 
@@ -2107,11 +2322,12 @@ end
 -- versions. Needs no build.
 function commands.data_catalog()
 	local gems = {}
-	for _, gem in pairs(data.gems) do
+	for id, gem in pairs(data.gems) do
 		local effect = gem.grantedEffect
-		if effect and not effect.hidden and gem.name and not gems[gem.name] then
+		if effect and not effect.hidden and gem.name then
 			local info = grantedEffectInfo(effect, 20)
-			gems[gem.name] = {
+			gems[id] = {
+				name = gem.name,
 				support = effect.support or false,
 				tags = gem.tagString,
 				description = effect.description,
@@ -2157,6 +2373,9 @@ function commands.tree_convert(params)
 	if from == target then
 		return { from = from, to = from, converted = false, lost = {}, pointsBefore = pointsBefore, pointsAfter = pointsBefore }
 	end
+	if not build.treeTab.ConvertToVersion then
+		error("This Path of Building engine cannot convert the passive tree. Run data_update.")
+	end
 	build.treeTab:ConvertToVersion(target, true, false, true)
 	spec = build.spec
 	recalc()
@@ -2182,10 +2401,7 @@ end
 -- which is how single affixes are valued on an otherwise blank base.
 function commands.items_whatif_batch(params)
 	local build = requireBuild()
-	local slotName = params.slot
-	if not slotName or not build.itemsTab.slots[slotName] then
-		error("Unknown item slot: " .. tostring(slotName))
-	end
+	local slotName = resolveSlot(build.itemsTab, params.slot)
 	local metrics = params.metrics or { "CombinedDPS", "TotalEHP", "Life", "EnergyShield" }
 	local useFullDPS = metrics[1] == "FullDPS"
 	local calcFunc, base = miscCalculator(build, useFullDPS)
@@ -2503,18 +2719,75 @@ function commands.config_list(params)
 	return { options = results }
 end
 
+local function validateConfig(option, value)
+	if value == "__unset__" then return end
+	local kind = option.type
+	if option.list then
+		local choices = {}
+		for _, choice in ipairs(option.list) do
+			if value == choice.val then return end
+			choices[#choices + 1] = tostring(choice.val)
+		end
+		error("Invalid choice for " .. option.var .. ". Valid values: " .. table.concat(choices, ", "))
+	elseif kind == "check" and type(value) == "boolean" then
+		return
+	elseif kind == "text" and type(value) == "string" then
+		return
+	elseif type(value) == "number" then
+		if kind == "float" and value >= 0 then return end
+		if value % 1 == 0 and (kind == "integer" or kind == "countAllowZero" or (kind == "count" and value >= 0)) then return end
+	end
+	error("Invalid value for " .. option.var .. ". Expected " .. kind .. " or '__unset__'.")
+end
+
 function commands.config_set(params)
 	local build = requireBuild()
-	for var, value in pairs(params.values or {}) do
-		if value == "__unset__" then
-			build.configTab.input[var] = nil
-		else
-			build.configTab.input[var] = value
+	local input = build.configTab.input
+	local options, names = {}, {}
+	for _, option in ipairs(getConfigOptions()) do
+		if option.var then
+			options[option.var] = option
+			names[#names + 1] = option.var
 		end
+	end
+	for var, value in pairs(params.values or {}) do
+		local option = options[var]
+		if not option then
+			local close = {}
+			for _, name in ipairs(names) do
+				if name:lower():find(var:lower():sub(1, 3), 1, true) then close[#close + 1] = name end
+			end
+			table.sort(close)
+			local hint = #close > 0 and (" Close options: " .. table.concat(close, ", ", 1, math.min(8, #close))) or ""
+			error("Unknown config option: " .. var .. "." .. hint .. " Use config_list for valid options.")
+		end
+		validateConfig(option, value)
+	end
+	local changes = {}
+	local function effective(option, value)
+		if value ~= nil then return value end
+		local default = optionDefault(option)
+		if default ~= nil then return default end
+		if option.type == "check" then return false end
+		local placeholder = build.configTab.placeholder or {}
+		return placeholder[option.var]
+	end
+	for var, value in pairs(params.values or {}) do
+		local option = options[var]
+		local old = effective(option, input[var])
+		if value == "__unset__" then
+			input[var] = nil
+		else
+			input[var] = value
+		end
+		local new = effective(option, input[var])
+		changes[var] = { old = old == nil and dkjson.null or plain(old), new = new == nil and dkjson.null or plain(new) }
 	end
 	build.configTab:BuildModList()
 	recalc()
-	return commands.summary()
+	local summary = commands.summary()
+	summary.configChanges = changes
+	return summary
 end
 
 ---------------------------------------------------------------------------
@@ -2534,7 +2807,9 @@ for line in io.lines() do
 				respond({ id = request.id, ok = false, error = "Unknown command: " .. tostring(request.cmd) })
 			else
 				local ok, result = xpcall(function()
-					return handler(request.params or {})
+					local result = handler(request.params or {})
+					checkPrompt()
+					return result
 				end, debug.traceback)
 				if ok then
 					local encodedOk, encoded = pcall(dkjson.encode, { id = request.id, ok = true, result = result })
@@ -2545,6 +2820,7 @@ for line in io.lines() do
 						respond({ id = request.id, ok = false, error = "Could not encode result: " .. tostring(encoded) })
 					end
 				else
+					io.stderr:write(stripColors(tostring(result)), "\n")
 					respond({ id = request.id, ok = false, error = stripColors(tostring(result)) })
 				end
 			end

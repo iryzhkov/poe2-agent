@@ -3,19 +3,35 @@
 from __future__ import annotations
 
 import atexit
+import json
+import threading
+from functools import wraps
 from typing import Any, Literal
 
 from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
+from mcp.types import CallToolResult, TextContent, ToolAnnotations
+
+from .bridge import BridgeError, PobBridge, clean_error
 
 from . import build_plan as planner
 from . import compare, economy, filter_base, filter_store, mechanics, paths, plan_check as checks, tree_growth, versions
 from . import search_goals, vendor
-from .gamedata import GameData
+from .gamedata import GameData, local_game_version
 from .library import ItemLibrary
 from .service import Session
 
 INSTRUCTIONS = """\
-Tools for reasoning about Path of Exile 2 characters and builds.
+Path of Exile 2 tool map
+
+- Start or switch builds with load_build, new_build (class_name, ascendancy, level), build_history and build_summary. Compare with compare_build or export with export_build.
+- Skills and damage: list_skills, set_main_skill, gem_search, gem_info, support_options, gem_whatif and skill_mechanics. For mana, life and buffs use sustainability and config_list. For why a number changed use stat_breakdown or mod_sources.
+- Passives and ascendancies: tree_search, tree_node, tree_path, tree_suggest and tree_optimize. Use jewel_sockets to find sockets and evaluate jewels. Use tree_convert for the newest passive tree.
+- Gear: parse_item, item_whatif, rank_uniques_for_slot, rank_affixes_for_slot, ideal_rare and item_progression. Find items with base_search, library_uniques and affix_tiers. For crafting use craft_mods and craft_odds.
+- Progression: build_plan, plan_check and availability_ladder. Follow campaign progress with companion_state, companion_runs and companion_run_report.
+- Patch day: data_versions, data_update, patch_diff and refs_check.
+- Prices and selling: economy_prices, economy_outlook, economy_advice and sell_tiers. Find items in stash or vendors with stash_search, search_goal_regex and vendor_regex.
+- Filters: filter_blocks, filter_edit and filter_simulate. Use filter_plan_new, filter_plan_edit and filter_plan_compile to build campaign stages.
 
 Where the numbers come from. Build numbers (damage, defences, what-if deltas) come from the
 Path of Building Community PoE2 calculation engine, run headless. They inherit PoB's model and
@@ -112,40 +128,89 @@ TotalEHP, <Type>MaximumHitTaken, resistances, Armour, Evasion, BlockChance, Defl
 build_output(pattern) lists every key PoB produced.
 """
 
-mcp = MCPServer("poe2", instructions=INSTRUCTIONS)
+class PoeMCP(MCPServer):
+    async def call_tool(self, name, arguments, context=None):
+        result = await super().call_tool(name, arguments, context)
+        if isinstance(result, CallToolResult):
+            for block in result.content:
+                if isinstance(block, TextContent) and block.text.startswith(("{", "[")):
+                    try:
+                        value = json.loads(block.text)
+                        if isinstance(value, dict) and "summary" in value:
+                            first = {key: value.pop(key) for key in ("summary", "warnings") if key in value}
+                            value = {**first, **value}
+                        block.text = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+                    except ValueError:
+                        pass
+        return result
+
+
+mcp = PoeMCP("poe2", instructions=INSTRUCTIONS)
 _session: Session | None = None
 _gamedata: GameData | None = None
+_library: ItemLibrary | None = None
+_data_lock = threading.RLock()
+
+
+def tool(*, read_only: bool = True, destructive: bool = False):
+    def register(fn):
+        @wraps(fn)
+        def invoke(*args, **kwargs):
+            try:
+                return fn(*args, **kwargs)
+            except (BridgeError, ValueError, KeyError, OSError) as exc:
+                message = exc.args[0] if isinstance(exc, KeyError) and exc.args else str(exc)
+                raise ToolError(clean_error(str(message))) from exc
+
+        mcp.add_tool(invoke, annotations=ToolAnnotations(read_only_hint=read_only, destructive_hint=destructive))
+        return fn
+    return register
 
 
 def session() -> Session:
-    global _session
-    if _session is None:
-        _session = Session()
-        atexit.register(_session.close)
-    return _session
+    global _session, _library
+    with _data_lock:
+        if _session is None:
+            _session = Session()
+            atexit.register(_session.close)
+        else:
+            directory = paths.pob_dir()
+            if _session.bridge.pob_dir != directory:
+                _session.switch_pob(directory)
+                _library = None
+        return _session
 
 
 def gamedata() -> GameData:
-    global _gamedata
-    if _gamedata is None:
-        _gamedata = GameData()
-    return _gamedata
-
-
-_library: ItemLibrary | None = None
+    global _gamedata, _library
+    with _data_lock:
+        directory = paths.repoe_dir()
+        if _gamedata is None or _gamedata.directory != directory:
+            _gamedata = GameData(directory)
+            _library = None
+        return _gamedata
 
 
 def library() -> ItemLibrary:
     global _library
-    if _library is None:
-        _library = ItemLibrary(session(), gamedata())
-    return _library
+    with _data_lock:
+        current, game = session(), gamedata()
+        if _library is None:
+            _library = ItemLibrary(current, game)
+        return _library
+
+
+def _page(result: dict[str, Any], key: str, limit: int, offset: int) -> dict[str, Any]:
+    if not 1 <= limit <= 100 or offset < 0:
+        raise ValueError("Limit must be 1 to 100 and offset must be nonnegative.")
+    rows = result[key]
+    return {**result, key: rows[offset:offset + limit], "total": len(rows), "offset": offset}
 
 
 # Build ------------------------------------------------------------------------
 
 
-@mcp.tool()
+@tool(read_only=False, destructive=True)
 def load_build(source: str) -> dict[str, Any]:
     """Load PoB code/XML or Build Planner JSON, pasted or from a file, or a supported build link.
 
@@ -156,20 +221,53 @@ def load_build(source: str) -> dict[str, Any]:
     return session().load(source)
 
 
-@mcp.tool()
-def new_build() -> dict[str, Any]:
-    """Start an empty level 1 build, for theorycrafting from scratch."""
-    return session().call("new_build")
+@tool(read_only=False, destructive=True)
+def new_build(class_name: str | None = None, ascendancy: str | None = None, level: int = 1) -> dict[str, Any]:
+    """Start an empty build for a class and optional ascendancy at level 1 to 100. Saves the previous build in history."""
+    return session().call("new_build", className=class_name, ascendancy=ascendancy, level=level)
 
 
-@mcp.tool()
+@tool(read_only=False, destructive=True)
+def build_history(restore: str | None = None) -> dict[str, Any]:
+    """List the last five replaced builds. Restore by ID, or use 'current' to reload a build saved by another session."""
+    current = session()
+    return {"builds": current.history()} if restore is None else current.restore(restore)
+
+
+@tool()
+def compare_build(source: str) -> dict[str, Any]:
+    """Compare a PoB code, link, file or planner input with the current build without changing it."""
+    current = session()
+    with PobBridge(pob_dir=current.bridge.pob_dir) as bridge:
+        before = compare.measure(bridge, current.build_xml())
+        other = Session(bridge=bridge, persist=False)
+        loaded = other.load(source)
+        after = compare.measure(bridge, other.build_xml())
+    return {"summary": compare.compare_measurements(before, after), "unmapped": loaded.get("unmapped", [])}
+
+
+@tool(read_only=False, destructive=True)
+def tree_convert() -> dict[str, Any]:
+    """Convert the current build to the engine's newest passive tree and list allocations lost."""
+    return session().call("tree_convert")
+
+
+@tool()
 def build_summary() -> dict[str, Any]:
     """Character, main skill, and the key offence and defence numbers of the current build."""
-    return session().call("summary")
+    current = session()
+    result = current.call("summary")
+    engine = versions.describe_pob(current.bridge.pob_dir)
+    game_version = local_game_version(gamedata().directory)
+    warnings = versions.version_warnings({"treeVersion": result["latestTreeVersion"], "gameVersion": game_version})
+    if result["treeVersion"] != result["latestTreeVersion"]:
+        warnings.insert(0, "This build uses an older passive tree. Use tree_convert to update it and see lost passives.")
+    result.update({"engineDate": engine["commitDate"], "gameVersion": game_version, "warnings": warnings})
+    return result
 
 
-@mcp.tool()
-def build_plan(levels: list[int] | None = None) -> dict[str, Any]:
+@tool()
+def build_plan(levels: list[int] | None = None, detail: Literal["brief", "full"] = "brief") -> dict[str, Any]:
     """Plan the loaded build at character levels (defaults to every ten levels).
 
     Title PoB tree specs, skill sets and item sets with a leading number, Level 12, Lv 30
@@ -177,12 +275,17 @@ def build_plan(levels: list[int] | None = None) -> dict[str, Any]:
     PoB order and point budget. A lone tree spec without a canonical Level N title uses inferred allocations.
     Each requested milestone lists changes since the previous milestone and its active totals.
     """
-    return planner.from_session(session()).report(levels)
+    result = planner.from_session(session()).report(levels)
+    if detail == "brief" and levels is None:
+        result["stages"] = [{key: value for key, value in row.items()
+                             if key in {"level", "counts", "passive_budget", "ascendancy_budget", "weapon_set_budget"}}
+                            for row in result["stages"]]
+    return result
 
 
-@mcp.tool()
+@tool()
 def plan_check(levels: list[int] | None = None, preset: str | None = None,
-               gear: str = "auto") -> dict[str, Any]:
+               gear: Literal["auto", "none"] = "auto", detail: Literal["brief", "full"] = "brief") -> dict[str, Any]:
     """Calculate damage, defence, Mana sustain and Spirit at the loaded build's plan stages.
 
     Defaults to authored stage levels (or milestones for inferred plans) and the enemy preset
@@ -190,10 +293,14 @@ def plan_check(levels: list[int] | None = None, preset: str | None = None,
     for example act3-boss or maps-t5. Estimated enemy hits are generic and per damage type.
     Gear "auto" fills sparse sets with a rough campaign baseline. "none" disables that assumption.
     """
-    return checks.check(session(), levels, preset, gear=gear)
+    result = checks.check(session(), levels, preset, gear=gear)
+    if detail == "brief":
+        result.pop("campaign_gear_table", None)
+        result["presets"] = list(result["presets"])
+    return result
 
 
-@mcp.tool()
+@tool(read_only=False)
 def build_plan_export(name: str | None = None, write: bool = True, gear: str = "auto") -> dict[str, Any]:
     """Export the loaded build plan as a game .build file, with a backup when replacing it.
 
@@ -204,25 +311,25 @@ def build_plan_export(name: str | None = None, write: bool = True, gear: str = "
     return checks.export(session(), name, write=write, gear=gear)
 
 
-@mcp.tool()
+@tool()
 def build_output(pattern: str | None = None, include_weapon_hands: bool = False) -> dict[str, Any]:
     """Every number PoB calculated for the main skill and character, filtered by a regex on the key names."""
     return session().output(pattern, include_weapon_hands)
 
 
-@mcp.tool()
+@tool()
 def export_build() -> dict[str, str]:
     """The current build as a PoB code the user can import into Path of Building."""
     return {"code": session().export_code()}
 
 
-@mcp.tool()
+@tool()
 def stat_breakdown(stat: str | None = None) -> dict[str, Any]:
     """PoB's step-by-step breakdown of one output stat. Without a stat, lists the stats that have one."""
     return session().call("breakdown", stat=stat)
 
 
-@mcp.tool()
+@tool()
 def mod_sources(name: str, mod_type: str | None = None, scope: str = "skill") -> dict[str, Any]:
     """Every modifier contributing to an internal PoB mod name, with its source.
 
@@ -236,25 +343,25 @@ def mod_sources(name: str, mod_type: str | None = None, scope: str = "skill") ->
 # Skills -----------------------------------------------------------------------
 
 
-@mcp.tool()
+@tool()
 def list_skills() -> dict[str, Any]:
     """Socket groups with their gems, active skills and skill parts. Shows which one is the main skill."""
     return session().call("skills")
 
 
-@mcp.tool()
+@tool(read_only=False, destructive=True)
 def set_main_skill(group: int, active_skill: int | None = None, part: int | None = None) -> dict[str, Any]:
     """Choose which skill PoB calculates: socket group index, active skill index within it, and skill part."""
     return session().call("set_main_skill", group=group, activeSkill=active_skill, part=part)
 
 
-@mcp.tool()
+@tool()
 def all_skills_dps() -> dict[str, Any]:
     """Damage numbers for every active skill in the build, one at a time as the main skill."""
     return session().call("all_skills")
 
 
-@mcp.tool()
+@tool()
 def skill_mechanics(
     embers_per_cast: int | None = None,
     max_embers: int | None = None,
@@ -263,6 +370,7 @@ def skill_mechanics(
     shard_chance_pct: float | None = None,
     shard_extra_embers: int | None = None,
     shard_stacking: bool | None = None,
+    list_models: bool = False,
 ) -> dict[str, Any]:
     """Model mechanics PoB does not calculate for the main skill, such as Ember Fusillade volleys.
 
@@ -273,6 +381,8 @@ def skill_mechanics(
     Optional arguments override what was read from PoB (shard_chance_pct is per cast, or per Wildshard
     stack when shard_stacking is true; shard_extra_embers is Embers added per proc, default 8).
     """
+    if list_models:
+        return {"models": mechanics.describe_models()}
     return session().skill_mechanics(
         embers_per_cast=embers_per_cast,
         max_embers=max_embers,
@@ -284,7 +394,7 @@ def skill_mechanics(
     )
 
 
-@mcp.tool()
+@tool()
 def sustainability(scan_config: bool = True) -> dict[str, Any]:
     """Can the build keep casting its main skill? Mana, Life and Energy Shield spend per second against
     regeneration, leech and recoup, seconds and casts until empty, and the casting uptime recovery supports.
@@ -297,25 +407,25 @@ def sustainability(scan_config: bool = True) -> dict[str, Any]:
     return session().sustain(scan_config=scan_config)
 
 
-@mcp.tool()
+@tool()
 def gem_info(name: str, level: int = 20) -> dict[str, Any]:
     """A skill or support gem: description, skill types, cast time, stats at a level, and support requirements."""
     return session().call("gem_info", name=name, level=level)
 
 
-@mcp.tool()
+@tool()
 def gem_search(query: str, support: bool | None = None, limit: int = 40) -> dict[str, Any]:
     """Find gems whose name, description or tags contain the text. support=True for supports only."""
     return session().call("gem_search", query=query, support=support, limit=limit)
 
 
-@mcp.tool()
+@tool()
 def supports_for(skill: str | None = None) -> dict[str, Any]:
     """Support gems that can support a skill (by name), or the current main skill when no name is given."""
     return session().call("supports_for", name=skill)
 
 
-@mcp.tool()
+@tool()
 def support_options(skill: str, level: int | None = None, limit: int = 20, offset: int = 0) -> dict[str, Any]:
     """List compatible support families by earliest uncut gem drop level, 20 per page by default.
 
@@ -324,23 +434,24 @@ def support_options(skill: str, level: int | None = None, limit: int = 20, offse
     return planner.support_options(session(), skill, level, limit=limit, offset=offset)
 
 
-@mcp.tool()
+@tool()
 def gem_whatif(
     group: int,
     add: list[str] | None = None,
     remove: list[str] | None = None,
     set_levels: list[dict[str, Any]] | None = None,
     metrics: list[str] | None = None,
+    detail: Literal["brief", "full"] = "brief",
 ) -> dict[str, Any]:
     """Try gem changes in a socket group without keeping them, and report what changes.
 
     add: gem names to add. remove: gem names to remove.
     set_levels: [{"name": ..., "level": ..., "quality": ..., "enabled": ...}].
     """
-    return session().call("gem_whatif", group=group, add=add, remove=remove, set=set_levels, metrics=metrics)
+    return session().call("gem_whatif", group=group, add=add, remove=remove, set=set_levels, metrics=metrics, detail=detail)
 
 
-@mcp.tool()
+@tool(read_only=False, destructive=True)
 def gem_apply(
     group: int,
     add: list[str] | None = None,
@@ -351,13 +462,13 @@ def gem_apply(
     return session().call("gem_apply", group=group, add=add, remove=remove, set=set_levels)
 
 
-@mcp.tool()
+@tool(read_only=False)
 def add_socket_group(text: str, make_main: bool = False) -> dict[str, Any]:
     """Add a socket group from lines like 'Fireball 20/0 1' (name level/quality count), one gem per line."""
     return session().call("add_socket_group", text=text, makeMain=make_main)
 
 
-@mcp.tool()
+@tool(read_only=False, destructive=True)
 def remove_socket_group(group: int) -> dict[str, Any]:
     """Remove a socket group by index."""
     return session().call("remove_socket_group", group=group)
@@ -366,13 +477,14 @@ def remove_socket_group(group: int) -> dict[str, Any]:
 # Passive tree -----------------------------------------------------------------
 
 
-@mcp.tool()
-def tree_allocated(notables_only: bool = False) -> dict[str, Any]:
-    """Allocated passive nodes with their stats."""
-    return session().call("tree_allocated", notablesOnly=notables_only)
+@tool()
+def tree_allocated(notables_only: bool = False, limit: int = 30, offset: int = 0) -> dict[str, Any]:
+    """List allocated nodes. Use limit and offset to page through the tree."""
+    result = session().call("tree_allocated", notablesOnly=notables_only)
+    return _page(result, "nodes", limit, offset)
 
 
-@mcp.tool()
+@tool()
 def tree_search(query: str, node_type: str | None = None, limit: int = 20) -> dict[str, Any]:
     """Find passive nodes by name or stat text, with optional type filter.
 
@@ -381,7 +493,7 @@ def tree_search(query: str, node_type: str | None = None, limit: int = 20) -> di
     return session().call("tree_search", query=query, type=node_type, limit=limit)
 
 
-@mcp.tool()
+@tool()
 def tree_suggest(
     metrics: list[str] | None = None,
     max_cost: int = 3,
@@ -404,16 +516,19 @@ def tree_suggest(
     )
 
 
-@mcp.tool()
-def tree_whatif(add: list[str] | None = None, remove: list[str] | None = None, metrics: list[str] | None = None) -> dict[str, Any]:
+@tool()
+def tree_whatif(
+    add: list[str] | None = None, remove: list[str] | None = None, metrics: list[str] | None = None,
+    detail: Literal["brief", "full"] = "brief",
+) -> dict[str, Any]:
     """Evaluate allocating nodes (with their paths) or removing nodes (with dependants) without keeping it.
 
     Nodes are given by id or exact name.
     """
-    return session().call("tree_whatif", add=add, remove=remove, metrics=metrics)
+    return session().call("tree_whatif", add=add, remove=remove, metrics=metrics, detail=detail)
 
 
-@mcp.tool()
+@tool()
 def tree_node(node: str, radius: int = 4) -> dict[str, Any]:
     """Inspect a passive by exact name, PoB ID or game ID.
 
@@ -424,7 +539,7 @@ def tree_node(node: str, radius: int = 4) -> dict[str, Any]:
     return session().call("tree_node", node=node, radius=radius)
 
 
-@mcp.tool()
+@tool()
 def tree_path(to: str, from_node: str | None = None) -> dict[str, Any]:
     """Find PoB's cheapest route from the allocated tree or an explicit source node.
 
@@ -434,7 +549,7 @@ def tree_path(to: str, from_node: str | None = None) -> dict[str, Any]:
     return session().call("tree_path", to=to, **{"from": from_node})
 
 
-@mcp.tool()
+@tool()
 def tree_grow(
     targets: list[str | int],
     base: str | None = None,
@@ -451,7 +566,7 @@ def tree_grow(
     return tree_growth.grow(session(), targets, base, final, hold_keystones_until, apply)
 
 
-@mcp.tool()
+@tool(read_only=False, destructive=True)
 def tree_optimize(
     metrics: list[str] | None = None,
     max_loss_pct: float = 0.0,
@@ -482,7 +597,7 @@ def tree_optimize(
     )
 
 
-@mcp.tool()
+@tool(read_only=False, destructive=True)
 def tree_allocate(add: list[str] | None = None, remove: list[str] | None = None) -> dict[str, Any]:
     """Allocate nodes (by id or name, with their paths) or deallocate nodes, and keep the change."""
     return session().call("tree_alloc", add=add, remove=remove)
@@ -491,34 +606,37 @@ def tree_allocate(add: list[str] | None = None, remove: list[str] | None = None)
 # Items ------------------------------------------------------------------------
 
 
-@mcp.tool()
+@tool()
 def list_items() -> dict[str, Any]:
     """Equipped items and jewels with full text and any lines PoB does not understand."""
     return session().call("items")
 
 
-@mcp.tool()
+@tool()
 def parse_item(text: str) -> dict[str, Any]:
     """Parse item text (as copied in game with Ctrl+C) and show which lines PoB understands."""
     return session().call("parse_item", text=text)
 
 
-@mcp.tool()
-def item_whatif(text: str, slot: str | None = None, metrics: list[str] | None = None) -> dict[str, Any]:
+@tool()
+def item_whatif(
+    text: str, slot: str | None = None, metrics: list[str] | None = None,
+    detail: Literal["brief", "full"] = "brief",
+) -> dict[str, Any]:
     """Compare the build with an item swapped into a slot (default: the item's natural slot), without keeping it.
 
     Slots: Weapon 1, Weapon 2, Helmet, Body Armour, Gloves, Boots, Amulet, Ring 1, Ring 2, Belt, and so on.
     """
-    return session().call("item_whatif", text=text, slot=slot, metrics=metrics)
+    return session().call("item_whatif", text=text, slot=slot, metrics=metrics, detail=detail)
 
 
-@mcp.tool()
+@tool(read_only=False, destructive=True)
 def equip_item(text: str, slot: str | None = None) -> dict[str, Any]:
     """Equip an item in a slot and keep the change."""
     return session().call("equip_item", text=text, slot=slot)
 
 
-@mcp.tool()
+@tool(read_only=False)
 def vendor_regex(level: int, profile: str | None = None, copy: bool = False) -> dict[str, Any]:
     """Build a quoted PoE2 vendor/stash search for a character's level. Copy only on request.
 
@@ -533,7 +651,7 @@ def vendor_regex(level: int, profile: str | None = None, copy: bool = False) -> 
     return result
 
 
-@mcp.tool()
+@tool(read_only=False)
 def trade_targets(enable: list[str] | None = None, disable: list[str] | None = None) -> list[dict]:
     """List targets or set legacy preferences for manually started bulk studies. This does not enqueue work."""
     from . import trade_study
@@ -541,7 +659,7 @@ def trade_targets(enable: list[str] | None = None, disable: list[str] | None = N
     return trade_study.targets(enable, disable)
 
 
-@mcp.tool()
+@tool()
 def trade_study(kind: str, variant: str | None = None, league: str | None = None,
                 budget: int = 400, ttl_hours: float = 24, run: bool = False,
                 bulk_ceiling: float = 10.0) -> dict[str, Any]:
@@ -557,7 +675,7 @@ def trade_study(kind: str, variant: str | None = None, league: str | None = None
     return result
 
 
-@mcp.tool()
+@tool()
 def sell_tiers(kind: str | None = None, variant: str | None = None,
                league: str | None = None, history: bool = False) -> dict[str, Any]:
     """Read saved bulk sell tiers and study progress without making market requests.
@@ -568,13 +686,13 @@ def sell_tiers(kind: str | None = None, variant: str | None = None,
     return trade_study.sell_tiers(kind, variant, league=league, history=history)
 
 
-@mcp.tool()
+@tool()
 def list_search_goals() -> dict[str, Any]:
     """List built-in and saved item searches, the selected goal, and the global tier depth."""
     return search_goals.SearchGoals().listing()
 
 
-@mcp.tool()
+@tool()
 def search_goal_regex(
     goal: str | None = None, spec: dict[str, Any] | None = None, copy: bool = False,
 ) -> dict[str, Any]:
@@ -596,7 +714,7 @@ def search_goal_regex(
     return result
 
 
-@mcp.tool()
+@tool(read_only=False)
 def stash_search(item_class: str, intent: str, variant: str | None = None, stage: str | None = None,
                  element: str | None = None, copy_card: int | None = None) -> dict[str, Any]:
     """Stash searches for one task, from the shared stash rules (data/stash_rules.yaml).
@@ -628,7 +746,7 @@ def stash_search(item_class: str, intent: str, variant: str | None = None, stage
     return result
 
 
-@mcp.tool()
+@tool()
 def stash_bands(item_class: str, variant: str | None = None) -> dict[str, Any]:
     """Sell bands from today's saved trade studies, highest price first, without market requests.
 
@@ -641,19 +759,13 @@ def stash_bands(item_class: str, variant: str | None = None) -> dict[str, Any]:
     return bands.bands(search_plan.item_class(item_class), variant)
 
 
-@mcp.tool()
-def unique_search(query: str, limit: int = 10) -> dict[str, Any]:
-    """Find unique items by name or modifier text, with their full text."""
-    return session().call("unique_search", query=query, limit=limit)
-
-
-@mcp.tool()
+@tool()
 def base_search(query: str, item_class: str | None = None, limit: int = 20) -> list[dict[str, Any]]:
     """Find item bases by name: class, tags, implicits, base properties and requirements."""
     return gamedata().find_bases(query, item_class, limit)
 
 
-@mcp.tool()
+@tool()
 def mods_for_base(
     base: str,
     item_level: int = 82,
@@ -669,7 +781,7 @@ def mods_for_base(
     return gamedata().mods_for_base(base, item_level, tuple(kinds or ("prefix", "suffix")), query, include_essence_only)
 
 
-@mcp.tool()
+@tool()
 def mod_search(query: str, domain: str | None = "item", limit: int = 30) -> list[dict[str, Any]]:
     """Find modifiers by text or id, with where they can spawn."""
     return gamedata().search_mods(query, domain, limit)
@@ -678,7 +790,7 @@ def mod_search(query: str, domain: str | None = "item", limit: int = 30) -> list
 # Item library --------------------------------------------------------------------
 
 
-@mcp.tool()
+@tool()
 def library_uniques(
     query: str | None = None, slot: str | None = None, max_level: int | None = None, limit: int = 25
 ) -> dict[str, Any]:
@@ -690,25 +802,28 @@ def library_uniques(
     return library().uniques(query, slot, max_level, limit)
 
 
-@mcp.tool()
+@tool()
 def library_unique(name: str, roll: float = 1.0) -> dict[str, Any]:
     """One unique in full, with availability and item text at a roll (0 worst, 1 best) for item_whatif."""
     return library().unique(name, roll)
 
 
-@mcp.tool()
+@tool()
 def affix_tiers(
     base: str,
     item_level: int = 100,
     query: str | None = None,
     kinds: list[str] | None = None,
     include_essence_only: bool = False,
+    limit: int = 15,
+    offset: int = 0,
 ) -> dict[str, Any]:
-    """Modifier families on a base with every tier: values, item level, first area it drops in, wear level."""
-    return library().affix_tiers(base, item_level, query, tuple(kinds or ("prefix", "suffix")), include_essence_only)
+    """Modifier families on a base with every tier, item level, first drop area and wear level."""
+    result = library().affix_tiers(base, item_level, query, tuple(kinds or ("prefix", "suffix")), include_essence_only)
+    return _page(result, "families", limit, offset)
 
 
-@mcp.tool()
+@tool()
 def craft_mods(
     item: str | dict[str, Any],
     item_level: int | None = None,
@@ -727,7 +842,7 @@ def craft_mods(
     return crafting_tools.craft_mods(search_goals.game_data(), item, item_level, query, side, method, detail)
 
 
-@mcp.tool()
+@tool()
 def craft_odds(
     item: str | dict[str, Any],
     want: list[str],
@@ -748,19 +863,19 @@ def craft_odds(
     return crafting_tools.craft_odds(search_goals.game_data(), item, want, match, keep, methods, fractured, league, detail)
 
 
-@mcp.tool()
-def bases_for_class(item_class: str, max_level: int | None = None) -> list[dict[str, Any]]:
-    """Every base of an item class (Helmet, Wand, Ring, ...) in drop-level order, with where it starts dropping."""
-    return library().bases_for_class(item_class, max_level)
+@tool()
+def bases_for_class(item_class: str, max_level: int | None = None, limit: int = 25, offset: int = 0) -> dict[str, Any]:
+    """Item bases in drop-level order. Use limit and offset to page through the class."""
+    return _page({"bases": library().bases_for_class(item_class, max_level)}, "bases", limit, offset)
 
 
-@mcp.tool()
+@tool()
 def availability_ladder() -> dict[str, Any]:
     """Area levels of each act and the waystone mapping that availability answers are based on."""
     return library().availability()
 
 
-@mcp.tool()
+@tool()
 def rank_uniques_for_slot(
     slot: str,
     max_level: int | None = None,
@@ -777,7 +892,7 @@ def rank_uniques_for_slot(
     return library().rank_uniques(slot, max_level, metrics, weights, roll, limit)
 
 
-@mcp.tool()
+@tool()
 def rank_affixes_for_slot(
     slot: str,
     base: str | None = None,
@@ -795,7 +910,7 @@ def rank_affixes_for_slot(
     return library().rank_affixes(slot, base, item_level, character_level, metrics, weights, roll, limit)
 
 
-@mcp.tool()
+@tool()
 def ideal_rare(
     slot: str,
     base: str | None = None,
@@ -813,7 +928,7 @@ def ideal_rare(
     return library().ideal_rare(slot, base, item_level, character_level, metrics, weights, roll, required=required)
 
 
-@mcp.tool()
+@tool()
 def item_progression(
     slot: str,
     base: str | None = None,
@@ -829,56 +944,49 @@ def item_progression(
 # Data versions, reference builds and patch diffs -----------------------------------
 
 
-def _restart_on_new_version() -> None:
-    """Drop the running PoB and cached data so the next call uses the active version."""
-    global _session, _gamedata, _library
-    if _session is not None:
-        _session.close()
-    _session = _gamedata = _library = None
-
-
-@mcp.tool()
+@tool()
 def data_versions() -> dict[str, Any]:
-    """Installed versions of Path of Building and the game data, and which one is active."""
-    return {"status": versions.status(), "versions": versions.list_versions()}
+    """Installed versions and the PoB and RePoE paths in use by this server."""
+    with _data_lock:
+        status = versions.status()
+        status["inUse"] = {"pob": str(session().bridge.pob_dir), "repoe": str(gamedata().directory)}
+        return {"status": status, "versions": versions.list_versions()}
 
 
-@mcp.tool()
-def data_update(ref: str | None = None, activate: bool = True, check_refs: bool = True) -> dict[str, Any]:
-    """Install the latest PoB (or a branch, tag or commit) and game data as a new version, keeping the old one.
-
-    With check_refs, reference builds are re-measured and compared with the previous version.
-    Takes a minute or more: it fetches PoB and downloads the game data.
-    """
-    result = versions.update(ref, activate=activate)
-    if activate:
-        _restart_on_new_version()
-    if check_refs and not result.get("unchanged") and compare.list_refs():
+@tool(read_only=False)
+def data_update(ref: str | None = None, activate: bool = True, check_refs: bool = True, force: bool = False) -> dict[str, Any]:
+    """Download and check new PoB and game data. Force can bypass a failed PoB smoke check."""
+    result = versions.update(ref, activate=activate, force=force)
+    if result["activated"]:
+        session()
+        gamedata()
+    if check_refs and not result["unchanged"] and result["smoke"]["ok"] and compare.list_refs():
         result["refs"] = compare.check_refs(version=result["version"]["id"])
     return result
 
 
-@mcp.tool()
+@tool(read_only=False)
 def data_use(version: str) -> dict[str, Any]:
-    """Switch the active data version; 'previous' rolls back to the one active before."""
+    """Switch the active data version. Use 'previous' to roll back."""
     result = versions.use(version)
-    _restart_on_new_version()
+    session()
+    gamedata()
     return result
 
 
-@mcp.tool()
+@tool(read_only=False)
 def refs_add(name: str, source: str | None = None) -> dict[str, Any]:
     """Save a build (default: the loaded build) as a reference build and measure it under the active version."""
     return compare.add_ref(name, session().build_xml(source), source=source or "loaded build")
 
 
-@mcp.tool()
+@tool()
 def refs_list() -> list[dict[str, Any]]:
     """Reference builds and the versions each was measured under."""
     return compare.list_refs()
 
 
-@mcp.tool()
+@tool()
 def refs_check(version: str | None = None, against: str | None = None, threshold_pct: float = 0.5) -> dict[str, Any]:
     """Re-measure reference builds under a version and report what changed against an earlier version.
 
@@ -888,7 +996,7 @@ def refs_check(version: str | None = None, against: str | None = None, threshold
     return compare.check_refs(version, against, threshold_pct)
 
 
-@mcp.tool()
+@tool()
 def patch_diff(
     from_version: str = "previous",
     to_version: str | None = None,
@@ -923,7 +1031,7 @@ def _filters() -> filter_store.FilterStore:
     return filter_store.FilterStore()
 
 
-@mcp.tool()
+@tool()
 def filter_list() -> dict[str, Any]:
     """Item filters in the game's filter folder: local (editable) and online subscriptions (read-only), plus plans."""
     result = _filters().list()
@@ -934,7 +1042,7 @@ def filter_list() -> dict[str, Any]:
     return result
 
 
-@mcp.tool()
+@tool()
 def filter_blocks(
     name: str, query: str | None = None, visibility: str | None = None, offset: int = 0, limit: int = 40
 ) -> dict[str, Any]:
@@ -945,25 +1053,25 @@ def filter_blocks(
     return _filters().blocks(name, query, visibility, offset, limit)
 
 
-@mcp.tool()
+@tool()
 def filter_block(name: str, block: int) -> dict[str, Any]:
     """The full text of one block and the section comments above it."""
     return _filters().block(name, block)
 
 
-@mcp.tool()
+@tool(read_only=False)
 def filter_fork(source: str, name: str, overwrite: bool = False) -> dict[str, Any]:
     """Copy a filter (local, or 'online:NAME' for a website subscription) to a new editable local filter."""
     return _filters().fork(source, name, overwrite)
 
 
-@mcp.tool()
+@tool(read_only=False)
 def filter_create(name: str, template: str = "basic", overwrite: bool = False) -> dict[str, Any]:
     """Create a new local filter from a template: 'basic' (gold, currency, uniques, rares, rest), 'show-all' or 'blank'."""
     return _filters().create(name, template, overwrite)
 
 
-@mcp.tool()
+@tool(read_only=False, destructive=True)
 def filter_edit(name: str, operations: list[dict[str, Any]], dry_run: bool = False) -> dict[str, Any]:
     """Edit a local filter. All operations apply or none do; the old file is backed up so filter_undo can restore it.
 
@@ -979,19 +1087,19 @@ def filter_edit(name: str, operations: list[dict[str, Any]], dry_run: bool = Fal
     return _filters().edit(name, operations, dry_run)
 
 
-@mcp.tool()
+@tool()
 def filter_history(name: str) -> list[dict[str, Any]]:
     """Kept earlier versions of a local filter, newest first."""
     return _filters().history(name)
 
 
-@mcp.tool()
+@tool(read_only=False, destructive=True)
 def filter_undo(name: str) -> dict[str, Any]:
     """Restore a local filter to how it was before its most recent change (edit, compile, fork or delete)."""
     return _filters().undo(name)
 
 
-@mcp.tool()
+@tool(read_only=False, destructive=True)
 def filter_base_update(action: str = "status", base: str | None = None, source: str | None = None, token: str | None = None,
                        allow_older: bool = False) -> dict[str, Any]:
     """Update the local NeverSink base filter that filter plans are compiled on.
@@ -1006,25 +1114,25 @@ def filter_base_update(action: str = "status", base: str | None = None, source: 
     return filter_base.run(action, base, source, token, allow_older)
 
 
-@mcp.tool()
+@tool(read_only=False, destructive=True)
 def filter_delete(name: str) -> dict[str, Any]:
     """Delete a local filter; a backup is kept and filter_undo brings it back."""
     return _filters().delete(name)
 
 
-@mcp.tool()
+@tool()
 def filter_diff(name: str, other: str | None = None) -> dict[str, Any]:
     """Line diff of a filter against another filter, or against its version before the last change."""
     return _filters().diff(name, other)
 
 
-@mcp.tool()
+@tool()
 def filter_validate(name: str) -> dict[str, Any]:
     """Errors and warnings: bad syntax, unknown keywords, and class or base names no item has."""
     return _filters().validate(name)
 
 
-@mcp.tool()
+@tool()
 def filter_simulate(name: str, items: list[Any], area_level: int | None = None) -> list[dict[str, Any]]:
     """Whether a filter shows each item and which block decides.
 
@@ -1035,7 +1143,7 @@ def filter_simulate(name: str, items: list[Any], area_level: int | None = None) 
     return _filters().simulate(name, items, area_level)
 
 
-@mcp.tool()
+@tool(read_only=False)
 def filter_plan_new(
     name: str,
     preset: str = "campaign-rush",
@@ -1066,7 +1174,7 @@ def filter_plan_new(
     return plans.save(filter_store.new_plan(name, preset, base, output, classes, gear_windows, rush_until))
 
 
-@mcp.tool()
+@tool()
 def filter_plan_get(name: str) -> dict[str, Any]:
     """A plan's rules and milestones, with each rule's resolved area-level range and zone."""
     plan = filter_store.PlanStore().get(name)
@@ -1078,7 +1186,7 @@ def filter_plan_get(name: str) -> dict[str, Any]:
     return plan
 
 
-@mcp.tool()
+@tool(read_only=False, destructive=True)
 def filter_plan_edit(name: str, operations: list[dict[str, Any]]) -> dict[str, Any]:
     """Change a plan. Rules are checked top to bottom, the first match decides.
 
@@ -1096,7 +1204,7 @@ def filter_plan_edit(name: str, operations: list[dict[str, Any]]) -> dict[str, A
     return filter_store.PlanStore().edit(name, operations, filter_store.PlanCompiler(_filters()))
 
 
-@mcp.tool()
+@tool(read_only=False, destructive=True)
 def filter_plan_compile(name: str, write: bool = True) -> dict[str, Any]:
     """Compile a plan into its output .filter in the game folder (the old file is backed up).
 
@@ -1106,7 +1214,7 @@ def filter_plan_compile(name: str, write: bool = True) -> dict[str, Any]:
     return filter_store.PlanStore().compile(name, filter_store.PlanCompiler(_filters()), write)
 
 
-@mcp.tool()
+@tool()
 def filter_plan_timeline(
     name: str, classes: list[str] | None = None, items: list[Any] | None = None, levels: list[int] | None = None
 ) -> dict[str, Any]:
@@ -1118,7 +1226,7 @@ def filter_plan_timeline(
     return filter_store.PlanCompiler(_filters()).timeline(plan, classes, items, levels)
 
 
-@mcp.tool()
+@tool()
 def economy_prices(
     league: str | None = None,
     min_value: float | None = None,
@@ -1137,7 +1245,7 @@ def economy_prices(
     return {key: value for key, value in snapshot.items() if key != "items"} | {"count": len(chosen), "items": chosen[:limit]}
 
 
-@mcp.tool()
+@tool()
 def economy_outlook(item: str | None = None, category: str | None = None) -> dict[str, Any]:
     """How prices moved over an archived league, by league day (day 0 is launch day).
 
@@ -1152,7 +1260,7 @@ def economy_outlook(item: str | None = None, category: str | None = None) -> dic
     return economy_coach.outlook(item, category)
 
 
-@mcp.tool()
+@tool()
 def economy_advice(
     league_day: int | None = None, holdings: dict[str, float] | None = None, categories: list[str] | None = None
 ) -> dict[str, Any]:
@@ -1168,7 +1276,7 @@ def economy_advice(
     return economy_coach.advise(league_day, holdings, categories)
 
 
-@mcp.tool()
+@tool(read_only=False)
 def economy_archive(action: str = "status", league: str | None = None, categories: list[str] | None = None) -> dict[str, Any]:
     """The per-league price archive that economy_outlook and economy_advice read.
 
@@ -1182,7 +1290,7 @@ def economy_archive(action: str = "status", league: str | None = None, categorie
     return economy_history.run_action(action, league, categories)
 
 
-@mcp.tool()
+@tool(read_only=False, destructive=True)
 def filter_plan_delete(name: str) -> dict[str, Any]:
     """Delete a plan. Its compiled filter stays in the game folder."""
     return filter_store.PlanStore().delete(name)
@@ -1191,7 +1299,7 @@ def filter_plan_delete(name: str) -> dict[str, Any]:
 # Campaign companion runs ---------------------------------------------------------
 
 
-@mcp.tool()
+@tool()
 def companion_runs(limit: int = 20, status: str | None = None) -> dict[str, Any]:
     """Campaign runs recorded from the game log, newest first: character, level reached, played
     seconds, deaths, status (active, finished, stopped, abandoned), partial (a practice run started
@@ -1202,7 +1310,7 @@ def companion_runs(limit: int = 20, status: str | None = None) -> dict[str, Any]
     return agent.runs(limit, status)
 
 
-@mcp.tool()
+@tool()
 def companion_run_report(run: str = "last", baseline: int | None = None, detail: str = "compact", act: str | None = None) -> dict[str, Any]:
     """Where the time went in a run ('last', 'current' or an id), against one baseline run per act:
     the fastest other run that finished the act, full runs before partial ones, or the run given as
@@ -1222,7 +1330,7 @@ def companion_run_report(run: str = "last", baseline: int | None = None, detail:
     return agent.report(run, baseline, detail, act)
 
 
-@mcp.tool()
+@tool()
 def companion_state(detail: str = "compact") -> dict[str, Any]:
     """What the companion page shows right now: zone, steps, side bosses (open, encountered in the
     log, or confirmed and collected by the player), level, timers, the baseline comparison and
@@ -1265,7 +1373,7 @@ async def companion_next_events(since: str | int | None = None, wait_seconds: in
     return await asyncio.to_thread(agent.next_events, since, wait, min_priority, limit)
 
 
-@mcp.tool()
+@tool(read_only=False, destructive=True)
 def companion_overrides(action: str = "list", area: str | None = None, seed: str | None = None) -> Any:
     """Corrections the player made on the tablet (exit direction, a note) for a zone, either general
     or for one instance (seed). action: list; reset (area required; seed for one instance's, '*' for
@@ -1278,25 +1386,20 @@ def companion_overrides(action: str = "list", area: str | None = None, seed: str
 # Configuration -----------------------------------------------------------------
 
 
-@mcp.tool()
-def config_list(query: str | None = None, set_only: bool = False) -> dict[str, Any]:
+@tool()
+def config_list(query: str | None = None, set_only: bool = False, limit: int = 30, offset: int = 0) -> dict[str, Any]:
     """PoB configuration options (enemy, charges, buffs, conditions) with current values. set_only=True shows only those set."""
-    return session().call("config_list", query=query, setOnly=set_only)
+    result = session().call("config_list", query=query, setOnly=set_only)
+    return _page(result, "options", limit, offset)
 
 
-@mcp.tool()
+@tool(read_only=False, destructive=True)
 def config_set(values: dict[str, Any]) -> dict[str, Any]:
     """Set configuration options by var name, for example {"enemyIsBoss": "Pinnacle", "usePowerCharges": true}.
 
     Use the value "__unset__" to clear an option. Returns the new summary.
     """
     return session().call("config_set", values=values)
-
-
-@mcp.tool()
-def known_mechanic_models() -> list[str]:
-    """Skill mechanics this server models beyond PoB."""
-    return mechanics.describe_models()
 
 
 def main() -> None:

@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import json
 import re
+from difflib import get_close_matches
+from http.client import HTTPException
 import urllib.request
 from datetime import datetime, timezone
 from functools import cached_property
@@ -56,7 +58,10 @@ def download(directory: Path | None = None) -> list[Path]:
     game_version = remote_game_version()
     written = []
     for name in REPOE_FILES:
-        data = _fetch(REPOE_URL + name)
+        try:
+            data = _fetch(REPOE_URL + name)
+        except (OSError, HTTPException) as exc:
+            raise OSError(f"Could not download {name}: {exc}") from exc
         target = directory / name
         target.with_suffix(".tmp").write_bytes(data)
         target.with_suffix(".tmp").replace(target)
@@ -136,8 +141,10 @@ class GameData:
             if self._is_real_base(base_id, base) and base["name"].lower() == wanted
         ]
         if not matches:
-            suggestions = [b["name"] for b in self.find_bases(name, limit=8)]
-            hint = f" Did you mean: {', '.join(suggestions)}?" if suggestions else ""
+            names = {base["name"].lower(): base["name"] for base_id, base in self.bases.items()
+                     if self._is_real_base(base_id, base)}
+            suggestions = [names[key] for key in get_close_matches(wanted, names, n=8)]
+            hint = f" Did you mean: {', '.join(suggestions)}?" if suggestions else " Use base_search to find valid names."
             raise KeyError(f"No item base named {name!r}.{hint}")
         return matches[0]
 

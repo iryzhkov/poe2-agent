@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from . import paths, versions
-from .bridge import PobBridge
+from .bridge import BridgeError, PobBridge
 from .gamedata import GameData, clean_text
 
 METRIC_KEYS = [
@@ -66,9 +66,15 @@ def measure(bridge: PobBridge, xml: str, convert: bool = False) -> dict[str, Any
         "notables": sorted(node["name"] for node in bridge.call("tree_allocated", notablesOnly=True)["nodes"] if node.get("name")),
     }
     if convert:
-        conversion = bridge.call("tree_convert")
-        if conversion["converted"]:
-            result["latestTree"] = {"conversion": conversion, "metrics": _metrics(bridge.call("output")["player"])}
+        try:
+            conversion = bridge.call("tree_convert")
+        except BridgeError as exc:
+            if "cannot convert the passive tree" not in str(exc):
+                raise
+            result["treeConversionWarning"] = str(exc)
+        else:
+            if conversion["converted"]:
+                result["latestTree"] = {"conversion": conversion, "metrics": _metrics(bridge.call("output")["player"])}
     return result
 
 
@@ -89,11 +95,14 @@ def metric_changes(before: dict[str, float], after: dict[str, float], threshold_
 
 def compare_measurements(before: dict[str, Any], after: dict[str, Any], threshold_pct: float = 0.5) -> dict[str, Any]:
     result: dict[str, Any] = {"metrics": metric_changes(before["metrics"], after["metrics"], threshold_pct)}
-    skills = metric_changes(
-        {k: v for k, v in before.get("skills", {}).items() if v is not None},
-        {k: v for k, v in after.get("skills", {}).items() if v is not None},
-        threshold_pct,
-    )
+    previous_skills = {k: v for k, v in before.get("skills", {}).items() if v is not None}
+    current_skills = {k: v for k, v in after.get("skills", {}).items() if v is not None}
+    for key in list(previous_skills):
+        # Older snapshots included PoB's socket group and active skill indices.
+        name = re.sub(r"^\d+\.\d+\s+", "", key)
+        if name != key and name in current_skills and name not in previous_skills:
+            previous_skills[name] = previous_skills.pop(key)
+    skills = metric_changes(previous_skills, current_skills, threshold_pct)
     if skills:
         result["skills"] = skills
     if before.get("mainSkill") != after.get("mainSkill"):
@@ -119,6 +128,8 @@ def compare_measurements(before: dict[str, Any], after: dict[str, Any], threshol
             "lostNodes": [node["name"] for node in conversion["lost"]],
             "metrics": metric_changes(before["metrics"], after["latestTree"]["metrics"], threshold_pct),
         }
+    if after.get("treeConversionWarning"):
+        result["treeConversionWarning"] = after["treeConversionWarning"]
     return result
 
 
@@ -292,14 +303,20 @@ def diff_catalogs(old: dict[str, Any], new: dict[str, Any], limit: int = 40) -> 
         "changed": _limited(changed_uniques, limit),
     }
 
+    old_gems, new_gems = old.get("gems", {}), new.get("gems", {})
     changed_gems = []
-    for name in sorted(set(old["gems"]) & set(new["gems"])):
-        fields = _field_changes(old["gems"][name], new["gems"][name])
+    for gem_id in sorted(set(old_gems) & set(new_gems)):
+        fields = _field_changes(old_gems[gem_id], new_gems[gem_id])
         if fields:
-            changed_gems.append({"name": name, "changes": fields})
+            changed_gems.append({"id": gem_id, "name": new_gems[gem_id].get("name", gem_id), "changes": fields})
+
+    def gem_label(catalog, gem_id):
+        gem = catalog[gem_id]
+        return {"id": gem_id, "name": gem["name"], "support": gem.get("support", False)} if "name" in gem else gem_id
+
     result["gems"] = {
-        "added": _limited(sorted(set(new["gems"]) - set(old["gems"])), limit),
-        "removed": _limited(sorted(set(old["gems"]) - set(new["gems"])), limit),
+        "added": _limited([gem_label(new_gems, key) for key in sorted(set(new_gems) - set(old_gems))], limit),
+        "removed": _limited([gem_label(old_gems, key) for key in sorted(set(old_gems) - set(new_gems))], limit),
         "changed": _limited(changed_gems, limit),
     }
 

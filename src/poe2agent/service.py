@@ -6,14 +6,21 @@ so separate CLI invocations and MCP server restarts continue from the same build
 
 from __future__ import annotations
 
+import logging
 import re
+import tempfile
+import threading
 import xml.etree.ElementTree as ET
+from contextlib import nullcontext
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 from . import mechanics, passive_tree, paths, sustain
+from ._lock import file_lock
 from .bridge import BridgeError, PobBridge
-from .buildcode import encode_xml, resolve
+from .buildcode import check_poe2, encode_xml, resolve
 
 # Commands that change the build and must be saved afterwards.
 MUTATING = {
@@ -25,10 +32,15 @@ MUTATING = {
     "add_socket_group",
     "remove_socket_group",
     "tree_alloc",
+    "tree_convert",
     "tree_optimize",
     "equip_item",
     "config_set",
 }
+
+REPLACE_BUILD = {"new_build", "load_xml", "load_character_json"}
+ROLLBACK_ON_ERROR = MUTATING | {"gem_whatif", "plan_stage", "sustain_raw"}
+HISTORY_LIMIT = 5
 
 # Commands that answer from game data alone and work without a loaded build.
 NO_BUILD_NEEDED = {"ping", "gem_info", "gem_search", "unique_search", "unique_library", "parse_item", "new_build", "load_xml", "load_character_json", "build_import_catalog"}
@@ -38,48 +50,180 @@ class NoBuildError(BridgeError):
     pass
 
 
+def _atomic_write(path: Path, data: bytes) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".build-", delete=False) as handle:
+            temporary = Path(handle.name)
+            handle.write(data)
+        temporary.replace(path)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+
+
 class Session:
     def __init__(self, bridge: PobBridge | None = None, state_dir: Path | None = None, persist: bool = True) -> None:
         self.bridge = bridge or PobBridge()
         self.state_dir = state_dir or paths.state_dir()
         self.persist_changes = persist
-        self.loaded = False
+        self._lock = threading.RLock()
+        self._xml: bytes | None = None
+        self._generation: int | None = None
 
     @property
     def state_file(self) -> Path:
         return self.state_dir / "current.xml"
 
+    @property
+    def _history_dir(self) -> Path:
+        return self.state_dir / "build-history"
+
+    def _history_files(self) -> list[Path]:
+        return sorted(self._history_dir.glob("*.xml"), reverse=True)
+
+    def history(self) -> list[dict[str, Any]]:
+        with file_lock(self.state_dir / "current.lock"):
+            entries = []
+            for path in self._history_files():
+                root = ET.fromstring(path.read_bytes())
+                build = root.find("Build")
+                entries.append({
+                    "id": path.stem,
+                    "date": datetime.fromtimestamp(path.stat().st_mtime, timezone.utc).isoformat(timespec="seconds"),
+                    "name": root.get("buildName"),
+                    "class": build.get("className") if build is not None else None,
+                    "level": build.get("level") if build is not None else None,
+                })
+            return entries
+
+    def restore(self, entry: str) -> dict[str, Any]:
+        if entry == "current":
+            return self.reload_current()
+        with self._lock:
+            path = next((path for path in self._history_files() if path.stem == entry), None)
+            if path is None:
+                raise BridgeError("Unknown build history ID. Use build_history to list available entries.")
+            try:
+                xml = path.read_text(encoding="utf-8")
+            except FileNotFoundError as exc:
+                raise BridgeError("That build history entry expired. Use build_history to list available entries.") from exc
+            return self.call("load_xml", xml=xml, name=check_poe2(xml).get("buildName"), _restore=xml.encode("utf-8"))
+
     def close(self) -> None:
-        self.bridge.close()
+        with self._lock:
+            self.bridge.close()
+            self._generation = None
 
-    def ensure_loaded(self) -> None:
-        if self.loaded:
-            return
-        if not self.state_file.is_file():
+    def switch_pob(self, directory: Path) -> None:
+        with self._lock:
+            if self.bridge.pob_dir != directory:
+                self.close()
+                self.bridge = PobBridge(pob_dir=directory)
+
+    def _read_current(self) -> bytes | None:
+        try:
+            return self.state_file.read_bytes()
+        except FileNotFoundError:
+            return None
+
+    def _check_current(self, current: bytes | None) -> None:
+        if self.persist_changes and self._xml is not None and self._xml != current:
+            raise BridgeError("Another session changed the saved build. Use build_history with restore='current' to reload it.")
+
+    def _load_snapshot(self, xml: bytes | None) -> dict[str, Any]:
+        if xml is None:
             raise NoBuildError("No build is loaded. Load PoB code, Build Planner JSON, a build link or a file.")
-        xml = self.state_file.read_text(encoding="utf-8")
-        name = ET.fromstring(xml).get("buildName") or "Current build"
-        self.bridge.call("load_xml", xml=xml, name=name)
-        self.loaded = True
+        source = xml.decode("utf-8")
+        name = check_poe2(source).get("buildName") or "Current build"
+        try:
+            result = self.bridge.call("load_xml", xml=source, name=name)
+        except BaseException:
+            self.close()
+            raise
+        self._xml, self._generation = xml, self.bridge.generation
+        return result
 
-    def save(self) -> None:
+    def reload_current(self) -> dict[str, Any]:
+        """Explicitly adopt the shared build after another session saves it."""
+        with self._lock, self.bridge.transaction():
+            return self._load_snapshot(self._read_current())
+
+    def _ensure_loaded(self) -> int:
+        current = self._read_current() if self.persist_changes or self._xml is None else None
+        self._check_current(current)
+        if self._generation is None or self._generation != self.bridge.generation:
+            self._load_snapshot(self._xml if self._xml is not None else current)
+        if self._generation is None:
+            raise BridgeError("PoB stopped while loading the saved build. Try again.")
+        return self._generation
+
+    def _export_snapshot(self, generation: int) -> bytes:
+        export = self.bridge.call("export_xml", _generation=generation)
+        root = ET.fromstring(export["xml"])
+        if export.get("name"):
+            root.set("buildName", export["name"])
+        return ET.tostring(root, encoding="utf-8")
+
+    def _save_snapshot(self, xml: bytes, current: bytes | None, replace: bool) -> None:
         if not self.persist_changes:
             return
-        export = self.bridge.call("export_xml")
-        xml = export["xml"]
-        if export.get("name"):
-            root = ET.fromstring(xml)
-            root.set("buildName", export["name"])
-            xml = ET.tostring(root, encoding="unicode")
-        self.state_dir.mkdir(parents=True, exist_ok=True)
-        temporary = self.state_file.with_suffix(".tmp")
-        temporary.write_text(xml, encoding="utf-8")
-        temporary.replace(self.state_file)
+        if self._read_current() != current:
+            raise BridgeError("Another session changed the saved build before this change could be saved.")
+        backup = None
+        if replace and current is not None and xml != current:
+            date = datetime.now(timezone.utc).isoformat(timespec="microseconds").replace(":", "-")
+            backup = self._history_dir / f"{date}_{uuid4().hex[:8]}.xml"
+            _atomic_write(backup, current)
+        try:
+            _atomic_write(self.state_file, xml)
+        except OSError:
+            if backup is not None:
+                backup.unlink(missing_ok=True)
+            raise
+        if backup is not None:
+            for path in self._history_files()[HISTORY_LIMIT:]:
+                try:
+                    path.unlink(missing_ok=True)
+                except OSError:
+                    logging.getLogger(__name__).warning("Could not prune build history entry %s", path.stem)
 
-    def call(self, cmd: str, **params: Any) -> Any:
-        if cmd not in NO_BUILD_NEEDED and not (cmd == "supports_for" and params.get("name")):
-            self.ensure_loaded()
-        result = self.bridge.call(cmd, **params)
+    def call(self, cmd: str, *, _restore: bytes | None = None, **params: Any) -> Any:
+        if cmd == "load_xml":
+            check_poe2(params.get("xml") or "")
+        mutating = cmd in MUTATING
+        lock = file_lock(self.state_dir / "current.lock") if mutating and self.persist_changes else nullcontext()
+        with self._lock, lock, self.bridge.transaction():
+            current = self._read_current() if mutating and self.persist_changes else None
+            if mutating:
+                self._check_current(current)
+            generation = None
+            if cmd not in NO_BUILD_NEEDED and not (cmd == "supports_for" and params.get("name")):
+                generation = self._ensure_loaded()
+            try:
+                result = self.bridge.call(cmd, _generation=generation, **params)
+                if mutating:
+                    generation = self.bridge.generation if cmd in REPLACE_BUILD else generation
+                    if generation is None:
+                        raise BridgeError("PoB stopped before the change could be saved. Try again.")
+                    xml = self._export_snapshot(generation)
+                    if cmd == "load_xml":
+                        from .build_import import dropped_entries
+
+                        result["unmapped"] = dropped_entries(params["xml"], xml)
+                    if _restore is not None:
+                        xml = _restore
+                    self._save_snapshot(xml, current, replace=cmd in REPLACE_BUILD)
+                    self._xml, self._generation = xml, generation
+                return self._describe_tree(cmd, result)
+            except BaseException as exc:
+                if cmd in ROLLBACK_ON_ERROR or (isinstance(exc, BridgeError) and str(exc).startswith("PoB reported an error")):
+                    # The last committed XML is still the only build we can trust.
+                    self.close()
+                raise
+
+    def _describe_tree(self, cmd: str, result: Any) -> Any:
         if cmd in {"tree_node", "tree_search"}:
             version = result.pop("treeVersion", None)
             if version:
@@ -95,21 +239,17 @@ class Session:
                             region = tree.describe(hit["id"]).get("region", {})
                             if region.get("label"):
                                 hit["region"] = region["label"]
-        if cmd in ("new_build", "load_xml", "load_character_json"):
-            self.loaded = True
-        if cmd in MUTATING:
-            self.save()
         return result
 
     def load(self, source: str) -> dict[str, Any]:
         resolved = resolve(source)
         if resolved.planner_json is not None:
-            from .build_import import dropped_passives, to_pob
+            from .build_import import to_pob
 
             xml, name, unmapped = to_pob(resolved.planner_json, self.bridge, resolved.name)
             summary = self.call("load_xml", xml=xml, name=name)
-            unmapped.extend(dropped_passives(xml, self.build_xml()))
-            return {"source": resolved.source, "name": name, "unmapped": unmapped, **summary}
+            summary["unmapped"] = unmapped + summary["unmapped"]
+            return {"source": resolved.source, "name": name, **summary}
         if resolved.xml is not None:
             summary = self.call("load_xml", xml=resolved.xml, name=resolved.name)
         else:
@@ -119,8 +259,7 @@ class Session:
     def build_xml(self, source: str | None = None) -> str:
         """PoB XML for a source (code, link, file) without touching the loaded build, or the loaded build."""
         if source is None:
-            self.ensure_loaded()
-            return self.bridge.call("export_xml")["xml"]
+            return self.call("export_xml")["xml"]
         resolved = resolve(source)
         if resolved.xml is not None:
             return resolved.xml
@@ -134,8 +273,7 @@ class Session:
             return scratch.call("export_xml")["xml"]
 
     def export_code(self) -> str:
-        self.ensure_loaded()
-        return encode_xml(self.bridge.call("export_xml")["xml"])
+        return encode_xml(self.build_xml())
 
     def output(self, pattern: str | None = None, hands: bool = False) -> dict[str, Any]:
         result = self.call("output", hands=hands or None)

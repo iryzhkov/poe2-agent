@@ -8,7 +8,7 @@ from typing import Any
 
 from . import passive_tree
 from .bridge import PobBridge
-from .build_plan import MAX_LEVEL
+from .build_plan import IMPORTED_STAGE_SUFFIX, MAX_LEVEL
 from .buildcode import BuildSourceError
 
 Row = dict[str, Any]
@@ -100,7 +100,7 @@ def _add_spec(trees: ET.Element, tree: passive_tree.PassiveTree, version: str,
     active = {row["node"]: row["weapon_set"] for row in passives if _present(row, level)}
     active[start] = 0
     spec = ET.SubElement(trees, "Spec", {
-        "title": f"Level {level}", "treeVersion": version, "classId": str(tree.classes[class_name]["integerId"]),
+        "title": f"Level {level}{IMPORTED_STAGE_SUFFIX}", "treeVersion": version, "classId": str(tree.classes[class_name]["integerId"]),
         "classInternalId": str(tree.classes[class_name]["integerId"]), "ascendClassId": "0",
         "ascendancyInternalId": asc.get("internalId", ""), "secondaryAscendClassId": "0",
         "nodes": ",".join(map(str, sorted(active))), "masteryEffects": "",
@@ -111,16 +111,28 @@ def _add_spec(trees: ET.Element, tree: passive_tree.PassiveTree, version: str,
             ET.SubElement(spec, f"WeaponSet{mode}", nodes=",".join(nodes))
 
 
-def dropped_passives(expected: str, actual: str) -> list[Row]:
-    """Report mapped nodes that PoB removed while normalizing the imported specs."""
-    before = ET.fromstring(expected).findall("./Tree/Spec")
-    after = ET.fromstring(actual).findall("./Tree/Spec")
+def dropped_entries(expected: str, actual: str) -> list[Row]:
+    """Report allocations and gems that PoB could not load from the original XML."""
+    before, after = ET.fromstring(expected), ET.fromstring(actual)
+    loaded_specs = after.findall("./Tree/Spec")
     issues = []
-    for source, loaded in zip(before, after, strict=True):
-        dropped = set(source.get("nodes", "").split(",")) - set(loaded.get("nodes", "").split(","))
-        for node_id in sorted(dropped - {""}, key=int):
-            issues.append({"kind": "passive", "pob_id": int(node_id), "stage": source.get("title"),
-                           "reason": "PoB dropped the allocation while loading its tree spec."})
+    for index, source in enumerate(before.findall("./Tree/Spec")):
+        loaded_nodes = loaded_specs[index].get("nodes", "") if index < len(loaded_specs) else ""
+        dropped = set(source.get("nodes", "").split(",")) - set(loaded_nodes.split(","))
+        for node_id in sorted(dropped - {""}):
+            issues.append({"kind": "passive", "pob_id": int(node_id) if node_id.isdecimal() else node_id,
+                           "stage": source.get("title"), "reason": "PoB dropped the allocation while loading its tree spec."})
+
+    # PoB keeps unrecognised gems in the skill set with their name but drops their resolved IDs.
+    unresolved = {gem.get("nameSpec") for gem in after.findall("./Skills//Gem")
+                  if not gem.get("gemId") and not gem.get("skillId")}
+    seen = set()
+    for gem in before.findall("./Skills//Gem"):
+        name = gem.get("nameSpec")
+        key = (gem.get("gemId") or gem.get("skillId"), name)
+        if name and name in unresolved and key not in seen:
+            issues.append({"kind": "gem", "id": key[0], "name": name, "reason": "PoB did not recognise the gem."})
+            seen.add(key)
     return issues
 
 

@@ -288,10 +288,10 @@ class PobCheck:
             mtime = session.state_file.stat().st_mtime_ns
         except OSError:
             return {"item": item, "whatif": None, "notes": [NO_BUILD]}
-        if mtime != self._build_mtime:
-            session.loaded = False  # the saved build changed since it was loaded here
-            self._build_mtime = mtime
         try:
+            if mtime != self._build_mtime:
+                session.reload_current()
+                self._build_mtime = mtime
             whatif = session.call("item_whatif", text=text, metrics=list(METRICS))
         except BridgeError as exc:
             return {"item": item, "whatif": None, "notes": [f"No build comparison: {_first_line(exc)}"]}

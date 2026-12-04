@@ -23,6 +23,7 @@ from .library import AreaLadder
 from .service import Session
 
 MAX_LEVEL = 100
+IMPORTED_STAGE_SUFFIX = " (imported)"
 TRIAL_LEVELS = (22, 38, 60, 75)
 TITLE_CONVENTION = "Use a leading level from 1 to 100, Level 12, Lvl 12, Lv 30, L12, or end with (28)."
 _LEVEL_TITLE = re.compile(
@@ -64,7 +65,7 @@ def campaign_rewards(content: Content, area_levels: dict[str, int], later_reward
         if level is None:
             raise ValueError(f"No zone level for the passive reward from {boss['name']} ({zone_id}).")
         rewards.append({
-            "name": boss["name"], "level": level, "points": points, "weapon_set_points": weapon_set_points,
+            "act": act["act"], "name": boss["name"], "level": level, "points": points, "weapon_set_points": weapon_set_points,
         })
     return sorted(rewards, key=lambda entry: (entry["level"], entry["name"]))
 
@@ -583,7 +584,7 @@ def make_plan(snapshot: Row, rewards: list[Row], bases: dict[str, Row], uniques:
     assumptions: Row = {
         "passive_budget": "One point per level after level 1 plus quest points at their area levels. "
                           "Specialisation rewards can be spent globally or specialized per weapon set. "
-                          "Uses companion quest rewards through Act 4 and PoB's later campaign rewards. "
+                          "Uses PoB's quest rewards where available, with companion notes as a fallback. "
                           "Endgame boons are excluded.",
         "ascendancy_levels": list(TRIAL_LEVELS),
         "ascendancy_timing": "Two points per trial at estimated character levels. "
@@ -622,7 +623,8 @@ def make_plan(snapshot: Row, rewards: list[Row], bases: dict[str, Row], uniques:
             (level, [row for row in _authored_passives(snap, issues, ascendancy, class_name)
                      if row["pob_id"] not in held.get(level, {})]) for level, _, snap in stages
         ], ("id", "weapon_set"))
-        _pull_forward(passives, stages, rewards, {node for nodes in held.values() for node in nodes})
+        if not all(title.endswith(IMPORTED_STAGE_SUFFIX) for _, title, _ in stages):
+            _pull_forward(passives, stages, rewards, {node for nodes in held.values() for node in nodes})
         record_stages("tree", stages)
         deferred = {entry_id: held[level] for level, entry_id in variant_levels["tree"] if level in held}
         if held:
@@ -749,7 +751,25 @@ def _authored_variants(xml: str, pob_dir: Path) -> dict[str, list[tuple[str, Row
 
 def rewards_for(pob_dir: Path, snapshot: Row) -> list[Row]:
     area_levels = {area.key: area.level for area in AreaLadder.from_pob(pob_dir).campaign}
-    return campaign_rewards(Content(), area_levels, snapshot["postActRewards"])
+    notes = campaign_rewards(Content(), area_levels, snapshot.get("postActRewards", []))
+    engine = snapshot.get("questRewards")
+    if not engine:
+        return notes
+    acts = {reward["act"] for reward in engine}
+    rewards = [*engine, *(reward for reward in notes if reward.get("act") not in acts)]
+    return sorted(rewards, key=lambda reward: (reward["level"], reward["name"]))
+
+
+def _reward_warnings(content: Content, area_levels: dict[str, int], rewards: list[Row]) -> list[str]:
+    notes = campaign_rewards(content, area_levels, [])
+    warnings = []
+    for act in sorted({reward["act"] for reward in notes}):
+        def levels(rows):
+            return sorted((row["level"], row["points"], row["weapon_set_points"]) for row in rows if row.get("act") == act)
+        expected, actual = levels(notes), levels(rewards)
+        if actual != expected:
+            warnings.append(f"Act {act} passive point rewards or area levels differ from the companion notes. The plan uses Path of Building's data.")
+    return warnings
 
 
 def support_options(session: Session, skill: str, level: int | None = None, *,
@@ -794,7 +814,11 @@ def from_session(session: Session, *, xml: str | None = None) -> BuildPlan:
     except FileNotFoundError:
         bases = {}
     rewards = rewards_for(session.bridge.pob_dir, snapshot)
-    return make_plan(snapshot, rewards, bases, uniques, variants)
+    plan = make_plan(snapshot, rewards, bases, uniques, variants)
+    if snapshot.get("questRewards"):
+        area_levels = {area.key: area.level for area in AreaLadder.from_pob(session.bridge.pob_dir).campaign}
+        plan.assumptions["campaign_data_warnings"] = _reward_warnings(Content(), area_levels, rewards)
+    return plan
 
 
 def _atomic_write(path: Path, payload: bytes, *, default_mode: int = 0o644) -> None:
