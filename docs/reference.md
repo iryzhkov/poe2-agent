@@ -496,7 +496,7 @@ Three questions, in this order:
    there yourself, or use links from guides.
 2. **What does such an item cost to make, and what does it sell for?** `craft_profit` (or
    `poe2 craft profit`) takes a base, its item level and the wanted modifiers. It simulates every known
-   recipe from a normal base and counts each miss as a loss. The official trade site gives the asking
+   recipe and counts each miss as a loss. The official trade site gives the asking
    price of finished items and plain bases. If too few are listed on that base, it searches the whole
    item class. Trade searches need `trade.studies` in the settings and are half a minute apart. Give
    `sell_price` and `base_price` to skip them.
@@ -508,20 +508,33 @@ Three questions, in this order:
 3. **Which craft is best?** `craft_compare` ranks the saved results by return on cost. `uses` is the
    number of currency clicks one finished item takes.
 
-`craft_recipes` lists the recipes. Save your own way of crafting there and it is tried too. A step uses
-one `craft_odds` method. `until` repeats it until that many wanted modifiers are on the item. When that
-fails, a new base is started unless `restart` is false:
+`craft_recipes` lists the recipes. The cheap ones put an essence, a bone and exalts on a magic base. The
+expensive ones fracture a bought rare, then use chaos, whittling and bones with the side, lord and second
+reveal omens. Save your own way of crafting there and it is tried too:
+
+- `buy` in the first step is the base: its rarity, `with` how many of the wanted modifiers (the first ones you
+  name), and `mods` in all. Without it the base is a normal one.
+- `use` is a `craft_odds` method, an essence, `fracture` or `desecrate`, with omens after a `+`. `essence` and
+  `perfect-essence` take the one that gives a wanted modifier. `+side`, `+fill` and `+lord` take the omen that
+  fits the item at that moment.
+- A list in `use` takes the first method that cannot lose a wanted modifier. Chaos in a list waits until the
+  other side is full and the lowest modifiers are unwanted, so the new modifier lands where it is needed.
+- `until` repeats the step until that many wanted modifiers are on the item, `"all"`, or `"rest"`, which is all
+  but the one left for the last bone. When that fails, a new base is started unless `restart` is false.
+- `mods` repeats the step until the item has that many modifiers. Repeating `desecrate` removes the bad
+  modifier with an Omen of Light and an annulment first.
 
 ```sh
 poe2 craft demand https://pobb.in/first https://pobb.in/second --class Ring
 poe2 craft profit 'Sapphire Ring' --ilvl 82 --want '>=28 Adds # to # Cold damage to Attacks' --want 'fire resistance T3'
-poe2 craft recipes --save 'my rings' '[{"use": "greater-transmute"}, {"use": "greater-augment", "until": 1},
-  {"use": "greater-regal"}, {"use": "greater-exalt", "until": "all"}]'
+poe2 craft recipes --save 'my rings' '[{"buy": "magic", "with": 1}, {"use": "essence"},
+  {"use": "desecrate+side"}, {"use": "greater-exalt", "until": "all"}]'
 poe2 craft compare
 ```
 
-Essences, desecration, fracturing and recombination are not simulated yet. Asking prices are not sales,
-so treat a small profit as none.
+Recombination, corruption and essences that give one of several modifiers are not simulated. The game does not
+publish the odds of a reveal. The simulation takes one of the three choices to be an Abyssal modifier and two to
+be ordinary ones. Asking prices are not sales, so treat a small profit as none.
 
 ### Find or judge a league starter
 

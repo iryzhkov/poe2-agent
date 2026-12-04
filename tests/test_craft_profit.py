@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from poe2agent import craft_profit, crafting, paths
+from poe2agent import craft_profit, craft_sim, crafting, paths
 
 needs_data = pytest.mark.skipif(not (paths.repoe_dir() / "mods.json").exists(), reason="Game data is not installed")
 
@@ -15,7 +15,25 @@ def affix(name, group, weight=1, side="prefix", level=1):
 
 def fake_item(pool):
     limits = {"normal": 0, "magic": 1, "rare": 3}
-    return SimpleNamespace(state=(), rarity="normal", pool=pool, rare_limit=3, limit=limits.__getitem__)
+    return SimpleNamespace(state=(), rarity="normal", pool=pool, rare_limit=3, limit=limits.__getitem__, level=82,
+                           base={"item_class": "Ring"}, game=SimpleNamespace(mods={}))
+
+
+def fake_bench(affixes, *wanted, **extra):
+    pool = crafting.Pool(affixes, set())
+    return craft_sim.Bench(fake_item(pool), pool, tuple(frozenset({row}) for row in wanted), **extra)
+
+
+def bench_with(state, affixes, *wanted, **extra):
+    """An unfinished rare item with exactly these modifiers on it."""
+    bench = fake_bench(affixes, *wanted, **extra)
+    work = craft_sim.Work(bench, craft_sim.Buy("rare"), Random(1))
+    work.state = tuple(state)
+    return bench, work
+
+
+def one_use(bench, code):
+    return craft_sim._uses(bench, code, 0)[0]
 
 
 def worn(name, base, *lines, item_class="Ring", rarity="RARE"):
@@ -43,17 +61,17 @@ def test_demand_counts_shared_modifiers_and_usual_rolls():
 def test_recipe_cost_matches_the_exact_odds():
     # One wanted modifier out of four equally likely ones, and a single use per base.
     target = affix("target", 1)
-    pool = crafting.Pool([target, affix("b", 2), affix("c", 4), affix("d", 8)], set())
-    item = fake_item(pool)
-    steps = craft_profit.recipe_steps(item, [{"use": "transmute", "until": 1, "max": 1}], 1)
-    run = craft_profit.simulate(item, pool, steps, (frozenset({target}),), seconds=60)
-    prices = {"Orb of Transmutation": {"divine": 0.5}}
-    row = craft_profit.cost(run, prices, 1.5)
-    assert run["finished"] == craft_profit.ENOUGH_FINISHED
+    bench = fake_bench([target, affix("b", 2), affix("c", 4), affix("d", 8)], target)
+    recipe = craft_sim.read_recipe(bench, [{"use": "transmute", "until": 1, "max": 1}, {"use": "regal"}])
+    run = craft_sim.simulate(bench, recipe, seconds=60)
+    prices = {"Orb of Transmutation": {"divine": 0.5}, "Regal Orb": {"divine": 0}}
+    row = craft_profit.cost(run, prices, 1.5, 20)
+    assert run["finished"] == craft_sim.ENOUGH_FINISHED
     assert row["successPerBase"] == pytest.approx(0.25, abs=0.02)
-    assert row["cost"] == pytest.approx(8, rel=0.08) and row["cost"] < row["costAtWorst"] < row["cost"] * 1.1
-    assert row["uses"] == pytest.approx(row["basesPerItem"])
-    assert craft_profit.simulate(item, pool, steps, (frozenset({target}),), seconds=60) == run
+    assert row["cost"] == pytest.approx(8, rel=0.08) and row["cost"] < row["costAtWorst"] < row["cost"] * 1.12
+    assert row["uses"] == pytest.approx(row["basesPerItem"] + 1)
+    assert row["breakEvenBase"] == pytest.approx((20 - 2) / 4, rel=0.08)
+    assert craft_sim.simulate(bench, recipe, seconds=60) == run
     unpriced = craft_profit.cost(run, prices, None)
     assert unpriced["cost"] is None and unpriced["currencyCost"] == pytest.approx(2, rel=0.08)
 
@@ -61,29 +79,128 @@ def test_recipe_cost_matches_the_exact_odds():
 def test_a_removal_without_an_addition_is_paid_for_and_changes_the_item():
     wanted, others = affix("wanted", 1), [affix("p2", 2), affix("p3", 4)]
     suffix = affix("suffix", 8, side="suffix")
-    pool = crafting.Pool([wanted, *others, suffix], set())
-    item = fake_item(pool)
-    item.state, item.rarity = (wanted, *others, suffix), "rare"
-    steps = craft_profit.recipe_steps(item, [{"use": "annul-exalt+suffix-annulment+prefix-exaltation"}], 1)
+    bench, work = bench_with((wanted, *others, suffix), [wanted, *others, suffix], suffix)
     spent = Counter()
-    assert not craft_profit.run_once(item, pool, steps, (frozenset({suffix}),), Random(1), spent)
-    assert spent == {"Orb of Annulment": 1, "Omen of Dextral Annulment": 1}
+    assert work.apply(one_use(bench, "annul-exalt+suffix-annulment+prefix-exaltation"), spent)
+    assert spent == {"Orb of Annulment": 1, "Omen of Dextral Annulment": 1} and suffix not in work.state
 
 
 def test_chaos_repeats_on_the_same_base_and_unpriced_currency_gives_no_cost():
     target = affix("target", 1)
-    pool = crafting.Pool([target, *(affix(str(n), 2 ** n, side=side) for n, side in
-                                    ((1, "prefix"), (2, "prefix"), (3, "suffix"), (4, "suffix")))], set())
-    item = fake_item(pool)
-    recipe = [{"use": "transmute"}, {"use": "regal"}, {"use": "chaos", "until": "all"}]
-    steps = craft_profit.recipe_steps(item, recipe, 1)
+    bench = fake_bench([target, *(affix(str(n), 2 ** n, side=side) for n, side in
+                                  ((1, "prefix"), (2, "prefix"), (3, "suffix"), (4, "suffix")))], target)
+    recipe = craft_sim.read_recipe(bench, [{"use": "transmute"}, {"use": "regal"}, {"use": "chaos", "until": "all"}])
     spent = Counter()
-    assert all(craft_profit.run_once(item, pool, steps, (frozenset({target}),), Random(seed), spent) for seed in range(40))
+    assert all(craft_sim.run_once(bench, recipe, Random(seed), spent)[0] for seed in range(40))
     assert spent["Orb of Transmutation"] == spent["Regal Orb"] == 40 and spent["Chaos Orb"] > 0
-    run = {"basesTried": 40, "finished": 40, "spent": spent}
+    run = {"basesTried": 40, "finished": 40, "clicks": 90, "spent": spent, "batches": []}
     row = craft_profit.cost(run, {"Chaos Orb": {"divine": 1}}, 0)
     assert row["cost"] is None and "Regal Orb" in row["note"]
     assert "too few" in craft_profit.cost({"basesTried": 100, "finished": 2, "spent": Counter()}, {}, 0)["note"]
+
+
+def test_a_bought_base_has_the_named_modifiers_and_no_free_wanted_ones():
+    first, second = affix("first", 1), affix("second", 2, side="suffix")
+    others = [affix(f"p{n}", 2 ** (n + 2)) for n in range(4)] + [affix(f"s{n}", 2 ** (n + 8), side="suffix") for n in range(4)]
+    bench = fake_bench([first, second, *others], first, second)
+    buy = craft_sim.read_recipe(bench, [{"buy": "rare", "with": 1, "mods": 4}, {"use": "exalt"}]).buy
+    for seed in range(30):
+        work = craft_sim.Work(bench, buy, Random(seed))
+        assert first in work.state and second not in work.state and len(work.state) == 4
+
+
+def test_only_the_wanted_fracture_is_kept_and_nothing_removes_it():
+    wanted, rest = affix("wanted", 1), [affix("a", 2), affix("b", 4, side="suffix"), affix("c", 8, side="suffix")]
+    extra = [affix("d", 16), affix("e", 32, side="suffix")]
+    hits = 0
+    for seed in range(400):
+        bench, work = bench_with((wanted, *rest), [wanted, *rest, *extra], wanted)
+        work.rng = Random(seed)
+        # A desecrated modifier counts to the four but is never the fractured one.
+        work.desecrated = rest[0]
+        hit = work.apply(one_use(bench, "fracture"), Counter())
+        assert work.fractured is not rest[0] and hit == (work.fractured is wanted)
+        hits += hit
+        if hit:
+            assert not work.possible(one_use(bench, "fracture"), False)
+            for _ in range(6):
+                work.apply(one_use(bench, "chaos"), Counter())
+            assert wanted in work.state
+    assert hits / 400 == pytest.approx(1 / 3, abs=0.07)
+
+
+def test_essences_give_their_modifier_once_and_never_into_a_taken_group():
+    life, junk = affix("life", 1), [affix("a", 2), affix("b", 4), affix("c", 8, side="suffix"), affix("d", 16, side="suffix")]
+    mods = {"Greater Essence of the Body": ((life, 1.0),), "Perfect Essence of the Body": ((life, 1.0),)}
+    bench, work = bench_with(junk, [life, *junk], life, essences=mods, table=dict.fromkeys(mods, {}))
+    assert list(one_use(bench, "essence").costs) == ["Greater Essence of the Body"]
+    use = one_use(bench, "perfect-essence+suffix-crystallisation")
+    assert set(use.costs) == {"Perfect Essence of the Body", "Omen of Dextral Crystallisation"}
+    work.apply(use, Counter())
+    assert life in work.state and len(work.state) == 4 and set(junk[:2]) < set(work.state)
+    assert not work.possible(use, False)
+    # With all prefixes taken, the essence has to remove a prefix.
+    prefixes = (affix("x", 32), affix("y", 64), affix("z", 128))
+    bench, work = bench_with((*prefixes, junk[2]), [life, *junk, *prefixes], life, essences=mods, table=dict.fromkeys(mods, {}))
+    assert set(work.losses(one_use(bench, "perfect-essence"))) == set(prefixes)
+    with pytest.raises(ValueError, match="No essence gives"):
+        one_use(fake_bench([life], junk[0], essences=mods, table=dict.fromkeys(mods, {})), "essence")
+
+
+def test_desecration_offers_an_abyssal_modifier_on_the_chosen_side_and_light_replaces_a_bad_one():
+    base, plain = affix("base", 1), [affix(f"s{n}", 2 ** n, side="suffix") for n in range(1, 8)]
+    lord = affix("lord", 2 ** 10, weight=None, side="suffix", level=65)
+    bench, work = bench_with((base,), [base, *plain], lord, abyssal=(((lord, 1.0),),))
+    prefix, suffix = craft_sim._uses(bench, "desecrate+side", 0)
+    assert suffix.costs == {"Preserved Collarbone": 1, "Omen of Dextral Necromancy": 1}
+    assert not work.possible(prefix, False) and work.choose((prefix, suffix), False) is suffix
+    spent = Counter()
+    work.apply(suffix, spent)
+    assert work.desecrated is lord and "Omen of Light" not in spent
+    # A bad one stays until a step repeats the desecration, and then costs an annulment and the omen.
+    bench, work = bench_with((base, plain[0]), [base, *plain], lord, abyssal=(((lord, 1.0),),))
+    work.desecrated = plain[0]
+    assert not work.possible(suffix, False) and work.possible(suffix, True)
+    work.apply(suffix, spent)
+    assert work.state == (base, lord) and spent["Omen of Light"] == spent["Orb of Annulment"] == 1
+
+
+def test_chaos_waits_until_one_side_is_full_and_the_lowest_modifier_is_junk():
+    prefixes = [affix(f"p{n}", 2 ** n, level=60) for n in range(3)]
+    junk, high = affix("junk", 8, side="suffix", level=20), affix("high", 16, side="suffix", level=70)
+    target, last = affix("target", 32, side="suffix", level=50), affix("last", 64)
+    bench, work = bench_with((prefixes[0], prefixes[1], junk), [*prefixes, junk, high, target, last], prefixes[0], target, last)
+    codes = ("greater-chaos+whittling", "greater-exalt+fill", "greater-exalt")
+    uses = tuple(use for code in codes for use in craft_sim._uses(bench, code, 0))
+
+    def chosen():
+        return set(work.choose(uses, False).costs)
+
+    work.last = 2
+    # Two prefixes: a new modifier could be a prefix, so the prefixes are filled first.
+    assert chosen() == {"Greater Exalted Orb", "Omen of Sinistral Exaltation"}
+    work.state = (*prefixes, junk)
+    assert chosen() == {"Greater Chaos Orb", "Omen of Whittling"}
+    # The lowest modifier is now a wanted one, so something lower has to come first.
+    work.state = (*prefixes, high)
+    assert chosen() == {"Greater Exalted Orb"}
+    # One modifier beside the fractured one can be rolled without preparation.
+    work.state, work.fractured = (prefixes[0], junk), prefixes[0]
+    assert chosen() == {"Greater Chaos Orb", "Omen of Whittling"}
+
+
+def test_the_hardest_modifier_is_left_for_the_bone_and_a_lucky_bone_does_not_count_as_the_rest():
+    common, rare, lord = affix("common", 1, weight=90), affix("rare", 2, weight=1), affix("lord", 4, weight=None)
+    bench = fake_bench([common, rare], common, rare)
+    assert craft_sim.left_for_last(bench, 0) == 1 and craft_sim.left_for_last(bench, 1) == 1
+    bench, work = bench_with((common,), [common, rare], common, rare, lord, abyssal=(((lord, 1.0),),))
+    assert work.last == 2
+    step, = craft_sim.read_recipe(bench, [{"buy": "rare", "mods": 1}, {"use": "exalt", "until": "rest"}]).steps
+    assert not work.reached(step)
+    work.state, work.desecrated = (common, rare), rare
+    assert not work.reached(step)
+    work.desecrated = None
+    assert work.reached(step)
 
 
 @pytest.mark.parametrize(("recipe", "message"), [
@@ -96,16 +213,26 @@ def test_chaos_repeats_on_the_same_base_and_unpriced_currency_gives_no_cost():
     ([{"use": "transmute", "max": 0}], "max"),
     ([{"use": "transmute", "typo": 1}], "typo"),
     ([{"use": "polish"}], "Unknown crafting method"),
+    ([{"use": "transmute"}], "ends with a magic item"),
+    ([{"buy": "rare"}, {"use": "chaos"}], "needs with or mods"),
+    ([{"buy": "magic", "mods": 3}, {"use": "regal"}], "cannot have 3"),
+    ([{"buy": "magic", "with": 2}, {"use": "regal"}], "only 1 are wanted"),
+    ([{"buy": "magic", "mods": 1}, {"use": "chaos"}], "needs a rare item"),
+    ([{"buy": "rare", "mods": 4}, {"use": "ruby-desecrate"}], "Unknown crafting method"),
+    ([{"buy": "rare", "mods": 4}, {"use": "chaos+liege"}], "cannot be used"),
+    ([{"buy": "rare", "mods": 4}, {"use": "Essence of Nothing"}], "Unknown essence"),
+    ([{"buy": "rare", "mods": 4}, {"use": "fracture+side"}], "side cannot be used"),
+    ([{"buy": "rare", "mods": 4}, {"use": "chaos+fill"}], "fill cannot be used"),
 ])
 def test_impossible_recipes_are_refused(recipe, message):
     with pytest.raises(ValueError, match=message):
-        craft_profit.recipe_steps(fake_item(crafting.Pool([], set())), recipe, 1)
+        craft_sim.read_recipe(fake_bench([], affix("a", 1)), recipe)
 
 
 def test_built_in_recipes_are_legal_and_own_ones_are_kept(tmp_path, monkeypatch):
     monkeypatch.setattr(paths, "home", lambda: tmp_path)
-    for rows in craft_profit.recipes().values():
-        assert craft_profit.recipe_steps(fake_item(crafting.Pool([], set())), rows, 3)
+    for name, rows in craft_profit.recipes().items():
+        craft_profit.save_recipe(f"copy of {name}", rows)
     for broken in ([{}], [{"use": "transmute"}]):
         with pytest.raises(ValueError, match="crafting method|ends with a magic item"):
             craft_profit.save_recipe("broken", broken)
@@ -134,7 +261,9 @@ class Market:
             {"id": "explicit.coldres", "text": "#% to [Resistances|Cold Resistance]"},
             {"id": "explicit.cold", "text": "Adds # to # Cold damage to Attacks"},
             {"id": "explicit.phys", "text": "Adds # to # Physical Damage"},
-            {"id": "explicit.local", "text": "Adds # to # Physical Damage (Local)"}]}]}
+            {"id": "explicit.local", "text": "Adds # to # Physical Damage (Local)"}]},
+            {"id": "desecrated", "entries": [{"id": "desecrated.speed", "text": "#% increased [SkillSpeed|Skill Speed]"},
+                                             {"id": "desecrated.fire", "text": "#% to [Resistances|Fire Resistance]"}]}]}
 
     def search(self, league, body):
         self.bodies.append(body["query"])
@@ -157,6 +286,7 @@ def game(tmp_path, monkeypatch):
     monkeypatch.setattr(paths, "home", lambda: tmp_path)
     currencies = {"Orb of Transmutation", "Orb of Augmentation", "Regal Orb", "Exalted Orb", "Chaos Orb", "Divine Orb"}
     names = {prefix + name for prefix in ("", "Greater ", "Perfect ") for name in currencies} | {"Omen of Whittling"}
+    monkeypatch.setattr(craft_sim, "essence_table", lambda folder: {"Greater Essence of Insulation": {"Ring": "FireResist6"}})
     monkeypatch.setattr(craft_profit.economy, "prices", lambda *args, **kwargs: {
         "league": "Test", "items": {name: {"divine": 0.001} for name in names}})
     monkeypatch.setattr(craft_profit.trade_study, "require_enabled", lambda: None)
@@ -178,7 +308,7 @@ def game(tmp_path, monkeypatch):
 def test_profit_prices_the_roll_it_crafts_and_falls_back_to_any_base(game):
     market = Market([9], [4, 4.1, 4.2], [0.1, 0.1, 0.1])
     result = craft_profit.evaluate(game, "Sapphire Ring", 82, [">=34 #% to Fire Resistance", "cold damage to attacks T3"],
-                                   client=market, seconds=1)
+                                   recipe="greater slam", client=market, seconds=1)
     first, second, plain = market.bodies
     assert first["type"] == "Sapphire Ring" and "type" not in second and plain["type"] == "Sapphire Ring"
     assert second["filters"]["type_filters"]["filters"]["category"]["option"] == "accessory.ring"
@@ -186,12 +316,12 @@ def test_profit_prices_the_roll_it_crafts_and_falls_back_to_any_base(game):
     assert set(stats) == {"explicit.fire", "explicit.cold"}
     assert stats["explicit.fire"] == 34
     assert plain["filters"]["type_filters"]["filters"]["rarity"]["option"] == "normal"
-    assert (result["sale"]["divine"], result["basePrice"]["divine"]) == (4, 0.1)
+    assert (result["sale"]["divine"], result["cheapest"]["basePrice"]) == (4, 0.1)
     best = result["cheapest"]
     assert result["profit"] == pytest.approx(4 - best["cost"])
     assert result["profitAtWorst"] < result["profit"] and best is result["ways"][0]
     assert best["cost"] >= 0.1 * best["basesPerItem"]
-    craft_profit.evaluate(game, "Sapphire Ring", 82, ["cold resistance"], sell_price=0.01, base_price=0.1, name="Bad", seconds=1)
+    craft_profit.evaluate(game, "Sapphire Ring", 82, ["cold resistance"], recipe="slam", sell_price=0.01, base_price=0.1, name="Bad", seconds=1)
     ranked = craft_profit.compare()["crafts"]
     assert [row["name"] for row in ranked][-1] == "Bad" and ranked[-1]["profit"] < 0
 
@@ -199,30 +329,71 @@ def test_profit_prices_the_roll_it_crafts_and_falls_back_to_any_base(game):
 @needs_data
 def test_only_rolls_at_or_above_the_minimum_count(game):
     item = craft_profit.CraftItem(game, {"base": "Sapphire Ring", "item_level": 82, "rarity": "normal"})
-    want = craft_profit.wish(item, ">=44 #% to Fire Resistance")
+    want = craft_sim.wish(item, ">=44 #% to Fire Resistance")
     top, = want.tiers
-    assert craft_profit.roll_chance(item, top, 44) == pytest.approx(2 / 5)  # 41 to 45
-    assert craft_profit.roll_chance(item, top, 41) == 1
-    pool, (good,) = craft_profit.rolled_pool(item, [want])
-    total = sum(affix.weight for affix in pool.tiers if affix.id == top.id)
+    assert craft_sim.roll_chance(item, top, 44) == pytest.approx(2 / 5)  # 41 to 45
+    assert craft_sim.roll_chance(item, top, 41) == 1
+    bench = craft_sim.bench(item, [want], {}, {})
+    good, = bench.goal
+    total = sum(affix.weight for affix in bench.pool.tiers if affix.id == top.id)
     assert sum(affix.weight for affix in good) / total == pytest.approx(2 / 5)
-    assert total == top.weight * craft_profit.ROLL_PARTS
+    assert total == top.weight * craft_sim.ROLL_PARTS
 
 
 @needs_data
 def test_an_unpriced_base_never_gives_a_profit(game):
     market = Market([4, 4.1, 4.2], [])
-    result = craft_profit.evaluate(game, "Sapphire Ring", 82, ["cold resistance"], client=market, seconds=1)
+    want = ["cold resistance"]
+    result = craft_profit.evaluate(game, "Sapphire Ring", 82, want, recipe="slam", client=market, seconds=1)
     assert result["profit"] is None and result["returnPercent"] is None
     best = result["cheapest"]
     assert result["breakEvenBase"] == pytest.approx((4 - best["currencyCost"]) / best["basesPerItem"])
-    limits = [(4 - way["currencyCost"]) / way["basesPerItem"] for way in result["ways"] if way["currencyCost"] is not None]
-    assert len(limits) > 2 and limits[1:] == sorted(limits[1:], reverse=True)
-    priced = craft_profit.evaluate(game, "Sapphire Ring", 82, ["cold resistance"], sell_price=4,
+    priced = craft_profit.evaluate(game, "Sapphire Ring", 82, want, recipe="slam", sell_price=4,
                                    base_price=result["breakEvenBase"], seconds=1)
     assert priced["profit"] == pytest.approx(0, abs=0.5)
-    craft_profit.evaluate(game, "Sapphire Ring", 75, ["cold resistance"], sell_price=4, base_price=0, seconds=1)
+    craft_profit.evaluate(game, "Sapphire Ring", 75, want, recipe="slam", sell_price=4, base_price=0, seconds=1)
     assert craft_profit.compare()["total"] == 2
+
+
+@needs_data
+def test_each_recipe_is_priced_with_the_base_it_buys(game, monkeypatch):
+    prices = craft_profit.economy.prices()
+    for name in ("Preserved Collarbone", "Omen of Dextral Necromancy", "Omen of Sinistral Necromancy", "Greater Essence of Insulation"):
+        prices["items"][name] = {"divine": 0.001}
+    monkeypatch.setattr(craft_profit.economy, "prices", lambda *args, **kwargs: prices)
+    known = craft_profit.recipes()
+    monkeypatch.setattr(craft_profit, "recipes", lambda: {name: known[name] for name in ("greater slam", "essence, bone, cheap exalts")})
+    want = ["cold damage to attacks T3", ">=31 #% to Fire Resistance"]
+    market = Market([4, 4.1, 4.2], [0.5, 0.5, 0.5], [0.1, 0.1, 0.1])
+    result = craft_profit.evaluate(game, "Sapphire Ring", 82, want, client=market, seconds=1)
+    searched = {body["filters"]["type_filters"]["filters"]["rarity"]["option"]: body for body in market.bodies[1:]}
+    assert "magic" in searched
+    assert [row["id"] for row in searched["magic"]["stats"][0]["filters"]] == ["explicit.cold"]
+    way = next(row for row in result["ways"] if row["recipe"].startswith("essence"))
+    assert way["buys"] == {"rarity": "magic", "wanted": 1, "mods": 1} and way["basePrice"] in (0.5, 0.1)
+    assert way["currency"]["Greater Essence of Insulation"] == pytest.approx(way["basesPerItem"])
+    # A price for the normal base does not price the magic one, but the result says when it would be better.
+    given = craft_profit.evaluate(game, "Sapphire Ring", 82, want, sell_price=4000, base_price=1, seconds=1)
+    assert given["cheapest"]["recipe"] == "greater slam" and any("essence, bone" in note for note in given["notes"])
+    # When the known way is a loss, the one that can still pay for its base leads.
+    loss = craft_profit.evaluate(game, "Sapphire Ring", 82, want, sell_price=4, base_price=1, seconds=1)
+    assert loss["cheapest"]["recipe"].startswith("essence") and loss["profit"] is None and loss["breakEvenBase"] > 0
+
+
+@needs_data
+def test_abyssal_modifiers_can_be_wanted(game):
+    item = craft_profit.CraftItem(game, {"base": "Sapphire Ring", "item_level": 82, "rarity": "normal"})
+    special = craft_sim.abyssal_mods(item)
+    want = craft_sim.wish(item, ">=4 #% increased Skill Speed", special)
+    assert craft_sim.wish(item, "increased Skill Speed", special).tiers == want.tiers
+    bench = craft_sim.bench(item, [want], {}, {})
+    recipe = craft_sim.read_recipe(bench, [{"buy": "rare", "mods": 2}, {"use": "desecrate+side+lord+echoes", "until": "all"}])
+    assert set(recipe.steps[0].uses[0].costs) == {"Preserved Collarbone", "Omen of Sinistral Necromancy", "Omen of the Sovereign",
+                                                  "Omen of Abyssal Echoes"}
+    done, _ = craft_sim.run_once(bench, recipe, Random(3), spent := Counter())
+    assert done and spent["Omen of Light"] == spent["Preserved Collarbone"] - 1
+    low = craft_profit.CraftItem(game, {"base": "Sapphire Ring", "item_level": 60, "rarity": "normal"})
+    assert craft_sim.abyssal_mods(low) == ()
 
 
 @needs_data
@@ -238,8 +409,8 @@ def test_hybrid_modifiers_search_every_line(game):
 @needs_data
 def test_local_weapon_damage_uses_the_local_search(game):
     item = craft_profit.CraftItem(game, {"base": "Aegis Quarterstaff", "item_level": 82, "rarity": "normal"})
-    want = craft_profit.wish(item, ">=20 Adds # to # Physical Damage")
-    ids = craft_profit.trade_study.stat_ids(Market().stats())
+    want = craft_sim.wish(item, ">=20 Adds # to # Physical Damage")
+    ids = craft_profit._stat_ids(Market().stats())
     assert craft_profit._stat_filters(item, want, ids) == [{"id": "explicit.local", "value": {"min": 20}}]
 
 

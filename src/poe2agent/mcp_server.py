@@ -1022,13 +1022,15 @@ def craft_profit(
     """Is this item worth crafting to sell? Cost per finished item, asking price now, profit and return.
 
     want uses texts from gear_demand (">=28 Adds # to # Cold Damage to Attacks") or craft_odds selectors
-    ("fire resistance T3"). Without recipe, every known way is simulated from a normal base and the
-    cheapest leads. A recipe is a name from craft_recipes or steps such as [{"use": "greater-transmute"},
-    {"use": "greater-augment", "until": 1}, {"use": "greater-regal"}, {"use": "greater-exalt", "until": "all"}].
+    ("fire resistance T3"). Put the modifier a bought base should already have first. Modifiers from perfect
+    essences and desecration work too. Without recipe, every known way is simulated and the cheapest leads:
+    slamming, chaos, essence with a bone and exalts, and fracturing with whittling and bones. A recipe is a
+    name from craft_recipes or steps, described there.
     It must end with a rare item. A minimum such as >=28 counts lower rolls as misses. Without a base
-    price the profit is null and breakEvenBase is the most a base may cost.
-    Prices are in Divine Orbs. Give sell_price and base_price to skip the trade site, which is slow on
-    purpose: up to three searches, about a minute and a half. Results are saved for craft_compare.
+    price the profit is null and breakEvenBase is the most a base may cost. Read the notes: a way whose
+    base is not listed can still be cheaper. Simulating takes half a minute. Prices are in Divine Orbs.
+    Give sell_price and base_price to skip the trade site, which is slow on purpose: two to five searches,
+    half a minute apart. base_price is for the base the recipe buys, or a normal base without a recipe. Results are saved for craft_compare.
     """
     from . import craft_profit as crafts
 
@@ -1051,8 +1053,17 @@ def craft_compare(query: str | None = None, league: str | None = None, limit: in
 def craft_recipes(save: str | None = None, steps: list[dict[str, Any]] | None = None, delete: str | None = None) -> dict[str, Any]:
     """List the crafting recipes, save how the player crafts under a name with steps, or delete an own one.
 
-    Every step uses a craft_odds method once. until repeats it until that many wanted modifiers (or "all")
-    are on the item, up to max uses. When it fails, a new base is started unless restart is false.
+    The first step can be the base to buy: {"buy": "rare", "with": 1, "mods": 4} has the first wanted modifier
+    and four in all. Without it the base is normal. Every other step has use, once: a craft_odds method, an
+    essence name, essence or perfect-essence (the one that gives a wanted modifier), fracture, or desecrate
+    (also ancient-desecrate and gnawed-desecrate). Add omens with +, as in chaos+whittling or
+    desecrate+side+lord+echoes. +side picks the side omen that helps, +fill the side to fill up first, +lord the
+    Abyssal lord with a wanted modifier, +echoes a second reveal. A list of methods takes the first one that
+    cannot lose a wanted modifier. Chaos in a list waits until the other side is full.
+    until repeats the step until that many wanted modifiers are on the item, "all", or "rest" (all but the one
+    left for the last bone). mods repeats until the item has that many modifiers. max limits the uses. When
+    until fails, a new base is started unless restart is false. Repeating desecrate uses an Omen of Light and
+    an annulment each time.
     """
     from . import craft_profit as crafts
 

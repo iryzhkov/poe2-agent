@@ -12,18 +12,16 @@ import json
 import re
 import time
 from collections import Counter, defaultdict
-from dataclasses import dataclass, replace
-from itertools import product
 from math import sqrt
-from random import Random
 from statistics import median, quantiles
 from types import SimpleNamespace
 from typing import Any
 
-from . import crafting, economy, paths, trade_study
+from . import craft_sim, economy, paths, trade_study
 from ._lock import file_lock
 from .bridge import PobBridge
-from .crafting_tools import CraftItem, _method, rules
+from .craft_sim import Buy, Want, template
+from .crafting_tools import CraftItem, rules
 from .gamedata import clean_text
 from .service import Session, _atomic_write
 from .trade_client import TradeClient, TradeError
@@ -31,16 +29,11 @@ from .trade_client import TradeClient, TradeError
 Row = dict[str, Any]
 
 _VALUE = re.compile(r"[-+]?\d+(?:\.\d+)?")
-_WANT = re.compile(r"^>=\s*(\d+(?:\.\d+)?)\s+(.+)$")
 MAX_SOURCES = 30
-SIM_SECONDS = 5.0
-SIM_BASES = 200_000
-ENOUGH_FINISHED = 1000
-# Weights are whole numbers. Splitting a tier by its roll needs finer ones.
-ROLL_PARTS = 1000
+SIM_SECONDS = 4.0
 # Fewer finished items than this make the cost too uncertain to rank.
 MIN_FINISHED = 25
-DEFAULT_MAX_USES = 200
+FEW_LISTINGS = 10
 CATEGORIES = {
     "Body Armour": "armour.chest", "Helmet": "armour.helmet", "Gloves": "armour.gloves", "Boots": "armour.boots",
     "Shield": "armour.shield", "Buckler": "armour.buckler", "Focus": "armour.focus", "Quiver": "armour.quiver",
@@ -50,18 +43,17 @@ CATEGORIES = {
     "Ring": "accessory.ring", "Amulet": "accessory.amulet", "Belt": "accessory.belt", "Jewel": "jewel",
 }
 ASSUMPTIONS = [
-    "Odds use Craft of Exile's estimated weights. Essences, desecration, fracturing, corruption and recombination are not simulated.",
+    "Odds use Craft of Exile's estimated weights. Corruption, recombination and essences with a random modifier are not simulated.",
+    "Of the three desecration choices, one is taken to be an Abyssal modifier (all equally likely) and two to be ordinary "
+    "ones. The game does not publish these odds.",
+    "Desecrated modifiers are never fractured. An item takes one essence modifier and one desecrated modifier.",
+    "The bought base has the price of the cheapest listed ones with the named modifiers, and random other modifiers.",
     "profitAtWorst allows for the luck of the simulation, not for wrong weights or a moving market.",
     "A miss counts as a total loss. Selling or reusing failed items would lower the cost.",
     "The sale price is the cheapest believable asking price now. Items sell slower and lower than asked, and your own "
     "listings push the price down.",
     "Crafting time is not priced. uses shows how many currency clicks one finished item takes.",
 ]
-
-
-def template(line: str) -> str:
-    """A modifier line with its numbers replaced, so rolls of the same modifier match."""
-    return _VALUE.sub("#", clean_text(line)).strip()
 
 
 def _level(line: str) -> float:
@@ -148,208 +140,53 @@ def demand(pob_dir, game, sources: list[str], item_class: str | None = None) -> 
             "note": "Pass want texts from the modifiers to craft_profit. Few builds mean a weak picture of demand."}
 
 
-# Goal --------------------------------------------------------------------------------------------
+# Cost --------------------------------------------------------------------------------------------
 
-def affix_template(item: CraftItem, affix) -> str:
-    return " / ".join("#".join(words) for words, _ in item.rows[affix.id])
-
-
-def _roll(item: CraftItem, affix, share: float) -> float:
-    """The modifier's value at 0 (worst roll) to 1 (best roll). 'Adds # to #' counts as its average."""
-    rolls = [sorted((abs(float(low)), abs(float(high)))) for _, numbers in item.rows[affix.id][:1] for low, high in numbers]
-    return sum(low + (high - low) * share for low, high in rolls) / len(rolls) if rolls else 0.0
-
-
-@dataclass(frozen=True)
-class Want:
-    """Modifier tiers that can satisfy a wish, and the roll it takes. The market is searched for the same roll."""
-    tiers: frozenset
-    floor: float
-
-
-def wish(item: CraftItem, want: str) -> Want:
-    """Read a want: a craft_odds selector, or a '#' template with a minimum roll from demand.
-
-    Better tiers of the same modifier always count, since buyers take them too.
-    """
-    if "#" in want:
-        match = _WANT.match(want.strip())
-        floor, wanted = (float(match[1]), match[2]) if match else (0.0, want)
-        key = template(wanted).casefold().replace("+", "")
-        family = [affix for affix in item.natural if affix_template(item, affix).casefold().replace("+", "") == key]
-        if not family:
-            raise ValueError(f"{wanted!r} cannot roll on {item.base['name']}.")
-        legal = [affix for affix in family if affix.level <= item.level]
-        if not legal:
-            raise ValueError(f"{wanted!r} needs item level {min(affix.level for affix in family)}.")
-        found = frozenset(affix for affix in legal if _roll(item, affix, 1) >= floor)
-        if not found:
-            best = max(_roll(item, affix, 1) for affix in legal)
-            raise ValueError(f"{wanted!r} reaches at most {best:g} at item level {item.level}, not {floor:g}.")
-        return Want(found, floor)
-    goal, unavailable = item.goal([want], "all")
-    if unavailable:
-        raise ValueError(unavailable[0])
-    chosen = goal.choices[0]
-    chosen |= {affix for affix in item.tiers for other in chosen if affix.family == other.family and affix.level > other.level}
-    return Want(chosen, min(_roll(item, affix, 0) for affix in chosen))
-
-
-def roll_chance(item: CraftItem, affix, floor: float) -> float:
-    """How often this tier rolls at least the floor. Two-number modifiers count by their average."""
-    if _roll(item, affix, 0) >= floor:
-        return 1.0
-    ranges = []
-    for low, high in item.rows[affix.id][0][1]:
-        scale = 10 ** max(0, -low.as_tuple().exponent, -high.as_tuple().exponent)
-        first, last = sorted((abs(int(low * scale)), abs(int(high * scale))))
-        ranges.append([value / scale for value in range(first, last + 1)])
-    rolls = [sum(values) / len(values) for values in product(*ranges)]
-    return sum(value >= floor for value in rolls) / len(rolls)
-
-
-def rolled_pool(item: CraftItem, wants: list[Want]) -> tuple[crafting.Pool, tuple[frozenset, ...]]:
-    """The item's pool with every wanted tier split into rolls that are good enough and rolls that are not."""
-    tiers, good = [], [set() for _ in wants]
-    for affix in item.rolls:
-        if not affix.weight:
-            tiers.append(affix)
-            continue
-        weight = affix.weight * ROLL_PARTS
-        chances = [(index, roll_chance(item, affix, want.floor)) for index, want in enumerate(wants) if affix in want.tiers]
-        passing = round(weight * chances[0][1]) if chances else 0
-        if passing:
-            hit = replace(affix, weight=passing)
-            tiers.append(hit)
-            for index, _ in chances:
-                good[index].add(hit)
-        if weight > passing:
-            tiers.append(replace(affix, weight=weight - passing))
-    return crafting.Pool(tiers, item.tags), tuple(map(frozenset, good))
-
-
-# Recipe ------------------------------------------------------------------------------------------
-
-@dataclass(frozen=True)
-class Step:
-    use: str
-    method: crafting.Method
-    costs: dict[str, int]
-    rarity: str
-    result: str
-    require_total: int | None
-    until: int | None
-    maximum: int
-    restart: bool
-
-
-def recipe_steps(item: CraftItem, recipe: list[Row], wanted: int) -> list[Step]:
-    """Check a recipe against the currency rules. 'until' counts wanted modifiers on the item."""
-    if not isinstance(recipe, list) or not recipe:
-        raise ValueError("A recipe is a list of steps such as {\"use\": \"greater-chaos\", \"until\": \"all\"}.")
-    steps, rarity = [], item.rarity
-    for number, row in enumerate(recipe, 1):
-        if not isinstance(row, dict) or not isinstance(row.get("use"), str):
-            raise ValueError(f"Step {number} must name a crafting method in use.")
-        if unknown := set(row) - {"use", "until", "max", "restart"}:
-            raise ValueError(f"Step {number} has unknown fields {', '.join(sorted(unknown))}. Use use, until, max and restart.")
-        method, costs, _ = _method(item, row["use"])
-        action = row["use"].split("+")[0]
-        tier, _, tail = action.partition("-")
-        currency = rules()["actions"][tail if tier in rules()["tiers"] and tail else action]
-        if currency["rarity"] != rarity:
-            raise ValueError(f"Step {number} ({row['use']}) needs a {currency['rarity']} item, but it is {rarity} then.")
-        rarity = currency.get("result", rarity)
-        until = row.get("until")
-        until = wanted if until == "all" else until
-        if until is not None and (type(until) is not int or not 1 <= until):
-            raise ValueError(f"Step {number}: until is a number of wanted modifiers or \"all\".")
-        maximum = row.get("max", DEFAULT_MAX_USES if until else 1)
-        if type(maximum) is not int or not 1 <= maximum <= 5000:
-            raise ValueError(f"Step {number}: max is a number of uses from 1 to 5000.")
-        steps.append(Step(row["use"], method, costs, currency["rarity"], rarity, currency.get("require_total"),
-                          min(until, wanted) if until else None, maximum, bool(row.get("restart", until is not None))))
-    return steps
-
-
-def rare_recipe(item: CraftItem, recipe: list[Row], wanted: int) -> list[Step]:
-    steps = recipe_steps(item, recipe, wanted)
-    if steps[-1].result != "rare":
-        raise ValueError(f"The recipe ends with a {steps[-1].result} item, but prices are for rare items.")
-    return steps
-
-
-def run_once(item: CraftItem, pool: crafting.Pool, steps: list[Step], goal: tuple[frozenset, ...], rng: Random,
-             spent: Counter) -> bool:
-    """Take one base through the recipe. Adds the currency used to spent."""
-    state, rarity = item.state, item.rarity
-
-    def wanted() -> int:
-        return sum(not options.isdisjoint(state) for options in goal)
-
-    for step in steps:
-        uses = 0
-        while uses < step.maximum and not (step.until and wanted() >= step.until):
-            if rarity != step.rarity or (step.require_total is not None and len(state) != step.require_total):
-                break
-            if len(state) + step.method.additions - step.method.removes > 2 * step.method.limit:
-                break
-            result, removed = pool.sample(state, step.method, rng)
-            if result is None and removed is None:
-                break
-            uses += 1
-            if result is None:
-                # The removal went through, then nothing could be added, so only the annulment is used up.
-                spent.update({name: count for name, count in step.costs.items() if "Annulment" in name} or step.costs)
-                state = tuple(affix for affix in state if affix is not removed)
-                continue
-            spent.update(step.costs)
-            state, rarity = result, step.result
-        if step.until and step.restart and wanted() < step.until:
-            return False
-        if rarity != step.result:
-            return False
-    return wanted() == len(goal)
-
-
-def simulate(item: CraftItem, pool: crafting.Pool, steps: list[Step], goal: tuple[frozenset, ...], *,
-             seconds: float = SIM_SECONDS, seed: int = 52) -> Row:
-    """Craft until enough items are finished. The time limit only cuts off recipes that almost never finish."""
-    rng, spent = Random(seed), Counter()
-    started, finished, tried = time.monotonic(), 0, 0
-    while finished < ENOUGH_FINISHED and tried < SIM_BASES and (tried % 64 or time.monotonic() - started < seconds):
-        finished += run_once(item, pool, steps, goal, rng, spent)
-        tried += 1
-    return {"basesTried": tried, "finished": finished, "spent": spent}
-
-
-def cost(run: Row, prices: Row, base_price: float | None) -> Row:
+def cost(run: Row, prices: Row, base_price: float | None, sale: float | None = None) -> Row:
     """Expected spend for one finished item, misses included. Without a base price only the currency is known."""
-    finished = run["finished"]
-    row: Row = {"successPerBase": finished / run["basesTried"], "basesPerItem": None, "uses": None, "currencyCost": None,
-                "cost": None, "costAtWorst": None}
+    finished, tried = run["finished"], run["basesTried"]
+    row: Row = {"successPerBase": finished / tried, "basesPerItem": None, "uses": None, "currencyCost": None,
+                "cost": None, "costAtWorst": None, "breakEvenBase": None}
     if finished < MIN_FINISHED:
-        row["note"] = f"Finished {finished} of {run['basesTried']} simulated bases, too few for a cost."
+        row["note"] = f"Finished {finished} of {tried} simulated bases, too few for a cost."
         return row
     missing = [name for name in run["spent"] if name not in prices]
-    row.update(basesPerItem=run["basesTried"] / finished, uses=sum(run["spent"].values()) / finished,
+    row.update(basesPerItem=tried / finished, uses=run["clicks"] / finished,
                currency={name: count / finished for name, count in run["spent"].items()})
     if missing:
         row["note"] = "No price for " + ", ".join(sorted(missing)) + "."
         return row
-    row["currencyCost"] = sum(prices[name]["divine"] * count for name, count in run["spent"].items()) / finished
+
+    def currency(part: Row) -> float:
+        return sum(prices[name]["divine"] * count for name, count in part["spent"].items())
+
+    row["currencyCost"] = currency(run) / finished
+    if sale is not None:
+        row["breakEvenBase"] = max(0.0, (sale - row["currencyCost"]) / row["basesPerItem"])
     if base_price is not None:
         row["cost"] = row["currencyCost"] + base_price * row["basesPerItem"]
-        # Two standard errors of the number of finished items, which is what the cost is divided by.
-        row["costAtWorst"] = row["cost"] / (1 - 2 / sqrt(finished))
+        # Two standard errors, from how much the batches differ.
+        batches = run["batches"]
+        spread = sum((currency(part) + base_price * part["basesTried"] - row["cost"] * part["finished"]) ** 2 for part in batches)
+        row["costAtWorst"] = row["cost"] + 2 * sqrt(spread * len(batches) / (len(batches) - 1)) / finished
     return row
 
 
 # Market ------------------------------------------------------------------------------------------
 
+def _stat_ids(catalog: Row) -> dict[str, str]:
+    """Trade searches by modifier text. The explicit ones also find fractured, desecrated and crafted modifiers."""
+    ids: dict[str, str] = {}
+    for kind in ("explicit", "desecrated"):
+        for group in catalog["result"]:
+            for entry in group["entries"] if group["id"] == kind else ():
+                ids.setdefault(trade_study._stat_text(entry["text"]), entry["id"])
+    return ids
+
+
 def _stat_filters(item: CraftItem, want: Want, ids: dict[str, str]) -> list[Row]:
     """One filter per line of the modifier. The minimum is on the first line, hybrids also need the others."""
-    weakest = min(want.tiers, key=lambda affix: _roll(item, affix, 0))
+    weakest = min(want.tiers, key=lambda affix: craft_sim.value(item, affix, 0))
     local = any(stat["id"].startswith("local_") for stat in item.game.mods[weakest.id].get("stats", []))
     filters = []
     for index, (words, rolls) in enumerate(item.rows[weakest.id]):
@@ -381,7 +218,7 @@ def _asking(client: TradeClient, league: str, query: Row, rates: Row, base: str 
 
 def market(client: TradeClient, league: str, rates: Row, item: CraftItem, wants: list[Want]) -> Row:
     """What a finished item asks for now, on this base, or on any base of its class when too few are listed."""
-    ids = trade_study.stat_ids(client.stats())
+    ids = _stat_ids(client.stats())
     stats = [row for want in wants for row in _stat_filters(item, want, ids)]
     filters = {"type_filters": {"filters": {"category": {"option": CATEGORIES[item.base["item_class"]]},
                                             "rarity": {"option": "rare"}}},
@@ -393,11 +230,14 @@ def market(client: TradeClient, league: str, rates: Row, item: CraftItem, wants:
     return result
 
 
-def base_market(client: TradeClient, league: str, rates: Row, item: CraftItem) -> Row:
-    filters = {"type_filters": {"filters": {"rarity": {"option": "normal"}, "ilvl": {"min": item.level}}},
+def base_market(client: TradeClient, league: str, rates: Row, item: CraftItem, buy: Buy, wants: list[Want]) -> Row:
+    """What the base a recipe starts from asks for now."""
+    ids = _stat_ids(client.stats()) if buy.wanted else {}
+    stats = [row for want in wants[:buy.wanted] for row in _stat_filters(item, want, ids)]
+    filters = {"type_filters": {"filters": {"rarity": {"option": buy.rarity}, "ilvl": {"min": item.level}}},
                "misc_filters": {"filters": {"corrupted": {"option": "false"}}},
                "trade_filters": {"filters": {"indexed": {"option": trade_study.INDEXED_OPTION}}}}
-    return _asking(client, league, _query(filters, [], item.base["name"]), rates, item.base["name"])
+    return _asking(client, league, _query(filters, stats, item.base["name"]), rates, item.base["name"])
 
 
 # Saved recipes and results -------------------------------------------------------------------------
@@ -424,8 +264,9 @@ def save_recipe(name: str, recipe: list[Row] | None) -> Row:
     if not name.strip():
         raise ValueError("Name the recipe.")
     if recipe is not None:
-        limits = rules()["limits"]
-        rare_recipe(SimpleNamespace(state=(), rarity="normal", limit=limits.__getitem__), recipe, 6)
+        blank = SimpleNamespace(state=(), rarity="normal", limit=rules()["limits"].__getitem__)
+        craft_sim.read_recipe(craft_sim.Bench(blank, None, (frozenset(),) * 6, blank=True,
+                                              table=craft_sim.essence_table(paths.pob_dir())), recipe)
     path = _folder() / "recipes.json"
     with file_lock(_folder() / ".lock"):
         own = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
@@ -452,8 +293,10 @@ def evaluate(game, base: str, item_level: int, want: list[str], *, recipe: str |
         raise ValueError(f"{base} is not equipment this can price.")
     if not item.weights:
         raise ValueError(item.coverage()["note"] if "note" in item.coverage() else "No modifier weights for this base.")
-    wants = [wish(item, text) for text in want]
-    if not any(_fits(item, options) for options in _pick([row.tiers for row in wants])):
+    table = craft_sim.essence_table(paths.pob_dir())
+    special = (*craft_sim.essence_mods(item, table).values(), *craft_sim.abyssal_mods(item))
+    wants = [craft_sim.wish(item, text, special) for text in want]
+    if not craft_sim.fits(item, wants):
         raise ValueError("These modifiers cannot all be on one item. Check prefixes, suffixes and shared groups with craft_mods.")
 
     known = recipes()
@@ -465,66 +308,84 @@ def evaluate(game, base: str, item_level: int, want: list[str], *, recipe: str |
         selected = {"yours": recipe} if recipe else known
 
     notes = []
-    prices = economy.prices(league, ["Currency", "Ritual"])
+    prices = economy.prices(league, ["Currency", "Ritual", "Essences", "Abyss"])
     league = prices["league"]
     rates = {"divine": 1.0, **{key: row["divine"] for key, label in trade_study.CURRENCIES.items()
                                if (row := prices["items"].get(label)) and row["divine"] > 0}}
     sale: Row = {"divine": sell_price, "source": "given"}
-    bases: Row = {"divine": base_price, "source": "given"}
     if sell_price is None or base_price is None:
         trade_study.require_enabled()
         client = client or TradeClient(ttl=3600)
-        if sell_price is None:
-            sale = market(client, league, rates, item, wants)
-        if base_price is None:
-            bases = base_market(client, league, rates, item)
-    if bases["divine"] is None:
-        notes.append("Too few plain bases are listed to price one, so the profit is unknown. breakEvenBase is the most a "
-                     "base may cost. Give base_price once you know it.")
+    if sell_price is None:
+        sale = market(client, league, rates, item, wants)
     if sale["divine"] is None:
         notes.append("Too few finished items are listed to tell a price. Rare can mean valuable or unwanted.")
     elif sale.get("anyBase"):
         notes.append("Too few are listed on this base, so the price is for any base of the class.")
+    if sale["divine"] is not None and sale.get("listings", FEW_LISTINGS) < FEW_LISTINGS:
+        notes.append(f"Only {sale['listings']} finished items are listed, so the sale price is a guess. Look at them before crafting.")
 
-    pool, goal = rolled_pool(item, wants)
-    ways, checked = [], {}
+    bench = craft_sim.bench(item, wants, table, prices["items"])
+    read = {}
     for label, rows in selected.items():
         try:
-            steps = rare_recipe(item, rows, len(goal))
+            read[label] = craft_sim.read_recipe(bench, rows)
         except ValueError as error:
             if len(selected) == 1:
                 raise
             notes.append(f"Recipe {label} skipped: {error}")
+    runs = {label: craft_sim.simulate(bench, steps, seconds=seconds) for label, steps in read.items()}
+    # A given base price is for the recipe asked about, or for a normal base when all are compared.
+    given = next(iter(read.values())).buy if len(read) == 1 else Buy()
+    bases: dict[Buy, Row] = {given: {"divine": base_price, "source": "given"}} if base_price is not None else {}
+
+    def way(label: str, run: Row) -> Row:
+        base = bases.get(read[label].buy, {})
+        return {"recipe": label, "steps": selected[label], "buys": read[label].buy.__dict__, "basePrice": base.get("divine"),
+                **cost(run, prices["items"], base.get("divine"), sale["divine"])}
+
+    ways = {label: way(label, run) for label, run in runs.items()}
+    # Base searches are slow, so look up only bases whose recipe could still be the cheapest.
+    for label in sorted(ways, key=lambda label: ways[label]["currencyCost"] or 0):
+        row, buy = ways[label], read[label].buy
+        if row["currencyCost"] is None or base_price is not None:
             continue
-        checked[label] = steps
-        run = simulate(item, pool, steps, goal, seconds=seconds)
-        ways.append({"recipe": label, "steps": rows, **cost(run, prices["items"], bases["divine"])})
+        known_costs = [other["cost"] for other in ways.values() if other["cost"] is not None]
+        if buy not in bases and not (known_costs and row["currencyCost"] >= min(known_costs)):
+            bases[buy] = base_market(client, league, rates, item, buy, wants)
+        ways[label] = way(label, runs[label])
 
-    def base_limit(row: Row) -> float:
-        return (sale["divine"] - row["currencyCost"]) / row["basesPerItem"]
+    def order(row: Row) -> tuple:
+        # A sure loss comes after a way that can still pay for its base, the one that can pay the most first.
+        loss = row["cost"] is not None and sale["divine"] is not None and row["cost"] > sale["divine"]
+        open_end = row["cost"] is None and bool(row["breakEvenBase"])
+        return (2 * loss + open_end, row["cost"] is None, row["currencyCost"] is None, row["cost"] or 0, -(row["breakEvenBase"] or 0),
+                row["currencyCost"] or 0, -row["successPerBase"])
 
-    def spend(row: Row) -> float | None:
-        if bases["divine"] is not None or row["currencyCost"] is None:
-            return row["cost"]
-        # Without a base price the best way is the one that can pay the most for a base.
-        return row["currencyCost"] if sale["divine"] is None else -base_limit(row)
-
-    ways.sort(key=lambda row: (spend(row) is None, spend(row) or 0, -row["successPerBase"]))
-    cheapest = profit = worst = break_even = None
-    if ways and spend(ways[0]) is not None:
+    ranked = sorted(ways.values(), key=order)
+    cheapest = profit = worst = None
+    if ranked and ranked[0]["currencyCost"] is not None:
         # The winner of several simulations is usually a lucky one, so its cost comes from a new run.
-        again = simulate(item, pool, checked[ways[0]["recipe"]], goal, seconds=seconds, seed=53)
-        ways[0].update(cost(again, prices["items"], bases["divine"]))
-        cheapest = ways[0] if spend(ways[0]) is not None else None
-    if cheapest and sale["divine"] is not None:
-        break_even = max(0.0, base_limit(cheapest))
-        if cheapest["cost"] is not None:
-            profit, worst = sale["divine"] - cheapest["cost"], sale["divine"] - cheapest["costAtWorst"]
+        label = ranked[0]["recipe"]
+        ranked[0] = way(label, craft_sim.simulate(bench, read[label], seconds=seconds, seed=53))
+        cheapest = ranked[0] if ranked[0]["currencyCost"] is not None else None
+    if cheapest and cheapest["cost"] is not None:
+        for row in ranked:
+            if row["cost"] is None and row["currencyCost"] is not None and row["currencyCost"] < cheapest["cost"]:
+                limit = (cheapest["cost"] - row["currencyCost"]) / row["basesPerItem"]
+                notes.append(f"{row['recipe']} is cheaper if its {row['buys']['rarity']} base costs under {limit:.3g} Divine. "
+                             "Check it alone with base_price, or leave base_price out to look the bases up.")
+    elif cheapest:
+        notes.append("There is no price for the base, so the profit is unknown. breakEvenBase is the most a base may cost. "
+                     "Give base_price once you know it.")
+    if cheapest and sale["divine"] is not None and cheapest["cost"] is not None:
+        profit, worst = sale["divine"] - cheapest["cost"], sale["divine"] - cheapest["costAtWorst"]
     result = {
         "name": name or f"{item.base['name']}: {', '.join(want)}", "base": item.base["name"], "itemLevel": item_level, "want": want,
         "accepts": [{"atLeast": row.floor, "tiers": sorted({item.line(affix) for affix in row.tiers})} for row in wants],
-        "profit": profit, "profitAtWorst": worst, "breakEvenBase": break_even, "returnPercent": 100 * profit / cheapest["cost"] if profit is not None and cheapest["cost"] else None,
-        "sale": sale, "basePrice": bases, "cheapest": cheapest, "ways": ways, "notes": notes, "league": league,
+        "profit": profit, "profitAtWorst": worst, "breakEvenBase": cheapest["breakEvenBase"] if cheapest else None,
+        "returnPercent": 100 * profit / cheapest["cost"] if profit is not None and cheapest["cost"] else None,
+        "sale": sale, "cheapest": cheapest, "ways": ranked, "notes": notes, "league": league,
         "checked": time.strftime("%Y-%m-%d %H:%M"), "weightCoverage": item.coverage(), "unit": "Divine Orb", "assumptions": ASSUMPTIONS,
     }
     if save:
@@ -533,30 +394,6 @@ def evaluate(game, base: str, item_level: int, want: list[str], *, recipe: str |
         with file_lock(_folder() / ".lock"):
             _atomic_write(path, json.dumps(result, indent=1).encode())
     return result
-
-
-def _pick(goal: list[frozenset]):
-    """One representative per group and side is enough to see whether the modifiers fit together."""
-    options = [list({(affix.side, affix.groups): affix for affix in choice}.values()) for choice in goal]
-
-    def build(index: int, picked: tuple):
-        if index == len(options):
-            yield picked
-            return
-        for affix in options[index]:
-            yield from build(index + 1, (*picked, affix))
-
-    return build(0, ())
-
-
-def _fits(item: CraftItem, picked: tuple) -> bool:
-    blocked, sides = 0, Counter()
-    for affix in picked:
-        if blocked & affix.groups:
-            return False
-        blocked |= affix.groups
-        sides[affix.side] += 1
-    return max(sides.values()) <= item.rare_limit
 
 
 def compare(limit: int = 20, query: str | None = None, league: str | None = None) -> Row:

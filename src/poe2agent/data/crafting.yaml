@@ -38,9 +38,37 @@ omens:
   prefix-exaltation: {name: Omen of Sinistral Exaltation, actions: [exalt, annul-exalt], add_side: prefix}
   suffix-exaltation: {name: Omen of Dextral Exaltation, actions: [exalt, annul-exalt], add_side: suffix}
   greater-exaltation: {name: Omen of Greater Exaltation, actions: [exalt], add: 2}
-# Ways to make an item from a normal base. Steps run in order. A step with until repeats until that
-# many wanted modifiers are on the item; if it runs out of uses or slots, a new base is started,
-# unless restart is false.
+  prefix-crystallisation: {name: Omen of Sinistral Crystallisation, actions: [essence], remove_side: prefix}
+  suffix-crystallisation: {name: Omen of Dextral Crystallisation, actions: [essence], remove_side: suffix}
+  prefix-necromancy: {name: Omen of Sinistral Necromancy, actions: [desecrate], add_side: prefix}
+  suffix-necromancy: {name: Omen of Dextral Necromancy, actions: [desecrate], add_side: suffix}
+  sovereign: {name: Omen of the Sovereign, actions: [desecrate], lord: ulaman_mod}
+  liege: {name: Omen of the Liege, actions: [desecrate], lord: amanamu_mod}
+  blackblooded: {name: Omen of the Blackblooded, actions: [desecrate], lord: kurgal_mod}
+  echoes: {name: Omen of Abyssal Echoes, actions: [desecrate], reroll: true}
+bones:
+  classes:
+    Jawbone: [One Hand Mace, Two Hand Mace, Warstaff, Spear, Bow, Crossbow, Talisman, Wand, Staff, Sceptre, Flail, Quiver]
+    Rib: [Body Armour, Helmet, Gloves, Boots, Shield, Buckler, Focus]
+    Collarbone: [Ring, Amulet, Belt]
+    Cranium: [Jewel]
+  tiers:
+    gnawed: {name: Gnawed, maximum_item_level: 64}
+    preserved: {name: Preserved}
+    ancient: {name: Ancient, minimum: 40}
+# Ways to make a rare item. Steps run in order.
+# buy: the base to start from, with the first so many wanted modifiers and mods modifiers in all.
+#   Without it, the base is a normal one.
+# use: one currency, or a list. From a list, the use least likely to remove a wanted modifier is taken,
+#   and the first of equals. Chaos counts as safe only when the other side is full, so the new modifier
+#   lands where something is missing. +side stands for the omen of whichever side helps at that moment,
+#   +fill for the omen of the side to fill up first, +lord for the omen of the Abyssal lord who has a
+#   wanted modifier.
+# until: repeat until that many wanted modifiers are on the item. "all" means every one. "rest" means
+#   every one but the one left for the last desecration: an Abyssal one, else the rarest.
+# mods: repeat until the item has that many modifiers. max: the most uses.
+# If a step with until runs out of uses or slots, a new base is started, unless restart is false.
+# A desecrate step with until replaces a bad desecrated modifier with an Omen of Light and an annulment.
 recipes:
   slam:
     - {use: transmute}
@@ -75,6 +103,57 @@ recipes:
     - {use: greater-regal}
     - {use: greater-exalt, until: all, restart: false}
     - {use: greater-chaos+whittling, until: all, max: 60}
+  essence, bone, cheap exalts:
+    - {buy: magic, with: 1}
+    - {use: essence}
+    - {use: desecrate+side}
+    - {use: exalt, until: all}
+  essence, bone, greater exalts:
+    - {buy: magic, with: 1}
+    - {use: essence}
+    - {use: desecrate+side+lord+echoes}
+    - {use: greater-exalt, until: all}
+  own magic base, essence, bone, greater exalts:
+    - {use: greater-transmute}
+    - {use: greater-augment, until: 1}
+    - {use: essence}
+    - {use: desecrate+side+lord+echoes}
+    - {use: greater-exalt, until: all}
+  fracture, chaos, whittling, bones:
+    - {buy: rare, with: 1, mods: 4}
+    - {use: fracture}
+    - {use: annul, mods: 2}
+    - {use: greater-chaos, until: 2, max: 1000}
+    - {use: desecrate+fill}
+    - {use: [greater-chaos+whittling, greater-exalt+fill, greater-exalt], until: rest, max: 1000}
+    - {use: desecrate+side+lord+echoes, until: all}
+  fracture, chaos, whittling, ancient bones:
+    - {buy: rare, with: 1, mods: 4}
+    - {use: fracture}
+    - {use: annul, mods: 2}
+    - {use: greater-chaos, until: 2, max: 1000}
+    - {use: desecrate+fill}
+    - {use: [greater-chaos+whittling, greater-exalt+fill, greater-exalt], until: rest, max: 1000}
+    - {use: ancient-desecrate+side+lord+echoes, until: all}
+  bone, fracture, chaos, whittling, bones:
+    - {buy: rare, with: 1, mods: 3}
+    - {use: desecrate}
+    - {use: fracture}
+    - {use: annul, mods: 2}
+    - {use: greater-chaos, until: 2, max: 1000}
+    - {use: desecrate+fill}
+    - {use: [greater-chaos+whittling, greater-exalt+fill, greater-exalt], until: rest, max: 1000}
+    - {use: desecrate+side+lord+echoes, until: all}
+  fracture, chaos, essence, whittling, bones:
+    - {buy: rare, with: 1, mods: 4}
+    - {use: fracture}
+    - {use: annul, mods: 2}
+    - {use: greater-chaos, until: 2, max: 1000}
+    - {use: greater-exalt}
+    - {use: perfect-essence+side}
+    - {use: desecrate+fill}
+    - {use: [greater-chaos+whittling, greater-exalt+fill, greater-exalt], until: rest, max: 1000}
+    - {use: desecrate+side+lord+echoes, until: all}
 calculation:
   trials: 128
   horizon: 512
