@@ -58,6 +58,10 @@ def test_compare_ranks_filters_and_reads_one(tmp_path, monkeypatch):
     assert result["note"] is None
     assert [row["name"] for row in starter.compare(query="thirsty")["starters"]] == ["Thirsty"]
     assert [row["name"] for row in starter.compare(limit=1, source="direction")["starters"]] == ["Good"]
+    # The text of unused options does not make a build match.
+    write(tmp_path, "Archer", [stage(68, easyItems=[], otherSkills=[{"skill": "Skeletal Sniper"}])])
+    write(tmp_path, "Summoner", [stage(68, easyItems=[], helpers=[{"name": "Skeletal Sniper"}])])
+    assert [row["name"] for row in starter.compare(query="skeletal")["starters"]] == ["Summoner"]
     assert starter.saved("good")["name"] == "Good"
     with pytest.raises(ValueError, match="No saved starter"):
         starter.saved("missing")
@@ -175,6 +179,14 @@ def test_check_finds_minion_levels_and_muster_for_a_djinn(tmp_path, monkeypatch)
     assert late["mana"] == "free" and late["dps"] > late["dpsWithoutEasyItems"]
     assert starter.compare()["starters"][0]["name"] == "Djinn"
     assert "Kelari's Deception" in late["ascendancyPassives"] and not late["doubts"]
+    mine = starter.check(paths.pob_dir(), GameData(directory), ascendancy="Disciple of Varashta", skill=KELARI,
+                         minion_skill="Kelari's Deception", levels=[68], save=False,
+                         passives=["Dampening Shield", "At your Command"], helpers=["Skeletal Sniper", "Skeletal Arsonist"])["stages"][0]
+    names = [row["name"] for row in mine["helpers"]]
+    assert len(names) == len(set(names)) and {"Skeletal Sniper", "Pain Offering"} <= set(names)
+    assert mine["dps"] > late["dps"] * 0.9 and mine["spirit"]["total"] > mine["spirit"]["unreserved"] >= 0
+    assert [row["name"] for row in mine["passiveOrder"][:2]] == ["Dampening Shield", "At your Command"]
+    assert mine["passiveOrder"][0]["stats"] and "At your Command" in mine["notables"]
     with PobBridge() as bridge:
         session = Session(bridge=bridge, persist=False)
         session.load(result["builds"]["68"])

@@ -549,13 +549,16 @@ the weapon, passives, supports or helper skills. It chooses the rest:
 3. Ascendancy passives, then the passive tree by damage and effective health per point.
 4. The two items again, now that the tree is there.
 
+The chosen tree is only a start. Name the passives you would take yourself, or lower `defence_weight` to
+0.3 for more damage and less survival. `passiveOrder` lists the named ones first.
+
 `steps` shows what each part added. `monsterLivesPerSecond` is the damage measured in lives of a
 normal monster of that area, so levels can be compared. `dpsWithoutEasyItems` shows how much depends
 on the two items. `nextUpgrades` lists the best modifiers in the other slots, and `mana` is `free`
 for skills that do not spend any. Results and one build file per level are saved in `starters/` in
 the data folder; open a level with `load_build`.
 
-`starter_compare` ranks every saved result. `poe2 starter scan` fills it with every skill an
+`starter_compare` ranks every saved result, and with a name it gives one in full. `poe2 starter scan` fills it with every skill an
 ascendancy grants and every active gem, at level 68, in roughly half an hour. Gems are tried on one
 ascendancy of their main attribute, so a better ascendancy may exist. Run the scan again after a
 data update.

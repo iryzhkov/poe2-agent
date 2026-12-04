@@ -50,7 +50,8 @@ ASSUMPTIONS = [
     f"On top of that it wears the {EASY_ITEMS} items that help most, each with one useful modifier at an average roll "
     "that can drop by that level. No uniques, lineage supports, quality or jewels.",
     "Support sockets: 2 below level 30, 3 below 60, then 4. Ascendancy points: 2 each at levels 22, 38, 60 and 75.",
-    "The passive tree is a greedy fill by damage and effective health per point. A hand-made tree is usually better.",
+    "The passive tree is a greedy fill by damage and effective health per point. A hand-made tree is usually better. "
+    "Name your own passives, or lower defence_weight to 0.3 for a tree with more damage and less survival.",
     "Damage is against one target with every hit landing. Cooldown skills assume use on cooldown, buffs and helpers assume "
     "constant uptime. It does not judge area clear, movement or how the skill feels.",
     "This is for league starters. It cannot judge endgame builds that depend on crafted gear, uniques, jewels or "
@@ -135,11 +136,12 @@ class _Stage:
         self.ascendancy_points = 2 * sum(self.level >= trial for trial in build_plan.TRIAL_LEVELS)
         self.item_level = presets[self.preset]["enemyLevel"]
 
-    def allocate(self, names: list[str], what: str) -> None:
-        """Take the named passives while the points last, in order."""
+    def allocate(self, names: list[str], what: str) -> list[Row]:
+        """Take the named passives while the points last, in order. Returns them like the tree search does."""
+        picks = []
         for name in names:
-            before = self.call("tree_allocated")
-            if any(node["name"] == name for node in before["nodes"]):
+            before = {node["id"]: node["name"] for node in self.call("tree_allocated")["nodes"]}
+            if name in before.values():
                 continue
             xml = self.call("export_xml")["xml"]
             character = self.call("tree_alloc", add=[name])["character"]
@@ -147,6 +149,12 @@ class _Stage:
                     or character["ascendancyPointsUsed"] > self.ascendancy_points):
                 self.call("load_xml", xml=xml)
                 self.notes.append(f"Not enough points for the {what} {name} at level {self.level}.")
+                continue
+            added = [node for node in self.call("tree_allocated")["nodes"] if node["id"] not in before]
+            target = next((node for node in added if node["name"].lower() == name.lower()), None)
+            picks.append({"name": name, "cost": len(added), "stats": (target or {}).get("stats", []),
+                          "notables": [node["name"] for node in added if node["type"] in ("Notable", "Keystone")]})
+        return picks
 
     def choose_skill(self) -> str | None:
         """Make the direction's skill the main one. Returns why it cannot be used yet."""
@@ -358,7 +366,9 @@ class _Stage:
     def _one_of_each(self) -> list[str]:
         rows = [row for row in self.call("helper_scan", minions=True)["results"] if _number(row.get("spiritUnreserved")) >= 0]
         added = []
-        for row in sorted(rows, key=lambda row: (-_number(row["spiritUnreserved"]), row["name"]))[:MAX_MINIONS]:
+        named = {name.lower() for name in self.direction["helpers"]}
+        rows.sort(key=lambda row: (row["name"].lower() not in named, -_number(row["spiritUnreserved"]), row["name"]))
+        for row in rows[:MAX_MINIONS]:
             group = len(self.call("skills")["groups"]) + 1
             self.call("add_socket_group", text=row["name"])
             if self._affordable():
@@ -394,10 +404,12 @@ class _Stage:
             self.call("add_socket_group", text=row["name"])
             chosen.append({"name": row["name"], "gainPercent": round(row["percent"] or 0, 1), "what": row.get("description")})
 
-        for name in self.direction["helpers"]:
+        # One of each minion may already have added some of them.
+        named = [name for name in self.direction["helpers"] if self._group(name) is None]
+        for name in named:
             add(self.call("helper_scan", names=[name])["results"][0])
         names = None
-        while len(chosen) < max(MAX_HELPERS, len(self.direction["helpers"])):
+        while len(chosen) < max(MAX_HELPERS, len(named)):
             rows = [row for row in self.call("helper_scan", names=names)["results"]
                     if _number(row["percent"]) > 3 and _number(row.get("spiritUnreserved")) >= 0]
             if not rows:
@@ -455,9 +467,10 @@ class _Stage:
         ascendancy = self.call("tree_fill", points=self.ascendancy_points - spent["ascendancyPointsUsed"], ascendancy=True,
                                weights=self.weights, maxSeconds=seconds)
         self.step("ascendancy")
-        self.allocate(self.direction["passives"], "passive")
+        named = self.allocate(self.direction["passives"], "passive")
         spent = self.call("summary")["character"]
         tree = self.fill_tree(self.points - spent["passivePointsUsed"], seconds)
+        order = named + tree["picks"]
         if ascendancy["unspent"]:
             self.notes.append(f"{ascendancy['unspent']} ascendancy points add nothing PoB can measure here, so they are free to choose.")
         self.step("passive tree")
@@ -503,7 +516,8 @@ class _Stage:
             doubts.append(f"One use every {1 / speed:.0f} seconds, so the damage comes in bursts with gaps.")
         if "Flask" in (skill.get("description") or ""):
             doubts.append("Every use spends flask charges, which PoB does not limit.")
-        notables = [name for pick in tree["picks"] for name in pick["notables"]]
+        notables = [name for pick in order for name in pick["notables"]]
+        defence = raw["summary"]["defence"]
         return {
             "level": self.level, "usable": True, "enemy": self.preset, "part": self.part,
             "dps": round(dps, 1), "ehp": round(_number(stage["ehp"])),
@@ -514,6 +528,7 @@ class _Stage:
             "survival": "danger" if any("Mana" not in reason for reason in stage["danger_reasons"]) else "ok",
             "mana": "free" if not mana else "sustained" if mana["sustainable"] else
                     f"empty after {mana['secondsOfNonstopCasting']:g}s of nonstop use",
+            "spirit": {"total": _number(defence.get("Spirit")), "unreserved": _number(defence.get("SpiritUnreserved"))},
             "problems": stage["reasons"] + self.notes,
             "missingAttributes": stage["gear_needs"]["attributes"] or None,
             "steps": self.steps, "weapon": self.weapon_base, "easyItems": items,
@@ -522,7 +537,7 @@ class _Stage:
             "otherSkills": others[:6],
             "ascendancyPassives": [node["name"] for node in self.call("tree_allocated")["nodes"]
                                    if node.get("ascendancy") and node["type"] == "Notable"],
-            "notables": notables, "passiveOrder": [{key: pick[key] for key in ("name", "cost", "stats")} for pick in tree["picks"]],
+            "notables": notables, "passiveOrder": [{key: pick[key] for key in ("name", "cost", "stats")} for pick in order],
             "unspentPoints": tree["unspent"],
             "notCalculated": sorted({line for pick in [*ascendancy["picks"], *tree["picks"]] for line in pick.get("notCalculated") or []}),
             "xml": self.call("export_xml")["xml"],
@@ -676,22 +691,29 @@ def scan(pob_dir, game: GameData, *, level: int = SCAN_LEVEL, only: str | None =
     return {"checked": done, "failed": failed}
 
 
+def _about(saved: Row) -> str:
+    """What a query looks through: the direction and what was chosen for it, not every number and option."""
+    chosen = [[stage.get(key) for key in ("skillDescription", "weapon", "ascendancyPassives", "notables")]
+              + [[row.get("name"), row.get("lines")] for key in ("supports", "helpers", "easyItems") for row in stage.get(key) or []]
+              for stage in saved["stages"]]
+    return json.dumps([saved["name"], saved["direction"], saved.get("notes"), chosen], ensure_ascii=False).lower()
+
+
 def compare(limit: int = 20, query: str | None = None, source: str | None = None) -> Row:
-    """Saved directions next to each other, the viable ones with the most damage first."""
+    """Saved directions next to each other, the viable ones with the most damage first. saved() has the rest."""
     rows = []
     for path in sorted(_folder().glob("*.json")):
         try:
             saved = json.loads(path.read_text(encoding="utf-8"))
-            if source and saved.get("source") != source or query and query.lower() not in json.dumps(saved).lower():
+            if source and saved.get("source") != source or query and query.lower() not in _about(saved):
                 continue
-            stages = [{key: stage.get(key) for key in
+            stages = [{key: stage[key] for key in
                        ("level", "usable", "dps", "dpsUsingAllCommands", "monsterLivesPerSecond", "damageGrade", "ehp",
-                        "survival", "mana", "dpsWithoutEasyItems")}
+                        "survival", "mana", "dpsWithoutEasyItems") if stage.get(key) is not None}
                       for stage in saved["stages"]]
             rows.append({"name": saved["name"], "source": saved.get("source"), "direction": saved["direction"],
-                         "verdict": saved["verdict"], "skillDescription": saved["stages"][-1].get("skillDescription"),
-                         "stages": stages, "notes": saved.get("notes"),
-                         "checked": saved["checked"], "engine": saved["engine"], "builds": saved.get("builds")})
+                         "verdict": saved["verdict"], "stages": stages,
+                         **({"notes": saved["notes"]} if saved.get("notes") else {}), "checked": saved["checked"]})
         except (OSError, ValueError, KeyError) as error:
             if query or source:
                 continue

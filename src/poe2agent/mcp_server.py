@@ -342,11 +342,12 @@ def starter_check(
     Tainted Sands". Whatever you leave out is chosen for you at each level (default 28, 50 and 68):
     weapon type, the two single-modifier items that help most, supports, helper skills such as curses,
     offerings or one of each minion, ascendancy passives and the passive tree. Anything you name is
-    used as given. A higher defence_weight spends more passives on survival.
+    used as given. A higher defence_weight spends more passives on survival, and 0.3 goes for damage. The
+    chosen tree is only a start: naming the passives you would take often gives more.
 
     steps shows how much each part adds, so you can see what carries the build. The result is saved
     under name for starter_compare, and builds holds a file per level for load_build. The loaded
-    build does not change. Takes about half a minute. Read assumptions before quoting numbers. It is
+    build does not change. Takes about a minute. Read assumptions before quoting numbers. It is
     for starters, not for endgame builds that depend on crafted gear, uniques or interactions. Look
     online for players using the idea before advising it, since PoB says nothing about clear or feel.
     """
@@ -363,8 +364,8 @@ def starter_compare(query: str | None = None, source: Literal["direction", "scan
     """Find a league starter: rank every saved starter result, viable ones with the most damage first.
 
     Holds the directions checked with starter_check and, once `poe2 starter scan` has run, every
-    ascendancy skill and gem tried at one level. Use query to filter by any text, such as an ascendancy,
-    "Minion" or a passive. Check promising scan rows with starter_check at all levels before advising.
+    ascendancy skill and gem tried at one level. Use query to filter by the direction, its skill text,
+    items, gems or passives. Check promising scan rows with starter_check at all levels before advising.
     Pass name to read one saved result in full.
     """
     return starter.saved(name) if name else starter.compare(limit, query, source)
