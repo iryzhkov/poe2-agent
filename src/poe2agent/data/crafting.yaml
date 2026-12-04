@@ -39,9 +39,10 @@ omens:
   suffix-exaltation: {name: Omen of Dextral Exaltation, actions: [exalt, annul-exalt], add_side: suffix}
   greater-exaltation: {name: Omen of Greater Exaltation, actions: [exalt], add: 2}
 calculation:
-  trials: 256
-  horizon: 768
-  max_transitions: 650000
+  trials: 128
+  horizon: 512
+  minimum_hits: 64
+  max_transitions: 1100000
   chain_states: 512
   chain_propagation: 1600
   chain_exact_groups: 8

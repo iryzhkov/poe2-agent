@@ -165,7 +165,7 @@ def test_prices_impossible_tier_and_missing_target_weight(ring):
 
     item["item_level"] = 80
     result = crafting_tools.craft_odds(ring, item, [">=40% lightning resistance"], methods=["chaos"], detail="full")
-    assert "level 82" in result["notes"][0] and result["methods"][0]["unavailable"]
+    assert "level 82" in result["answer"] and result["methods"][0]["unavailable"]
 
     ring.mods["NewLightning"] = make_mod("of Storms", "+(46-50)% to Lightning Resistance", 80, "lr", "suffix", 46, 50)
     result = crafting_tools.craft_odds(ring, item, ["NewLightning"], methods=["chaos"], detail="full")
@@ -286,3 +286,55 @@ def test_tier_grammar_and_missing_price_in_compact_answer(ring):
         assert len(json.dumps(result)) < 4096
     with pytest.raises(ValueError, match="suffix.*has 2 tiers"):
         crafting_tools.craft_odds(ring, item, ["lightning res T9"])
+
+
+def test_censored_trials_estimate_uses_per_hit_and_extend_the_horizon():
+    junk = affix("junk", 1, 1, 20)
+    target = affix("target", 1, 2)
+    method = crafting.Method(0, 1, removes=True, repeat=True)
+    goal = crafting.Goal((frozenset({target}),))
+    config = CALC | {"trials": 100, "horizon": 2, "transition_budget": 1000, "minimum_hits": 50}
+    estimate, _, _ = crafting.simulate(crafting.Pool([junk, target], set()), (junk,), method,
+                                        goal, frozenset(), config)
+    assert estimate["horizon"] > config["horizon"]
+    assert estimate["unfinished"] > 0 and estimate["hits"] > 0
+    assert estimate["mean"] == pytest.approx(estimate["meanUsesThroughHorizon"] * 100 / estimate["hits"])
+    assert estimate["mean"] == pytest.approx(21, rel=0.3)
+    assert 0 < estimate["meanEstimateSE"] < 9
+    no_hits, _, _ = crafting.simulate(crafting.Pool([junk], set()), (junk,), method,
+                                       goal, frozenset(), config)
+    assert no_hits["hits"] == 0 and no_hits["mean"] is None
+    assert no_hits["meanUsesThroughHorizon"] == no_hits["horizon"]
+
+
+def test_impossible_headline_names_the_slot_and_group_conflicts(ring):
+    item = {"base": "Sapphire Ring", "item_level": 82, "mods": ["maximum life T2"]}
+    result = crafting_tools.craft_odds(ring, item, ["HighLightning", "LowLightning"], methods=["chaos"])
+    assert result["answer"].startswith("The goal cannot be reached")
+    assert "conflicting modifier groups" in result["answer"]
+    for i in range(4):
+        ring.mods[f"Suffix{i}"] = make_mod(f"Suffix {i}", f"+(10-20) to Test Value {i}", 1, f"test_{i}", "suffix", 10, 20)
+    result = crafting_tools.craft_odds(ring, item, [f"Suffix{i}" for i in range(4)], methods=["chaos"])
+    assert "more open slots on one side" in result["answer"]
+
+
+def test_goal_with_mutual_spawn_tags_cannot_be_added():
+    fire = affix("fire", 1, 1, tags=frozenset({"no_cold"}), spawn=(("no_fire", 0), ("base", 1)))
+    cold = affix("cold", 1, 2, tags=frozenset({"no_fire"}), spawn=(("no_cold", 0), ("base", 1)))
+    assert crafting_tools._can_coexist([(fire,), (cold,)], (), 2)
+    assert not crafting_tools._can_coexist([(fire,), (cold,)], (), 2, frozenset({"base"}))
+
+
+def test_no_prices_still_reports_counts_and_ambiguous_names_show_each_family(ring, monkeypatch):
+    monkeypatch.setattr(economy, "prices", lambda *a, **kw: {"items": {}, "rates": {"exalted per divine": None}})
+    item = {"base": "Sapphire Ring", "item_level": 82, "mods": ["maximum life T2"]}
+    result = crafting_tools.craft_odds(ring, item, ["lightning res T2"], methods=["chaos", "greater-chaos"])
+    assert "Fewest estimated uses" in result["answer"] and "orbs on average" in result["answer"]
+    assert "Cached prices missing" in result["answer"]
+    for i in range(3):
+        ring.mods[f"Damage{i}"] = make_mod("Plain Damage", "(10-20)% increased Damage", 12+i, "plain", "prefix", 10, 20)
+    ring.mods["HybridDamage"] = make_mod("Hybrid Damage", "(10-20)% increased Damage\n+15 to maximum Mana",
+                                        12, "hybrid", "prefix", 10, 20)
+    with pytest.raises(ValueError, match=r"Plain Damage.*Hybrid Damage") as exc:
+        crafting_tools.craft_odds(ring, item, ["increased damage T1"])
+    assert str(exc.value).count("Plain Damage") == 1

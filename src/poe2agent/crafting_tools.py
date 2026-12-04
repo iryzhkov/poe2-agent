@@ -200,7 +200,10 @@ class CraftItem:
                             or any(_words(group) == needle for group in a.family[1])]
         distinct = {a.family for a in matches}
         if len(distinct) > 1:
-            labels = list(dict.fromkeys(self.label(a) for a in matches[:12]))
+            examples = {}
+            for a in matches:
+                examples.setdefault(a.family, self.label(a))
+            labels = list(examples.values())
             raise ValueError(f"{selector!r} matches several modifier families. Use a more specific name or modifier ID. "
                              + " Examples: " + ", ".join(labels[:4]))
         if rank is not None and matches:
@@ -457,14 +460,29 @@ def _price(policy, currencies, snapshot):
         cost["exalted"] = divine * rate
     policy["cost" if key == "expectedCurrencies" else "costThroughHorizon"] = cost
     if key == "currenciesThroughHorizon":
-        policy["boundNote"] = "Spend through this horizon is a lower bound on mean uncapped spend."
+        policy["boundNote"] = "Spend through this horizon is a lower estimate of mean uncapped spend."
 
 
-def _can_coexist(choices, fixed, limit):
-    """A necessary condition for reaching all goals at once, even after many rolls."""
+def _can_coexist(choices, fixed, limit, base_tags=None, existing=()):
+    """Check slots and groups, then whether the requested rolls have a legal addition order."""
+    initially_present = frozenset((*fixed, *existing))
+
+    def can_add(waiting, tags):
+        if not waiting:
+            return True
+        return any(
+            (not affix.spawn or next((weight for tag, weight in affix.spawn if tag in tags), 0) > 0)
+            and can_add(waiting - {affix}, tags | affix.tags)
+            for affix in waiting
+        )
+
     def visit(index, present, groups, prefixes, suffixes):
         if index == len(choices):
-            return True
+            if base_tags is None:
+                return True
+            retained = present & initially_present
+            tags = base_tags | frozenset().union(*(a.tags for a in retained))
+            return can_add(present - retained, tags)
         for affix in choices[index]:
             if affix in present:
                 if visit(index + 1, present, groups, prefixes, suffixes):
@@ -485,13 +503,13 @@ def _can_coexist(choices, fixed, limit):
     return visit(0, frozenset(fixed), occupied, prefixes, len(fixed) - prefixes)
 
 
-def _compare(item, goal, selected, keep, pricing, pool, calculation):
+def _compare(item, goal, selected, keep, pricing, pool, calculation, preserve):
     results = []
     targets = frozenset().union(*goal.choices)
     for code in selected:
         method, currencies, unavailable = _method(item, code)
         row = {"method": code, "currencyPerUse": currencies, "minimumModifierLevel": method.minimum,
-               "repeat": method.repeat}
+               "repeat": method.repeat, "preferStopOnLoss": preserve or method.lowest}
         results.append(row)
         kept = _kept(item, method, keep, goal, pool)
         row["keep"] = [item.line(a) for a in item.state if a in kept]
@@ -504,14 +522,25 @@ def _compare(item, goal, selected, keep, pricing, pool, calculation):
             available = set(item.state) | possible
             choices = (targets,) if goal.any_one else goal.choices
             viable = [tuple(group.intersection(available)) for group in choices]
-            if not unavailable and not _can_coexist(viable, fixed, method.limit):
-                unavailable = ("The goal cannot fit with this method. Check the item level, currency minimum, "
-                               "open sides and groups occupied by fixed affixes.")
-                chosen = goal.choices if not goal.any_one else (targets,)
-                for group in chosen:
-                    if group and all(any(a.groups & b.groups and a is not b for b in fixed) for a in group):
-                        unavailable = "A fixed modifier already occupies the requested modifier's group."
-                        break
+            if not unavailable and not _can_coexist(viable, fixed, method.limit, pool.tags, item.state):
+                if all(viable) and _can_coexist(viable, fixed, method.limit):
+                    unavailable = "Spawn tags prevent the requested modifiers from coexisting."
+                elif all(viable) and _can_coexist(viable, fixed, len(targets) + len(fixed)):
+                    unavailable = "The requested modifiers need more open slots on one side."
+                elif all(viable):
+                    unavailable = "The requested modifiers occupy conflicting modifier groups."
+                else:
+                    unavailable = "A required tier is outside this method's item level, minimum level or open sides."
+                    for group in choices:
+                        if group and all(any(a.groups & b.groups and a is not b for b in fixed) for a in group):
+                            unavailable = "A fixed modifier already occupies the requested modifier's group."
+                            break
+                        if group and all(a not in available for a in group) and any(
+                            any(tag in b.tags and weight == 0 for tag, weight in a.spawn for b in fixed)
+                            for a in group
+                        ):
+                            unavailable = "A fixed modifier's spawn tags block a required roll."
+                            break
             if not unavailable and any(a.weight is None for a in targets & possible):
                 unavailable = "At least one qualifying target tier has no matched Craft of Exile weight."
             if not unavailable:
@@ -529,80 +558,134 @@ def _compare(item, goal, selected, keep, pricing, pool, calculation):
         for key in ("continue", "stopOnLoss"):
             if key in row:
                 _price(row[key], currencies, pricing)
-        if code.endswith("+whittling") and "stopOnLoss" in row:
-            policy = row["stopOnLoss"]
-            rate = policy.get("success", policy.get("successByHorizon"))
-            if rate and "cost" in policy:
-                policy["divinePerSuccess"] = policy["cost"]["divine"] / rate
+        if "stopOnLoss" in row:
+            policy = row["stopOnLoss"] = dict(row["stopOnLoss"])
+            rate = policy.get("success")
+            if rate and policy["mean"] is not None:
+                policy["usesPerSuccess"] = policy["mean"] / rate
+                if "cost" in policy:
+                    policy["divinePerSuccess"] = policy["cost"]["divine"] / rate
     return sorted(results, key=_sort_key)
 
 
 def _primary(row):
-    return row.get("stopOnLoss" if row["method"].endswith("+whittling") else "continue", {})
+    return row.get("stopOnLoss" if row["preferStopOnLoss"] else "continue", {})
 
 
 def _sort_key(row):
     policy = _primary(row)
-    rate = policy.get("success", 1)
-    cost = policy.get("divinePerSuccess", policy.get("cost", {}).get("divine", math.inf))
-    if row["repeat"] and "divinePerSuccess" not in policy and rate < 1:
-        cost = math.inf
-    return (bool(row.get("unavailable")), not row["repeat"], cost)
+    if row["preferStopOnLoss"]:
+        cost = policy.get("divinePerSuccess", math.inf)
+        uses = policy.get("usesPerSuccess", math.inf)
+    else:
+        cost = policy.get("cost", {}).get("divine", math.inf)
+        uses = policy["mean"] if policy.get("mean") is not None else math.inf
+    return bool(row.get("unavailable")), not (row["repeat"] or row["preferStopOnLoss"]), cost, uses
 
 
 def _currency_name(row):
     return " + ".join(row["currencyPerUse"])
 
+def _fmt(value):
+    places = max(0, 2 - math.floor(math.log10(abs(value)))) if value else 0
+    rounded = float(format(value, ".3g"))
+    formatted = f"{rounded:,.{places}f}"
+    return formatted.rstrip("0").rstrip(".") if places else formatted
 
-def _best(results, coverage):
+
+def _best(results, coverage, level_notes, preserve):
     source = coverage.get("source")
     tail = f" {source}." if source else ""
-    missing = [r["method"] for r in results if _primary(r).get("missingPrices")]
-    if missing:
-        tail += " Cached prices missing for " + ", ".join(missing) + "."
     possible = [r for r in results if not r.get("unavailable")]
     if not possible:
-        return "No selected method can be calculated. See the reason for each method." + tail
+        reasons = level_notes or list(dict.fromkeys(r["unavailable"] for r in results))
+        return "The goal cannot be reached with the selected methods. " + " ".join(reasons) + tail
     if any(_primary(row).get("mean") == 0 for row in possible):
         return "The item already meets the goal. No currency is needed." + tail
 
-    whittles = [r for r in possible if r["method"].endswith("+whittling")]
-    repeats = [r for r in possible if r["repeat"] and r not in whittles]
-    parts = []
-    if whittles and not repeats:
-        priced = [r for r in whittles if "divinePerSuccess" in _primary(r)]
-        candidates = priced or [r for r in whittles if _primary(r).get("mean") is not None]
-        if candidates:
-            row = min(candidates, key=lambda r: (_primary(r).get("divinePerSuccess", math.inf), _primary(r)["mean"]))
-            p = _primary(row)
-            rate = p.get("success", p.get("successByHorizon"))
-            cost = f" and {p['divinePerSuccess']:.3g} Divine per success" if "divinePerSuccess" in p else ""
-            parts.append(f"Whittling with {_currency_name(row)}: {rate:.1%} success and {p['mean']:.3g} uses per item "
-                         f"when stopping on loss{cost}. Cost per success excludes replacement items.")
-        else:
-            parts.append("Whittling did not yield a full cost estimate. See the stop-on-loss bounds.")
-        if len(priced) < len(whittles):
-            parts.append("Whittling costs unavailable for " + ", ".join(r["method"] for r in whittles if r not in priced) + ".")
+    def relevant(row):
+        return preserve or row["repeat"] and not row["preferStopOnLoss"]
 
-    if repeats:
-        priced = [r for r in repeats if _primary(r).get("success", 1) == 1 and "cost" in _primary(r)]
-        if priced:
-            row = min(priced, key=lambda r: _primary(r)["cost"]["divine"])
-            p = _primary(row)
+    def score(row):
+        value = _primary(row)
+        if preserve:
+            return value.get("divinePerSuccess", math.inf), value.get("usesPerSuccess", math.inf)
+        if value.get("mean") is None or value.get("success") != 1:
+            return math.inf, math.inf
+        return value.get("cost", {}).get("divine", math.inf), value["mean"]
+
+    choices = [r for r in possible if relevant(r)]
+    comparable = [r for r in choices if math.isfinite(score(r)[1])]
+    priced = [r for r in comparable if math.isfinite(score(r)[0])]
+    if priced:
+        comparable = priced
+    parts = []
+    if comparable:
+        row = min(comparable, key=score)
+        p = _primary(row)
+        amount = score(row)[0]
+        estimated = p.get("meanEstimateSE")
+        error = f" (estimated, ±{_fmt(estimated)} uses sampling SE)" if estimated is not None else ""
+        if preserve:
+            prefix = "Lowest cost when stopping on loss" if priced else "Fewest uses per success when stopping on loss"
+            cost = f", {_fmt(amount)} Divine per success, excluding replacement items" if priced else ""
+            parts.append(f"{prefix}: {_currency_name(row)}, {_fmt(p['success'] * 100)}% success, "
+                         f"{_fmt(p['mean'])} uses per item{error}{cost}.")
+            whittles = [r for r in choices if r["method"].endswith("+whittling") and math.isfinite(score(r)[1])]
+            if whittles and not row["method"].endswith("+whittling"):
+                safer = min(whittles, key=score)
+                alternative = _primary(safer)
+                if alternative["success"] > p["success"]:
+                    whittle_cost = (f", {_fmt(score(safer)[0])} Divine per success"
+                                    if math.isfinite(score(safer)[0]) else "")
+                    parts.append(f"{_currency_name(safer)} succeeds on {_fmt(alternative['success'] * 100)}% of items "
+                                 f"in {_fmt(alternative['mean'])} uses per item{whittle_cost}.")
+        else:
+            prefix = ("Cheapest" if len(priced) == len(choices) else "Cheapest among comparable methods") if priced else "Fewest estimated uses"
+            unit = "orbs" if len(row["currencyPerUse"]) == 1 else "cycles"
             q50, q90 = (p["quantiles"].get(q) for q in ("0.5", "0.9"))
             limits = f" (half the time within {q50:,}, 90% within {q90:,})" if q50 is not None and q90 is not None else ""
-            qualifier = "Cheapest" if len(priced) == len(repeats) else "Cheapest among comparable methods"
-            unit = "orbs" if len(row["currencyPerUse"]) == 1 else "cycles"
-            parts.insert(0, f"{qualifier}: {_currency_name(row)}, about {p['mean']:.3g} {unit} on average{limits}, "
-                            f"about {p['cost']['divine']:.3g} Divine.")
+            cost = f", about {_fmt(amount)} Divine" if priced else ""
+            parts.append(f"{prefix}: {_currency_name(row)}, about {_fmt(p['mean'])} {unit} on average{limits}{error}{cost}.")
+    elif choices:
+        if preserve and all(_primary(r).get("success") == 0 and not _primary(r).get("unfinished") for r in choices):
+            parts.append("The goal cannot be reached with the selected methods while keeping those modifiers.")
+            unrestricted: list[dict[str, Any]] = [
+                dict(r, preferStopOnLoss=False) for r in possible if not r["method"].endswith("+whittling")
+            ]
+            if any(r.get("continue", {}).get("mean") for r in unrestricted):
+                alternative = _best(unrestricted, {}, [], False)
+                parts.append("If those modifiers can be replaced, " + alternative[0].lower() + alternative[1:])
         else:
-            parts.append("No comparable repeat-to-hit cost.")
-        missing_comparison = [r["method"] for r in repeats if r not in priced]
-        if missing_comparison:
-            parts.append("Cost to reach the goal unavailable for " + ", ".join(missing_comparison) + ".")
-    if not parts:
+            bounds = [r for r in choices if _primary(r).get("horizon") and _primary(r).get("hits") == 0]
+            if bounds:
+                row = max(bounds, key=lambda r: _primary(r).get("meanUsesThroughHorizon", 0))
+                value = _primary(row)
+                parts.append(f"No repeat run hit the goal. {_currency_name(row)} averaged "
+                             f"{_fmt(value['meanUsesThroughHorizon'])} uses observed per trial.")
+            else:
+                parts.append("The selected repeat methods cannot reach the goal on the same item.")
+    else:
         row = max(possible, key=lambda r: r.get("next") or 0)
-        parts.append(f"Best chance in one use: {_currency_name(row)}, {row.get('next', 0):.2%}.")
+        chance = row.get("next") or 0
+        if chance:
+            parts.append(f"Best chance in one use: {_currency_name(row)}, {_fmt(chance * 100)}%.")
+        else:
+            parts.append("The goal cannot be reached in one use with the selected methods.")
+
+    if preserve:
+        chaos = next((r for r in possible if r["method"] == "chaos" and r.get("keep")), None)
+        if chaos is not None:
+            rate = _primary(chaos).get("success")
+            if rate and rate < 1:
+                count = len(chaos["keep"])
+                parts.append(f"With plain Chaos, only {_fmt(rate * 100)}% finish with all {count} kept modifiers.")
+    missing = [r["method"] for r in possible if _primary(r).get("missingPrices")]
+    if missing:
+        parts.append("Cached prices missing for " + ", ".join(missing) + ".")
+    unranked = [r["method"] for r in choices if not math.isfinite(score(r)[1])]
+    if unranked and (comparable or any(_primary(r).get("horizon") for r in choices)):
+        parts.append("No full estimate for " + ", ".join(unranked) + ".")
     return " ".join(parts) + tail
 
 
@@ -614,24 +697,29 @@ def _compact_methods(rows):
         else:
             p = _primary(row)
             parts = []
-            if row.get("next") is not None:
-                parts.append(f"{row['next']:.2%} next use")
+            if row.get("next"):
+                parts.append(f"{_fmt(row['next'] * 100)}% next use")
             if p.get("mean") is not None and row["repeat"]:
-                parts.append(f"{p['mean']:.3g} uses avg")
+                error = p.get("meanEstimateSE")
+                suffix = f" ±{_fmt(error)} SE (approx.)" if error is not None else ""
+                parts.append(f"{_fmt(p['mean'])} uses avg{suffix}")
                 q50, q90 = (p["quantiles"].get(q) for q in ("0.5", "0.9"))
                 if q50 is not None or q90 is not None:
                     parts.append(f"50%/90%: {q50 or '—'}/{q90 or '—'}")
             if p.get("horizon") and p.get("mean") is None:
-                parts.append(f"{p['successByHorizon']:.2%} by {p['horizon']} uses, mean ≥{p['meanUsesThroughHorizon']:.3g}")
+                parts.append(f"{p['hits']} hits by {_fmt(p['horizon'])} uses, mean ≥{_fmt(p['meanUsesThroughHorizon'])}")
             if "cost" in p:
-                parts.append(f"{p['cost']['divine']:.3g} Div")
+                parts.append(f"{_fmt(p['cost']['divine'])} Div")
             if p.get("missingPrices"):
                 parts.append("price missing")
             if "divinePerSuccess" in p:
-                parts.append(f"{p['divinePerSuccess']:.3g} Div per success")
+                parts.append(f"{_fmt(p['divinePerSuccess'])} Div per success")
             stop = row.get("stopOnLoss", {})
             if row.get("keep") and stop.get("success") is not None:
-                parts.append(f"{stop['success']:.2%} before loss")
+                parts.append(f"{_fmt(stop['success'] * 100)}% before loss")
+                continued = row.get("continue", {})
+                if stop["success"] == 0 and continued.get("mean") is not None:
+                    parts.append(f"{_fmt(continued['mean'])} uses avg without keeps")
             if row["method"].endswith("+whittling"):
                 if "loseKeepOnNextWhittleGivenMiss" in row:
                     parts.append(f"{row['loseKeepOnNextWhittleGivenMiss']:.2%} loss risk next after a miss")
@@ -669,18 +757,26 @@ def craft_odds(game, item, want, match="all", keep=None, methods=None, fractured
     pricing = economy.prices(league, types=["Currency", "Ritual"], cache_only=True)
     calculation = dict(rules()["calculation"])
     repeats = sum(_method(current, code)[0].repeat for code in selected) * (2 if current.fractured else 1)
-    if repeats:
-        calculation["horizon"] = min(
-            calculation["horizon"],
-            max(1, calculation["max_transitions"] // (repeats * calculation["trials"])),
-        )
-    methods = _compare(current, goal, selected, keep, pricing, current.pool, calculation)
+    calculation["transition_budget"] = calculation["max_transitions"] // max(1, repeats)
+    protecting = any(a in choice for a in current.state for choice in goal.choices)
+    has_whittle = any(code.endswith("+whittling") for code in selected)
+    nearly_finished = has_whittle and len(current.state) >= 2 * current.rare_limit - 1
+    preserve = bool(keep) or protecting or nearly_finished or all(code.endswith("+whittling") for code in selected)
+    if not keep and nearly_finished:
+        lowest = {a for _, a in current.pool.removals(
+            current.state, crafting.Method(0, current.rare_limit, removes=True, lowest=True)
+        )}
+        protect = {a for a in current.state if any(a in choice for choice in goal.choices)}
+        keep = [a.id for a in current.state if a not in lowest or a in protect]
+    elif not keep and protecting:
+        keep = [a.id for a in current.state if any(a in choice for choice in goal.choices)]
+    methods = _compare(current, goal, selected, keep, pricing, current.pool, calculation, preserve)
     metadata = {key: pricing.get(key) for key in ("source", "league", "observed", "ratesObserved", "cacheStatus")}
     coverage = current.coverage()
     modifiers = [current.describe(a) | {"fractured": a in current.fractured} for a in current.state]
     if detail == "compact":
         modifiers = [{k: row[k] for k in ("modifier", "side", "tier", "fractured")} for row in modifiers]
-    result = {"answer": _best(methods, coverage), "base": current.base["name"], "itemLevel": current.level,
+    result = {"answer": _best(methods, coverage, level_notes, preserve), "base": current.base["name"], "itemLevel": current.level,
               "want": want, "match": match, "methods": methods, "notes": current.notes + level_notes,
               "modifiers": modifiers, "priceCache": metadata, "weightCoverage": coverage,
               "fracturingOrb": _fracture(current, goal, current.pool),
@@ -706,8 +802,8 @@ def craft_odds(game, item, want, match="all", keep=None, methods=None, fractured
     if current.fractured:
         result["fractured"] = [current.describe(a) for a in current.state if a in current.fractured]
         unfractured = crafting.Pool(current.rolls, current.tags)
-        comparison = _compare(current, goal, selected, keep, pricing, unfractured, calculation)
-        result["withoutFracture"] = {"answer": _best(comparison, coverage if detail == "full" else {}),
+        comparison = _compare(current, goal, selected, keep, pricing, unfractured, calculation, preserve)
+        result["withoutFracture"] = {"answer": _best(comparison, coverage if detail == "full" else {}, level_notes, preserve),
                                      "methods": comparison if detail == "full" else _compact_methods(comparison),
                                      "fracturingOrb": _fracture(current, goal, unfractured)}
     if detail == "compact":

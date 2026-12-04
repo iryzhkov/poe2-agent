@@ -249,49 +249,72 @@ def _interval(hits, count, z):
     return [max(0, (p + z*z/(2*count) - half) / den), min(1, (p + z*z/(2*count) + half) / den)]
 
 
-def simulate(pool, state, method, goal, keep, config):
+def simulate(pool, state, method, goal, keep, config, *, only_stop=False):
     rng = Random(config["seed"])
-    trials, horizon = config["trials"], config["horizon"]
-    hits, kept_hits, uses, stop_uses = [], [], [], []
-    lost, censored, stop_censored, dead, stop_dead = 0, 0, 0, 0, 0
-    for _ in range(trials):
-        current, first_loss, used = state, None, 0
-        for turn in range(1, horizon + 1):
-            current, removed = pool.sample(current, method, rng)
-            if current is None:
-                dead += 1
-                stop_dead += first_loss is None
-                break
-            used = turn
-            if first_loss is None and removed in keep:
-                first_loss = turn
-                lost += 1
-            if goal.reached(current):
-                hits.append(turn)
-                if first_loss is None:
-                    kept_hits.append(turn)
-                break
-        else:
-            censored += 1
-            stop_censored += first_loss is None
-        uses.append(used)
-        stop_uses.append(first_loss if first_loss is not None else used)
+    trials, initial = config["trials"], config["horizon"]
+    budget = config.get("transition_budget", trials * initial)
+    pending = [(i, state, None) for i in range(trials)]
+    turns = [0] * trials
+    first_loss = [None] * trials
+    hit, dead = set(), set()
+    used, horizon = 0, 0
+    while pending:
+        increment = min(initial if not horizon else horizon, (budget - used) // len(pending))
+        if not increment:
+            break
+        end = horizon + increment
+        unfinished = []
+        for i, current, loss in pending:
+            for turn in range(horizon + 1, end + 1):
+                current, removed = pool.sample(current, method, rng)
+                used += 1
+                if current is None:
+                    dead.add(i)
+                    break
+                turns[i] = turn
+                if loss is None and removed in keep:
+                    loss = first_loss[i] = turn
+                    if only_stop:
+                        break
+                if goal.reached(current):
+                    hit.add(i)
+                    break
+            else:
+                unfinished.append((i, current, loss))
+        pending, horizon = unfinished, end
+        relevant = sum(first_loss[i] is None for i in hit) if only_stop else len(hit)
+        if relevant >= config.get("minimum_hits", trials):
+            break
 
-    def summary(successes, spent, unresolved, unusable):
-        ordered = sorted(successes)
+    def summary(stop):
+        wins = [i in hit and (not stop or first_loss[i] is None) for i in range(trials)]
+        spent = [first_loss[i] if stop and first_loss[i] is not None else turn for i, turn in enumerate(turns)]
+        failures = sum(i in dead or (stop and first_loss[i] is not None) for i in range(trials))
+        ordered = sorted(spent[i] for i, won in enumerate(wins) if won)
+        count = len(ordered)
+        resolved = count + failures
+        unresolved = trials - resolved
         average = sum(spent) / trials
-        se = math.sqrt(sum((x - average)**2 for x in spent) / ((trials - 1) * trials))
-        return {"calculation": "seeded simulation", "trials": trials, "horizon": horizon,
-                "successByHorizon": len(ordered) / trials,
-                "success95": _interval(len(ordered), trials, config["confidence_z"]),
-                "unfinished": unresolved / trials, "unusable": unusable / trials,
-                "mean": average if not unresolved and not unusable else None,
-                "meanUsesThroughHorizon": average, "meanThroughHorizonSE": se,
-                "quantiles": {str(q): ordered[math.ceil(q * trials)-1] if q * trials <= len(ordered) else None
+        mean = sum(spent) / resolved if count else None
+        # Treat the observed outcome rates per use as the long-run rates. The
+        # ratio standard error uses whole trials, including censored exposures.
+        error = None
+        if mean is not None and trials > 1:
+            error = math.sqrt(trials * sum(
+                (n - mean * (wins[i] or i in dead or (stop and first_loss[i] is not None)))**2
+                for i, n in enumerate(spent)
+            ) / (trials - 1)) / resolved
+        return {"calculation": "seeded simulation", "trials": trials, "horizon": horizon, "hits": count,
+                "success": count / resolved if resolved else None, "successByHorizon": count / trials,
+                "success95": _interval(count, trials, config["confidence_z"]),
+                "unfinished": unresolved / trials, "unusable": failures / trials if not stop else None,
+                "mean": mean, "meanEstimateSE": error, "meanUsesThroughHorizon": average,
+                "meanNote": ("Extrapolated from uses per resolved trial. The standard error covers sampling, "
+                             "and the estimate assumes stable rates after the horizon.") if unresolved and error is not None else None,
+                "quantiles": {str(q): ordered[math.ceil(q * trials)-1] if q * trials <= count else None
                               for q in config["quantiles"]}}
 
-    return (summary(hits, uses, censored, dead), summary(kept_hits, stop_uses, stop_censored, stop_dead),
-            lost / trials)
+    return summary(False), summary(True), sum(loss is not None for loss in first_loss) / trials
 
 
 def odds(pool, state, method, goal, keep, config) -> dict[str, Any]:
@@ -333,16 +356,16 @@ def odds(pool, state, method, goal, keep, config) -> dict[str, Any]:
     continued = None if method.lowest else repeat(frozenset())
     stopped = repeat(keep) if keep or method.lowest else continued
     if stopped is None or (not method.lowest and continued is None):
-        sampled, sampled_stop, lost = simulate(pool, state, method, goal, keep, config)
+        sampled, sampled_stop, lost = simulate(pool, state, method, goal, keep, config, only_stop=method.lowest)
         continued = continued or sampled
         stopped = stopped or sampled_stop
-        if "success" not in stopped:
+        if stopped.get("unfinished"):
             output["keepLossByHorizon"] = lost
-            output["keepLossHorizon"] = config["horizon"]
+            output["keepLossHorizon"] = stopped["horizon"]
             output["keepLoss95"] = _interval(round(lost * config["trials"]), config["trials"], config["confidence_z"])
     if not keep:
         output["everLoseKeep"] = 0.0
-    elif "success" in stopped and stopped["mean"] is not None:
+    elif not stopped.get("unfinished") and stopped.get("success") is not None:
         output["everLoseKeep"] = max(0.0, 1 - stopped["success"])
     if not method.lowest:
         output["continue"] = continued

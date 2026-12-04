@@ -59,7 +59,8 @@ PoB does not calculate and uniques with a restricted source.
 
 Crafting. craft_mods shows the current addition pool. craft_odds compares currency and omens on
 a copied item or a base with explicit tiers. Lead with the lowest comparable cost, then give
-the chance of removing a kept affix. For Whittling lead with success and cost when stopping on loss.
+the chance of losing a kept affix. When the tool protects existing affixes, lead with success and
+cost when stopping on loss. That cost excludes replacement items.
 Use detail="full" for the breakdown. Ask for Alt copy when merged affixes have several explanations.
 Mention the Craft of Exile cache date and any methods with incomparable costs.
 
