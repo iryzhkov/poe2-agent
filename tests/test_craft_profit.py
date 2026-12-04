@@ -67,7 +67,7 @@ def test_a_removal_without_an_addition_is_paid_for_and_changes_the_item():
     steps = craft_profit.recipe_steps(item, [{"use": "annul-exalt+suffix-annulment+prefix-exaltation"}], 1)
     spent = Counter()
     assert not craft_profit.run_once(item, pool, steps, (frozenset({suffix}),), Random(1), spent)
-    assert spent["Orb of Annulment"] == spent["Exalted Orb"] == 1
+    assert spent == {"Orb of Annulment": 1, "Omen of Dextral Annulment": 1}
 
 
 def test_chaos_repeats_on_the_same_base_and_unpriced_currency_gives_no_cost():
@@ -216,6 +216,8 @@ def test_an_unpriced_base_never_gives_a_profit(game):
     assert result["profit"] is None and result["returnPercent"] is None
     best = result["cheapest"]
     assert result["breakEvenBase"] == pytest.approx((4 - best["currencyCost"]) / best["basesPerItem"])
+    limits = [(4 - way["currencyCost"]) / way["basesPerItem"] for way in result["ways"] if way["currencyCost"] is not None]
+    assert len(limits) > 2 and limits[1:] == sorted(limits[1:], reverse=True)
     priced = craft_profit.evaluate(game, "Sapphire Ring", 82, ["cold resistance"], sell_price=4,
                                    base_price=result["breakEvenBase"], seconds=1)
     assert priced["profit"] == pytest.approx(0, abs=0.5)

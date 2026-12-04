@@ -298,11 +298,12 @@ def run_once(item: CraftItem, pool: crafting.Pool, steps: list[Step], goal: tupl
             if result is None and removed is None:
                 break
             uses += 1
-            spent.update(step.costs)
             if result is None:
-                # The removal went through, then nothing could be added.
+                # The removal went through, then nothing could be added, so only the annulment is used up.
+                spent.update({name: count for name, count in step.costs.items() if "Annulment" in name} or step.costs)
                 state = tuple(affix for affix in state if affix is not removed)
                 continue
+            spent.update(step.costs)
             state, rarity = result, step.result
         if step.until and step.restart and wanted() < step.until:
             return False
@@ -499,8 +500,14 @@ def evaluate(game, base: str, item_level: int, want: list[str], *, recipe: str |
         run = simulate(item, pool, steps, goal, seconds=seconds)
         ways.append({"recipe": label, "steps": rows, **cost(run, prices["items"], bases["divine"])})
 
+    def base_limit(row: Row) -> float:
+        return (sale["divine"] - row["currencyCost"]) / row["basesPerItem"]
+
     def spend(row: Row) -> float | None:
-        return row["currencyCost"] if bases["divine"] is None else row["cost"]
+        if bases["divine"] is not None or row["currencyCost"] is None:
+            return row["cost"]
+        # Without a base price the best way is the one that can pay the most for a base.
+        return row["currencyCost"] if sale["divine"] is None else -base_limit(row)
 
     ways.sort(key=lambda row: (spend(row) is None, spend(row) or 0, -row["successPerBase"]))
     cheapest = profit = worst = break_even = None
@@ -510,7 +517,7 @@ def evaluate(game, base: str, item_level: int, want: list[str], *, recipe: str |
         ways[0].update(cost(again, prices["items"], bases["divine"]))
         cheapest = ways[0] if spend(ways[0]) is not None else None
     if cheapest and sale["divine"] is not None:
-        break_even = max(0.0, (sale["divine"] - cheapest["currencyCost"]) / cheapest["basesPerItem"])
+        break_even = max(0.0, base_limit(cheapest))
         if cheapest["cost"] is not None:
             profit, worst = sale["divine"] - cheapest["cost"], sale["divine"] - cheapest["costAtWorst"]
     result = {
