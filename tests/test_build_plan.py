@@ -424,7 +424,7 @@ def test_real_authored_specs_use_respec_and_set_boundaries():
         before = session.call("build_plan_input")
         ember = session.call("gem_info", name="Ember Fusillade")
         tier = ember["gem"]["tier"]
-        first_ember_level = session.call("gem_info", name="Ember Fusillade", level=tier)["levelData"]["levelRequirement"]
+        first_ember_level = session.call("gem_info", name="Ember Fusillade", level=tier)["requiredLevel"]
         plan = build_plan.from_session(session)
         assert session.call("build_plan_input") == before
     exported = plan.to_build_file()
