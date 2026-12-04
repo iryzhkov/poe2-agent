@@ -81,6 +81,27 @@ runCallback("OnFrame")
 
 local dkjson = require("dkjson")
 
+-- PoB's own version sets the metatable before it fills the copy. A class object's parent proxies
+-- forward new keys to the original object, so the copy then writes into the table it is reading and,
+-- depending on the table's order in memory, never ends. Attribute passives are copied this way when
+-- a build loads.
+if type(copyTableSafe) == "function" then
+	local function copyInto(tbl, noRecurse, preserveMeta, seen)
+		local out = {}
+		if not noRecurse then seen[tbl] = out end
+		for key, value in next, tbl do
+			if not noRecurse and type(value) == "table" then
+				value = seen[value] or copyInto(value, false, preserveMeta, seen)
+			end
+			out[key] = value
+		end
+		return preserveMeta and setmetatable(out, getmetatable(tbl)) or out
+	end
+	function copyTableSafe(tbl, noRecurse, preserveMeta)
+		return copyInto(tbl, noRecurse, preserveMeta, {})
+	end
+end
+
 local function respond(obj)
 	stdout:write(RESPONSE_PREFIX, dkjson.encode(obj), "\n")
 	stdout:flush()
