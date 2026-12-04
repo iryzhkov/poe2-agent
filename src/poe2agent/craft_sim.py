@@ -611,7 +611,7 @@ def run_once(bench: Bench, recipe: Recipe, rng: Random, spent: Counter) -> tuple
                 break
             use = work.choose(step.uses, step.until is not None)
             if use is None:
-                if any(other.kind == "fracture" for other in step.uses):
+                if work.fractured is None and any(other.kind == "fracture" for other in step.uses):
                     return False, clicks
                 break
             clicks += 1

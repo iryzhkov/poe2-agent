@@ -132,8 +132,8 @@ def test_only_the_wanted_fracture_is_kept_and_nothing_removes_it():
 def test_a_fracture_that_cannot_happen_ends_the_base():
     wanted, rest = affix("wanted", 1), [affix("a", 2), affix("b", 4, side="suffix"), affix("c", 8, side="suffix")]
     bench = fake_bench([wanted, *rest], wanted)
-    for mods, possible in ((3, False), (4, True)):
-        recipe = craft_sim.read_recipe(bench, [{"buy": "rare", "with": 1, "mods": mods}, {"use": "fracture"}])
+    for mods, possible, uses in ((3, False, 1), (4, True, 1), (4, True, 2)):
+        recipe = craft_sim.read_recipe(bench, [{"buy": "rare", "with": 1, "mods": mods}, {"use": "fracture", "max": uses}])
         spent = Counter()
         finished = sum(craft_sim.run_once(bench, recipe, Random(seed), spent)[0] for seed in range(40))
         assert (finished > 0) == possible
@@ -406,7 +406,7 @@ def test_each_recipe_is_priced_with_the_base_it_buys(game, monkeypatch):
     result = craft_profit.evaluate(game, "Sapphire Ring", 82, want, client=market, seconds=1)
     searched = {body["filters"]["type_filters"]["filters"]["rarity"]["option"]: body for body in market.bodies[1:]}
     assert "magic" in searched
-    assert [row["id"] for row in searched["magic"]["stats"][0]["filters"]] == ["explicit.cold"]
+    assert [row["id"] for row in searched["magic"]["stats"][0]["filters"]] == ["explicit.cold", "pseudo.pseudo_number_of_affix_mods"]
     way = next(row for row in result["ways"] if row["recipe"].startswith("essence"))
     assert way["buys"] == {"rarity": "magic", "wanted": 1, "mods": 1} and way["basePrice"] in (0.5, 0.1)
     assert way["currency"]["Greater Essence of Insulation"] == pytest.approx(way["basesPerItem"])
@@ -443,7 +443,7 @@ def test_the_bought_base_is_searched_with_its_modifier_count(game):
     craft_profit.base_market(market, "Test", {"divine": 1.0}, item, craft_sim.Buy("rare", 1, 4), [want])
     body, = market.bodies
     assert body["stats"][0]["filters"] == [{"id": "explicit.fire", "value": {"min": 31}},
-                                           {"id": "pseudo.pseudo_number_of_affix_mods", "value": {"min": 4}}]
+                                           {"id": "pseudo.pseudo_number_of_affix_mods", "value": {"min": 4, "max": 4}}]
     assert body["filters"]["misc_filters"]["filters"]["fractured_item"] == {"option": "false"}
 
 

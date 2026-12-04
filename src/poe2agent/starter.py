@@ -405,7 +405,7 @@ class _Stage:
             chosen.append({"name": row["name"], "gainPercent": round(row["percent"] or 0, 1), "what": row.get("description")})
 
         # One of each minion may already have added some of them.
-        named = [name for name in self.direction["helpers"] if self._group(name) is None]
+        named = [name for name in dict.fromkeys(self.direction["helpers"]) if self._group(name) is None]
         for name in named:
             add(self.call("helper_scan", names=[name])["results"][0])
         names = None
@@ -694,7 +694,7 @@ def scan(pob_dir, game: GameData, *, level: int = SCAN_LEVEL, only: str | None =
 def _about(saved: Row) -> str:
     """What a query looks through: the direction and what was chosen for it, not every number and option."""
     chosen = [[stage.get(key) for key in ("skillDescription", "weapon", "ascendancyPassives", "notables")]
-              + [[row.get("name"), row.get("lines")] for key in ("supports", "helpers", "easyItems") for row in stage.get(key) or []]
+              + [[row.get("name"), row.get("lines")] for key in ("supports", "helpers", "easyItems", "passiveOrder") for row in stage.get(key) or []]
               for stage in saved["stages"]]
     return json.dumps([saved["name"], saved["direction"], saved.get("notes"), chosen], ensure_ascii=False).lower()
 
