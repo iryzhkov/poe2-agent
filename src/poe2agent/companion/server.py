@@ -11,12 +11,16 @@ import asyncio
 import contextlib
 import hashlib
 import json
+import os
+import sqlite3
+import stat
 import sys
 import threading
 import time
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from time import monotonic
 from typing import Any, AsyncIterator
 
@@ -30,7 +34,7 @@ from starlette.staticfiles import StaticFiles
 
 from .. import economy_snapshots, loot_policy
 from ..library import MAX_WAYSTONE_TIER
-from ..filter_store import PlanStore
+from ..filter_store import PlanStore, recover_filter_writes
 from .. import (bulk_items, item_check, mapping_mods, paths, search_goals, search_plan, settings,
                stash_bands, study_queue, trade_study, vendor, vendor_targets)
 from . import glasses
@@ -39,13 +43,14 @@ from . import plan as build_plan_view
 from . import trade as trade_panel
 from .areas import is_town
 from .content import Content
+from .database_backups import DatabaseBackups
 from .filter_manager import PreviewTokens, manager_routes
 from .filter_reminder import FilterReminder
 from .game_process import GameProcess
 from .trusted_hosts import TrustedHosts
 from .inputwatch import ControllerWatch
 from .journal import Journal
-from .logwatch import LogTailer, is_chat, line_time, parse_line
+from .logwatch import UNMATCHED_LOADING_LIMIT, LogTailer, is_chat, line_time, parse_line
 from .stage import FilterStage
 from .tracker import BOSS_STATUSES, PERSISTED_OBSERVATION, Tracker
 from .trials import for_tracker as trials_for
@@ -73,7 +78,15 @@ class Companion:
         content: Content | None = None,
         controller: ControllerWatch | None = None,
     ) -> None:
-        self.tracker = Tracker(db_path or paths.home() / "companion.db")
+        recover_filter_writes()
+        db_path = db_path or paths.home() / "companion.db"
+        self.backups = DatabaseBackups(db_path)
+        recovery = self.backups.prepare()
+        self.tracker = Tracker(db_path)
+        if recovery:
+            self.tracker.set_meta("database_recovery", recovery)
+            self.tracker.commit()
+            print(f"companion: {recovery}", flush=True)
         # Anything with poll() returning the time of the last controller input (or None). Without
         # one, AFK comes from the game's own flag alone.
         self.controller = controller
@@ -86,13 +99,11 @@ class Companion:
         self.defeats = self.content.defeat_lines()
         offset = self.tracker._meta("log_offset")
         self.tailer = LogTailer(log or log_path(), int(offset) if offset else None)
+        self._resolve_log = log is None
+        self._log_warning = None
         inode = self.tracker._meta("log_inode")
-        try:
-            current = self.tailer.path.stat().st_ino
-        except FileNotFoundError:
-            current = None
-        if inode and current is not None and int(inode) != current:
-            self.tailer.offset = 0  # the log was replaced while the server was stopped
+        self.tailer.inode = int(inode) if inode else None
+        self.tailer.anchor = self.tracker._meta("log_anchor")
         self.listeners: set[asyncio.Queue[str]] = set()
         # Notable moments for agents that follow the run; written only when something changes.
         self.journal = Journal(self.tracker, self.content)
@@ -103,7 +114,7 @@ class Companion:
         self.previews = PreviewTokens()
         self.economy_snapshotter = economy_snapshots.Snapshotter()
         self.game_process = GameProcess()
-        self._saved: tuple[int, float | None] = (self.tailer.offset or 0, self.tracker.last_line)
+        self._saved = self._cursor()
         self._observed = tuple(getattr(self.tracker, key) for key in PERSISTED_OBSERVATION)
         self._running = self._clocks()
         self._live = True  # False while catch_up reads the backlog
@@ -124,14 +135,41 @@ class Companion:
     def poll(self, now: float | None = None, inputs: bool = True, live: bool = True) -> bool:
         """Process new log lines and the controller's idle time; True when the page should update.
         live is False for the backlog read at startup, whose game starts are history."""
+        memory, journal_memory = self.tracker.memory(), self.journal.memory()
+        cursor = self.tailer.offset, self.tailer.inode, self.tailer.anchor
+        try:
+            return self._poll(now, inputs, live)
+        except Exception:
+            self.tracker.db.rollback()
+            self.tracker.restore(memory)
+            self.journal.restore(journal_memory)
+            self.tailer.offset, self.tailer.inode, self.tailer.anchor = cursor
+            raise
+
+    def _cursor(self) -> tuple[int, float | None, int | None, str | None]:
+        return self.tailer.offset or 0, self.tracker.last_line, self.tailer.inode, self.tailer.anchor
+
+    def _log_problem(self) -> str | None:
+        path = self.tailer.path
+        try:
+            mode = path.stat().st_mode
+        except FileNotFoundError:
+            return "Waiting for the game log"
+        except OSError:
+            return "The game log cannot be read"
+        if not stat.S_ISREG(mode) or not os.access(path, os.R_OK):
+            return "The game log cannot be read"
+        return None
+
+    def _poll(self, now: float | None, inputs: bool, live: bool) -> bool:
         changed = False
         self._live = live
         self._entered_vendor_zone = False
-        lines = 0
         self._activity = 0  # lines in this poll that are not player chat
         db = self.tracker.db
-        for line in self.tailer.read():
-            lines += 1
+        warn_before = self.tracker.log_format_warning()
+        log_warning = self._log_problem()
+        for line in (() if log_warning else self.tailer.read()):
             # Each line is applied on its own savepoint inside one transaction that also saves the
             # log offset below: a line that fails is skipped without undoing the others, and the
             # saved offset never points past a line whose changes were not stored.
@@ -141,11 +179,13 @@ class Companion:
             memory, journal_memory = self.tracker.memory(), self.journal.memory()
             try:
                 changed = self._apply_line(line) or changed
-            except Exception as exc:  # noqa: BLE001 - one bad line must not stop the log
+            except (ValueError, OverflowError):
+                # A malformed timestamp or duration cannot be recovered by retrying it.
+                # Database and unexpected application errors abort the complete poll instead.
                 db.execute("rollback to line")
                 self.tracker.restore(memory)  # undo the in-memory part too, such as the line's time
                 self.journal.restore(journal_memory)
-                print(f"companion: skipped a log line: {exc}", flush=True)
+                print("companion: skipped an unreadable log line", flush=True)
             db.execute("release line")
         self.tracker.heartbeat(now)  # lets the MCP tools and the CLI tell a live server from stale data
         if inputs and self.controller is not None:
@@ -159,20 +199,30 @@ class Companion:
         observed = tuple(getattr(self.tracker, key) for key in PERSISTED_OBSERVATION)
         if observed != self._observed:  # the MCP tools and the CLI read this from the database
             self.tracker.save_observation()
-            self._observed = observed
-        saved = (self.tailer.offset or 0, self.tracker.last_line)
+        saved = self._cursor()
         if saved != self._saved:  # nothing is written while the log is quiet
             self.tracker.set_meta("log_offset", saved[0])
             if self.tailer.inode is not None:
                 self.tracker.set_meta("log_inode", self.tailer.inode)
             if saved[1] is not None:
                 self.tracker.set_meta("last_line", saved[1])
-            self._saved = saved
+            if saved[3] is not None:
+                self.tracker.set_meta("log_anchor", saved[3])
         if live:
             changed = self.filter_reminder.observe(self.tracker) or changed
+        warning = self.tracker.log_format_warning()
+        running = self._clocks(now)
         if self.tracker.db.in_transaction:
             self.tracker.commit()
-        running = self._clocks(now)
+        self._observed, self._saved = observed, saved
+        if log_warning != self._log_warning:
+            self._log_warning = log_warning
+            changed = True
+            print(f"companion: {log_warning or 'Following the game log again'} ({self.tailer.path})", flush=True)
+        if warning != warn_before:
+            changed = True
+            if warning:
+                print(f"companion: {warning}", flush=True)
         if running != self._running:  # the game went quiet or came back, or its clocks did: the page must know
             self._running, changed = running, True
         return changed
@@ -192,6 +242,11 @@ class Companion:
         if when is not None:
             changed = self.tracker.note_time(when)
         event = parse_line(line, self.speakers, self.defeats)
+        if event is not None and event.kind in ("loading", "zone", "game_start"):
+            unmatched = int(self.tracker._meta("unmatched_loading") or 0)
+            count = min(UNMATCHED_LOADING_LIMIT, unmatched + 1) if event.kind == "loading" else 0
+            if count != unmatched:
+                self.tracker.set_meta("unmatched_loading", count)
         before = self.journal.before(event)
         # The trials read the line before the tracker, so a zone line still has the area it leaves.
         changed = trials_for(self.tracker).handle(line, event, when, self.tracker.area) or changed
@@ -253,16 +308,72 @@ class Companion:
         self.tracker.set_meta("defeats_backfill", key)
         self.tracker.commit()
 
+    def backfill_trials(self) -> None:
+        """Replay trials from before the saved cursor without changing the recorded campaign."""
+        if self.tracker._meta("trials_backfill") == "1":
+            return
+        end = self.tailer.offset or 0
+        if end:
+            try:
+                handle = self.tailer.path.open("rb")
+            except OSError:
+                return
+            with handle, TemporaryDirectory(dir=self.tracker.path.parent, prefix=".trials-") as directory:
+                replay = Tracker(Path(directory) / "replay.db")
+                try:
+                    trials = trials_for(replay)
+                    while handle.tell() < end:
+                        raw = handle.readline(end - handle.tell())
+                        if not raw.endswith(b"\n"):
+                            break
+                        line = raw.rstrip(b"\r\n").decode("utf-8", errors="replace")
+                        if is_chat(line, self.speakers):
+                            continue
+                        try:
+                            when, event = line_time(line), parse_line(line)
+                        except ValueError:
+                            continue  # unreadable timestamp
+                        if when is not None:
+                            replay.note_time(when)
+                        trials.handle(line, event, when, replay.area)
+                        if event is not None:
+                            replay.handle(event)
+                    self._import_trials(replay.db)
+                finally:
+                    replay.close()
+        self.tracker.set_meta("trials_backfill", "1")
+        self.tracker.commit()
+
+    def _import_trials(self, replay: sqlite3.Connection) -> None:
+        db = self.tracker.db
+        db.execute(
+            "create temp table if not exists trial_backfill as select * from trial_runs where 0"
+        )
+        rows = replay.execute("select * from trial_runs order by started")
+        placeholders = ", ".join("?" for _ in rows.description)
+        db.executemany(f"insert into trial_backfill values ({placeholders})", rows)
+        columns = ", ".join(col[0] for col in rows.description if col[0] != "id")
+        db.execute(
+            f"insert into trial_runs ({columns}) select {columns} from trial_backfill old "
+            "where not exists (select 1 from trial_runs seen where seen.kind = old.kind and seen.started = old.started) "
+            "and (old.outcome != 'active' or not exists (select 1 from trial_runs where outcome = 'active'))"
+        )
+        db.execute("drop table trial_backfill")
+
     def catch_up(self) -> None:
         """Read everything already in the log, so earlier runs are known on the first start."""
-        self.backfill_rewards()
-        self.backfill_defeats()
+        if not self._log_problem():
+            self.tailer.validate_offset()
+            self.backfill_rewards()
+            self.backfill_defeats()
+            self.backfill_trials()
         while True:
-            before = self.tailer.offset
+            before = self._cursor()
             self.poll(inputs=False, live=False)  # old log lines say nothing about the controller now
-            if self.tailer.offset == before:
+            if self._cursor() == before:
                 break
         self.reconcile_afk()
+        self.backups.daily()
 
     def reconcile_afk(self) -> None:
         """Match the stored AFK interval to the AFK state restored from the last process, once the
@@ -420,7 +531,14 @@ class Companion:
             process=process,
             offline=process is False or (process is None and state["game"]["quietSeconds"] > 0),
             logPath=str(self.tailer.path),
+            logWarning=self._log_warning or self.tracker.log_format_warning(),
         )
+        if state["game"]["offline"] and (warning := state.get("filterWarning")):
+            state["filterWarning"] = None if warning["kind"] == "reload" else {
+                key: value for key, value in warning.items() if key != "reload"
+            }
+        if recovery := self.tracker._meta("database_recovery"):
+            state["databaseRecovery"] = recovery
         if reminder := self.filter_reminder.message(self.tracker):
             state["filterReminder"] = reminder
         state["mapping"] = self.tracker.mapping()
@@ -449,8 +567,20 @@ class Companion:
 
     async def watch(self) -> None:
         process = self.game_process.running()
+        backup_check = monotonic() + 60
+        log_check = monotonic()
         while True:
             try:
+                if monotonic() >= log_check and self._log_warning:
+                    log_check = monotonic() + 5
+                    if self._resolve_log:
+                        self.tailer.path = log_path()
+                    if not self._log_problem():
+                        self.catch_up()
+                        self.broadcast()
+                if monotonic() >= backup_check:
+                    backup_check = monotonic() + 60
+                    await asyncio.to_thread(self.backups.daily)
                 # New lines arrive a few at a time, so polling on the event loop is cheap and keeps
                 # every database access on one thread.
                 changed = self.poll()
@@ -809,7 +939,7 @@ def create_app(companion: Companion | None = None) -> Starlette:
                         payload = await asyncio.wait_for(queue.get(), HEARTBEAT_SECONDS)
                         yield f"data: {payload}\n\n"
                     except asyncio.TimeoutError:
-                        yield ": keep-alive\n\n"
+                        yield "event: heartbeat\ndata: {}\n\n"
             finally:
                 companion.listeners.discard(queue)
 

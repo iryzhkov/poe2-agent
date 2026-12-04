@@ -13,12 +13,15 @@ function renderDesk(open) {
   if (!open) return;
   if (!deskOpen) {
     deskOpen = true;
-    $("desk").innerHTML = `<div class="desk-page"><h1 id="desk-title">Desk</h1><div class="desk-grid">${deskSections.map(({ id, title, icon }) =>
+    $("desk").innerHTML = `<div class="desk-page"><h1 id="desk-title">Desk</h1><p id="desk-recovery" role="status" hidden></p><div class="desk-grid">${deskSections.map(({ id, title, icon }) =>
       `<section class="desk-card" aria-labelledby="desk-${id}-title">
         <h2 id="desk-${id}-title">${deskIcon(icon)}${esc(title)}</h2><div id="desk-${id}"></div>
       </section>`).join("")}</div></div>`;
     for (const section of deskSections) if (!section.live) renderDeskSection(section);
   }
+  const recovery = $("desk-recovery");
+  recovery.textContent = state?.databaseRecovery || "";
+  recovery.hidden = !recovery.textContent;
   for (const section of deskSections) if (section.live) renderDeskSection(section);
 }
 

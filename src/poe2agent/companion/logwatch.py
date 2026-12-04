@@ -13,12 +13,17 @@ handles the file being truncated or replaced.
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
+import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any, BinaryIO, Iterator
 
 # Which Client.txt to follow is decided by paths.client_log (settings, then detection).
+
+LOG_FORMAT_WARNING = "The game log changed: zones are not being read"
+UNMATCHED_LOADING_LIMIT = 3
 
 _PREFIX = re.compile(r"^(\d{4})/(\d\d)/(\d\d) (\d\d):(\d\d):(\d\d) \d+ \w+ \[(\w+) Client \d+\] (.*)$")
 _ZONE = re.compile(r'^Generating level (\d+) area "([^"]+)" with seed (\d+)')
@@ -209,40 +214,75 @@ class LogTailer:
     caller that stops early has not consumed the line it stopped on.
     """
 
+    ANCHOR_BYTES = 4096
+
     def __init__(self, path: Path, offset: int | None = None, max_bytes: int = 4_000_000) -> None:
         self.path = path
         self.offset = offset
         self.max_bytes = max_bytes
         self.inode: int | None = None
+        self.anchor: str | None = None
 
     def start_at_end(self) -> None:
+        self.anchor = None
         try:
-            self.offset = self.path.stat().st_size
+            with self.path.open("rb") as handle:
+                stat = os.fstat(handle.fileno())
+                self.offset, self.inode = stat.st_size, stat.st_ino
+                length = min(self.offset, self.ANCHOR_BYTES)
+                handle.seek(self.offset - length)
+                self.anchor = hashlib.sha256(handle.read(length)).hexdigest()
         except FileNotFoundError:
             self.offset = 0
+
+    def _seek(self, handle: BinaryIO) -> bytes:
+        stat = os.fstat(handle.fileno())
+        self.offset = self.offset or 0
+        length = min(self.offset, self.ANCHOR_BYTES)
+        handle.seek(self.offset - length)
+        prefix = handle.read(length)
+        # A replacement can preserve the already-read bytes, while a truncation can regrow
+        # without changing the inode. Check the bytes just before the cursor in both cases.
+        matches = (hashlib.sha256(prefix).hexdigest() == self.anchor if self.anchor is not None
+                   else self.inode is None or self.inode == stat.st_ino)
+        if not matches or stat.st_size < self.offset:
+            self.offset, prefix = 0, b""
+        self.inode = stat.st_ino
+        self.anchor = hashlib.sha256(prefix).hexdigest()
+        handle.seek(self.offset)
+        return prefix
+
+    def validate_offset(self) -> None:
+        """Check the cursor before backfilling the already-read part of this log."""
+        try:
+            with self.path.open("rb") as handle:
+                self._seek(handle)
+        except FileNotFoundError:
+            pass
 
     def read(self, max_bytes: int | None = None) -> Iterator[str]:
         limit = max_bytes or self.max_bytes
         try:
-            stat = self.path.stat()
+            with self.path.open("rb") as handle:
+                prefix = self._seek(handle)
+                chunk = handle.read(limit)
         except FileNotFoundError:
             return
-        if self.offset is None:
-            self.offset = 0
-        if self.inode is not None and stat.st_ino != self.inode or stat.st_size < self.offset:
-            self.offset = 0  # the log was replaced or truncated
-        self.inode = stat.st_ino
-        if stat.st_size == self.offset:
-            return
-        with self.path.open("rb") as handle:
-            handle.seek(self.offset)
-            chunk = handle.read(limit)
         end = chunk.rfind(b"\n")
-        if end < 0:
-            if len(chunk) >= limit:
-                self.offset += len(chunk)  # one line longer than a whole read: skip it rather than stall
-            return
-        for raw in chunk[:end].split(b"\n"):
-            # The Windows client ends its lines with CRLF; the offset stays on the byte after "\n".
-            yield raw.rstrip(b"\r").decode("utf-8", errors="replace")
-            self.offset += len(raw) + 1
+        consumed = 0
+        try:
+            if end < 0:
+                if len(chunk) >= limit:
+                    consumed = len(chunk)  # one line longer than a whole read must not stall the tailer
+                    self.offset += consumed
+                return
+            for raw in chunk[:end].split(b"\n"):
+                yield raw.rstrip(b"\r").decode("utf-8", errors="replace")
+                consumed += len(raw) + 1
+                self.offset += len(raw) + 1
+        finally:
+            if consumed:
+                start = max(0, consumed - self.ANCHOR_BYTES)
+                remaining = self.ANCHOR_BYTES - consumed
+                preceding = prefix[-remaining:] if remaining > 0 else b""
+                self.anchor = hashlib.sha256(preceding + chunk[start:consumed]).hexdigest()

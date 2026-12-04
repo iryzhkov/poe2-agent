@@ -2294,7 +2294,10 @@ function render() {
   const linkWords = fixture ? "" : link === "live" ? "Live" : link === "down" ? "Reconnecting…" : "";
   linkEl.innerHTML = linkWords ? `<span>${linkWords}</span>` : "";
   linkEl.title = linkWords;
-  if (view === "field") {
+  const warning = state?.game?.logWarning;
+  if (warning && (view === "field" || view === "items") && !searchView) {
+    setHtml(view, `<div class="filter-stale" role="status">${esc(warning)}</div>`);
+  } else if (view === "field") {
     const stale = state?.filterWarning?.kind === "stale"
       ? `<div class="filter-stale" role="status">${filterWarningHtml(state.filterWarning)}</div>` : "";
     setHtml("field", stale + (trialView ? trialFieldHtml() : mapsActive(state) ? mapsFieldHtml() : fieldHtml()));
@@ -3489,17 +3492,34 @@ function accept(next) {
 
 function connect() {
   const source = new EventSource("/api/stream");
-  source.onopen = () => { link = "live"; render(); };
-  source.onmessage = (message) => {
-    link = "live";
-    accept(JSON.parse(message.data));
-  };
-  source.onerror = () => {
+  let deadline;
+  let closed = false;
+
+  function disconnect() {
+    if (closed) return;
+    closed = true;
+    clearTimeout(deadline);
     source.close();
     link = "down";
     render();
     setTimeout(connect, 3000);
+  }
+
+  function renew() {
+    clearTimeout(deadline);
+    // The server sends a heartbeat after 20 seconds without a state update.
+    deadline = setTimeout(disconnect, 45000);
+  }
+
+  source.addEventListener("heartbeat", () => { if (!closed) renew(); });
+  source.onmessage = (message) => {
+    if (closed) return;
+    renew();
+    link = "live";
+    accept(JSON.parse(message.data));
   };
+  source.onerror = disconnect;
+  renew();
 }
 
 // Keep the tablet's screen on. The Screen Wake Lock API exists only on HTTPS (a reverse proxy with a

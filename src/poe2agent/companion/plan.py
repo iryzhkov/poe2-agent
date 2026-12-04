@@ -394,6 +394,13 @@ def due_now(plan: Row, level: int, allocated: set[str], unspent: int | None = No
 
     checks = plan.get("checks", [])
     current_check = next((row for row in reversed(checks) if row["level"] <= level), None)
+    if current_check and (requirement := re.fullmatch(r"(.+) requires character level (\d+)", current_check.get("danger") or "")):
+        skill, minimum = requirement.groups()
+        scheduled = [row for row in (*plan["skills"], *plan.get("granted_skills", ())) if row["name"] == skill]
+        if level >= int(minimum) or (scheduled and not any(_active(row, level) for row in scheduled)):
+            # The old verdict was calculated with a disabled skill. Wait for the next check
+            # once the skill is usable or the plan has stopped using it.
+            current_check = None
     next_check = next((row for row in checks if row["level"] > level), None)
     gear_check = next((row for row in (current_check, next_check) if row and level <= row["level"] <= level + 1
                        and row.get("gearNeeds") and row.get("showGearInField", True)), None)

@@ -1411,6 +1411,28 @@ poe2 companion                  # listens on port 8099 on all interfaces
 
 Open `http://<this computer>:8099/` on the tablet and add it to the home screen to run it full
 screen. `POE2AGENT_CLIENT_LOG` overrides the log location (default: the Steam install on Linux).
+Both play screens reconnect when the stream goes quiet. If the log shows three loading screens
+without a readable zone entry, the tablet, glasses, service journal and `poe2 doctor` report that
+zones are not being read. A later zone entry clears that warning.
+
+### Running under systemd
+
+Use `Restart=on-failure` and `RestartSec=5s` in `[Service]`, with `StartLimitIntervalSec=0` in
+`[Unit]` so a port that is still in use or a temporarily unreadable settings or content file
+can recover after repeated failures. Check the journal for the startup error. When the game
+log is missing, the service waits and rechecks its location while the page stays available.
+
+On the measured Linux service, process RSS peaked at 82 MiB after startup backfills, 88 MiB
+after loading game data and 171 MiB during a filter compile. The unit's memory peak was
+515 MiB including file cache. Use at least `MemoryMax=768M` if setting a cap for this workload.
+Larger game data or filter profiles may need more headroom.
+
+The service keeps five SQLite snapshots in `companion.db.backups` in the data directory.
+It backs up an existing database before startup migrations and backfills, and takes a snapshot
+for each UTC day it runs. If SQLite finds a damaged database during startup, the service leaves
+it and its sidecar files under a `companion.db.corrupt-*` name. It tries the newest readable
+snapshot first and otherwise rebuilds from the available log. The journal and Desk show what
+happened.
 
 Runs are timed from the log. A run starts when a character enters The Riverbank with no run
 active, or by hand from the page, and ends when that character first enters an endgame map (a run at

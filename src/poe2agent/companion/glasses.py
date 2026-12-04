@@ -27,6 +27,8 @@ def view(state: dict[str, Any]) -> dict[str, Any]:
     """What the glasses show: at (the compass point to go to), clock (the large time), facts (up to two
     smaller figures), do (the instruction) and note (one line, or None)."""
     game = state.get("game") or {}
+    if warning := game.get("logWarning"):
+        return _screen(warning)
     if game.get("offline"):
         return _screen("The game is not running")
     out = _view(state)

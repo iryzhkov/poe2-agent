@@ -191,7 +191,7 @@ class Tracker:
 
     def memory(self) -> dict[str, Any]:
         """The in-memory observations, so a log line that fails can be undone completely."""
-        return {key: getattr(self, key) for key in REMEMBERED}
+        return {**{key: getattr(self, key) for key in REMEMBERED}, "history_version": self.history_version}
 
     def restore(self, memory: dict[str, Any]) -> None:
         for key, value in memory.items():
@@ -259,6 +259,13 @@ class Tracker:
     def _meta(self, key: str) -> str | None:
         row = self.db.execute("select value from meta where key = ?", (key,)).fetchone()
         return row[0] if row else None
+
+    def log_format_warning(self) -> str | None:
+        from .logwatch import LOG_FORMAT_WARNING, UNMATCHED_LOADING_LIMIT
+
+        if int(self._meta("unmatched_loading") or 0) >= UNMATCHED_LOADING_LIMIT:
+            return LOG_FORMAT_WARNING
+        return None
 
     def set_meta(self, key: str, value: Any) -> None:
         self.db.execute("insert or replace into meta (key, value) values (?, ?)", (key, str(value)))

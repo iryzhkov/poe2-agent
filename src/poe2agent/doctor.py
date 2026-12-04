@@ -272,6 +272,8 @@ def _content_checks() -> list[Check]:
     try:
         tracker = Tracker(db)
         try:
+            if warning := tracker.log_format_warning():
+                checks.append(Check("game log", "warn", warning))
             found = unknown.unknown_content(tracker, content)
         finally:
             tracker.close()
