@@ -614,9 +614,10 @@ def _best(results, coverage, level_notes, preserve):
     if any(_primary(row).get("mean") == 0 for row in possible):
         return "The item already meets the goal. No currency is needed." + tail
 
-    if preserve and any(r["repeat"] and _primary(r).get("success") == 1 for r in possible):
+    if preserve and any(r["repeat"] and _primary(r).get("success") == 1
+                        and not r["method"].endswith("+whittling") for r in possible):
         # A method that cannot lose what is kept (a fractured modifier) leaves only the cost to compare.
-        safe = [r for r in possible if _primary(r).get("success") == 1]
+        safe = [r for r in possible if _primary(r).get("success") == 1 and not r["method"].endswith("+whittling")]
         return _best([dict(r, preferStopOnLoss=False) for r in safe], coverage, level_notes, False)
 
     def relevant(row):
