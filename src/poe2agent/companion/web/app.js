@@ -2294,7 +2294,7 @@ function render() {
   const linkWords = fixture ? "" : link === "live" ? "Live" : link === "down" ? "Reconnecting…" : "";
   linkEl.innerHTML = linkWords ? `<span>${linkWords}</span>` : "";
   linkEl.title = linkWords;
-  const warning = state?.game?.logWarning;
+  const warning = !fixture && link === "down" ? "Connection lost. Reconnecting…" : state?.game?.logWarning;
   if (warning && (view === "field" || view === "items") && !searchView) {
     setHtml(view, `<div class="filter-stale" role="status">${esc(warning)}</div>`);
   } else if (view === "field") {

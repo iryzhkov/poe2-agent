@@ -1424,8 +1424,8 @@ log is missing, the service waits and rechecks its location while the page stays
 
 On the measured Linux service, process RSS peaked at 82 MiB after startup backfills, 88 MiB
 after loading game data and 171 MiB during a filter compile. The unit's memory peak was
-515 MiB including file cache. Use at least `MemoryMax=768M` if setting a cap for this workload.
-Larger game data or filter profiles may need more headroom.
+515 MiB including file cache. The workload completed with `MemoryMax=768M`. Use at least that
+much if setting a cap. Larger game data or filter profiles may need more headroom.
 
 The service keeps five SQLite snapshots in `companion.db.backups` in the data directory.
 It backs up an existing database before startup migrations and backfills, and takes a snapshot

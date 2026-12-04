@@ -658,6 +658,7 @@ class FilterStore:
 
     # Editing
 
+    @_serial_filter_write
     def edit(self, name: str, operations: list[dict[str, Any]], dry_run: bool = False) -> dict[str, Any]:
         """Apply edit operations to a local filter, all or none; see apply_operations."""
         path, kind = self.resolve(name)
@@ -1066,6 +1067,7 @@ class PlanStore:
                 changes[key] = value
         return changes
 
+    @_serial_filter_write
     def copy_profile(self, source: str, name: str) -> dict:
         name = _check_name(name)
         plan = self.get(source)
