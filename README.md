@@ -7,6 +7,11 @@ network can open.
 
 ![The companion on an iPad: the zone's permanent upgrade, its exits and pace against your best run](docs/images/field-upgrade-ipad.webp)
 
+The build tools can preview a passive path, compare a jewel across tree sockets and describe a
+gem's level and quality effects. Use `poe2 tree whatif`, `poe2 item jewel-sockets` and
+`poe2 gem info`, or their MCP equivalents. The [reference](docs/reference.md) covers point costs
+and effects the engine cannot model.
+
 ## The companion: a second screen for campaign speed-runs
 
 Run `poe2 companion` on the PC that plays the game. It follows the game's log file and serves a page

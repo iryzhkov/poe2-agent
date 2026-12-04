@@ -18,17 +18,31 @@ for skill mechanics that Path of Building does not calculate.
 - Rank reachable passive nodes by gain per point in any output (DPS, EHP, life, maximum hit
   taken), counting the whole path; evaluate adding or removing nodes without changing the build.
 - Explain any passive node: stats, neighbours, path from the current tree, what removing it also
-  removes, and the notables, keystones and jewel sockets within a few steps.
+  removes, and the notables, keystones and jewel sockets within a few steps. Paths follow the
+  loaded ascendancy variant, prerequisites and one-point allocations granted by jewels or
+  ascendancies. Unreachable previews explain what is missing. Pass `hypothetical=true` to value
+  nodes alone with no path or unlock. Choose `attribute="Str"`, `"Dex"` or `"Int"` for new travel
+  passives. Allocation can also use weapon set 1 or 2, with 0 for shared points. Search results,
+  previews and rankings show `notCalculated` when PoB cannot model a passive's stat lines.
 - Optimise the tree for the same number of points (`tree optimize`): a local search that swaps
   small removable branches for reachable paths, keeps the best swap each step, and never lets the
   guarded metrics or resource sustain get worse. Sockets holding jewels are never removed. Each
-  move lists side effects PoB's DPS may not price, such as a shorter skill duration.
+  move lists side effects PoB's DPS may not price, such as a shorter skill duration. The result says
+  when the search reaches its time budget.
 - Judge sustain (`sustain`): mana, life and energy shield spend per second against regeneration,
   leech and recoup, how long nonstop casting lasts, and the casting uptime recovery supports.
   It times Arcane Surge support uptime and Sigil of Power stages from the mana spend rate, and
   flips each configured buff to show which assumptions sustain depends on.
 - Swap items and gems hypothetically and report every number that changes, including item lines
-  PoB does not understand.
+  PoB does not understand. Use `jewel_sockets` to see what each tree socket holds and which
+  passives its radii cover. Pass a socket ID for notable names, or copied jewel text to rank all
+  compatible reachable sockets. Each valuation gives the jewel's gain and the gain with the
+  socket's path. `item_whatif` picks among allocated sockets when you omit the slot. Use
+  `"Jewel <id>"` to include the cost and stats of the path to a specific socket. Timeless jewel
+  previews only cover effects the installed PoB implements.
+- `gem_info` gives level lines in words and attribute requirements at that level. It describes
+  both quality effects at 20% and per quality point, and reports whether the build activates the
+  additional effect. Use `raw=true` for PoB stat identifiers.
 - Look up gems, which supports fit a skill, uniques, item bases, and every modifier that can roll
   on a base at an item level with its tiers. (PoE2's game files do not contain roll weights, so
   this says what can roll, not how often.)
@@ -237,6 +251,8 @@ poe2 load https://pobb.in/XXXXXXXX
 poe2 summary
 poe2 tree suggest --metrics CombinedDPS,TotalEHP --max-cost 3
 poe2 item whatif @ring.txt --slot "Ring 2"
+poe2 item jewel-sockets --jewel @jewel.txt
+poe2 gem info Fireball --level 20
 poe2 gem whatif 1 --add "Controlled Destruction"
 poe2 mechanics
 poe2 sustain
