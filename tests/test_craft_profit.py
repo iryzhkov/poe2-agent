@@ -129,6 +129,39 @@ def test_only_the_wanted_fracture_is_kept_and_nothing_removes_it():
     assert hits / 400 == pytest.approx(1 / 3, abs=0.07)
 
 
+def test_a_fracture_that_cannot_happen_ends_the_base():
+    wanted, rest = affix("wanted", 1), [affix("a", 2), affix("b", 4, side="suffix"), affix("c", 8, side="suffix")]
+    bench = fake_bench([wanted, *rest], wanted)
+    for mods, possible in ((3, False), (4, True)):
+        recipe = craft_sim.read_recipe(bench, [{"buy": "rare", "with": 1, "mods": mods}, {"use": "fracture"}])
+        spent = Counter()
+        finished = sum(craft_sim.run_once(bench, recipe, Random(seed), spent)[0] for seed in range(40))
+        assert (finished > 0) == possible
+        assert spent["Fracturing Orb"] == (40 if possible else 0)
+
+
+def test_the_essence_is_chosen_by_what_the_item_still_needs():
+    life, fire = affix("life", 1), affix("fire", 2, side="suffix")
+    mods = {"Greater Essence of the Body": ((life, 0.5), (affix("low", 1, weight=2), 0.5)), "Greater Essence of Fire": ((fire, 1.0),)}
+    bench, work = bench_with((fire,), [life, fire], life, fire, essences=mods, table=dict.fromkeys(mods, {}))
+    work.rarity = "magic"
+    uses = tuple(craft_sim._uses(bench, "essence", 0))
+    assert [list(use.costs) for use in uses] == [["Greater Essence of Fire"], ["Greater Essence of the Body"]]
+    assert work.choose(uses, False) is uses[1]
+    work.state = (life,)
+    assert work.choose(uses, False) is uses[0]
+
+
+def test_the_second_reveal_is_paid_for_only_when_it_is_used():
+    base, junk = affix("base", 1), affix("junk", 2, side="suffix")
+    lord = affix("lord", 4, weight=None, side="suffix", level=65)
+    for abyssal, omens in (((((lord, 1.0),),), 0), ((), 1)):
+        bench, work = bench_with((base,), [base, junk], lord, abyssal=abyssal)
+        spent = Counter()
+        work.apply(one_use(bench, "desecrate+suffix-necromancy+echoes"), spent)
+        assert spent["Omen of Abyssal Echoes"] == omens and spent["Preserved Collarbone"] == 1
+
+
 def test_essences_give_their_modifier_once_and_never_into_a_taken_group():
     life, junk = affix("life", 1), [affix("a", 2), affix("b", 4), affix("c", 8, side="suffix"), affix("d", 16, side="suffix")]
     mods = {"Greater Essence of the Body": ((life, 1.0),), "Perfect Essence of the Body": ((life, 1.0),)}
@@ -184,6 +217,11 @@ def test_chaos_waits_until_one_side_is_full_and_the_lowest_modifier_is_junk():
     # The lowest modifier is now a wanted one, so something lower has to come first.
     work.state = (*prefixes, high)
     assert chosen() == {"Greater Exalted Orb"}
+    # Something is missing on both sides, so chaos still waits for a full one.
+    work.last, work.state = 0, (prefixes[1], junk)
+    work.bench.goal = (frozenset({prefixes[1]}), frozenset({target}), frozenset({last}))
+    assert "Greater Exalted Orb" in chosen()
+    work.last, work.bench.goal = 2, (frozenset({prefixes[0]}), frozenset({target}), frozenset({last}))
     # One modifier beside the fractured one can be rolled without preparation.
     work.state, work.fractured = (prefixes[0], junk), prefixes[0]
     assert chosen() == {"Greater Chaos Orb", "Omen of Whittling"}
@@ -388,12 +426,25 @@ def test_abyssal_modifiers_can_be_wanted(game):
     assert craft_sim.wish(item, "increased Skill Speed", special).tiers == want.tiers
     bench = craft_sim.bench(item, [want], {}, {})
     recipe = craft_sim.read_recipe(bench, [{"buy": "rare", "mods": 2}, {"use": "desecrate+side+lord+echoes", "until": "all"}])
-    assert set(recipe.steps[0].uses[0].costs) == {"Preserved Collarbone", "Omen of Sinistral Necromancy", "Omen of the Sovereign",
-                                                  "Omen of Abyssal Echoes"}
+    use = recipe.steps[0].uses[0]
+    assert set(use.costs) == {"Preserved Collarbone", "Omen of Sinistral Necromancy", "Omen of the Sovereign"}
+    assert use.reroll == "Omen of Abyssal Echoes"
     done, _ = craft_sim.run_once(bench, recipe, Random(3), spent := Counter())
     assert done and spent["Omen of Light"] == spent["Preserved Collarbone"] - 1
     low = craft_profit.CraftItem(game, {"base": "Sapphire Ring", "item_level": 60, "rarity": "normal"})
     assert craft_sim.abyssal_mods(low) == ()
+
+
+@needs_data
+def test_the_bought_base_is_searched_with_its_modifier_count(game):
+    item = craft_profit.CraftItem(game, {"base": "Sapphire Ring", "item_level": 82, "rarity": "normal"})
+    want = craft_sim.wish(item, ">=31 #% to Fire Resistance")
+    market = Market([1, 1, 1])
+    craft_profit.base_market(market, "Test", {"divine": 1.0}, item, craft_sim.Buy("rare", 1, 4), [want])
+    body, = market.bodies
+    assert body["stats"][0]["filters"] == [{"id": "explicit.fire", "value": {"min": 31}},
+                                           {"id": "pseudo.pseudo_number_of_affix_mods", "value": {"min": 4}}]
+    assert body["filters"]["misc_filters"]["filters"]["fractured_item"] == {"option": "false"}
 
 
 @needs_data

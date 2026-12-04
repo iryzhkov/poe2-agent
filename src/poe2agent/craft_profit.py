@@ -234,8 +234,10 @@ def base_market(client: TradeClient, league: str, rates: Row, item: CraftItem, b
     """What the base a recipe starts from asks for now."""
     ids = _stat_ids(client.stats()) if buy.wanted else {}
     stats = [row for want in wants[:buy.wanted] for row in _stat_filters(item, want, ids)]
+    if buy.mods > buy.wanted:
+        stats.append({"id": "pseudo.pseudo_number_of_affix_mods", "value": {"min": buy.mods}})
     filters = {"type_filters": {"filters": {"rarity": {"option": buy.rarity}, "ilvl": {"min": item.level}}},
-               "misc_filters": {"filters": {"corrupted": {"option": "false"}}},
+               "misc_filters": {"filters": {"corrupted": {"option": "false"}, "fractured_item": {"option": "false"}}},
                "trade_filters": {"filters": {"indexed": {"option": trade_study.INDEXED_OPTION}}}}
     return _asking(client, league, _query(filters, stats, item.base["name"]), rates, item.base["name"])
 

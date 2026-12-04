@@ -202,7 +202,7 @@ class Use:
     fill: bool = False
     gives: tuple = ()
     lord: str = ""
-    reroll: bool = False
+    reroll: str = ""
 
 
 @dataclass(frozen=True)
@@ -233,17 +233,18 @@ def _omens(omens: list[str], action: str, code: str) -> tuple[Row, dict[str, int
     return effects, costs
 
 
-def _essence(bench: Bench, name: str, omens: list[str], bought: int) -> Use:
-    """An essence by name, or the one that gives a wanted modifier that is not on the bought base."""
+def _essence(bench: Bench, name: str, omens: list[str], bought: int) -> list[Use]:
+    """An essence by name, or the best one for each wanted modifier that is not on the bought base."""
     swap = name == "perfect-essence" or name != "essence" and replaces(name, bench.table)
     if name in ("essence", "perfect-essence"):
-        wanted = frozenset().union(*bench.goal[bought:])
-        options = [(-chance, bench.prices.get(key, {}).get("divine", float("inf")), key)
-                   for key, rows in bench.essences.items() if replaces(key, bench.table) == swap
-                   for affix, chance in rows if affix in wanted]
-        if not options and not bench.blank:
+        best = [min(options) for wanted in bench.goal[bought:] if (options := [
+            (-chance, bench.prices.get(key, {}).get("divine", float("inf")), key)
+            for key, rows in bench.essences.items() if replaces(key, bench.table) == swap
+            for affix, chance in rows if affix in wanted])]
+        if best:
+            return [use for key in dict.fromkeys(key for *_, key in sorted(best)) for use in _essence(bench, key, omens, bought)]
+        if not bench.blank:
             raise ValueError("No essence gives a wanted modifier on this base.")
-        name = min(options)[2] if options else name
     elif name not in bench.table:
         raise ValueError(f"Unknown essence {name!r}.")
     elif name not in bench.essences and not bench.blank:
@@ -252,7 +253,7 @@ def _essence(bench: Bench, name: str, omens: list[str], bought: int) -> Use:
         raise ValueError("Crystallisation omens work only with perfect and corrupted essences.")
     effects, costs = _omens(omens, "essence", name)
     method = crafting.Method(0, bench.item.limit("rare"), 1, swap, False, effects.get("remove_side", ""))
-    return Use("essence", method, {name: 1, **costs}, "rare" if swap else "magic", "rare", gives=bench.essences.get(name, ()))
+    return [Use("essence", method, {name: 1, **costs}, "rare" if swap else "magic", "rare", gives=bench.essences.get(name, ()))]
 
 
 def _bone(bench: Bench, tier: str, omens: list[str], code: str) -> Use:
@@ -268,9 +269,12 @@ def _bone(bench: Bench, tier: str, omens: list[str], code: str) -> Use:
             raise ValueError(f"{row['name']} {bone} needs item level {row['maximum_item_level']} or lower.")
         if "lord" in effects and bone not in ("Jawbone", "Collarbone"):
             raise ValueError("Omens that name an Abyssal lord work only on weapons and jewellery.")
+    # The omen for a second reveal is used up only when the first one is not taken.
+    reroll = next((effect["name"] for omen in omens if (effect := rules()["omens"][omen]).get("reroll")), "")
+    costs.pop(reroll, None)
     method = crafting.Method(row.get("minimum", 0), bench.item.limit("rare"), 1, add_side=effects.get("add_side", ""))
     return Use("desecrate", method, {f"{row['name']} {bone}": 1, **costs}, "rare", "rare",
-               lord=effects.get("lord", ""), reroll=effects.get("reroll", False))
+               lord=effects.get("lord", ""), reroll=reroll)
 
 
 def _lord(bench: Bench, bought: int) -> list[str]:
@@ -310,7 +314,7 @@ def _uses(bench: Bench, code: str, bought: int) -> list[Use]:
         return [replace(use, aim=side, fill=word == "fill") for side in SIDES
                 for use in _uses(bench, "+".join((name, f"{side}-{SIDE_OMENS[kind]}", *rest)), bought)]
     if kind == "essence":
-        return [_essence(bench, name, omens, bought)]
+        return _essence(bench, name, omens, bought)
     if kind == "desecrate":
         return [_bone(bench, name.rpartition("-")[0], omens, code)]
     if name == "fracture" and not omens:
@@ -436,7 +440,7 @@ class Work:
         """Whether no wanted modifier can be lost, and chaos can only add where something is missing.
 
         With more than one modifier that is not fractured, chaos needs the other side full, so the new
-        modifier cannot land there, and the modifiers worth keeping must not be the lowest.
+        modifier takes the place of the removed one, and the modifiers worth keeping must not be the lowest.
         """
         losses = self.losses(use)
         if any(affix is not None and self.wanted(affix) for affix in losses):
@@ -447,8 +451,8 @@ class Work:
             return True
         sides = {affix.side for index, options in enumerate(self.bench.goal) if index != self.last
                  and options.isdisjoint(self.state) for affix in options}
-        return all(side in sides or affix.side != side and self.full(side, use.method.limit)
-                   for affix in losses for side in SIDES)
+        return all(affix.side in sides and all(self.full(side, use.method.limit) for side in SIDES if side != affix.side)
+                   for affix in losses)
 
     def full(self, side: str, limit: int) -> bool:
         return sum(affix.side == side for affix in self.state) >= limit
@@ -562,7 +566,9 @@ class Work:
             side = lost.side
         missing = self.missing()
         offers: list = []
-        for _ in range(1 + use.reroll):
+        for reveal in range(2 if use.reroll else 1):
+            if reveal:
+                spent[use.reroll] += 1
             offers = self.offers(use, side)
             if any(affix in options for affix in offers for options in missing):
                 break
@@ -605,6 +611,8 @@ def run_once(bench: Bench, recipe: Recipe, rng: Random, spent: Counter) -> tuple
                 break
             use = work.choose(step.uses, step.until is not None)
             if use is None:
+                if any(other.kind == "fracture" for other in step.uses):
+                    return False, clicks
                 break
             clicks += 1
             if not work.apply(use, spent):
