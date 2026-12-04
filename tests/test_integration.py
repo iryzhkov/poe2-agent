@@ -96,7 +96,9 @@ def test_tree_optimize_keeps_points_and_restores_build(session):
         best = session.call("tree_suggest", maxCost=2, limit=1)["results"][0]["node"]
         session.call("tree_alloc", add=[best["id"]])
     before = session.call("summary")
+    saved_mtime = session.state_file.stat().st_mtime_ns
     result = session.call("tree_optimize", maxSteps=2, maxRespec=4)
+    assert session.state_file.stat().st_mtime_ns == saved_mtime
     assert "error" not in result
     plan = result["plan"]
     assert len(plan["add"]) == len(plan["remove"]) - plan["unspentPoints"]

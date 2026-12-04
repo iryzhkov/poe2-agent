@@ -192,7 +192,7 @@ class Session:
     def call(self, cmd: str, *, _restore: bytes | None = None, **params: Any) -> Any:
         if cmd == "load_xml":
             check_poe2(params.get("xml") or "")
-        mutating = cmd in MUTATING
+        mutating = cmd in MUTATING and (cmd != "tree_optimize" or bool(params.get("apply")))
         lock = file_lock(self.state_dir / "current.lock") if mutating and self.persist_changes else nullcontext()
         with self._lock, lock, self.bridge.transaction():
             current = self._read_current() if mutating and self.persist_changes else None
@@ -203,7 +203,8 @@ class Session:
                 generation = self._ensure_loaded()
             try:
                 result = self.bridge.call(cmd, _generation=generation, **params)
-                if mutating:
+                declined = (cmd == "tree_optimize" and not result["applied"]) or (cmd == "tree_convert" and not result["converted"])
+                if mutating and not declined:
                     generation = self.bridge.generation if cmd in REPLACE_BUILD else generation
                     if generation is None:
                         raise BridgeError("PoB stopped before the change could be saved. Try again.")
