@@ -335,6 +335,8 @@ def _restore_filter_files(journal: Path) -> bool:
     conflicts = False
     for name, (saved, original, expected) in entries.items():
         path = Path(name)
+        if original is None and not path.parent.is_dir():
+            continue  # neither the file nor its folder was there before
         if path.is_symlink() or not path.parent.is_dir():
             conflicts = True
             continue
@@ -1057,9 +1059,27 @@ class PlanStore:
         compiler.ranges(plan)
         return {"applied": applied, "plan": self.save(plan)}
 
-    @_serial_filter_write
     def compile(self, name: str, compiler: PlanCompiler, write: bool = True) -> dict[str, Any]:
-        return compiler.compile(self.get(name), write=write)
+        """Compile the saved plan. A compile takes a minute, and everyone else who writes filters, the
+        companion's page included, would wait for the lock, so it is held for the write alone: when the
+        plan, the shared settings or the base changed meanwhile, the compile starts again."""
+        for _attempt in range(3):
+            before = self._compile_inputs(name, compiler)
+            plan = self.get(name)
+            built = compiler.build(plan, write=write)
+            text = built[0].render()
+            report = compiler.compile_built(plan, built, text=text)
+            if not write:
+                return report
+            with _filter_write_lock():
+                if self._compile_inputs(name, compiler) == before:
+                    return {**report, **compiler.write_output(plan, text, report["blocks"])}
+        raise FilterError(f"The plan {name!r}, its settings or its base filter kept changing while it was compiled. Compile it again.")
+
+    def _compile_inputs(self, name: str, compiler: PlanCompiler) -> list[str | None]:
+        base = self.get(name).get("base")
+        return [_file_hash(path) for path in (self._path(name), self.dir / self.SHARED_FILE,
+                                              *([compiler.store.resolve(base)[0]] if base else []))]
 
     @_serial_filter_write
     def save(self, plan: dict[str, Any]) -> dict[str, Any]:
@@ -2016,6 +2036,12 @@ class PlanCompiler:
     def compile(self, plan: dict[str, Any], write: bool = True) -> dict[str, Any]:
         return self.compile_built(plan, self.build(plan, write=write), write=write)
 
+    def write_output(self, plan: dict[str, Any], text: str, blocks: int) -> dict[str, Any]:
+        """Write a compiled plan to its filter, and what the report says about it."""
+        output = plan.get("output") or plan["name"]
+        return {"written": self.store.write(output, text, f"compile plan {plan['name']}", block_count=blocks),
+                "inGame": f"Select '{output}' under Options > Game > Item Filter once; after each compile, reload it there."}
+
     def compile_built(self, plan: dict[str, Any], built: tuple, *, write: bool = False,
                       mapping_coverage: bool = True, text: str | None = None) -> dict[str, Any]:
         """Check and report on a build while its policy sources are available."""
@@ -2087,10 +2113,7 @@ class PlanCompiler:
         if problems:
             raise FilterError(f"The compiled filter has {len(problems)} error(s), first: {problems[0]}")
         if write:
-            report["written"] = self.store.write(output, text, f"compile plan {plan['name']}", block_count=len(parsed.blocks))
-            report["inGame"] = (
-                f"Select '{output}' under Options > Game > Item Filter once; after each compile, reload it there."
-            )
+            report.update(self.write_output(plan, text, len(parsed.blocks)))
         return report
 
     @staticmethod

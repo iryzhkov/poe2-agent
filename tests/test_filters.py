@@ -5,6 +5,7 @@ game's filter folder, and game data comes from a small fixture.
 """
 
 import json
+import threading
 from pathlib import Path
 
 import pytest
@@ -371,6 +372,29 @@ def test_milestones(ladder):
         with pytest.raises(FilterError):
             milestones.level(bad)
     assert "first zone at or above it" in milestones.where(17)
+
+
+def test_a_compile_lets_others_write_and_starts_again_when_its_plan_changed(store, ladder, monkeypatch):
+    plans = PlanStore()
+    rule = {"name": "first", "action": "hide", "match": {"Class": ["Claws"]}}
+    plans.save({"name": "Shared", "base": None, "rules": [rule]})
+    compiler, compile_built, waited = PlanCompiler(store, ladder), PlanCompiler.compile_built, []
+
+    def slow(self, plan, built, **options):
+        if len(waited) < 1:
+            # Another process edits the plan while this one compiles; it must not have to wait.
+            other = threading.Thread(target=lambda: plans.edit("Shared", [{"op": "update_rule", "name": "first", "fields": {"match": {"Class": ["Bows"]}}}], PlanCompiler(store, ladder)))
+            other.start()
+            other.join(20)
+            waited.append(other.is_alive())
+        return compile_built(self, plan, built, **options)
+
+    monkeypatch.setattr(PlanCompiler, "compile_built", slow)
+    report = plans.compile("Shared", compiler)
+    assert waited == [False] and report["written"] and "Shared" in report["inGame"]
+    written = store.load("Shared")
+    assert not evaluate(written, FilterItem("Bows", "Bow"))["shown"] and evaluate(written, FilterItem("Claws", "Claw"))["shown"]
+    assert "written" not in plans.compile("Shared", compiler, write=False)
 
 
 def test_campaign_rush_compile_and_timeline(store, ladder):
