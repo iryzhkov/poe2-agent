@@ -2147,10 +2147,11 @@ local function resolveSlot(itemsTab, name)
 	local slots = {}
 	for slot in pairs(itemsTab.slots) do
 		if name and slot:lower() == name:lower() then return slot end
-		slots[#slots + 1] = slot
+		if not slot:find("Jewel") then slots[#slots + 1] = slot end
 	end
 	table.sort(slots)
-	error("Unknown item slot: " .. tostring(name) .. ". Valid slots: " .. table.concat(slots, ", "))
+	error("Unknown item slot: " .. tostring(name) .. ". Valid slots: " .. table.concat(slots, ", ")
+		.. " and Jewel <passive socket ID>")
 end
 
 function commands.item_slot(params)
