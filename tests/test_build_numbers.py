@@ -70,7 +70,7 @@ def test_all_skills_uses_minion_damage(build):
     assert rows and all(row["damageSource"] == "minion" for row in rows)
     for row in rows:
         selected = build.call("set_main_skill", group=index, activeSkill=row["activeSkill"],
-                              statSet=row.get("statSet", {}).get("index"))
+                              minionSkill=row["minionSkill"], statSet=row.get("statSet", {}).get("index"))
         assert row["offence"]["CombinedDPS"] == pytest.approx(selected["offence"]["CombinedDPS"])
 
 
