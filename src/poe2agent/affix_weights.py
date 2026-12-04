@@ -107,6 +107,8 @@ def base_key(name: str) -> tuple[str, str | None]:
 
 def item_key(base: dict) -> tuple[str, str | None]:
     tags = base.get("tags", [])
+    if base["item_class"] == "Jewel":
+        return base["name"], None
     if base["item_class"] in ("Wand", "Staff"):
         for element, label in (("fire", "Fire"), ("cold", "Ice"), ("lightning", "Lightning"),
                                ("chaos", "Chaos"), ("physical", "Physical")):
@@ -166,6 +168,7 @@ class AffixWeights:
             candidates.setdefault(key, []).append(mod_id)
         weights, totals = {}, {"prefix": 0, "suffix": 0}
         matched = unmatched = 0
+        unmatched_rows = []
         for coe_id, by_base in self.data["tiers"].items():
             modifier = self.modifiers.get(coe_id, {})
             kind = modifier.get("affix")
@@ -190,9 +193,13 @@ class AffixWeights:
                         weights[ids[0]] = weight
                 else:
                     unmatched += 1
+                    if level <= item_level:
+                        unmatched_rows.append({"side": kind, "groups": groups, "level": level,
+                                               "weight": weight, "label": modifier.get("name_modifier", "")})
                 if level <= item_level:
                     totals[kind] += weight
-        return {"weights": weights, "totals": totals, "matched": matched, "unmatched": unmatched}
+        return {"weights": weights, "totals": totals, "matched": matched, "unmatched": unmatched,
+                "unmatchedRows": unmatched_rows}
 
     def annotate(self, game, base: dict, families: list[dict], item_level: int) -> bool:
         mapped = self.mapped(game, base, item_level)

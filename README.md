@@ -7,6 +7,21 @@ network can open.
 
 ![The companion on an iPad: the zone's permanent upgrade, its exits and pace against your best run](docs/images/field-upgrade-ipad.webp)
 
+## Crafting odds
+
+Use `craft_mods` to see what can fill the open slots on a base or a copied item. Use
+`craft_odds` to compare currency tiers and omens, including the risk to affixes you want to
+keep. Advanced copy includes tier and fracture information. From a shell:
+
+```sh
+poe2 craft mods 'Sapphire Ring' --ilvl 82 --query 'lightning resistance' --method perfect-exalt
+poe2 craft odds @item.txt --want 'lightning res T2' --method chaos --method perfect-chaos
+```
+
+Run `poe2 data affix-weights update` to cache Craft of Exile estimates. Currency prices come
+from the existing poe.ninja cache. See the [crafting reference](docs/reference.md#crafting-odds)
+for selectors, supported methods and how to read the estimates.
+
 ## The companion: a second screen for campaign speed-runs
 
 Run `poe2 companion` on the PC that plays the game. It follows the game's log file and serves a page

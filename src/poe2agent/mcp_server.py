@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import atexit
-from typing import Any
+from typing import Any, Literal
 
 from mcp.server.mcpserver import MCPServer
 
@@ -56,6 +56,11 @@ build), rank_affixes_for_slot (which affixes matter for a slot), ideal_rare (the
 roll) and item_progression (the best rare and uniques at each level from campaign to endgame).
 Pick weights to match the goal, for example {"CombinedDPS": 1, "TotalEHP": 0.5}. Mention lines
 PoB does not calculate and uniques with a restricted source.
+
+Crafting. craft_mods shows the current addition pool. craft_odds compares currency and omens on
+a copied item or a base with explicit tiers. Lead with the lowest comparable cost, then give
+the chance of removing a kept affix. Use advanced copy to identify fractures and hybrid affixes.
+Mention the Craft of Exile cache date, incomplete weight coverage and any simulation horizon.
 
 Item filters. The filter_* tools manage .filter files in the game's filter folder. Local filters
 are editable; website subscriptions are 'online:NAME' and read-only, so fork one first. Find
@@ -699,6 +704,36 @@ def affix_tiers(
 ) -> dict[str, Any]:
     """Modifier families on a base with every tier: values, item level, first area it drops in, wear level."""
     return library().affix_tiers(base, item_level, query, tuple(kinds or ("prefix", "suffix")), include_essence_only)
+
+
+@mcp.tool()
+def craft_mods(
+    item: str | dict[str, Any],
+    item_level: int | None = None,
+    query: str | None = None,
+    side: Literal["prefix", "suffix"] | None = None,
+    method: str | None = None,
+) -> dict[str, Any]:
+    """Show what can fill an open slot on this item. Example method: greater-exalt."""
+    from . import crafting_tools
+
+    return crafting_tools.craft_mods(search_goals.game_data(), item, item_level, query, side, method)
+
+
+@mcp.tool()
+def craft_odds(
+    item: str | dict[str, Any],
+    want: list[str],
+    match: Literal["all", "any"] = "all",
+    keep: list[str] | None = None,
+    methods: list[str] | None = None,
+    fractured: list[str] | None = None,
+    league: str | None = None,
+) -> dict[str, Any]:
+    """Compare crafting odds, kept-affix risk and cached costs. Example: greater-chaos+whittling, lightning res T2."""
+    from . import crafting_tools
+
+    return crafting_tools.craft_odds(search_goals.game_data(), item, want, match, keep, methods, fractured, league)
 
 
 @mcp.tool()

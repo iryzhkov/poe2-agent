@@ -1,0 +1,47 @@
+patch: 0.5.x
+sources:
+  currency: https://poe2db.tw/us/Stackable_Currency
+  omens: RePoE base_items.json (in-game item descriptions)
+  fallback: https://www.poe2wiki.net/wiki/Greater_Chaos_Orb
+  weights: https://www.craftofexile.com/
+assumptions:
+  - Each removable modifier has equal chance. Whittling uses required modifier level and breaks ties uniformly.
+  - Fractures occupy slots and block groups, and all removal methods skip them.
+  - Revealed desecrated and crafted affixes occupy slots and can be removed.
+  - Both sides share one weighted pool. Each addition checks slots, groups, item level and spawn tags again.
+  - Added affix tags can disable base rolls. The 0.5.x equipment export has no affix tags that enable new rolls.
+  - If a family has no eligible tier that meets the currency minimum, its highest eligible level remains.
+  - Fracturing hits each modifier with equal chance on an unfractured rare.
+  - Odds use mapped Craft of Exile estimates. Unmapped weight is reported separately and may change the results.
+limits: {normal: 0, magic: 1, rare: 3, rare_jewel: 2}
+jewel_class: Jewel
+domains: [item, misc]
+fracture_minimum: 4
+tiers:
+  normal: {name_prefix: "", rare_floor: 0, magic_floor: 0}
+  greater: {name_prefix: "Greater ", rare_floor: 35, magic_floor: 44}
+  perfect: {name_prefix: "Perfect ", rare_floor: 50, magic_floor: 70}
+actions:
+  chaos: {orb: Chaos Orb, rarity: rare, floor: rare_floor, remove: true, add: 1, repeat: true}
+  exalt: {orb: Exalted Orb, rarity: rare, floor: rare_floor, add: 1}
+  annul: {orb: Orb of Annulment, rarity: rare, remove: true}
+  annul-exalt: {orb: Exalted Orb, rarity: rare, floor: rare_floor, remove: true, add: 1, repeat: true}
+  regal: {orb: Regal Orb, rarity: magic, result: rare, floor: rare_floor, add: 1}
+  augment: {orb: Orb of Augmentation, rarity: magic, floor: magic_floor, add: 1, require_total: 1}
+  transmute: {orb: Orb of Transmutation, rarity: normal, result: magic, floor: magic_floor, add: 1}
+omens:
+  whittling: {name: Omen of Whittling, actions: [chaos], lowest: true}
+  prefix-erasure: {name: Omen of Sinistral Erasure, actions: [chaos], remove_side: prefix}
+  suffix-erasure: {name: Omen of Dextral Erasure, actions: [chaos], remove_side: suffix}
+  prefix-annulment: {name: Omen of Sinistral Annulment, actions: [annul, annul-exalt], remove_side: prefix}
+  suffix-annulment: {name: Omen of Dextral Annulment, actions: [annul, annul-exalt], remove_side: suffix}
+  prefix-exaltation: {name: Omen of Sinistral Exaltation, actions: [exalt, annul-exalt], add_side: prefix}
+  suffix-exaltation: {name: Omen of Dextral Exaltation, actions: [exalt, annul-exalt], add_side: suffix}
+  greater-exaltation: {name: Omen of Greater Exaltation, actions: [exalt], add: 2}
+calculation:
+  trials: 256
+  horizon: 768
+  max_transitions: 650000
+  seed: 52
+  quantiles: [0.5, 0.9]
+  confidence_z: 1.96

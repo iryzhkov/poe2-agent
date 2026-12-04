@@ -454,6 +454,23 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--compact", action="store_true", help="print JSON on one line")
     sub = parser.add_subparsers(dest="command", required=True)
 
+    craft = sub.add_parser("craft", help="estimate the modifier pool and currency costs")
+    craft_sub = craft.add_subparsers(dest="craft_command", required=True)
+    mods = craft_sub.add_parser("mods", help="show eligible additions")
+    odds = craft_sub.add_parser("odds", help="compare crafting methods")
+    for command in (mods, odds):
+        command.add_argument("item", help="base, JSON item, copied item text, @file or - for stdin")
+    mods.add_argument("--ilvl", type=int)
+    mods.add_argument("--query")
+    mods.add_argument("--side", choices=("prefix", "suffix"))
+    mods.add_argument("--method")
+    odds.add_argument("--want", action="append", required=True)
+    odds.add_argument("--match", choices=("all", "any"), default="all")
+    odds.add_argument("--keep", action="append")
+    odds.add_argument("--method", action="append")
+    odds.add_argument("--fractured", action="append")
+    odds.add_argument("--league")
+
     guide = sub.add_parser("guide", help="build a versioned campaign guide from your guide JSON files (paths.guides_dir)")
     guide_sub = guide.add_subparsers(dest="guide_command", required=True)
     guide_sub.add_parser("list", help="list the guides in the guides folder")
@@ -763,6 +780,16 @@ def _run_economy(args: argparse.Namespace) -> Any:
 
 
 def run(args: argparse.Namespace, session: Session) -> Any:
+    if args.command == "craft":
+        from . import crafting_tools
+
+        raw = _text(args.item)
+        item = json.loads(raw) if raw.lstrip().startswith("{") else raw
+        game = search_goals.game_data()
+        if args.craft_command == "mods":
+            return crafting_tools.craft_mods(game, item, args.ilvl, args.query, args.side, args.method)
+        return crafting_tools.craft_odds(game, item, args.want, args.match, args.keep,
+                                         args.method, args.fractured, args.league)
     if args.command == "data" and args.data_command == "affix-weights":
         from . import affix_weights
 

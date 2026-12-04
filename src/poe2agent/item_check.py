@@ -34,7 +34,7 @@ KEEP_KINDS = ("keep", "goal", "sell")
 NO_BUILD = "No saved build, so there is no build comparison. Load one with poe2 load to compare items."
 _NUMBER = r"\d+(?:\.\d+)?"
 # A rolled value followed by its tier range, as in 27(21-28)%.
-_RANGE = re.compile(rf"({_NUMBER})\(-?{_NUMBER}-{_NUMBER}\)")
+_RANGE = re.compile(rf"({_NUMBER})\((-?{_NUMBER})-(-?{_NUMBER})\)")
 _SUFFIX = re.compile(r"\s+\((implicit|rune|enchant|crafted|desecrated|fractured)\)$", re.I)
 _PROPERTY = re.compile(r"^[A-Z][A-Za-z' ]{1,40}: ")
 _FLAGS = {"Corrupted", "Unidentified", "Mirrored", "Unmodifiable"}
@@ -83,14 +83,14 @@ def search_matches(regex: str, lines: list[str]) -> bool:
     return True
 
 
-def parse_text(text: str) -> dict[str, Any]:
-    """Class, rarity, name, item level and modifier lines read from the clipboard text alone."""
+def parse_text(text: str, *, modifier_headers: bool = False) -> dict[str, Any]:
+    """Read clipboard fields, optionally retaining advanced-copy modifier headers."""
     sections: list[list[str]] = [[]]
     for raw in text.splitlines():
         line = raw.strip()
         if line.startswith("--------"):
             sections.append([])
-        elif line and not line.startswith("{"):
+        elif line and (modifier_headers or not line.startswith("{")):
             sections[-1].append(line)
     head = sections[0]
     value = {}
@@ -109,12 +109,21 @@ def parse_text(text: str) -> dict[str, Any]:
             continue
         if not after_level:
             continue
+        header = None
         for line in section:
-            if line in _FLAGS or _PROPERTY.match(line):
+            if line.startswith("{"):
+                header = line
+                continue
+            if line in _FLAGS or line.startswith("Note: "):
+                continue
+            if not modifier_headers and _PROPERTY.match(line):
                 continue
             suffix = _SUFFIX.search(line)
-            mods.append({"line": _SUFFIX.sub("", line), "kind": suffix.group(1).lower() if suffix else "explicit"})
-    return {
+            row = {"line": _SUFFIX.sub("", line), "kind": suffix.group(1).lower() if suffix else "explicit"}
+            if header:
+                row["header"] = header
+            mods.append(row)
+    result = {
         "itemClass": value.get("Item Class"),
         "rarity": value.get("Rarity"),
         "name": names[0] if len(names) > 1 else None,
@@ -123,6 +132,11 @@ def parse_text(text: str) -> dict[str, Any]:
         "mods": mods,
         "corrupted": any(line == "Corrupted" for section in sections for line in section),
     }
+    if modifier_headers:
+        result["flags"] = [line for section in sections for line in section if line in _FLAGS]
+        result["unrevealed"] = any("unrevealed" in line.casefold()
+                                   for section in sections[1:] for line in section)
+    return result
 
 
 def collect_searches(store_factory: Callable[[], Any], vendor_search: Any = None) -> list[dict[str, Any]]:

@@ -9,6 +9,54 @@ It runs the Path of Building Community PoE2 calculation engine headless and expo
 MCP server and a CLI, together with item and modifier data mined from the game files and models
 for skill mechanics that Path of Building does not calculate.
 
+## Crafting odds
+
+`craft_mods(item, item_level, query, side, method)` lists eligible additions and a chance
+per tier. Pass a base name with its item level, or the copied item. An optional method applies
+its currency minimum and side restriction before the first draw. The preview uses the current
+open slots, before any removal. Query and side filters leave the probability denominator alone.
+
+`craft_odds(item, want, match, keep, methods, fractured, league)` takes a copied item or an
+object such as `{"base":"Sapphire Ring","item_level":82,"mods":["maximum life T2"]}`. The
+object defaults to rare. Supply `"rarity":"magic"` or `"rarity":"normal"` for those crafts.
+Use advanced item copy if a roll is fractured, has multiple lines or overlaps another tier.
+When plain copy leaves several explanations for the lines, the tool asks for more information.
+You can also supply a list of original affixes in `fractured`.
+
+- For `want`, use names such as `lightning res T2`, meaning tier 2 or better, or
+  `>=40% lightning resistance`, meaning a tier whose lowest roll meets the value. Use
+  `match="all"` (default) or `match="any"`. Current modifiers, `keep` and `fractured` name
+  exact tiers. A modifier ID can disambiguate similar lines.
+- Methods are `chaos`, `exalt`, `annul`, `annul-exalt`, `regal`, `augment` and
+  `transmute`. Except for annul, add `greater-` or `perfect-` for higher tiers.
+- Use `+whittling`, `+prefix-erasure` or `+suffix-erasure` with Chaos. Use
+  `+prefix-annulment` or `+suffix-annulment` on Annulment and
+  `+prefix-exaltation`, `+suffix-exaltation` or `+greater-exaltation` on Exalted.
+  Greater Exaltation rolls both additions in sequence. An annul-exalt cycle can use
+  one removal omen and one addition omen. A side-restricted Exalt after an Annulment on
+  an unrestricted or different side is a one-use method because the added side can fill.
+- Replacement methods repeat on the same item. By default, Whittling keeps every modifier
+  above the first removable tier's required level and all fractures. Other methods keep
+  wanted modifiers already on the item. Pass `keep` to override this. Stop on loss halts
+  when an original kept affix is removed, even if the same tier rolls again immediately.
+  Whittling also reports the risk of removing an original kept modifier on the next use
+  given that this use misses.
+- Quantiles count attempts from the starting item and are unconditional. If fewer than
+  90% of attempts can reach the goal, there is no 90% count. Single-use odds and fixed-pool
+  repeat cases are exact given the mapped weights. Larger repeat cases use a seeded
+  simulation with a stated horizon, a 95% interval on success and a standard error for
+  mean uses. A run that reaches its horizon contributes to the through-horizon figures.
+  When trials are still unfinished, there is no estimate of the full mean or total cost.
+- Costs use the cached Currency and Ritual categories for the chosen league. If a price is
+  missing, the tool still reports the currency counts. The answer ranks comparable
+  repeat-to-hit costs and includes one-use results for the player to judge separately.
+
+The CLI exposes the same results as `poe2 craft mods` and `poe2 craft odds`. Both accept
+`@file` or `-` for stdin. Use repeated `--want` and `--method` flags to compare targets
+and methods. The [0.5.x rules file](../src/poe2agent/data/crafting.yaml) records the sources and
+assumptions. Weight coverage distinguishes unmatched Craft of Exile weight from game tiers
+with unknown weight. Odds are conditional on mapped weights.
+
 ## What it can do
 
 - Load PoB code, PoB XML, Build Planner JSON or a list of passive IDs. Paste the input,
@@ -30,8 +78,8 @@ for skill mechanics that Path of Building does not calculate.
 - Swap items and gems hypothetically and report every number that changes, including item lines
   PoB does not understand.
 - Look up gems, which supports fit a skill, uniques, item bases, and every modifier that can roll
-  on a base at an item level with its tiers. (PoE2's game files do not contain roll weights, so
-  this says what can roll, not how often.)
+  on a base at an item level with its tiers. See [crafting odds](#crafting-odds) for estimates
+  based on the optional Craft of Exile weight cache.
 - Item library (`library`). Search every unique PoB knows (current variant, level requirement,
   restricted source such as a boss, lines PoB does not calculate), every base of an item class,
   and every modifier tier on a base. Each tier and base says where it first drops: item level
