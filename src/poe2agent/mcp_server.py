@@ -17,7 +17,7 @@ from .bridge import BridgeError, PobBridge, clean_error
 
 from . import build_plan as planner
 from . import compare, economy, filter_base, filter_store, mechanics, paths, plan_check as checks, tree_growth, versions
-from . import search_goals, vendor
+from . import search_goals, starter, vendor
 from .economy_coach import ArchiveUnavailable
 from .gamedata import GameData, local_game_version
 from .library import ItemLibrary
@@ -30,6 +30,7 @@ Path of Exile 2 tool map
 - Skills and damage: list_skills, set_main_skill, gem_search, gem_info, support_options, gem_whatif and skill_mechanics. For mana, life and buffs use sustainability and config_list. For why a number changed use stat_breakdown or mod_sources.
 - Passives and ascendancies: ascendancies, tree_search, tree_node, tree_path, tree_suggest and tree_optimize. Use jewel_sockets to find sockets and evaluate jewels. Use tree_convert for the newest passive tree.
 - Gear: parse_item, item_whatif, rank_uniques_for_slot, rank_affixes_for_slot, ideal_rare and item_progression. Find items with base_search, library_uniques and affix_tiers. For crafting use craft_mods and craft_odds.
+- Which build to play, or is an idea viable as a league starter: starter_compare ranks saved ideas, starter_check tests one.
 - Progression: build_plan, plan_check and availability_ladder. Follow campaign progress with companion_state, companion_runs and companion_run_report.
 - Patch day: data_versions, data_update, patch_diff and refs_check.
 - Prices and selling: economy_prices, economy_outlook, economy_advice and sell_tiers. Find items in stash or vendors with stash_search, search_goal_regex and vendor_regex.
@@ -317,6 +318,55 @@ def build_plan(levels: list[int] | None = None, detail: Literal["brief", "full"]
     return result
 
 
+@tool(read_only=False)
+def starter_check(
+    ascendancy: str,
+    skill: str,
+    minion_skill: str | None = None,
+    weapon: str | None = None,
+    ascendancy_passives: list[str] | None = None,
+    passives: list[str] | None = None,
+    supports: list[str] | None = None,
+    helpers: list[str] | None = None,
+    levels: list[int] | None = None,
+    defence_weight: float = 1.0,
+    name: str | None = None,
+    notes: str | None = None,
+    detail: Literal["brief", "full"] = "brief",
+) -> dict[str, Any]:
+    """Is this build direction viable as a league starter on cheap campaign gear?
+
+    Give an ascendancy and a main skill (a gem, or a skill the ascendancy grants). For a minion,
+    minion_skill names the skill it uses, for example "Kelari's Deception" with skill "Kelari, the
+    Tainted Sands". Whatever you leave out is chosen for you at each level (default 28, 50 and 68):
+    weapon type, the two single-modifier items that help most, supports, helper skills such as curses,
+    offerings or one of each minion, ascendancy passives and the passive tree. Anything you name is
+    used as given. A higher defence_weight spends more passives on survival.
+
+    steps shows how much each part adds, so you can see what carries the build. The result is saved
+    under name for starter_compare, and builds holds a file per level for load_build. The loaded
+    build does not change. Takes about half a minute. Read assumptions before quoting numbers.
+    """
+    result = starter.check(
+        paths.pob_dir(), gamedata(), ascendancy=ascendancy, skill=skill, minion_skill=minion_skill, weapon=weapon,
+        ascendancy_passives=ascendancy_passives, passives=passives, supports=supports, helpers=helpers, levels=levels,
+        defence_weight=defence_weight, name=name, notes=notes)
+    return result if detail == "full" else starter.brief(result)
+
+
+@tool()
+def starter_compare(query: str | None = None, source: Literal["direction", "scan"] | None = None, limit: int = 15,
+                    name: str | None = None) -> dict[str, Any]:
+    """Find a league starter: rank every saved starter result, viable ones with the most damage first.
+
+    Holds the directions checked with starter_check and, once `poe2 starter scan` has run, every
+    ascendancy skill and gem tried at one level. Use query to filter by any text, such as an ascendancy,
+    "Minion" or a passive. Check promising scan rows with starter_check at all levels before advising.
+    Pass name to read one saved result in full.
+    """
+    return starter.saved(name) if name else starter.compare(limit, query, source)
+
+
 @tool()
 def plan_check(levels: list[int] | None = None, preset: str | None = None,
                gear: Literal["auto", "none"] = "auto", detail: Literal["brief", "full"] = "brief") -> dict[str, Any]:
@@ -385,14 +435,19 @@ def list_skills() -> dict[str, Any]:
 
 @tool(read_only=False, destructive=True)
 def set_main_skill(group: int, active_skill: int | None = None, part: int | str | None = None,
-                   stat_set: int | str | None = None) -> dict[str, Any]:
-    """Choose the group and active skill by index. Select a stat set by label or 1-based index."""
-    return session().call("set_main_skill", group=group, activeSkill=active_skill, part=part, statSet=stat_set)
+                   stat_set: int | str | None = None, minion_skill: int | str | None = None) -> dict[str, Any]:
+    """Choose the group and active skill by index. Select a stat set by label or 1-based index.
+
+    minion_skill picks which of a minion's own skills is calculated, by name or index from
+    list_skills, such as Kelari's Deception. A stat set then belongs to that minion skill.
+    """
+    return session().call("set_main_skill", group=group, activeSkill=active_skill, part=part, statSet=stat_set,
+                          minionSkill=minion_skill)
 
 
 @tool()
 def all_skills_dps() -> dict[str, Any]:
-    """Damage numbers for each active skill and its selectable stat sets."""
+    """Damage numbers for each active skill, its selectable stat sets and each skill its minion can use."""
     return session().call("all_skills")
 
 

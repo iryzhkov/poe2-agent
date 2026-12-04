@@ -12,6 +12,8 @@ gem's level and quality effects. Use `poe2 tree whatif`, `poe2 item jewel-socket
 `poe2 gem info`, or their MCP equivalents. The [reference](docs/reference.md) covers point costs
 and effects the engine cannot model. Browse ascendancies with `poe2 tree ascendancies`, rank anoints
 with `poe2 tree suggest --source anoint`, and test compatible supports with `poe2 gem support-options`.
+Ask whether an idea works as a league starter on cheap campaign gear with `poe2 starter check`, and rank
+ideas with `poe2 starter compare`.
 Build summaries show PoB warnings and label minion damage. Support rankings show cooldowns and flag
 cases where PoB's DPS can miss their cost. `poe2 tree optimize --max-seconds 20` budgets time for testing swaps.
 

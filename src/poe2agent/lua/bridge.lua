@@ -536,6 +536,41 @@ local function statSets(effect)
 	return sets, sets[selected]
 end
 
+-- Ascendancy passives that grant a skill, by skill name. PoB lists every skill a Djinn can have,
+-- including those whose passive is not allocated.
+local grantingPassives = setmetatable({}, { __mode = "k" })
+local function missingPassive(spec, skillName)
+	local granting = grantingPassives[spec.tree]
+	if not granting then
+		granting = {}
+		for _, node in pairs(spec.tree.nodes) do
+			for _, line in ipairs(node.ascendancyName and node.sd or {}) do
+				local name = line:match("^Grants Skill: (.+)$")
+				if name then granting[name] = node end
+			end
+		end
+		grantingPassives[spec.tree] = granting
+	end
+	local node = granting[skillName]
+	return node and not spec.allocNodes[node.id] and node.dn or nil
+end
+
+-- The skills a minion can use. PoB calculates one at a time.
+local function minionSkills(build, skill)
+	local minion = skill.minion
+	local rows, selected = {}, nil
+	for index, active in ipairs(minion and minion.activeSkillList or {}) do
+		local effect = active.activeEffect
+		local level = (effect.grantedEffect.levels or {})[effect.level] or {}
+		local sets, set = statSets(effect)
+		rows[index] = { index = index, name = effect.grantedEffect.name, statSets = #sets > 1 and sets or nil,
+			statSet = #sets > 1 and set or nil, cooldown = level.cooldown, storedUses = level.storedUses,
+			requiresPassive = missingPassive(build.spec, effect.grantedEffect.name) }
+		if active == minion.mainSkill then selected = rows[index] end
+	end
+	return rows, selected
+end
+
 local function describeMainSkill(build)
 	local env = build.calcsTab.mainEnv
 	local skill = env and env.player and env.player.mainSkill
@@ -554,6 +589,20 @@ local function describeMainSkill(build)
 	}
 	local _, selected = statSets(effect)
 	info.statSet = selected
+	local _, minionSkill = minionSkills(build, skill)
+	if minionSkill then
+		info.minionSkill = minionSkill
+		if minionSkill.requiresPassive then
+			info.minionSkillWarning = minionSkill.name .. " needs the passive " .. minionSkill.requiresPassive .. ", which is not allocated."
+		end
+	end
+	-- What the skill that deals the damage needs, in the game's words and PoB's flags.
+	local used = skill.minion and skill.minion.mainSkill or skill
+	local usedEffect = used.activeEffect.grantedEffect
+	info.description = usedEffect.description
+	info.damageIsPerUse = used.skillData and used.skillData.showAverage and true or nil
+	local weapons = effect.grantedEffect.weaponTypes
+	info.needsEmptyMainHand = weapons and weapons.None and next(weapons) == "None" and not next(weapons, "None") or nil
 	local types, skillData = skill.skillTypes or {}, skill.skillData or {}
 	if skill.triggeredBy or skillData.triggered or skillData.triggeredByUnique
 		or types[SkillType.Triggered] or types[SkillType.InbuiltTrigger] or effect.grantedEffect.triggered then
@@ -1283,9 +1332,11 @@ function commands.skills()
 				end
 			end
 			local sets, selected = statSets(skill.activeEffect)
+			local used, usedSelected = minionSkills(build, skill)
 			activeSkills[skillIndex] = {
 				index = skillIndex, name = effect.name, parts = parts,
 				statSets = sets, statSet = selected,
+				minionSkills = #used > 0 and used or nil, minionSkill = usedSelected and usedSelected.name,
 			}
 		end
 		groups[#groups + 1] = {
@@ -1303,7 +1354,40 @@ function commands.skills()
 	return { groups = groups, gemRequirements = gemRequirementWarnings(build) }
 end
 
-local function selectMainSkill(build, group, activeIndex, part, statSet)
+local function setMinionSkill(effect, index, statSet)
+	local source, id = effect.srcInstance, effect.grantedEffect.id
+	for _, suffix in ipairs({ "", "Calcs" }) do
+		source["skillMinionSkill" .. suffix] = index
+		if statSet then
+			local key = "skillMinionSkillStatSetIndexLookup" .. suffix
+			source[key] = source[key] or {}
+			source[key][id] = source[key][id] or {}
+			source[key][id][index] = statSet
+		end
+	end
+end
+
+local function findMinionSkill(build, skill, wanted, statSet)
+	local rows = skill and minionSkills(build, skill) or {}
+	local found = rows[tonumber(wanted)]
+	local choices = {}
+	for _, row in ipairs(rows) do
+		if row.name:lower() == tostring(wanted):lower() then found = row end
+		choices[#choices + 1] = row.index .. " (" .. row.name .. ")"
+	end
+	if not found or not skill.activeEffect.srcInstance then
+		error("Unknown minion skill. Valid minion skills: " .. (#choices > 0 and table.concat(choices, ", ") or "none"))
+	end
+	if not statSet then return found.index end
+	local sets = {}
+	for _, set in ipairs(found.statSets or { { index = 1, label = found.name } }) do
+		if set.index == tonumber(statSet) or set.label:lower() == tostring(statSet):lower() then return found.index, set.index end
+		sets[#sets + 1] = set.index .. " (" .. set.label .. ")"
+	end
+	error("Unknown stat set for " .. found.name .. ". Valid stat sets: " .. table.concat(sets, ", "))
+end
+
+local function selectMainSkill(build, group, activeIndex, part, statSet, minionSkill)
 	local socketGroup = build.skillsTab.socketGroupList[group]
 	if not socketGroup then
 		error("No socket group " .. tostring(group))
@@ -1317,6 +1401,11 @@ local function selectMainSkill(build, group, activeIndex, part, statSet)
 			choices[#choices + 1] = index .. " (" .. candidate.activeEffect.grantedEffect.name .. ")"
 		end
 		error("Unknown active skill. Valid skills: " .. (#choices > 0 and table.concat(choices, ", ") or "none"))
+	end
+	if minionSkill then
+		local index, set = findMinionSkill(build, skill, minionSkill, statSet or part)
+		setMinionSkill(skill.activeEffect, index, set)
+		part, statSet = nil, nil
 	end
 	local availableSets = skill and statSets(skill.activeEffect) or {}
 	if type(part) == "string" and not tonumber(part) and not statSet then
@@ -1370,7 +1459,7 @@ end
 
 function commands.set_main_skill(params)
 	local build = requireBuild()
-	selectMainSkill(build, params.group, params.activeSkill, params.part, params.statSet)
+	selectMainSkill(build, params.group, params.activeSkill, params.part, params.statSet, params.minionSkill)
 	return commands.summary()
 end
 
@@ -1382,9 +1471,20 @@ function commands.all_skills()
 		if group.enabled then
 			for skillIndex, skill in ipairs(group.displaySkillList or {}) do
 				local effect = skill.activeEffect
-				local sets = statSets(effect)
+				local variants = {}
+				local used = effect.srcInstance and minionSkills(build, skill) or {}
+				if #used > 1 or (used[1] and used[1].statSets) then
+					for _, minionSkill in ipairs(used) do
+						for _, set in ipairs(minionSkill.statSets or { {} }) do
+							variants[#variants + 1] = { minionSkill = minionSkill, statSet = set.index and set }
+						end
+					end
+				else
+					for _, set in ipairs(statSets(effect)) do variants[#variants + 1] = { statSet = set } end
+				end
+				if #variants == 0 then variants[1] = {} end
 				choices[#choices + 1] = {
-					group = group, index = index, skillIndex = skillIndex, effect = effect, sets = sets,
+					group = group, index = index, skillIndex = skillIndex, effect = effect, variants = variants,
 				}
 			end
 		end
@@ -1393,17 +1493,29 @@ function commands.all_skills()
 		local group, effect = choice.group, choice.effect
 		local originalActive = group.mainActiveSkill
 		local instance = effect.srcInstance
-		local originalSets = instance and instance.statSet
-		for index = 1, math.max(1, #choice.sets) do
-			if instance and choice.sets[index] then
-				instance.statSet = copyTable(originalSets or {})
-				instance.statSet[effect.grantedEffect.id] = index
+		local saved = {}
+		local fields = { "statSet", "skillMinionSkill", "skillMinionSkillCalcs",
+			"skillMinionSkillStatSetIndexLookup", "skillMinionSkillStatSetIndexLookupCalcs" }
+		for _, field in ipairs(instance and fields or {}) do
+			local value = instance[field]
+			saved[field] = type(value) == "table" and copyTable(value) or value
+		end
+		for _, variant in ipairs(choice.variants) do
+			if instance and variant.minionSkill then
+				setMinionSkill(effect, variant.minionSkill.index, variant.statSet and variant.statSet.index)
+			elseif instance and variant.statSet then
+				instance.statSet = copyTable(saved.statSet or {})
+				instance.statSet[effect.grantedEffect.id] = variant.statSet.index
 			end
 			local ok, err = pcall(selectMainSkill, build, choice.index, choice.skillIndex)
 			local row = {
 				group = choice.index, activeSkill = choice.skillIndex, name = effect.grantedEffect.name,
-				statSet = choice.sets[index],
+				statSet = variant.statSet,
 			}
+			if variant.minionSkill then
+				row.minionSkill, row.cooldown = variant.minionSkill.name, variant.minionSkill.cooldown
+				row.storedUses, row.requiresPassive = variant.minionSkill.storedUses, variant.minionSkill.requiresPassive
+			end
 			if ok then
 				local selected = describeMainSkill(build)
 				row.triggerWarning = selected and selected.triggerWarning
@@ -1418,7 +1530,7 @@ function commands.all_skills()
 			end
 			rows[#rows + 1] = row
 		end
-		if instance then instance.statSet = originalSets end
+		for _, field in ipairs(instance and fields or {}) do instance[field] = saved[field] end
 		group.mainActiveSkill = originalActive
 	end
 	build.mainSocketGroup = originalGroup
@@ -4467,6 +4579,48 @@ function commands.item_stage_enemy(params)
 	return enemyInfo(build)
 end
 
+-- Everything a campaign stage verdict needs from the build as it stands.
+local function stageReport(build, mainGem, blocked)
+	local output = build.calcsTab.mainOutput
+	local summary = commands.summary()
+	local attributeNeeds, mainAttributeNeeds = stageAttributeNeeds(build, output, mainGem)
+	local extras = { "ChaosInoculation", "sharedMindOverMatter", "SpiritReserved", "ManaUnreserved" }
+	local estimate = {}
+	for _, kind in ipairs(PLAN_DAMAGE_TYPES) do
+		extras[#extras + 1] = "Missing" .. kind .. "Resist"
+		extras[#extras + 1] = kind .. "MindOverMatter"
+		local key = "enemy" .. kind .. "Damage"
+		estimate[kind] = tonumber(build.configTab.placeholder[key])
+			or tonumber(build.configTab.varControls[key].placeholder)
+	end
+	local eldritchBattery = false
+	for _, node in pairs(build.spec.allocNodes) do
+		if node.dn == "Eldritch Battery" then eldritchBattery = true end
+	end
+	local mana = pick(output, SUSTAIN_KEYS)
+	mana.Speed = plain(output.Speed)
+	return {
+		summary = summary, plannedSkill = mainGem and mainGem.nameSpec, mainSkillBlocked = blocked,
+		attributeNeeds = attributeNeeds, mainAttributeNeeds = mainAttributeNeeds,
+		equippedItems = equippedStageItems(build), extras = pick(output, extras), eldritchBattery = eldritchBattery,
+		estimatedHit = estimate, mana = mana,
+		mechanics = not blocked and summary.mainSkill and commands.main_skill_stats() or nil,
+	}
+end
+
+-- The same report for a build assembled step by step after plan_stage set up its enemy and gear.
+function commands.stage_report()
+	local build = requireBuild()
+	local skill = build.calcsTab.mainEnv.player.mainSkill
+	local raw = stageReport(build, skill and skill.activeEffect and skill.activeEffect.srcInstance)
+	raw.resistancesNeeded, raw.baselineApplied = {}, true
+	for _, kind in ipairs({ "Fire", "Cold", "Lightning" }) do
+		raw.resistancesNeeded[kind] = build.calcsTab.mainOutput["Missing" .. kind .. "Resist"] or 0
+	end
+	raw.monsterLife = data.monsterLifeTable[enemyInfo(build).level]
+	return raw
+end
+
 function commands.plan_stage(params)
 	commands.load_xml(params)
 	local build = requireBuild()
@@ -4525,34 +4679,147 @@ function commands.plan_stage(params)
 	if baseline then
 		build.configTab:BuildModList()
 		recalc()
-		output = build.calcsTab.mainOutput
 	end
-	local summary = commands.summary()
-	local attributeNeeds, mainAttributeNeeds = stageAttributeNeeds(build, output, mainGem)
+	local raw = stageReport(build, mainGem, blocked)
+	raw.resistancesNeeded, raw.baselineApplied, raw.equippedItems = resistancesNeeded, not not baseline, equipped
+	return raw
+end
 
-	local extras = { "ChaosInoculation", "sharedMindOverMatter", "SpiritReserved", "ManaUnreserved" }
-	local estimate = {}
-	for _, kind in ipairs(PLAN_DAMAGE_TYPES) do
-		extras[#extras + 1] = "Missing" .. kind .. "Resist"
-		extras[#extras + 1] = kind .. "MindOverMatter"
-		local key = "enemy" .. kind .. "Damage"
-		estimate[kind] = tonumber(build.configTab.placeholder[key])
-			or tonumber(build.configTab.varControls[key].placeholder)
+-- Add every candidate skill to the build in turn and report what it does for the main skill.
+function commands.helper_scan(params)
+	local build = requireBuild()
+	local metric = params.metric or "CombinedDPS"
+	local saved = build.mainSocketGroup
+	local before = metricNumber(build.calcsTab.mainOutput, metric)
+	local present, names, seen, results = {}, {}, {}, {}
+	for _, group in ipairs(build.skillsTab.socketGroupList) do
+		for _, gem in ipairs(group.gemList) do present[gem.nameSpec] = true end
 	end
-	local eldritchBattery = false
-	for _, node in pairs(build.spec.allocNodes) do
-		if node.dn == "Eldritch Battery" then eldritchBattery = true end
+	if params.names then
+		names = params.names
+	else
+		for _, gem in pairs(data.gems) do
+			local effect = gem.grantedEffect
+			local first = effect and not effect.support and not effect.hidden and effect.levels and effect.levels[gem.Tier or gem.tier or 1]
+			local types = effect and effect.skillTypes or {}
+			-- PoB counts every persistent skill with the Minion tag as another kind of minion, even a
+			-- trigger gem. The game means Reviving Minions, so only those may be added for that count.
+			local counted = types[SkillType.Minion] and types[SkillType.Persistent]
+			local reviving = counted and types[SkillType.CreatesMinion] and not gem.name:find(":", 1, true)
+				and (effect.description or ""):find("summon.-Reviving")
+			if first and not seen[gem.name] and not present[gem.name] and (gem.Tier or gem.tier or 0) > 0
+				and (not counted or reviving) and not types[SkillType.Attack] and (not params.minions or reviving)
+				and (first.levelRequirement or 0) <= build.characterLevel then
+				seen[gem.name] = true
+				names[#names + 1] = gem.name
+			end
+		end
+		table.sort(names)
 	end
-	local mana = pick(output, SUSTAIN_KEYS)
-	mana.Speed = plain(output.Speed)
-	return {
-		summary = summary, plannedSkill = mainGem and mainGem.nameSpec, mainSkillBlocked = blocked,
-		attributeNeeds = attributeNeeds, mainAttributeNeeds = mainAttributeNeeds,
-		resistancesNeeded = resistancesNeeded, baselineApplied = not not baseline, equippedItems = equipped,
-		extras = pick(output, extras), eldritchBattery = eldritchBattery,
-		estimatedHit = estimate, mana = mana,
-		mechanics = not blocked and summary.mainSkill and commands.main_skill_stats() or nil,
-	}
+	local list = build.skillsTab.socketGroupList
+	local count = #list
+	for _, name in ipairs(names) do
+		local ok, err = pcall(function()
+			commands.add_socket_group({ text = name })
+			local output = build.calcsTab.mainOutput
+			local after = metricNumber(output, metric)
+			if params.names or params.minions or after > before * 1.02 then
+				local gem = list[#list].gemList[1]
+				local effect = gem and gem.gemData and gem.gemData.grantedEffect
+				results[#results + 1] = { name = name, before = before, after = after,
+					percent = before > 0 and (after / before - 1) * 100 or nil,
+					spiritUnreserved = output.SpiritUnreserved, description = effect and effect.description }
+			end
+		end)
+		-- The new group is right after the old ones. Groups a gem grants follow it and go away with it.
+		if list[count + 1] then commands.remove_socket_group({ group = count + 1 }) end
+		if build.mainSocketGroup ~= saved then
+			build.mainSocketGroup = saved
+			recalc()
+		end
+		if not ok and params.names then error(err, 0) end
+	end
+	table.sort(results, function(a, b)
+		if a.after ~= b.after then return a.after > b.after end
+		return a.name < b.name
+	end)
+	return { metric = metric, tested = #names, results = results }
+end
+
+-- Spend unused passive points one route at a time on the best weighted gain per point.
+function commands.tree_fill(params)
+	local build = requireBuild()
+	local spec = build.spec
+	local weights = params.weights or { CombinedDPS = 1, TotalEHP = 0.5 }
+	local metrics = {}
+	for metric in pairs(weights) do metrics[#metrics + 1] = metric end
+	table.sort(metrics)
+	local left, maxCost = tonumber(params.points) or 0, tonumber(params.maxCost) or 6
+	local deadline = os.clock() + (tonumber(params.maxSeconds) or 30)
+	local index = attributeIndex(spec, params.attribute)
+	local scores, picks, rounds = {}, {}, 0
+	local timedOut = false
+	while left > 0 do
+		local calc, base = miscCalculator(build)
+		local warnings, attributes, rows = costWarnings(base), {}, {}
+		for _, node in pairs(spec.nodes) do
+			if not node.alloc and not isStartNode(node) and node.type ~= "Mastery" and node.type ~= "Socket"
+				and (params.ascendancy and node.ascendancyName or not params.ascendancy and not node.ascendancyName) then
+				local path, cost = passiveRoute(spec, node)
+				if path and cost > 0 and cost <= math.min(maxCost, left) then
+					rows[#rows + 1] = { node = node, path = path, cost = cost, stale = scores[node.id] or math.huge }
+				end
+			end
+		end
+		table.sort(rows, function(a, b)
+			if a.stale ~= b.stale then return a.stale > b.stale end
+			return a.node.id < b.node.id
+		end)
+		-- Gains mostly shrink as the tree grows, so old scores are good upper bounds. Passives can also
+		-- help each other, so every fifth round measures everything again.
+		local full = rounds % 5 == 0
+		local best
+		for _, row in ipairs(rows) do
+			if best and not full and row.stale * 1.15 < best.score then break end
+			if best and os.clock() > deadline then timedOut = true; break end
+			local ok, output = pcall(calc, pathOverride(spec, row.path, index, attributes))
+			local score = 0
+			if ok then
+				for _, metric in ipairs(metrics) do
+					local before, after = metricNumber(base, metric), metricNumber(output, metric)
+					if before > 0 then score = score + weights[metric] * (after / before - 1) * 100 end
+				end
+				for key in pairs(costWarnings(output)) do
+					if not warnings[key] then score = 0 end
+				end
+				if (output.SpiritUnreserved or 0) < math.min(0, base.SpiritUnreserved or 0) then score = 0 end
+			end
+			row.score = score / row.cost
+			scores[row.node.id] = row.score
+			if row.score > 1e-6 and (not best or row.score > best.score
+				or (row.score == best.score and row.node.id < best.node.id)) then best = row end
+		end
+		rounds = rounds + 1
+		if not best then
+			if full and maxCost >= left then break end
+			-- Nothing near helps, so look further before giving up.
+			if full then maxCost = maxCost * 2 end
+			rounds, scores = 0, {}
+		else
+			local names = {}
+			for position = #best.path, 1, -1 do
+				local step = best.path[position]
+				if step.type == "Notable" or step.type == "Keystone" then names[#names + 1] = step.dn end
+			end
+			local stats, notCalculated = plain(best.node.sd), passiveDetails(best.node)
+			commands.tree_alloc({ add = { tostring(best.node.id) }, attribute = params.attribute })
+			left = left - best.cost
+			picks[#picks + 1] = { name = best.node.dn, id = best.node.id, type = best.node.type, cost = best.cost,
+				notables = names, stats = stats, notCalculated = notCalculated, gainPerPoint = best.score }
+		end
+		if os.clock() > deadline then timedOut = left > 0; break end
+	end
+	return { picks = picks, unspent = left, timedOut = timedOut, summary = commands.summary() }
 end
 
 local function optionDefault(option)

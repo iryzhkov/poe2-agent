@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 from typing import Any, Callable
 
-from . import anoints, build_plan, compare, economy, filter_base, filter_store, install, paths, plan_check, tree_growth, vendor, versions
+from . import anoints, build_plan, compare, economy, filter_base, filter_store, install, paths, plan_check, starter, tree_growth, vendor, versions
 from . import search_goals, settings
 from .bridge import BridgeError
 from .buildcode import BuildSourceError
@@ -599,11 +599,34 @@ def build_parser() -> argparse.ArgumentParser:
                                      help="gear assumption for the companion checks")
     build_export_parser.add_argument("--no-write", action="store_true", help="preview the Build JSON without writing")
 
+    starters = sub.add_parser("starter", help="test and compare league starter ideas on cheap campaign gear")
+    starter_commands = starters.add_subparsers(dest="starter_command", required=True)
+    starter_check = starter_commands.add_parser("check", help="is an ascendancy with a main skill viable?")
+    starter_check.add_argument("ascendancy")
+    starter_check.add_argument("skill")
+    starter_check.add_argument("--minion-skill", help="which of the minion's skills to calculate")
+    starter_check.add_argument("--weapon", help="weapon class or base (default: the best one)")
+    for option in ("ascendancy-passives", "passives", "supports", "helpers"):
+        starter_check.add_argument(f"--{option}", type=_csv, metavar="NAME,NAME")
+    starter_check.add_argument("--levels", type=_ints, metavar="28,50,68")
+    starter_check.add_argument("--defence-weight", type=float, default=1.0)
+    starter_check.add_argument("--name", help="name to save the result under")
+    starter_check.add_argument("--notes")
+    starter_list = starter_commands.add_parser("compare", help="rank the saved results")
+    starter_list.add_argument("query", nargs="?")
+    starter_list.add_argument("--source", choices=["direction", "scan"])
+    starter_list.add_argument("--limit", type=int, default=20)
+    starter_commands.add_parser("show", help="one saved result with its passive order").add_argument("name")
+    starter_scan = starter_commands.add_parser("scan", help="try every ascendancy skill and gem at one level (slow)")
+    starter_scan.add_argument("--level", type=int, default=starter.SCAN_LEVEL)
+    starter_scan.add_argument("--only", help="only directions whose ascendancy or skill contains this text")
+
     sub.add_parser("skills", help="socket groups and gems")
     main_skill = sub.add_parser("main-skill", help="choose the main skill")
     main_skill.add_argument("group", type=int)
     main_skill.add_argument("--active", type=int)
     main_skill.add_argument("--part", help="stat set label or 1-based index")
+    main_skill.add_argument("--minion-skill", help="which of the minion's skills to calculate, by name or index")
     sub.add_parser("all-skills", help="damage of every active skill")
     mech = sub.add_parser("mechanics", help="model mechanics PoB does not calculate for the main skill")
     mech.add_argument("--embers-per-cast", type=int)
@@ -860,6 +883,19 @@ def run(args: argparse.Namespace, session: Session) -> Any:
     }
     if command in simple:
         return simple[command]()
+    if command == "starter":
+        if args.starter_command == "check":
+            return starter.brief(starter.check(
+                paths.pob_dir(), data, ascendancy=args.ascendancy, skill=args.skill, minion_skill=args.minion_skill,
+                weapon=args.weapon, ascendancy_passives=args.ascendancy_passives, passives=args.passives,
+                supports=args.supports, helpers=args.helpers, levels=args.levels, defence_weight=args.defence_weight,
+                name=args.name, notes=args.notes))
+        if args.starter_command == "show":
+            return starter.saved(args.name)
+        if args.starter_command == "scan":
+            return starter.scan(paths.pob_dir(), data, level=args.level, only=args.only,
+                                progress=lambda text: print(text, file=sys.stderr, flush=True))
+        return starter.compare(args.limit, args.query, args.source)
     if command == "build":
         if args.build_command == "plan":
             return build_plan.from_session(session).report(args.levels)
@@ -875,7 +911,8 @@ def run(args: argparse.Namespace, session: Session) -> Any:
     if command == "mod-sources":
         return session.call("mod_sources", name=args.name, type=args.type, scope=args.scope)
     if command == "main-skill":
-        return session.call("set_main_skill", group=args.group, activeSkill=args.active, part=args.part)
+        return session.call("set_main_skill", group=args.group, activeSkill=args.active, part=args.part,
+                            minionSkill=args.minion_skill)
     if command == "mechanics":
         return session.skill_mechanics(
             embers_per_cast=args.embers_per_cast,

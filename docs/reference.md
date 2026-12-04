@@ -486,6 +486,44 @@ the response reports the ambiguity. Set `class` by name on the JSON object to ch
 The response lists unmapped IDs and inventory entries. Entry-level notes and guide
 metadata such as author and link are outside this import.
 
+### Find or judge a league starter
+
+A direction is an ascendancy with a main skill. `starter_check` (or `poe2 starter check`) builds it
+from nothing at levels 28, 50 and 68 and says whether it is viable on cheap gear. You can also name
+the weapon, passives, supports or helper skills. It chooses the rest:
+
+1. A weapon type, then the two items with one useful modifier each that raise damage most. The
+   modifiers are average rolls that can drop by that level.
+2. Supports, and helper skills such as curses and offerings. Minion skills also try one of each
+   reviving minion, because Muster only pays off once the others are there.
+3. Ascendancy passives, then the passive tree by damage and effective health per point.
+4. The two items again, now that the tree is there.
+
+`steps` shows what each part added. `monsterLivesPerSecond` is the damage measured in lives of a
+normal monster of that area, so levels can be compared. `dpsWithoutEasyItems` shows how much depends
+on the two items. `nextUpgrades` lists the best modifiers in the other slots, and `mana` is `free`
+for skills that do not spend any. Results and one build file per level are saved in `starters/` in
+the data folder; open a level with `load_build`.
+
+`starter_compare` ranks every saved result. `poe2 starter scan` fills it with every skill an
+ascendancy grants and every active gem, at level 68, in roughly half an hour. Gems are tried on one
+ascendancy of their main attribute, so a better ascendancy may exist. Run the scan again after a
+data update.
+
+Every direction gets the same rules, so use the numbers to compare directions. They are not what a
+finished build does. Path of Building does not judge area clear, range or feel. It counts Djinns as
+minion types for Muster, and it leaves out bonuses for using a Djinn command several times in a row.
+
+```sh
+poe2 starter check 'Disciple of Varashta' 'Kelari, the Tainted Sands' --minion-skill "Kelari's Deception"
+poe2 starter check Titan Boneshatter --weapon 'Two Hand Mace' --levels 14,28,50,68
+poe2 starter scan
+poe2 starter compare
+poe2 starter show 'Titan Boneshatter'
+```
+
+`set_main_skill` also takes `minion_skill`, and `all_skills_dps` lists every skill of each minion.
+
 ### Inspect and grow the passive tree
 
 `tree_search` returns up to 20 hits by default with stats, path cost, a short region,
