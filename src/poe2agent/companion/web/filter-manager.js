@@ -113,7 +113,7 @@ function filterLoadText(plan) {
   if (plan.load?.state === "loaded") return " · Loaded in game";
   if (plan.load?.state === "not-loaded") return " · Selected but not loaded";
   return plan.needsReload ? " · Reload needed" :
-    plan.selected ? " · Selected in game. Reload it if you have not since the last compile." : "";
+    plan.selected ? " · Selected in game. Load unconfirmed." : "";
 }
 
 function filterListMarkup(desk) {
@@ -122,7 +122,7 @@ function filterListMarkup(desk) {
     (desk.readyProfile === plan.name ? "Ready to select" : plan.compiledAt == null ? "Uncompiled" : "Compiled") +
     filterLoadText(plan) + '</span>' +
     (plan.load?.state === "not-loaded" ? '<p class="warn">The game names ' + esc(plan.load.lastLoaded || "no filter") +
-      " as its last loaded filter. Reload this one in Options → Game → Item Filter; if it stays this way, the game refused it.</p>" : "") + (plan.staleReason ? '<span class="warn">Filter stale · ' + esc(plan.staleReason) + '</span>' : "") +
+      " as its last loaded filter.</p>" : "") + (plan.staleReason ? '<span class="warn">Filter stale · ' + esc(plan.staleReason) + '</span>' : "") +
     (plan.loadWarnings || []).map(message => '<p class="warn">' + esc(message) + "</p>").join("") +
     '<div class="fm-profile-actions"><div class="fm-controls">' + filterButton("edit", "Edit", plan.name) +
     filterButton("wanted", "Wanted list", plan.name) + filterButton("copy", "Copy", plan.name) +

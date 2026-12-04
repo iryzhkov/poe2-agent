@@ -20,7 +20,7 @@ from starlette.routing import Route
 from .. import loot_policy, loot_policy_schema, loot_policy_styles, paths
 from ..filter_base import BaseChanged, BaseUpdater
 from ..filter_store import (FilterStore, Milestones, PlanCompiler, PlanStore, _check_name, _file_hash, _name_stem,
-                            _recover_files, _replace, game_items, new_plan)
+                            _recover_files, _replace, _serial_filter_write, game_items, new_plan)
 from ..filters import FilterError
 from ..gamedata import REPOE_FILES
 from ..library import MAX_WAYSTONE_TIER
@@ -185,6 +185,7 @@ class FilterManager:
             raise FilterError("Choose an available base filter.")
         return selected or None
 
+    @_serial_filter_write
     def new(self, body):
         name = self.available_name(body.get("name"))
         source, preset = body.get("source"), body.get("preset")
@@ -319,6 +320,7 @@ class FilterManager:
                   for path, info in self.store._online()]
         return {"local": local, "online": online}
 
+    @_serial_filter_write
     def delete_filter(self, name, confirmed):
         """Delete the listed local filter with exactly this name, keeping a backup."""
         if not isinstance(name, str) or name != name.strip() or "/" in name or "\\" in name:
@@ -338,6 +340,7 @@ class FilterManager:
         with _recover_files([path], [self.store._backup_dir(path.stem)]):
             return self.store.delete(path.stem, path=path)
 
+    @_serial_filter_write
     def delete(self, name, confirmed, delete_filter=False):
         name = _check_name(name)
         plan = self.profile(name)
@@ -368,6 +371,7 @@ class FilterManager:
                 result["filterDeleted"] = compiled.stem
             return result
 
+    @_serial_filter_write
     def rename(self, name, new_name):
         """Rename a profile with its policy history and compiled filter."""
         name = _check_name(name)
@@ -590,6 +594,7 @@ class FilterManager:
             preview["keepSearch"] = keep_preview(new_shared)
         return preview, scope, name, plan, creating, updates, writes, policy_paths, inputs, bases
 
+    @_serial_filter_write
     def apply(self, prepared, token, *, cached=False):
         preview, scope, name, plan, creating, updates, writes, policy_paths, inputs, bases = prepared
         current_paths = self.policy_paths(scope)
@@ -698,8 +703,13 @@ def manager_routes(companion, write, read_body):
                     active = desk.stage.active_profile(selection)
                     names = {p["name"] for p in desk.plans.all() if "policy" in p}
                     profiles = [p for p in desk.stage.plan_summaries(selection) if p["name"] in names]
+                    running = companion.game_process.running()
                     for profile in profiles:
                         profile["load"] = desk.stage.load_status(profile["output"], selection, companion.tracker.game_start)
+                        if running is False or (running is None and not companion.tracker.is_running()):
+                            profile["needsReload"] = False
+                            if profile["load"] and "needsReload" in profile["load"]:
+                                profile["load"]["needsReload"] = False
                         if profile["selected"]:
                             profile["staleReason"] = desk.stage.stale_reason(profile["name"], profile["compiledAt"], profile["output"])
                     response = {"active": active["name"] if active else None, "profiles": profiles,

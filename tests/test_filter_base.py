@@ -475,10 +475,10 @@ def test_load_states(setup):
     game_settings("Colours.filter", "Colours.filter", 2100)
     for start in (None, 1500):
         assert status(start=start) == {"state": "unknown", "selected": True, "needsReload": False}, "any option writes the file"
-    assert status(start=2050) == {"state": "loaded", "time": 2050}
+    assert status(start=2050) == {"state": "unknown", "selected": True, "needsReload": False}
     game_settings("Colours.filter", "Colours.filter", 1900)
     assert status(start=1500) == {"state": "unknown", "selected": True, "needsReload": True}
-    assert status(start=2200) == {"state": "loaded", "time": 2200}
+    assert status(start=2200) == {"state": "unknown", "selected": True, "needsReload": False}
     game_settings("Old one.filter", "Colours.filter", 1900)
     assert status(start=2200)["state"] == "unknown", "another filter is chosen"
     game_settings("Colours.filter", "Old one.filter", 2300)

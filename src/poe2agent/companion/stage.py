@@ -91,7 +91,10 @@ class FilterStage:
         return self._ladder
 
     def _selected_filter(self) -> str | None:
-        stamp = _mtime(paths.filter_dir() / "poe2_production_Config.ini")
+        try:
+            stamp = _mtime(paths.filter_dir() / "poe2_production_Config.ini")
+        except OSError:
+            stamp = None
         if self._selected is None or self._selected[0] != stamp:
             self._selected = (stamp, selected_filter())
         return self._selected[1]
@@ -142,7 +145,10 @@ class FilterStage:
 
     @staticmethod
     def _output_status(output: str, loaded: dict[str, Any] | None) -> tuple[float | None, float | None, bool, bool]:
-        compiled = _mtime(paths.filter_dir() / f"{output}.filter")
+        try:
+            compiled = _mtime(paths.filter_dir() / f"{output}.filter")
+        except OSError:
+            compiled = None
         selected = bool(loaded and loaded["filter"].removesuffix(".filter").lower() == output.lower())
         loaded_at = loaded["time"] if selected and loaded else None
         reload = compiled is not None and loaded_at is not None and compiled > loaded_at + RELOAD_SLACK_SECONDS
@@ -151,21 +157,17 @@ class FilterStage:
     def load_status(self, output: str, loaded: dict[str, Any] | None, game_start: float | None) -> dict[str, Any] | None:
         """Whether the game loaded a plan's compiled filter, as far as its files show.
 
-        state is "loaded" when the game started after the compile and its settings file names the
-        filter as both chosen and loaded, or the log says it loaded since. It is "not-loaded" when
-        the filter is chosen but another one, or none, is named as loaded (lastLoaded), and "unknown"
-        otherwise: a local filter leaves no line in the log, and any changed option writes the
-        settings file, so its time does not prove a reload. None before the first compile.
+        The log can confirm a load after the compile. The settings file records the last successful
+        selection, but even matching names cannot establish which revision the game read on start.
+        None before the first compile.
         """
         compiled, _, selected, reload = self._output_status(output, loaded)
         if compiled is None:
             return None
         if loaded and loaded.get("source") == "log":
-            if selected and loaded["time"] and loaded["time"] >= compiled:
+            if selected and loaded["time"] and loaded["time"] >= max(compiled, game_start or 0):
                 return {"state": "loaded", "time": loaded["time"]}
         elif self.use_settings and (selected_filter("item_filter") or "").removesuffix(".filter").lower() == output.lower():
-            if selected and game_start and game_start >= compiled:
-                return {"state": "loaded", "time": game_start}
             if not selected:
                 return {"state": "not-loaded", "lastLoaded": loaded["filter"].removesuffix(".filter") if loaded else None}
         return {"state": "unknown", "selected": selected, "needsReload": reload}

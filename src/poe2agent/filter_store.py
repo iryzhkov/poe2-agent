@@ -24,10 +24,13 @@ import hashlib
 import json
 import os
 import re
+import shutil
+import threading
+from uuid import uuid4
 from contextlib import contextmanager
-from functools import cached_property, lru_cache
+from functools import cached_property, lru_cache, wraps
 from pathlib import Path
-from tempfile import NamedTemporaryFile
+from tempfile import NamedTemporaryFile, mkdtemp
 from typing import Any, Callable, Iterable
 
 from . import loot_policy, loot_policy_styles, paths
@@ -281,33 +284,117 @@ def _file_hash(path):
         return None
 
 
+_filter_thread_lock = threading.RLock()
+_filter_lock_state = threading.local()
+
+
+def _restore_filter_files(journal: Path) -> None:
+    files, folders = json.loads((journal / "files.json").read_text(encoding="utf-8"))
+    for name, previous in folders.items():
+        folder = Path(name)
+        for entry in folder.glob("*"):
+            if entry.name not in previous:
+                entry.unlink()
+    for name, saved in files.items():
+        path = Path(name)
+        if saved is None:
+            path.unlink(missing_ok=True)
+        else:
+            copy = journal / saved
+            modified = copy.stat().st_mtime_ns
+            if _file_hash(path) != _file_hash(copy) or path.stat().st_mtime_ns != modified:
+                _replace(path, copy.read_bytes())
+                os.utime(path, ns=(copy.stat().st_atime_ns, modified))
+
+
+def _discard_filter_journal(journal: Path) -> None:
+    retired = journal.with_name(f".filter-finished-{uuid4().hex}")
+    journal.rename(retired)  # the transaction is complete once the journal is no longer visible
+    shutil.rmtree(retired)
+
+
 @contextmanager
-def _recover_files(paths, backup_dirs=()):
-    """Restore the settings, output and backups if a later write fails."""
-    if any(folder.is_symlink() for folder in backup_dirs):
-        raise FilterError("A managed backup directory is a symbolic link.")
-    original_dirs = {folder: set(folder.glob("*")) for folder in backup_dirs}
-    tracked = set(paths) | {folder / "index.json" for folder in backup_dirs}
-    originals = {}
-    for path in tracked:
-        if path.is_symlink():
-            raise FilterError("A managed file is a symbolic link.")
-        if path.exists():
-            stat = path.stat()
-            originals[path] = (path.read_bytes(), stat.st_atime_ns, stat.st_mtime_ns)
-    try:
-        yield
-    except Exception:
-        created = set().union(*(set(folder.glob("*")) - files for folder, files in original_dirs.items()))
-        for path in tracked | created:
-            if path not in originals:
-                path.unlink(missing_ok=True)
+def _filter_write_lock():
+    """Serialize filter and plan writes from the CLI, MCP and companion."""
+    with _filter_thread_lock:
+        if getattr(_filter_lock_state, "held", False):
+            yield
+            return
+        home = paths.home()
+        home.mkdir(parents=True, exist_ok=True)
+        with (home / ".filter-write.lock").open("a+b") as lock:
+            lock.seek(0)
+            if os.name == "nt":
+                import msvcrt
+
+                msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK, 1)
             else:
-                data, atime, mtime = originals[path]
-                if not path.exists() or path.read_bytes() != data or path.stat().st_mtime_ns != mtime:
-                    _replace(path, data)
-                    os.utime(path, ns=(atime, mtime))
-        raise
+                import fcntl
+
+                fcntl.flock(lock, fcntl.LOCK_EX)
+            _filter_lock_state.held = True
+            try:
+                journal = home / ".filter-recovery"
+                if journal.exists():
+                    _restore_filter_files(journal)
+                    _discard_filter_journal(journal)
+                yield
+            finally:
+                _filter_lock_state.held = False
+
+
+def _serial_filter_write(method):
+    @wraps(method)
+    def locked(*args, **kwargs):
+        with _filter_write_lock():
+            return method(*args, **kwargs)
+
+    return locked
+
+
+def recover_filter_writes() -> None:
+    if (paths.home() / ".filter-recovery").exists():
+        with _filter_write_lock():
+            pass
+
+
+@contextmanager
+def _recover_files(files, backup_dirs=()):
+    """Undo an interrupted write on error or the next time a writer opens the store."""
+    with _filter_write_lock():
+        journal = paths.home() / ".filter-recovery"
+        if journal.exists():  # a nested store write is already covered by its caller
+            yield
+            return
+        if any(folder.is_symlink() for folder in backup_dirs):
+            raise FilterError("A managed backup directory is a symbolic link.")
+        directories = {str(folder.absolute()): sorted(path.name for path in folder.glob("*")) for folder in backup_dirs}
+        tracked = set(files) | {folder / "index.json" for folder in backup_dirs}
+        tracked.update(Path(folder) / name for folder, names in directories.items() for name in names)
+        staging = Path(mkdtemp(prefix=".filter-stage-", dir=journal.parent))
+        try:
+            originals = {}
+            for index, path in enumerate(sorted(tracked)):
+                if path.is_symlink():
+                    raise FilterError("A managed file is a symbolic link.")
+                saved = None
+                if path.is_file():
+                    saved = str(index)
+                    shutil.copy2(path, staging / saved)
+                originals[str(path.absolute())] = saved
+            (staging / "files.json").write_text(json.dumps([originals, directories]), encoding="utf-8")
+            staging.rename(journal)
+        finally:
+            if staging.exists():
+                shutil.rmtree(staging)
+        try:
+            yield
+        except Exception:
+            _restore_filter_files(journal)
+            _discard_filter_journal(journal)
+            raise
+        else:
+            _discard_filter_journal(journal)
 
 
 def _without_online_header(text: str) -> str:
@@ -417,6 +504,7 @@ class FilterStore:
         for entry in older:
             (folder / entry["file"]).unlink(missing_ok=True)
 
+    @_serial_filter_write
     def prune_backups(self, name: str) -> None:
         history = self._history(name)
         if (len(history) > MAX_BACKUPS or
@@ -436,6 +524,7 @@ class FilterStore:
         history.append({"file": f"{stamp}.filter", "time": _now(), "reason": reason})
         self._save_history(name, history)
 
+    @_serial_filter_write
     def write(self, name: str, text: str, reason: str, *,
               expected_hash: str | None = None, block_count: int | None = None) -> dict[str, Any] | None:
         path = self._local(name)
@@ -447,16 +536,17 @@ class FilterStore:
             if current_hash != expected_hash:
                 return None
         self.dir.mkdir(parents=True, exist_ok=True)
-        self._backup(name, f"before: {reason}")
-        temporary = path.with_name(f".{path.name}.tmp")
-        temporary.write_text(text, encoding="utf-8", newline="" if expected_hash is not None else None)
-        os.replace(temporary, path)
+        with _recover_files([path], [self._backup_dir(name)]):
+            self._backup(name, f"before: {reason}")
+            output = text if expected_hash is not None or os.linesep == "\n" else text.replace("\n", os.linesep)
+            _replace(path, output.encode("utf-8"))
         return {"name": path.stem, "path": str(path),
                 "blocks": len(Filter.parse(text).blocks) if block_count is None else block_count, "reason": reason}
 
     def history(self, name: str) -> list[dict[str, Any]]:
         return list(reversed(self._history(name)))
 
+    @_serial_filter_write
     def undo(self, name: str) -> dict[str, Any]:
         """Put back the file as it was before the most recent change, and drop that backup."""
         history = self._history(name)
@@ -465,14 +555,14 @@ class FilterStore:
         entry = history.pop()
         backup = self._backup_dir(name) / entry["file"]
         path = self._local(name)
-        temporary = path.with_name(f".{path.name}.tmp")
-        temporary.write_bytes(backup.read_bytes())
-        os.replace(temporary, path)
-        backup.unlink(missing_ok=True)
-        self._save_history(name, history)
+        with _recover_files([path], [self._backup_dir(name)]):
+            _replace(path, backup.read_bytes())
+            backup.unlink(missing_ok=True)
+            self._save_history(name, history)
         return {"name": path.stem, "restored": entry, "remainingUndo": len(history),
                 "revertedPriceRefresh": entry.get("reason") == "before: price refresh"}
 
+    @_serial_filter_write
     def fork(self, source: str, name: str, overwrite: bool = False) -> dict[str, Any]:
         """Copy a filter (local or online) to a new local filter that can be edited."""
         source_path, kind = self.resolve(source)
@@ -489,6 +579,7 @@ class FilterStore:
         result = self.write(target.stem, f"{header}\n{text}", f"fork from {label}")
         return {**result, "forkedFrom": label, "version": version}
 
+    @_serial_filter_write
     def create(self, name: str, template: str = "basic", overwrite: bool = False) -> dict[str, Any]:
         target = self._local(name)
         if target.exists() and not overwrite:
@@ -502,6 +593,7 @@ class FilterStore:
             raise FilterError(f"Unknown template {template!r}; use one of {', '.join(templates)}.")
         return self.write(target.stem, templates[template], f"create from template {template}")
 
+    @_serial_filter_write
     def delete(self, name: str, path: Path | None = None) -> dict[str, Any]:
         """Delete a local filter after backing it up. A caller that already resolved the file
         passes its path, so the backup and the deletion act on that exact entry."""
@@ -511,8 +603,9 @@ class FilterStore:
                 raise FilterError("Online filters are managed on the website; only local filters can be deleted.")
         if path.parent != self.dir or path.suffix.lower() != ".filter" or path.is_symlink() or not path.is_file():
             raise FilterError("Only a regular filter file in the filter folder can be deleted.")
-        self._backup(path.stem, "before: delete", path)
-        path.unlink()
+        with _recover_files([path], [self._backup_dir(path.stem)]):
+            self._backup(path.stem, "before: delete", path)
+            path.unlink()
         return {"deleted": path.stem, "undo": "undo restores it from the backup"}
 
     # Reading
@@ -868,16 +961,15 @@ class PlanStore:
         except FileNotFoundError as exc:
             raise FileNotFoundError(f"No filter plan named {name!r}.") from exc
 
+    @_serial_filter_write
     def save(self, plan: dict[str, Any]) -> dict[str, Any]:
         check_plan(plan)
         plan["updated"] = _now()
         self.dir.mkdir(parents=True, exist_ok=True)
         path = self._path(plan["name"])
-        temporary = path.with_name(f".{path.name}.tmp")
         # loadWarnings describe what _loaded dropped in memory; they are never part of the saved plan.
         stored = {key: value for key, value in plan.items() if key != "loadWarnings"}
-        temporary.write_text(json.dumps(stored, indent=2), encoding="utf-8")
-        os.replace(temporary, path)
+        _replace(path, json.dumps(stored, indent=2).encode("utf-8"))
         return plan
 
     def _shared_overrides(self) -> dict:
@@ -901,6 +993,7 @@ class PlanStore:
         loot_policy.validate_shared_policy(effective)
         return effective
 
+    @_serial_filter_write
     def save_shared_policy(self, policy: dict) -> dict:
         if not isinstance(policy, dict):
             raise FilterError("Shared settings patch must be an object.")
@@ -910,6 +1003,7 @@ class PlanStore:
         loot_policy.validate_shared_policy(effective)
         return self.replace_shared_policy(effective)
 
+    @_serial_filter_write
     def replace_shared_policy(self, effective: dict) -> dict:
         """Save complete effective settings as a diff against the shipped defaults.
 
@@ -982,6 +1076,7 @@ class PlanStore:
                 raise FilterError(f"{name!r} is already used as a plan or filter output name.")
         return self.save({**plan, "name": name, "output": name})
 
+    @_serial_filter_write
     def delete(self, name: str) -> dict[str, Any]:
         """Move the plan into .deleted next to the plans, so a mistaken deletion can be undone by hand.
         Hand-written rules exist nowhere else."""

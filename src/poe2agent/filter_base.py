@@ -36,6 +36,7 @@ from .filter_store import (
     _name_stem,
     _recover_files,
     _replace,
+    _serial_filter_write,
     _without_online_header,
     base_fields,
     game_items,
@@ -383,6 +384,7 @@ class BaseUpdater:
         change.undoes = entry
         return change
 
+    @_serial_filter_write
     def commit(self, change: BaseChange) -> dict[str, Any]:
         """Write the base and the filters compiled on it, or put every file back. Desk holds its write
         lock here, so the plans that use the base are looked up again now."""

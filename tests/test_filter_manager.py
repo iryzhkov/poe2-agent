@@ -152,6 +152,7 @@ def test_preview_apply_history_and_wanted(desk, monkeypatch):
     assert client.get(API + "profiles/Caster/wanted").json()["wanted"] == []
 
     monkeypatch.setattr(companion.filter_stage, "loaded", lambda *_: {"filter": "Caster", "time": 1})
+    monkeypatch.setattr(companion.game_process, "running", lambda: True)
     listed = client.get(API + "profiles").json()
     assert listed["active"] == "Caster"
     assert listed["profiles"][0]["needsReload"]
