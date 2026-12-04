@@ -62,6 +62,8 @@ def fetch_text(url: str, timeout: float = 20.0) -> str:
         raise BuildSourceError(f"Could not reach {url}: {exc.reason}") from exc
 
 
+_SCHEMELESS_POBB = re.compile(r"^(?:www\.)?pobb\.in/", re.I)
+
 # (pattern, raw-code URL template, label). Each pattern captures the paste id.
 PASTE_SITES: list[tuple[re.Pattern[str], str, str]] = [
     (re.compile(r"^https?://(?:www\.)?pobb\.in/(?:pob/)?([\w-]+)(?:/raw)?/?$"), "https://pobb.in/pob/{0}", "pobb.in"),
@@ -76,8 +78,12 @@ PASTE_SITES: list[tuple[re.Pattern[str], str, str]] = [
 
 def paste_url(link: str) -> tuple[str, str] | None:
     """Return (raw code URL, site label) for a supported paste link, or None."""
+    if _SCHEMELESS_POBB.match(link):
+        link = "https://" + link
+    url = urlsplit(link)
+    raw = url._replace(netloc=url.netloc.lower(), query="", fragment="").geturl()
     for pattern, template, label in PASTE_SITES:
-        match = pattern.match(link)
+        match = pattern.match(raw)
         if match:
             return template.format(match.group(1)), label
     return None
@@ -131,7 +137,7 @@ def _resolve(text: str) -> ResolvedBuild:
             return ResolvedBuild(source="Build Planner JSON", planner_json=data)
         raise BuildSourceError("Expected a Build Planner object or a list of passive IDs.")
 
-    if value.startswith(("http://", "https://")) or re.match(r"^(?:www\.)?pobb\.in/", value, re.I):
+    if value.startswith(("http://", "https://")) or _SCHEMELESS_POBB.match(value):
         site = paste_url(value)
         if site:
             url, label = site
