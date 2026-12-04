@@ -7,6 +7,14 @@ network can open.
 
 ![The companion on an iPad: the zone's permanent upgrade, its exits and pace against your best run](docs/images/field-upgrade-ipad.webp)
 
+The build tools can preview a passive path, compare a jewel across tree sockets and describe a
+gem's level and quality effects. Use `poe2 tree whatif`, `poe2 item jewel-sockets` and
+`poe2 gem info`, or their MCP equivalents. The [reference](docs/reference.md) covers point costs
+and effects the engine cannot model. Browse ascendancies with `poe2 tree ascendancies`, rank anoints
+with `poe2 tree suggest --source anoint`, and test compatible supports with `poe2 gem support-options`.
+Build summaries show PoB warnings and label minion damage. Support rankings show cooldowns and flag
+cases where PoB's DPS can miss their cost. `poe2 tree optimize --max-seconds 20` budgets time for testing swaps.
+
 ## Crafting odds
 
 Use `craft_mods` to see what can fill the open slots on a base or a copied item. Use

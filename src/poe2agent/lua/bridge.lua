@@ -245,10 +245,57 @@ local function runFrame()
 	checkPrompt()
 end
 
+local function clearRadiusCache()
+	for _, cache in pairs(GlobalCache and GlobalCache.cachedData or {}) do
+		if type(cache) == "table" then cache.radiusJewelData = nil end
+	end
+end
+
+local function isGrantedGem(group, gem)
+	return gem.fromItem or gem.fromTree or gem.sourceLevel or (group.source and group.gemList[1] == gem)
+end
+
+local function grantedLevels(build)
+	local levels = {}
+	for groupIndex, group in ipairs(build.skillsTab.socketGroupList) do
+		for gemIndex, gem in ipairs(group.gemList) do
+			if isGrantedGem(group, gem) then
+				levels[groupIndex .. ":" .. gemIndex .. ":" .. (gem.skillId or gem.nameSpec or "")] = gem.level
+			end
+		end
+	end
+	return levels
+end
+
+local function sameScalars(before, after)
+	for key, value in pairs(before or {}) do
+		local kind = type(value)
+		if (kind == "number" or kind == "boolean" or kind == "string") and value == value
+			and value ~= (after or {})[key] then return false end
+	end
+	return true
+end
+
 local function recalc()
 	local build = getBuild()
-	build.buildFlag = true
-	runFrame()
+	local levels, output = grantedLevels(build), build.calcsTab.mainOutput
+	build.agentUnsettled = nil
+	for _ = 1, 5 do
+		-- The UI refreshes these counts when gem controls change.
+		if build.skillsTab.UpdateGlobalGemCountAssignments then build.skillsTab:UpdateGlobalGemCountAssignments() end
+		clearRadiusCache()
+		build.buildFlag = true
+		runFrame()
+		local current, after = grantedLevels(build), build.calcsTab.mainOutput
+		if not next(levels) and not next(current) then return end
+		-- PoB picks granted gem levels using the preceding pass's attributes.
+		if sameScalars(levels, current) and sameScalars(current, levels)
+			and sameScalars(output, after) and sameScalars(after, output)
+			and sameScalars(output and output.Minion, after and after.Minion)
+			and sameScalars(after and after.Minion, output and output.Minion) then return end
+		levels, output = current, after
+	end
+	build.agentUnsettled = true
 end
 
 local function requireBuild()
@@ -282,16 +329,120 @@ local DEFENCE_KEYS = {
 	"Str", "Dex", "Int", "EffectiveMovementSpeedMod", "MovementSpeedMod",
 }
 
+local MINION_METRICS = {}
+for _, key in ipairs({
+	"TotalDPS", "CombinedDPS", "AverageHit", "AverageDamage", "AverageBurstDamage",
+	"Speed", "HitSpeed", "HitChance", "CritChance", "CritMultiplier", "CritEffect",
+	"TotalDot", "TotalDotDPS", "BleedDPS", "IgniteDPS", "PoisonDPS", "WithBleedDPS",
+	"WithIgniteDPS", "WithPoisonDPS", "CullingDPS",
+}) do
+	MINION_METRICS[key] = true
+end
+
+local function metricValue(output, key)
+	if MINION_METRICS[key] and output.Minion and (output.CombinedDPS or 0) == 0 then
+		return output.Minion[key], "minion"
+	end
+	return output[key]
+end
+
+local function metricNumber(output, key)
+	local value = metricValue(output, key)
+	return tonumber(value) or 0
+end
+
 local function pick(output, keys)
 	local result = {}
 	for _, key in ipairs(keys) do
-		local value = output[key]
+		local value = metricValue(output, key)
 		local kind = type(value)
 		if kind == "number" or kind == "boolean" or kind == "string" then
 			result[key] = plain(value)
 		end
 	end
 	return result
+end
+
+local function gemStuddedWarning(env, spec)
+	if not env or not env.modDB or not env.modDB.multipliers then return nil end
+	local mult = env.modDB.multipliers
+	local counts = { mult.RedSupportGems or 0, mult.GreenSupportGems or 0, mult.BlueSupportGems or 0 }
+	local max = math.max(unpack(counts))
+	local colors, active = {}, {}
+	for i, color in ipairs({ "Red", "Green", "Blue" }) do
+		if counts[i] == max then
+			colors[#colors + 1] = color:lower()
+			if env.modDB.conditions["MostNumerous" .. color .. "SocketedSupports"] then
+				active[#active + 1] = color:lower()
+			end
+		end
+	end
+	if #colors < 2 or #active ~= 1 then return nil end
+	for _, node in pairs(env.allocNodes or spec.allocNodes) do
+		if node.dn == "Gem Studded" then
+			return "Gem Studded: " .. table.concat(colors, ", ") .. " tie for the most socketed supports. PoB applies only " .. active[1] .. "."
+		end
+	end
+end
+
+local function warningLines(build, env)
+	local control = build.controls and build.controls.warnings
+	local lines = {}
+	for _, line in ipairs(control and control.lines or {}) do lines[#lines + 1] = stripColors(line) end
+	local note = gemStuddedWarning(env, build.spec)
+	if note then lines[#lines + 1] = note end
+	if build.agentUnsettled then lines[#lines + 1] = "PoB's granted skills and output did not settle after five passes." end
+	return lines
+end
+
+local function buildWarnings(build)
+	return warningLines(build, build.calcsTab.mainEnv)
+end
+
+local function newWarnings(before, after)
+	local known, added = {}, {}
+	for _, line in ipairs(before) do known[line] = true end
+	for _, line in ipairs(after) do
+		if not known[line] then
+			added[#added + 1] = line
+			known[line] = true
+		end
+	end
+	return #added > 0 and added or nil
+end
+
+-- Render a calculator override's warnings with PoB's sidebar code. A few versions
+-- send socket and augment warnings directly to the main environment during setup.
+local function warningPreview(build, override, calc, full)
+	if override.repItem and override.repItem.type == "Jewel" then clearRadiusCache() end
+	local tab = build.calcsTab
+	local engine, mainEnv = tab.calcs, tab.mainEnv
+	local control = build.controls and build.controls.warnings
+	local statBox = build.controls and build.controls.statBox
+	if not (engine and engine.initEnv and engine.perform and mainEnv and control and statBox
+		and build.AddDisplayStatList and build.InsertItemWarnings and mainEnv.itemWarnings) then
+		return calc(override, full), {}
+	end
+	local savedItems, savedLines, savedStats = mainEnv.itemWarnings, control.lines, statBox.list
+	mainEnv.itemWarnings, control.lines, statBox.list = {}, {}, {}
+	local ok, output, lines = pcall(function()
+		local env = engine.initEnv(build, "CALCULATOR", override)
+		env.override = override
+		engine.perform(env)
+		for key, extra in pairs(mainEnv.itemWarnings) do
+			env.itemWarnings[key] = env.itemWarnings[key] or {}
+			for _, entry in ipairs(extra) do table.insert(env.itemWarnings[key], entry) end
+		end
+		tab.mainEnv = env
+		if env.minion then build:AddDisplayStatList(build.minionDisplayStats, env.minion, "minion") end
+		build:AddDisplayStatList(build.displayStats, env.player, "player")
+		build:InsertItemWarnings()
+		return env.player.output, warningLines(build, env)
+	end)
+	tab.mainEnv, mainEnv.itemWarnings, control.lines, statBox.list = mainEnv, savedItems, savedLines, savedStats
+	if not ok then error(output, 0) end
+	if full then output = calc(override, true) end
+	return output, lines
 end
 
 local function describeMainSkill(build)
@@ -321,59 +472,177 @@ local function describeMainSkill(build)
 	return info
 end
 
+local function isStartNode(node)
+	return node.type == "ClassStart" or node.type == "AscendClassStart"
+end
+
+local function nodePointCost(node)
+	if isStartNode(node) or node.isFreeAllocate ~= nil or (node.ascendancyName and node.isMultipleChoiceOption) then
+		return 0
+	end
+	return 1
+end
+
 local function countPoints(spec)
+	if spec.CountAllocNodes then return spec:CountAllocNodes() end
 	local regular, ascendancy = 0, 0
 	for _, node in pairs(spec.allocNodes) do
-		if node.type ~= "ClassStart" and node.type ~= "AscendClassStart" then
-			if node.ascendancyName then
-				ascendancy = ascendancy + 1
-			else
-				regular = regular + 1
-			end
+		if node.ascendancyName then
+			ascendancy = ascendancy + nodePointCost(node)
+		else
+			regular = regular + nodePointCost(node)
 		end
 	end
 	return regular, ascendancy
 end
 
-local function meetsUnlock(spec, node)
+local function pointsUsed(spec)
+	local regular, ascendancy, secondary, _, first, second = countPoints(spec)
+	return { passive = regular, ascendancy = ascendancy, secondaryAscendancy = secondary,
+		weaponSet1 = first, weaponSet2 = second }
+end
+
+local function ascendancyNames(spec)
+	local function startName(ascendancy)
+		local node = ascendancy and spec.nodes[ascendancy.startNodeId]
+		return node and node.ascendancyName
+	end
+	return startName(spec.curAscendClass) or spec.curAscendClassName,
+		startName(spec.curSecondaryAscendClass) or spec.curSecondaryAscendClassName
+end
+
+local function ownAscendancy(spec, name)
+	local primary, secondary = ascendancyNames(spec)
+	return not name or name == primary or name == secondary
+end
+
+local function unlockReason(spec, node)
 	local constraint = node.unlockConstraint
-	if not constraint then return true end
-	if constraint.ascendancy and constraint.ascendancy ~= spec.curAscendClassName
+	if not constraint then return nil end
+	if not ownAscendancy(spec, constraint.ascendancy)
+		and constraint.ascendancy ~= spec.curAscendClassName
 		and constraint.ascendancy ~= spec.curSecondaryAscendClassName then
-		return false
+		return "Requires the " .. constraint.ascendancy .. " ascendancy."
 	end
 	for _, id in ipairs(constraint.nodes or {}) do
-		if not spec.allocNodes[id] then return false end
+		if not spec.allocNodes[id] then
+			local prerequisite = spec.nodes[id]
+			return "Requires " .. (prerequisite and prerequisite.dn or tostring(id)) .. "."
+		end
 	end
-	return true
 end
 
 local function nodeRef(node)
 	return { id = node.id, name = node.dn }
 end
 
-local function pathFromTree(node)
-	local path = {}
-	for index = #(node.path or {}), 1, -1 do
-		path[#path + 1] = nodeRef(node.path[index])
+-- Paths from PoB are stored target first. The bridge applies its allocation rules
+-- before exposing a path or sending its nodes to a calculator.
+local function passiveRoute(spec, node, fromNode)
+	if not ownAscendancy(spec, node.ascendancyName) then
+		return nil, nil, "Requires the " .. node.ascendancyName .. " ascendancy."
 	end
-	return path
+	local reason = unlockReason(spec, node)
+	if reason then return nil, nil, reason end
+	if spec.allocNodes[node.id] and not fromNode then return {}, 0 end
+	if not fromNode and isStartNode(node) then return nil, nil, "This is a class start." end
+	if #(node.intuitiveLeapLikesAffecting or {}) > 0 then
+		return { node }, nodePointCost(node)
+	end
+	local path = node.path
+	if not fromNode and path and spec.GetEffectiveAllocationPath then
+		path = spec:GetEffectiveAllocationPath(node)
+	end
+	if not path then return nil, nil, "The node cannot be connected to the tree." end
+	local cost = 0
+	for _, step in ipairs(path) do
+		local missing = unlockReason(spec, step)
+		if missing then return nil, nil, missing end
+		if not ownAscendancy(spec, step.ascendancyName) then
+			return nil, nil, "Requires the " .. step.ascendancyName .. " ascendancy."
+		end
+		if not spec.allocNodes[step.id] then cost = cost + nodePointCost(step) end
+	end
+	return path, cost
+end
+
+local function pathRefs(path)
+	local result = {}
+	for index = #path, 1, -1 do
+		result[#result + 1] = nodeRef(path[index])
+	end
+	return result
+end
+
+local getConfigOptions -- defined in the Configuration section below
+local configByTrigger
+
+local function passiveDetails(node)
+	local uncalculated, granted, config = {}, {}, {}
+	if not configByTrigger then
+		configByTrigger = {}
+		for _, option in ipairs(getConfigOptions()) do
+			for _, key in ipairs({ "ifCond", "ifEnemyCond", "ifMinionCond", "ifFlag", "ifMod", "ifMult" }) do
+				local triggers = option[key]
+				if type(triggers) == "string" then triggers = { triggers } end
+				for _, trigger in ipairs(triggers or {}) do
+					if option.label then configByTrigger[trigger] = stripColors(option.label) end
+				end
+			end
+		end
+	end
+	for index, line in ipairs(node.sd or {}) do
+		local parsed = node.mods and node.mods[index]
+		if line ~= "" and line ~= " " and (not parsed or (not parsed.combined and (not parsed.list or parsed.extra))) then
+			uncalculated[#uncalculated + 1] = stripColors(line)
+		end
+		for _, mod in ipairs(parsed and parsed.list or {}) do
+			if mod.name == "ExtraSkill" and type(mod.value) == "table" then
+				local skill = data.skills[mod.value.skillId]
+				if skill then granted[skill.name] = true end
+			end
+			local function include(trigger)
+				local label = configByTrigger[trigger]
+				if label then config[label] = true end
+			end
+			include(mod.name)
+			include(mod.name:match("^[^:]+:(.+)$"))
+			for _, tag in ipairs(mod) do
+				if tag.type == "Condition" or tag.type == "ActorCondition" or tag.type == "Multiplier" then
+					include(tag.var)
+					for _, var in ipairs(tag.varList or {}) do include(var) end
+				end
+			end
+		end
+	end
+	local function names(set)
+		local rows = {}
+		for name in pairs(set) do rows[#rows + 1] = name end
+		table.sort(rows)
+		return #rows > 0 and rows or nil
+	end
+	return #uncalculated > 0 and uncalculated or nil, names(granted), names(config)
 end
 
 local function nodeInfo(spec, node, withStats)
+	local path, cost, reason = passiveRoute(spec, node)
 	local info = {
 		id = node.id,
 		name = node.dn,
 		type = node.type,
 		allocated = spec.allocNodes[node.id] ~= nil,
 		ascendancy = node.ascendancyName,
-		pathCost = meetsUnlock(spec, node) and node.path and node.pathDist or nil,
+		pathCost = cost,
+		reachable = path ~= nil,
+		reason = reason,
+		weaponSet = node.allocMode and node.allocMode > 0 and node.allocMode or nil,
 	}
 	if node.isAttribute then
 		info.isAttribute = true
 	end
 	if withStats ~= false then
 		info.stats = plain(node.sd)
+		info.notCalculated, info.grantedSkills, info.configuration = passiveDetails(node)
 	end
 	return info
 end
@@ -416,18 +685,22 @@ end
 local function metricDeltas(base, output, metrics)
 	local deltas = {}
 	for _, metric in ipairs(metrics) do
-		if base[metric] == nil and output[metric] == nil
+		local before, beforeSource = metricValue(base, metric)
+		local after, afterSource = metricValue(output, metric)
+		if before == nil and after == nil
 			and not isValueInTable(OFFENCE_KEYS, metric) and not isValueInTable(DEFENCE_KEYS, metric) then
 			error("Unknown or unavailable metric: " .. tostring(metric) .. ". Use build_output for metrics calculated for this build.")
 		end
-		local before = tonumber(base[metric]) or 0
-		local after = tonumber(output[metric]) or 0
+		local unavailable = before == nil and after == nil
+		before, after = tonumber(before) or 0, tonumber(after) or 0
 		deltas[metric] = {
+			beforeSource = beforeSource,
+			afterSource = afterSource,
 			before = before,
 			after = after,
 			delta = after - before,
 			percent = before ~= 0 and (after - before) / math.abs(before) * 100 or nil,
-			warning = base[metric] == nil and output[metric] == nil and "PoB did not calculate this metric." or nil,
+			warning = unavailable and "PoB did not calculate this metric." or nil,
 		}
 	end
 	return deltas
@@ -444,6 +717,11 @@ local function resourceMargins(output)
 		Life = regen("NetLifeRegen", "LifeRegenRecovery") + n("LifeLeechGainRate") + n("LifeRecoupRecoveryAvg") - n("LifePerSecondCost"),
 		ES = regen("NetEnergyShieldRegen", "EnergyShieldRegenRecovery") + n("EnergyShieldLeechGainRate") - n("ESPerSecondCost"),
 	}
+end
+
+local function appendWarnings(warnings, extra)
+	for _, line in ipairs(extra or {}) do warnings[#warnings + 1] = line end
+	return warnings
 end
 
 local function whatifWarnings(base, output, unsupported)
@@ -475,14 +753,19 @@ end
 
 local function changedScalars(base, output)
 	local changes = {}
-	for key, after in pairs(output) do
-		if type(key) == "string" and type(after) == "number" then
-			local before = base[key]
-			if type(before) == "number" and math.abs(after - before) > 1e-9 * math.max(1, math.abs(before)) then
-				changes[key] = { before = plain(before), after = plain(after) }
-			end
+	local function compare(key)
+		local after, afterSource = metricValue(output, key)
+		local before, beforeSource = metricValue(base, key)
+		if type(before) == "number" and type(after) == "number"
+			and math.abs(after - before) > 1e-9 * math.max(1, math.abs(before)) then
+			changes[key] = { before = plain(before), after = plain(after),
+				beforeSource = beforeSource, afterSource = afterSource }
 		end
 	end
+	for key in pairs(output) do
+		if type(key) == "string" and not MINION_METRICS[key] then compare(key) end
+	end
+	for key in pairs(MINION_METRICS) do compare(key) end
 	return changes
 end
 
@@ -694,6 +977,7 @@ function commands.load_xml(params)
 		end
 	end
 	frameBuild(params.name or db.attrib.buildName or "Imported build", params.xml)
+	if next(grantedLevels(getBuild())) then recalc() end
 	return commands.summary()
 end
 
@@ -747,7 +1031,7 @@ end
 function commands.summary()
 	local build = requireBuild()
 	local output = build.calcsTab.mainOutput
-	local mainPoints, ascendancyPoints = countPoints(build.spec)
+	local mainPoints, ascendancyPoints, secondary, _, first, second = countPoints(build.spec)
 	return {
 		character = {
 			class = build.spec.curClassName,
@@ -755,11 +1039,16 @@ function commands.summary()
 			level = build.characterLevel,
 			passivePointsUsed = mainPoints,
 			ascendancyPointsUsed = ascendancyPoints,
+			secondaryAscendancyPointsUsed = secondary,
+			weaponSet1PointsUsed = first,
+			weaponSet2PointsUsed = second,
 		},
 		treeVersion = build.spec.treeVersion,
 		latestTreeVersion = latestTreeVersion,
 		mainSkill = describeMainSkill(build),
 		offence = pick(output, OFFENCE_KEYS),
+		damageSource = select(2, metricValue(output, "CombinedDPS")),
+		warnings = buildWarnings(build),
 		defence = pick(output, DEFENCE_KEYS),
 	}
 end
@@ -960,6 +1249,7 @@ function commands.all_skills()
 						"TotalDPS", "CombinedDPS", "AverageHit", "Speed", "TotalDotDPS", "IgniteDPS",
 						"BleedDPS", "PoisonDPS", "CritChance", "HitChance",
 					})
+					row.damageSource = select(2, metricValue(build.calcsTab.mainOutput, "CombinedDPS"))
 				else
 					row.error = tostring(err)
 				end
@@ -1045,7 +1335,7 @@ local function changeGems(build, params)
 		error("No socket group " .. tostring(params.group))
 	end
 	local saved = group.gemList
-	local savedFields, newList, edits = {}, {}, {}
+	local savedFields, newList, edits, notes = {}, {}, {}, {}
 	local validNames = {}
 	for _, gem in ipairs(saved) do
 		validNames[#validNames + 1] = gem.nameSpec
@@ -1072,8 +1362,13 @@ local function changeGems(build, params)
 	end
 	for _, change in ipairs(params.set or {}) do
 		for _, gem in ipairs(matchesIn(newList, change.name)) do
-			validateGemValues(change, gemEffect(gem))
-			edits[#edits + 1] = {gem = gem, change = change}
+			local edit = change
+			if change.level ~= nil and isGrantedGem(group, gem) then
+				notes[#notes + 1] = "PoB sets the level of " .. gem.nameSpec .. " because it is a granted skill. The requested level was ignored."
+				edit = { quality = change.quality, enabled = change.enabled }
+			end
+			validateGemValues(edit, gemEffect(gem))
+			edits[#edits + 1] = {gem = gem, change = edit}
 		end
 	end
 	local hasActive = false
@@ -1108,16 +1403,18 @@ local function changeGems(build, params)
 			gem.level, gem.quality, gem.enabled = fields.level, fields.quality, fields.enabled
 		end
 		build.skillsTab:ProcessSocketGroup(group)
-	end, added
+	end, added, notes
 end
 
 function commands.gem_whatif(params)
 	local build = requireBuild()
-	local before = scalars(build.calcsTab.mainOutput)
-	local undo, added = changeGems(build, params)
+	local before = build.calcsTab.mainOutput
+	local warningsBefore = buildWarnings(build)
+	local undo, added, notes = changeGems(build, params)
 	local ok, err = pcall(recalc)
-	local after = scalars(build.calcsTab.mainOutput)
+	local after = build.calcsTab.mainOutput
 	local mainSkill = describeMainSkill(build)
+	local warnings = newWarnings(warningsBefore, buildWarnings(build))
 	undo()
 	recalc()
 	if not ok then
@@ -1125,7 +1422,7 @@ function commands.gem_whatif(params)
 	end
 	return {
 		summary = metricDeltas(before, after, params.metrics or { "CombinedDPS", "TotalDPS", "AverageHit", "Speed", "ManaCost", "TotalEHP" }),
-		warnings = whatifWarnings(before, after),
+		warnings = appendWarnings(appendWarnings(whatifWarnings(before, after), warnings), notes),
 		mainSkillAfter = mainSkill,
 		addedGems = added,
 		changed = params.detail == "full" and changedScalars(before, after) or nil,
@@ -1134,11 +1431,12 @@ end
 
 function commands.gem_apply(params)
 	local build = requireBuild()
-	local _, added = changeGems(build, params)
+	local _, added, notes = changeGems(build, params)
 	build.skillsTab:AddUndoState()
 	recalc()
 	local result = commands.summary()
 	result.addedGems = added
+	result.warnings = appendWarnings(result.warnings, notes)
 	return result
 end
 
@@ -1229,13 +1527,130 @@ function commands.remove_socket_group(params)
 	return commands.skills()
 end
 
+local function describeGemStats(stats, statSet, quality)
+	if not data.describeStats then return {} end
+	local ok, lines, map = pcall(data.describeStats, stats, statSet.statDescriptionScope, quality)
+	if not ok then return {} end
+	return lines, map
+end
+
+local function mappedGemStat(statSet, stat)
+	if not stat then return false end
+	local mapping = (statSet.statMap or {})[stat] or (data.skillStatMap or {})[stat]
+	return mapping ~= nil and (type(mapping) ~= "table" or next(mapping) ~= nil)
+end
+
+-- The stat describer uses integer formatting for some effects. Comparing two
+-- quality values preserves fractional rates and leaves fixed numbers in the text alone.
+local function perQualityPoint(atTwenty, atForty)
+	local numbers = {}
+	for value in atForty:gmatch("[+-]?%d+%.?%d*") do numbers[#numbers + 1] = tonumber(value) end
+	if atTwenty:gsub("[+-]?%d+%.?%d*", "#") ~= atForty:gsub("[+-]?%d+%.?%d*", "#") then
+		return "One twentieth of: " .. atTwenty
+	end
+	local index = 0
+	return (atTwenty:gsub("[+-]?%d+%.?%d*", function(value)
+		index = index + 1
+		local before = tonumber(value)
+		local after = numbers[index]
+		if before == after then return value end
+		local rate = (after - before) / 20
+		return string.format(value:sub(1, 1) == "+" and "%+g" or "%g", rate)
+	end))
+end
+
+local function qualityDetails(effect, entries)
+	local rows = {}
+	for _, entry in ipairs(entries or {}) do
+		local stat, value = entry[1], entry[2]
+		local statSets = effect.statSets or {}
+		local statSet = statSets[((entry[3] or {})[1] or 0) + 1] or statSets[1] or {}
+		local twenty = describeGemStats({ [stat] = value * 20 }, statSet, true)
+		local forty = describeGemStats({ [stat] = value * 40 }, statSet, true)
+		local calculated = mappedGemStat(statSet, stat)
+		for i, line in ipairs(twenty) do
+			rows[#rows + 1] = { at20 = stripColors(line),
+				per1 = stripColors(perQualityPoint(line, forty[i] or "")), calculated = calculated }
+		end
+		if #twenty == 0 then
+			rows[#rows + 1] = { calculated = calculated, note = "PoB has no text for this quality effect." }
+		end
+	end
+	return rows
+end
+
+local function gemEffectDetails(effect, level, raw, altActive)
+	local info = grantedEffectInfo(effect, level)
+	info.additionalQualityActive = altActive
+	if raw then
+		info.altQualityStats = plain(effect.altQualityStats)
+		return info
+	end
+	info.id, info.levelData, info.qualityStats = nil, nil, nil
+	info.quality = qualityDetails(effect, effect.qualityStats)
+	info.additionalQualityAdds = qualityDetails(effect, effect.altQualityStats)
+	local levelData = effect.levels and effect.levels[level]
+	if levelData then
+		info.requiredLevel = levelData.levelRequirement
+		info.cost = plain(levelData.cost)
+	else
+		info.levelNote = "PoB has no level data at this level."
+		info.statSets = {}
+		return info
+	end
+	for index, statSet in ipairs(effect.statSets or {}) do
+		local rawStats = info.statSets[index]
+		local stats = {}
+		for stat, value in pairs(rawStats.constantStats) do stats[stat] = value end
+		for stat, value in pairs(rawStats.stats) do stats[stat] = value == true and 1 or value end
+		if calcLib.buildSkillInstanceStats then
+			local ok, resolved = pcall(calcLib.buildSkillInstanceStats, {
+				level = level, quality = 0, actorLevel = levelData.levelRequirement or 1,
+			}, effect, statSet, false)
+			if ok then stats = resolved end
+		end
+		local described, map = describeGemStats(stats, statSet)
+		local lines, missing = {}, {}
+		local levelStats = statSet.levels and statSet.levels[level]
+		if levelStats and levelStats.critChance then
+			lines[#lines + 1] = string.format("%g%% critical hit chance", levelStats.critChance)
+		end
+		if levelStats and levelStats.baseMultiplier then
+			lines[#lines + 1] = string.format("%g%% attack damage", levelStats.baseMultiplier * 100)
+		end
+		for _, line in ipairs(described) do
+			lines[#lines + 1] = stripColors(line)
+			local stat = map and map[line]
+			local directCooldown = levelData.cooldown and stat and stat:find("display_cooldown", 1, true)
+			if not directCooldown and not mappedGemStat(statSet, stat) then missing[#missing + 1] = stripColors(line) end
+		end
+		info.statSets[index] = { label = statSet.label, lines = lines, notCalculated = #missing > 0 and missing or nil }
+		if effect.support and #lines == #missing then
+			info.statSets[index].note = "PoB does not calculate this."
+		end
+	end
+	return info
+end
+
 function commands.gem_info(params)
 	local effect, gem, gemId = findGrantedEffect(params.name)
-	local info = grantedEffectInfo(effect, tonumber(params.level) or 20)
+	local level = tonumber(params.level) or (effect.support and 1 or 20)
+	local build = getBuild()
+	local env = build and build.calcsTab and build.calcsTab.mainEnv
+	local altActive = env and env.modDB:Flag(nil, "GemlingQuality") or false
+	local info = gemEffectDetails(effect, level, params.raw, altActive)
 	if gem then
-		info.gem = { id = gemId, name = gem.name, tags = plain(gem.tagString or gem.tags), reqStr = gem.reqStr, reqDex = gem.reqDex, reqInt = gem.reqInt, gemType = gem.gemType, tier = gem.Tier or gem.tier }
+		info.gem = { name = gem.name, tags = plain(gem.tagString or gem.tags),
+			gemType = gem.gemType, tier = gem.Tier or gem.tier }
+		if params.raw then info.gem.id = gemId end
+		local levelData = effect.levels and effect.levels[level]
+		if levelData and levelData.levelRequirement and calcLib.getGemStatRequirement then
+			for _, key in ipairs({ "reqStr", "reqDex", "reqInt" }) do
+				info.gem[key] = calcLib.getGemStatRequirement(levelData.levelRequirement, gem[key] or 0, effect.support)
+			end
+		end
 		if gem.secondaryGrantedEffect then
-			info.secondary = grantedEffectInfo(gem.secondaryGrantedEffect, tonumber(params.level) or 20)
+			info.secondary = gemEffectDetails(gem.secondaryGrantedEffect, level, params.raw, altActive)
 		end
 	end
 	return info
@@ -1266,40 +1681,125 @@ function commands.gem_search(params)
 	return { total = #results, results = trimmed }
 end
 
-function commands.supports_for(params)
-	local activeEffect
-	local activeSkill
-	if params.name then
-		activeEffect = findGrantedEffect(params.name)
-		activeSkill = fakeActiveSkill(activeEffect)
-	else
-		local build = requireBuild()
-		activeSkill = build.calcsTab.mainEnv.player.mainSkill
-		activeEffect = activeSkill.activeEffect.grantedEffect
-	end
-	local seen = {}
-	local results = {}
-	for _, gem in pairs(data.gems) do
-		local effect = gem.grantedEffect
-		if effect and effect.support and not effect.hidden and not seen[gem.name] then
-			seen[gem.name] = true
-			local ok, compatible = pcall(calcLib.canGrantedEffectSupportActiveSkill, effect, activeSkill)
-			if ok and compatible then
-				local row = { name = gem.name }
-				if params.options then
-					row.family = gem.gemFamily or gem.name
-					row.tier = gem.Tier or gem.tier
-					row.lineage = gem.tags and gem.tags.lineage or false
-				else
-					row.tags = gem.tagString
-					row.description = effect.description
+local sideEffects
+
+do
+	local function supportTarget(name)
+		local build = getBuild()
+		local tab = build and build.calcsTab
+		local mainSkill = tab and tab.mainEnv and tab.mainEnv.player.mainSkill
+		local effect = name and findGrantedEffect(name) or mainSkill and mainSkill.activeEffect.grantedEffect
+		if not effect then error("Load a build or name a skill.") end
+		if mainSkill and mainSkill.activeEffect.grantedEffect == effect then
+			return mainSkill, build.mainSocketGroup, nil
+		end
+		if mainSkill then
+			for index, group in ipairs(build.skillsTab.socketGroupList) do
+				if group.enabled then
+					for activeIndex, skill in ipairs(group.displaySkillList or {}) do
+						if skill.activeEffect.grantedEffect == effect then return skill, index, activeIndex end
+					end
 				end
-				results[#results + 1] = row
 			end
 		end
+		return fakeActiveSkill(effect)
 	end
-	table.sort(results, function(a, b) return a.name < b.name end)
-	return { skill = activeEffect.name, skillTypes = typeSetNames(activeSkill.skillTypes), supports = results }
+
+	local function rankSupports(build, groupIndex, skillIndex, candidates)
+		local group = build.skillsTab.socketGroupList[groupIndex]
+		local originalGroup, originalSkill = build.mainSocketGroup, group.mainActiveSkill
+		local gems = group.gemList
+		local index = #gems + 1
+		local linked = {}
+		for _, gem in ipairs(gems) do
+			if gem.enabled and gem.gemData then linked[gem.gemData.name] = true end
+		end
+		local ok, rows = pcall(function()
+			if skillIndex then selectMainSkill(build, groupIndex, skillIndex) end
+			local calc, base = miscCalculator(build, false)
+			local fast = { nodeAlloc = true, requirementsItems = true, requirementsGems = true, skipEHP = true }
+			local metrics = { "CombinedDPS", "ManaCost" }
+			local ranked = {}
+			for _, row in ipairs(candidates) do
+				local gem, gemId = findGem(row.name, false, true)
+				local level = gem.naturalMaxLevel or 1
+				local effect = gem.grantedEffect
+				local details = gemEffectDetails(effect, level, false, false)
+				local lines, missing, seen = {}, {}, {}
+				local mapped = false
+				for _, statSet in ipairs(details.statSets) do
+					for _, line in ipairs(statSet.lines) do
+						line = line:gsub("%s+", " ")
+						if not seen[line] then lines[#lines + 1], seen[line] = line, true end
+					end
+					for _, line in ipairs(statSet.notCalculated or {}) do missing[#missing + 1] = line:gsub("%s+", " ") end
+					mapped = mapped or #statSet.lines > #(statSet.notCalculated or {})
+				end
+				row.effects = #lines > 0 and lines or { (stripColors(effect.description) or "PoB has no effect text."):gsub("%s+", " ") }
+				local output = base
+				if linked[row.name] then
+					row.note = "Already linked."
+				else
+					local instance = gemInstance({ level = level }, gem, gemId)
+					instance.gemData, instance.skillId = gem, gem.grantedEffectId
+					gems[index] = instance
+					output = calc({}, false, fast)
+					gems[index] = nil
+				end
+				local deltas = metricDeltas(base, output, metrics)
+				row.manaCost = deltas.ManaCost
+				row.sideEffects = sideEffects(base, output)
+				local beforeCooldown, afterCooldown = base.Cooldown or 0, output.Cooldown or 0
+				local beforeSpeed, afterSpeed = base.Speed or 0, output.Speed or 0
+				local beforeDps, afterDps = deltas.CombinedDPS.before, deltas.CombinedDPS.after
+				local slowerGain = afterDps > beforeDps and afterSpeed < beforeSpeed
+					and afterDps * afterSpeed < beforeDps * beforeSpeed
+				if afterCooldown > beforeCooldown and (slowerGain
+					or (afterSpeed >= beforeSpeed and afterCooldown * afterSpeed > 1)) then
+					row.note = "PoB's DPS can ignore the longer cooldown. Compare damage per use and cooldown."
+					row.pobDps = deltas.CombinedDPS
+				elseif not mapped then
+					row.note = "PoB does not calculate this."
+				else
+					row.gain = deltas.CombinedDPS
+				end
+				row.notCalculated = #missing > 0 and missing or nil
+				ranked[#ranked + 1] = row
+			end
+			table.sort(ranked, function(a, b)
+				if (a.gain ~= nil) ~= (b.gain ~= nil) then return a.gain ~= nil end
+				if a.gain and a.gain.delta ~= b.gain.delta then return a.gain.delta > b.gain.delta end
+				return a.name < b.name
+			end)
+			return ranked
+		end)
+		gems[index], build.mainSocketGroup, group.mainActiveSkill = nil, originalGroup, originalSkill
+		recalc()
+		if not ok then error(rows, 0) end
+		return rows
+	end
+
+	function commands.support_options(params)
+		local skill, group, activeIndex = supportTarget(params.name)
+		local effect = skill.activeEffect.grantedEffect
+		if params.candidates and group then
+			return { skill = effect.name, group = group, results = rankSupports(requireBuild(), group, activeIndex, params.candidates) }
+		end
+		local seen, results = {}, {}
+		for _, gem in pairs(data.gems) do
+			local support = gem.grantedEffect
+			if support and support.support and not support.hidden and not seen[gem.name] then
+				seen[gem.name] = true
+				local ok, compatible = pcall(calcLib.canGrantedEffectSupportActiveSkill, support, skill)
+				if ok and compatible then
+					results[#results + 1] = { name = gem.name, family = gem.gemFamily or gem.name,
+						tier = gem.Tier or gem.tier, lineage = gem.tags and gem.tags.lineage or false,
+						gameId = gem.gameId }
+				end
+			end
+		end
+		return { skill = effect.name, group = group, supports = results }
+	end
 end
 
 -- Passive tree ----------------------------------------------------------------
@@ -1314,10 +1814,11 @@ local SIDE_EFFECT_KEYS = {
 	"FireResist", "ColdResist", "LightningResist", "ChaosResist",
 }
 
-local function sideEffects(base, output)
+sideEffects = function(base, output)
 	local effects = {}
 	for _, key in ipairs(SIDE_EFFECT_KEYS) do
-		local before, after = tonumber(base[key]), tonumber(output[key])
+		local before, after = tonumber((metricValue(base, key))), tonumber((metricValue(output, key)))
+		if key == "Cooldown" then before, after = before or 0, after or 0 end
 		if before and after and math.abs(after - before) > math.max(math.abs(before) * 0.05, 1e-6) then
 			effects[key] = { before = plain(before), after = plain(after) }
 		end
@@ -1386,7 +1887,7 @@ local function detailedNodeInfo(spec, node)
 			required[#required + 1] = prerequisite and nodeRef(prerequisite) or { id = id }
 		end
 		info.unlockConstraint = { ascendancy = node.unlockConstraint.ascendancy, nodes = required,
-			met = meetsUnlock(spec, node) }
+			met = unlockReason(spec, node) == nil }
 	end
 	return info
 end
@@ -1417,8 +1918,7 @@ function commands.tree_search(params)
 	local results = {}
 	local types = passiveTypes(spec, { params.type })
 	for _, node in pairs(spec.nodes) do
-		local ownAscendancy = not node.ascendancyName or node.ascendancyName == spec.curAscendClassName
-		if node.dn and ownAscendancy and node.type ~= "ClassStart" and node.type ~= "AscendClassStart" then
+		if node.dn and ownAscendancy(spec, node.ascendancyName) and node.type ~= "ClassStart" and node.type ~= "AscendClassStart" then
 			local text = node.dn:lower() .. "\n" .. table.concat(node.sd or {}, "\n"):lower()
 			if matchesWords(text, query) and (not next(types) or types[node.type]) then
 				results[#results + 1] = nodeInfo(spec, node, true)
@@ -1444,7 +1944,7 @@ function commands.tree_search(params)
 				local prerequisite = spec.nodes[id]
 				names[#names + 1] = prerequisite and prerequisite.dn or tostring(id)
 			end
-			local prefix = meetsUnlock(spec, node) and "Unlocked by " or "Requires "
+			local prefix = not unlockReason(spec, node) and "Unlocked by " or "Requires "
 			local ascendancy = node.unlockConstraint.ascendancy
 			hit.unlock = prefix .. (ascendancy and (ascendancy .. ": ") or "") .. table.concat(names, ", ")
 		end
@@ -1453,12 +1953,193 @@ function commands.tree_search(params)
 	return { total = #results, results = trimmed, treeVersion = spec.treeVersion }
 end
 
+local ATTRIBUTE_INDEX = { Str = 1, Dex = 2, Int = 3 }
+
+local function attributeIndex(spec, name)
+	if name and not ATTRIBUTE_INDEX[name] then error("Attribute must be Str, Dex or Int.") end
+	if name and not spec.SwitchAttributeNode then error("This PoB version cannot switch attribute passives.") end
+	return ATTRIBUTE_INDEX[name] or spec.attributeIndex or 1
+end
+
+local function pathOverride(spec, path, index, cache)
+	local add, remove = {}, {}
+	for _, node in ipairs(path) do
+		if not spec.allocNodes[node.id] then
+			local simulated = node
+			if node.isAttribute and spec.SwitchAttributeNode then
+				if not cache[node.id] then
+					local saved = spec.hashOverrides[node.id]
+					spec:SwitchAttributeNode(node.id, index)
+					cache[node.id] = setmetatable(spec.hashOverrides[node.id], { __index = node })
+					spec.hashOverrides[node.id] = saved
+				end
+				simulated = cache[node.id]
+			end
+			add[simulated] = true
+			if node.isMultipleChoiceOption then
+				for _, parent in ipairs(node.linked) do
+					if parent.isMultipleChoice then
+						for _, sibling in ipairs(parent.linked) do
+							if sibling ~= node and sibling.isMultipleChoiceOption and sibling.alloc then
+								remove[sibling] = true
+							end
+						end
+					end
+				end
+			end
+		end
+	end
+	return { addNodes = add, removeNodes = next(remove) and remove or nil }
+end
+
+local function passiveUndo(spec)
+	local undo = spec:CreateUndoState()
+	undo.secondaryAscendClassId = spec.curSecondaryAscendClassId
+	return undo
+end
+
+local function restorePassiveSpec(spec, undo)
+	spec:RestoreUndoState(undo)
+	spec:BuildAllDependsAndPaths()
+	recalc()
+end
+
+local function allocatePassive(spec, node, index, validatedPath)
+	local path, _, reason = passiveRoute(spec, node)
+	if not path then return reason end
+	path = validatedPath or path
+	if node.alloc then return nil end
+	local saved = spec.attributeIndex
+	spec.attributeIndex = index
+	-- PoB versions require a cached path even when an effect opens this node directly.
+	local originalPath = node.path
+	if not originalPath then node.path = path end
+	local ok, err = pcall(spec.AllocNode, spec, node, path)
+	spec.attributeIndex = saved
+	if not ok then
+		node.path = originalPath
+		error(err, 0)
+	end
+end
+
+local function ascendancyNodes(tree, class, ascendancy)
+	local start = tree.nodes[ascendancy.startNodeId]
+	if not start then return {} end
+	local nodes = {}
+	for id, node in pairs(tree.nodes) do
+		if node.ascendancyName == start.ascendancyName then
+			local options = node.isSwitchable and node.options or {}
+			nodes[id] = options[class.name] or options[ascendancy.name] or node
+		end
+	end
+
+	local distance, queue = { [start.id] = 0 }, { start.id }
+	local index = 1
+	while queue[index] do
+		local id = queue[index]
+		for _, link in ipairs(nodes[id].linkedId or {}) do
+			if nodes[link] and not distance[link] then
+				distance[link] = distance[id] + 1
+				queue[#queue + 1] = link
+			end
+		end
+		index = index + 1
+	end
+
+	local rows = {}
+	for id, node in pairs(nodes) do
+		if node.type == "Notable" or node.type == "Normal" or node.type == "Keystone" then
+			-- PoB changes a variant's text and mods but keeps the graph ID.
+			local row = { id = id, name = node.dn }
+			row.type, row.stats, row.points = node.type, plain(node.sd), nodePointCost(node)
+			row.notCalculated, row.grantedSkills, row.configuration = passiveDetails(node)
+
+			local via, choices = {}, {}
+			for _, link in ipairs(node.linkedId or {}) do
+				local other = nodes[link]
+				if other and not isStartNode(other) then
+					if node.isMultipleChoice and other.isMultipleChoiceOption then
+						choices[#choices + 1] = { id = link, name = other.dn }
+					elseif (node.isMultipleChoiceOption and other.isMultipleChoice)
+						or (distance[id] and distance[link] == distance[id] - 1) then
+						via[#via + 1] = { id = link, name = other.dn }
+					end
+				end
+			end
+			row.via = #via > 0 and via or nil
+			row.choices = #choices > 0 and choices or nil
+			row.isChoice = node.isMultipleChoiceOption or nil
+			if node.unlockConstraint then
+				local unlock = { ascendancy = node.unlockConstraint.ascendancy, nodes = {} }
+				for _, required in ipairs(node.unlockConstraint.nodes or {}) do
+					local prerequisite = nodes[required] or tree.nodes[required]
+					if prerequisite then unlock.nodes[#unlock.nodes + 1] = { id = required, name = prerequisite.dn } end
+				end
+				row.unlock = unlock
+			end
+			rows[#rows + 1] = row
+		end
+	end
+	table.sort(rows, function(a, b)
+		if a.type ~= b.type then return a.type < b.type end
+		if a.name ~= b.name then return a.name < b.name end
+		return a.id < b.id
+	end)
+	return rows
+end
+
+function commands.ascendancies(params)
+	local build = getBuild()
+	local tree = build and build.spec and build.spec.tree or main:LoadTree(latestTreeVersion)
+	local classFilter = params.className and params.className:lower()
+	local nameFilter = params.name and params.name:lower()
+	local classes, classNames, namesByPrefix = {}, {}, {}
+	for _, class in pairs(tree.classes) do
+		classNames[#classNames + 1] = class.name
+		if not classFilter or class.name:lower() == classFilter then
+			local names = {}
+			for _, ascendancy in pairs(class.classes or class.ascendancies) do
+				if ascendancy.startNodeId then
+					if nameFilter and (ascendancy.name:lower() == nameFilter
+						or (ascendancy.id and tostring(ascendancy.id):lower() == nameFilter)) then
+						return { class = class.name, name = ascendancy.name, treeVersion = tree.treeVersion,
+							nodes = ascendancyNodes(tree, class, ascendancy) }
+					end
+					names[#names + 1] = ascendancy.name
+					if nameFilter and #nameFilter >= 3 and ascendancy.name:lower():find(nameFilter:sub(1, 3), 1, true) then
+						namesByPrefix[#namesByPrefix + 1] = ascendancy.name
+					end
+				end
+			end
+			table.sort(names)
+			classes[#classes + 1] = { name = class.name, ascendancies = names }
+		end
+	end
+	if #classes == 0 then
+		table.sort(classNames)
+		error("Unknown class: " .. tostring(params.className) .. ". Classes: " .. table.concat(classNames, ", "))
+	end
+	if nameFilter then
+		table.sort(namesByPrefix)
+		local hint = #namesByPrefix > 0 and " Nearby names: " .. table.concat(namesByPrefix, ", ")
+			or " Use ascendancies without a name to list valid choices."
+		error("Unknown ascendancy: " .. tostring(params.name) .. "." .. hint)
+	end
+	table.sort(classes, function(a, b) return a.name < b.name end)
+	return { classes = classes, treeVersion = tree.treeVersion }
+end
+
 function commands.tree_growth_input()
 	local spec = requireBuild().spec
 	local nodes = {}
+	local primary, secondary = ascendancyNames(spec)
 	for _, node in pairs(spec.nodes) do
 		if node.type ~= "OnlyImage" then
-			local links = {}
+			local path, _, reason = passiveRoute(spec, node)
+			local links, providers = {}, {}
+			for _, provider in ipairs(node.intuitiveLeapLikesAffecting or {}) do
+				providers[#providers + 1] = provider.id
+			end
 			for _, other in ipairs(node.linked or {}) do
 				links[#links + 1] = other.id
 			end
@@ -1466,13 +2147,114 @@ function commands.tree_growth_input()
 				id = node.id, name = node.dn, gameId = node.stringId, type = node.type,
 				mode = spec.allocNodes[node.id] and (node.allocMode or 0),
 				ascendancy = node.ascendancyName, links = links, unlock = node.unlockConstraint,
-				free = node.isFreeAllocate or node.isMultipleChoiceOption,
+				free = nodePointCost(node) == 0, leapProviders = providers,
+				reachable = path ~= nil, reason = reason,
 				choice = node.isMultipleChoiceOption, choiceParent = node.isMultipleChoice,
 			}
 		end
 	end
-	return { nodes = nodes, class = spec.curClassName, ascendancy = spec.curAscendClassName,
-		secondaryAscendancy = spec.curSecondaryAscendClassName }
+	return { nodes = nodes, class = spec.curClassName, ascendancy = primary,
+		secondaryAscendancy = secondary, ascendancyDisplayName = spec.curAscendClassName,
+		secondaryAscendancyDisplayName = spec.curSecondaryAscendClassName }
+end
+
+-- Cache the item setup only when PoB's item database holds the exact anoint
+-- modifier. If a version copies or transforms it, use the regular calculator.
+local function anointCalculator(build, override, mod, fast)
+	local engine = build.calcsTab.calcs
+	if not (engine and engine.initEnv and engine.perform) then return nil end
+	local env, player, enemy, minion = engine.initEnv(build, "CALCULATOR", override)
+	local mods = env.itemModDB and env.itemModDB.mods
+	for _, stored in ipairs(mods and mods.GrantedPassive or {}) do
+		if stored == mod then
+			local cache = { cachedPlayerDB = player, cachedEnemyDB = enemy, cachedMinionDB = minion,
+				env = env, accelerate = { requirementsItems = true, requirementsGems = fast.requirementsGems } }
+			return function()
+				cache.env = engine.initEnv(build, "CALCULATOR", override, cache)
+				cache.env.override = override
+				engine.perform(cache.env, fast.skipEHP)
+				return cache.env.player.output
+			end
+		end
+	end
+end
+
+local function suggestAnoints(build, params, calc, base, metrics, full)
+	local spec, tab = build.spec, build.itemsTab
+	local slot = tab.slots.Amulet
+	local equipped = slot and tab.items[slot.selItemId]
+	local display, enchantSlot = tab.displayItem, tab.anointEnchantSlot
+	if equipped and not tab.anointItem then error("This PoB version cannot preview amulet anoints.") end
+	local results = {}
+	local primary = metrics[1]
+	local fast = { skipEHP = MINION_METRICS[primary] or full, fullDPSOnly = full,
+		requirementsGems = MINION_METRICS[primary] or full }
+	local previewItem, anointMod, rankAnoint, withoutAnoint
+	local function preview(original, options)
+		if equipped then
+			if options and spec.allocNodes[original.id] then
+				-- Allocating a notable twice contributes only the loss of the
+				-- anoint it replaces. This baseline is shared by all such rows.
+				if not withoutAnoint then
+					withoutAnoint = calc({ repSlotName = slot.slotName, repItem = tab:anointItem(nil) }, full)
+				end
+				return withoutAnoint
+			end
+			local item
+			if options and not previewItem then
+				previewItem = tab:anointItem(original)
+				-- PoB resolves the anoint from this modifier. Keep the rest of
+				-- the parsed amulet, including any second anoint, for the ranking pass.
+				for _, mod in ipairs(previewItem.modList or {}) do
+					if mod.name == "GrantedPassive" and type(mod.value) == "string"
+						and mod.value:lower() == original.dn:lower() then
+						if anointMod then anointMod = nil; break end
+						anointMod = mod
+					end
+				end
+				if anointMod and not full then
+					rankAnoint = anointCalculator(build, { repSlotName = slot.slotName, repItem = previewItem }, anointMod, fast)
+				end
+			end
+			if options and anointMod then
+				anointMod.value = original.dn:lower()
+				if rankAnoint then return rankAnoint() end
+				item = previewItem
+			else
+				item = tab:anointItem(original)
+			end
+			return calc({ repSlotName = slot.slotName, repItem = item }, full, options)
+		end
+		if spec.allocNodes[original.id] then return base end
+		return calc({ addNodes = { [spec.nodes[original.id] or original] = true } }, full, options)
+	end
+	local total
+	local ok, err = pcall(function()
+		tab.displayItem, tab.anointEnchantSlot = equipped, 1
+		for _, original in pairs(spec.tree.nodes) do
+			if original.type == "Notable" and #(original.recipe or {}) > 0 then
+				local gain = metricNumber(preview(original, fast), primary) - metricNumber(base, primary)
+				results[#results + 1] = { node = original, score = gain }
+			end
+		end
+		table.sort(results, function(a, b)
+			if a.score ~= b.score then return a.score > b.score end
+			return a.node.id < b.node.id
+		end)
+		total = #results
+		for i = total, math.max(0, tonumber(params.limit) or 15) + 1, -1 do results[i] = nil end
+		for _, row in ipairs(results) do
+			local node = row.node
+			row.deltas = metricDeltas(base, preview(node), metrics)
+			row.node, row.recipe = nodeRef(node), plain(node.recipe)
+			row.notCalculated, row.grantedSkills, row.configuration = passiveDetails(node)
+		end
+	end)
+	tab.displayItem, tab.anointEnchantSlot = display, enchantSlot
+	if not ok then error(err, 0) end
+	return { source = "anoint", metric = primary, evaluated = total, base = pick(base, metrics),
+		damageSource = select(2, metricValue(base, primary)), results = results,
+		note = equipped and "Replaces the first anoint on the equipped amulet." or "No amulet equipped. Values each notable by itself." }
 end
 
 function commands.tree_suggest(params)
@@ -1482,48 +2264,53 @@ function commands.tree_suggest(params)
 	local primary = metrics[1]
 	local maxCost = tonumber(params.maxCost) or 3
 	local useFullDPS = primary == "FullDPS"
-	local typeFilter = passiveTypes(spec, params.types or {})
 	local calcFunc, base = miscCalculator(build, useFullDPS)
+	if params.source == "anoint" then return suggestAnoints(build, params, calcFunc, base, metrics, useFullDPS) end
+	local typeFilter = passiveTypes(spec, params.types or {})
+	local index, attributes = attributeIndex(spec, params.attribute), {}
 	local results = {}
 	local evaluated = 0
 	for _, node in pairs(spec.nodes) do
-		local eligible = not spec.allocNodes[node.id]
-			and node.path and #node.path > 0 and #node.path <= maxCost
-			and node.type ~= "ClassStart" and node.type ~= "AscendClassStart" and node.type ~= "Mastery"
-			and (not node.ascendancyName or (params.includeAscendancy and node.ascendancyName == spec.curAscendClassName))
-			and (not next(typeFilter) or typeFilter[node.type])
-		if eligible then
-			local addNodes = {}
-			local pathNames = {}
-			for _, pathNode in ipairs(node.path) do
-				addNodes[pathNode] = true
-				pathNames[#pathNames + 1] = pathNode.dn
-			end
-			local ok, output = pcall(calcFunc, { addNodes = addNodes }, useFullDPS)
-			evaluated = evaluated + 1
-			if ok then
-				local deltas = metricDeltas(base, output, metrics)
-				local cost = #node.path
-				results[#results + 1] = {
-					node = nodeInfo(spec, node, true),
-					cost = cost,
-					path = pathNames,
-					deltas = deltas,
-					sideEffects = sideEffects(base, output),
-					score = deltas[primary].delta / cost,
-				}
+		if not node.alloc and not isStartNode(node) and node.type ~= "Mastery"
+			and (not node.ascendancyName or params.includeAscendancy)
+			and (not next(typeFilter) or typeFilter[node.type]) then
+			local path, cost = passiveRoute(spec, node)
+			if path and cost <= maxCost then
+				local override = pathOverride(spec, path, index, attributes)
+				local ok, output = pcall(calcFunc, override, useFullDPS)
+				evaluated = evaluated + 1
+				if ok then
+					local deltas = metricDeltas(base, output, metrics)
+					results[#results + 1] = {
+						node = node,
+						cost = cost,
+						path = path,
+						deltas = deltas,
+						sideEffects = sideEffects(base, output),
+						score = deltas[primary].delta / math.max(1, cost),
+					}
+				end
 			end
 		end
 	end
-	table.sort(results, function(a, b) return a.score > b.score end)
+	table.sort(results, function(a, b)
+		if a.score ~= b.score then return a.score > b.score end
+		return a.node.id < b.node.id
+	end)
 	local limit = tonumber(params.limit) or 15
 	local trimmed = {}
-	for index = 1, math.min(limit, #results) do
-		trimmed[index] = results[index]
+	for position = 1, math.min(limit, #results) do
+		local row = results[position]
+		row.notCalculated = passiveDetails(row.node)
+		row.node = nodeInfo(spec, row.node, true)
+		local names = {}
+		for i = #row.path, 1, -1 do names[#names + 1] = row.path[i].dn end
+		row.path = names
+		trimmed[position] = row
 	end
-	return { metric = primary, evaluated = evaluated, base = pick(base, metrics), results = trimmed }
+	return { metric = primary, evaluated = evaluated, base = pick(base, metrics),
+		damageSource = select(2, metricValue(base, primary)), results = trimmed }
 end
-
 -- One node in detail: stats, neighbours and the notables and keystones within a few steps.
 function commands.tree_node(params)
 	local build = requireBuild()
@@ -1533,11 +2320,12 @@ function commands.tree_node(params)
 	info.treeVersion = spec.treeVersion
 	info.reminder = plain(node.reminderText)
 	info.flavour = plain(node.flavourText)
-	if info.pathCost then info.pathFromTree = pathFromTree(node) end
+	local path = passiveRoute(spec, node)
+	if path then info.pathFromTree = pathRefs(path) end
 	if spec.allocNodes[node.id] and node.depends then
 		info.removingAlsoRemoves = {}
 		for _, dependent in ipairs(node.depends) do
-			if dependent ~= node then
+			if dependent ~= node and dependent.alloc then
 				info.removingAlsoRemoves[#info.removingAlsoRemoves + 1] = { id = dependent.id, name = dependent.dn }
 			end
 		end
@@ -1580,20 +2368,26 @@ function commands.tree_path(params)
 	local source = params.from and findNode(spec, params.from)
 	local result = { to = nodeRef(target), reachable = false }
 	if source then result.from = nodeRef(source) end
-	if not meetsUnlock(spec, target) or (source and not meetsUnlock(spec, source)) then
-		result.reason = "An unlock prerequisite is missing."
-		return result
-	end
+	local path, cost, reason = passiveRoute(spec, target)
 	if not source then
-		if target.path or target.alloc then
-			result.reachable, result.cost, result.path = true, target.pathDist or 0, pathFromTree(target)
-		end
+		result.reachable, result.cost, result.reason = path ~= nil, cost, reason
+		if path then result.path = pathRefs(path) end
 		return result
 	end
 
-	if source == target then
+	local _, _, sourceReason = passiveRoute(spec, source, true)
+	if sourceReason and (not ownAscendancy(spec, source.ascendancyName) or unlockReason(spec, source)) then
+		result.reason = sourceReason
+		return result
+	end
+	if source == target and ownAscendancy(spec, target.ascendancyName) and not unlockReason(spec, target) then
 		local allocated = spec.allocNodes[target.id] ~= nil
-		result.reachable, result.cost, result.path = true, allocated and 0 or 1, allocated and {} or { nodeRef(target) }
+		result.reachable, result.cost, result.path = true, allocated and 0 or nodePointCost(target),
+			allocated and {} or { nodeRef(target) }
+		return result
+	end
+	if #(source.intuitiveLeapLikesAffecting or {}) > 0 and source.alloc and not source.connectedToStart then
+		result.reason = "This passive is allocated without a connection to a start."
 		return result
 	end
 
@@ -1605,8 +2399,10 @@ function commands.tree_path(params)
 		node.path, node.pathDist, node.pathRoot = nil, nil, nil
 	end
 	local ok, err = pcall(spec.BuildNodePathsToRootNodes, spec, { source })
-	if ok and target.path then
-		result.reachable, result.cost, result.path = true, target.pathDist, pathFromTree(target)
+	if ok then
+		path, cost, reason = passiveRoute(spec, target, true)
+		result.reachable, result.cost, result.reason = path ~= nil, cost, reason
+		if path then result.path = pathRefs(path) end
 	end
 	for _, entry in ipairs(saved) do
 		local node = entry[1]
@@ -1616,11 +2412,7 @@ function commands.tree_path(params)
 	return result
 end
 
-local function isStartNode(node)
-	return node.type == "ClassStart" or node.type == "AscendClassStart"
-end
 
-local getConfigOptions -- defined in the Configuration section below
 
 -- Resource keys the sustain analysis reads. Spend is the main skill's cost at PoB's cast rate.
 local SUSTAIN_KEYS = {
@@ -1653,6 +2445,7 @@ function commands.sustain_raw(params)
 	local function snapshot()
 		local output = build.calcsTab.mainOutput
 		local values = pick(output, SUSTAIN_KEYS)
+		values.Speed = plain(output.Speed)
 		values.costWarnings = costWarnings(output)
 		return values
 	end
@@ -1752,16 +2545,17 @@ local function removalUnit(build, node, maxFreed)
 	end
 	local set, ids, freed = {}, {}, 0
 	for _, dependent in ipairs(node.depends or { node }) do
-		if isStartNode(dependent) or dependent.ascendancyName or (dependent.allocMode and dependent.allocMode ~= 0) then
+		if dependent.alloc and (isStartNode(dependent) or dependent.ascendancyName
+			or dependent.isMultipleChoiceOption or (dependent.allocMode and dependent.allocMode ~= 0)) then
 			return nil
 		end
-		-- PoB's what-if removal does not take the jewel out with its socket, so never offer it.
-		if socketHoldsJewel(build, dependent) then
-			return nil
+		if dependent.alloc then
+			-- This calculation does not remove the jewel in an allocated socket.
+			if socketHoldsJewel(build, dependent) then return nil end
+			set[dependent] = true
+			ids[#ids + 1] = dependent.id
+			freed = freed + nodePointCost(dependent)
 		end
-		set[dependent] = true
-		ids[#ids + 1] = dependent.id
-		freed = freed + 1
 	end
 	if freed == 0 or freed > maxFreed then
 		return nil
@@ -1789,10 +2583,17 @@ local function nodeNames(set)
 end
 
 -- True when the addition path still touches the tree after the removal.
-local function pathStaysConnected(spec, path, removeSet)
-	for _, pathNode in ipairs(path) do
+local function pathStaysConnected(spec, addition, removeSet)
+	local target = addition.node
+	local providers = target.intuitiveLeapLikesAffecting or {}
+	for _, provider in ipairs(providers) do
+		if not removeSet[provider] then return true end
+	end
+	if #providers > 0 then return false end
+	for _, pathNode in ipairs(addition.path) do
 		for _, other in ipairs(pathNode.linked or {}) do
-			if spec.allocNodes[other.id] and not (removeSet and removeSet[other]) then
+			if spec.allocNodes[other.id] and not removeSet[other]
+				and (#(other.intuitiveLeapLikesAffecting or {}) == 0 or other.connectedToStart) then
 				return true
 			end
 		end
@@ -1817,7 +2618,8 @@ function commands.tree_optimize(params)
 	local additionPool = tonumber(params.additionPool) or 20
 	local minGainPct = tonumber(params.minGainPct) or 0.1
 
-	local undo = spec:CreateUndoState()
+	local undo = passiveUndo(spec)
+	local index = attributeIndex(spec, params.attribute)
 	local originalAlloc = {}
 	for id, node in pairs(spec.allocNodes) do
 		originalAlloc[id] = node
@@ -1847,8 +2649,8 @@ function commands.tree_optimize(params)
 		end
 		for index = 2, #metrics do
 			local key = metrics[index]
-			local before = tonumber(original[key]) or 0
-			local after = tonumber(output[key]) or 0
+			local before = metricNumber(original, key)
+			local after = metricNumber(output, key)
 			if after < before - math.abs(before) * maxLossPct / 100 - 1e-6 then
 				return false
 			end
@@ -1857,26 +2659,40 @@ function commands.tree_optimize(params)
 	end
 
 	local moves, respecPoints, unspent, evaluated = {}, 0, 0, 0
+	local maxSeconds = tonumber(params.maxSeconds) or 20
+	if maxSeconds <= 0 then error("max_seconds must be positive.") end
+	local deadline = os.clock() + maxSeconds
+	local timedOut, testedSwaps, incomplete = false, 0, false
+	local stopReason
 	local ok, err = pcall(function()
 		for step = 1, maxSteps do
+			if timedOut then break end
 			local calcFunc, base = miscCalculator(build, useFullDPS)
-			local function eval(override)
+			local now = os.clock()
+			local stepBudget = (deadline - now) / math.min(3, maxSteps - step + 1)
+			local shortlistDeadline = now + stepBudget * 0.65
+			local stepDeadline = now + stepBudget
+			local fast = { skipEHP = MINION_METRICS[primary] or useFullDPS, fullDPSOnly = useFullDPS,
+				requirementsGems = true }
+			local swaps = { requirementsGems = true }
+			local function eval(override, options)
 				evaluated = evaluated + 1
-				local good, output = pcall(calcFunc, override, useFullDPS)
+				local good, output = pcall(calcFunc, override, useFullDPS, options)
 				return good and output or nil
 			end
-			local basePrimary = tonumber(base[primary]) or 0
+			local basePrimary = metricNumber(base, primary)
 
 			-- Cheapest branches to give up, by primary-metric loss per point.
 			local units, seenKeys = {}, {}
 			if respecPoints < maxRespec then
 				for _, node in pairs(spec.allocNodes) do
+					if os.clock() >= shortlistDeadline then incomplete = true; break end
 					local unit = removalUnit(build, node, math.min(maxFreed, maxRespec - respecPoints))
 					if unit and not seenKeys[unit.key] then
 						seenKeys[unit.key] = true
-						local output = eval({ removeNodes = unit.set })
+						local output = eval({ removeNodes = unit.set }, fast)
 						if output then
-							unit.loss = (basePrimary - (tonumber(output[primary]) or 0)) / unit.freed
+							unit.loss = (basePrimary - (metricNumber(output, primary))) / unit.freed
 							units[#units + 1] = unit
 						end
 					end
@@ -1888,6 +2704,8 @@ function commands.tree_optimize(params)
 					for j = i + 1, pairsLimit do
 						local combined = unionUnits(units[i], units[j])
 						if combined.freed <= maxRespec - respecPoints then
+							combined.loss = (units[i].loss * units[i].freed + units[j].loss * units[j].freed)
+								/ (units[i].freed + units[j].freed)
 							units[#units + 1] = combined
 						end
 					end
@@ -1897,79 +2715,148 @@ function commands.tree_optimize(params)
 			-- Best reachable paths, by primary-metric gain per point.
 			local budget = unspent
 			for _, unit in ipairs(units) do budget = math.max(budget, unit.freed + unspent) end
-			local additions = {}
+			local routes, additions, attributes = {}, {}, {}
 			for _, node in pairs(spec.nodes) do
-				local cost = node.path and #node.path or 0
-				if not spec.allocNodes[node.id] and cost > 0 and cost <= math.min(maxCost, budget)
-					and not isStartNode(node) and node.type ~= "Mastery" and not node.ascendancyName
-					and not node.isMultipleChoiceOption then
-					local addSet = {}
-					for _, pathNode in ipairs(node.path) do addSet[pathNode] = true end
-					local output = eval({ addNodes = addSet })
-					if output then
-						local gain = (tonumber(output[primary]) or 0) - basePrimary
-						if gain > 0 then
-							additions[#additions + 1] = { node = node, set = addSet, cost = cost, gain = gain / cost }
-						end
+				if not node.alloc and not isStartNode(node) and node.type ~= "Mastery" and not node.ascendancyName then
+					local path, cost = passiveRoute(spec, node)
+					if path and cost <= math.min(maxCost, budget) then
+						routes[#routes + 1] = { node = node, path = path, cost = cost }
 					end
 				end
 			end
-			table.sort(additions, function(a, b) return a.gain > b.gain end)
-			for index = #additions, additionPool + 1, -1 do additions[index] = nil end
+			-- Check notables and keystones first, so a partial pass reaches
+			-- high-impact routes even when their node IDs come late in the tree.
+			table.sort(routes, function(a, b)
+				local smallA, smallB = a.node.type == "Normal", b.node.type == "Normal"
+				if smallA ~= smallB then return not smallA end
+				if a.cost ~= b.cost then return a.cost < b.cost end
+				return a.node.id < b.node.id
+			end)
+			for _, route in ipairs(routes) do
+				if os.clock() >= shortlistDeadline then incomplete = true; break end
+				local override = pathOverride(spec, route.path, index, attributes)
+				local output = eval(override, fast)
+				local gain = output and metricNumber(output, primary) - basePrimary
+				if gain and gain > 0 then
+					route.path, route.set, route.remove = { unpack(route.path) }, override.addNodes, override.removeNodes
+					route.gain = gain / math.max(1, route.cost)
+					additions[#additions + 1] = route
+				end
+			end
+			table.sort(additions, function(a, b)
+				if a.gain ~= b.gain then return a.gain > b.gain end
+				return a.node.id < b.node.id
+			end)
+			local shortlist, shortlisted = {}, {}
+			for i = 1, math.min(#additions, additionPool) do
+				shortlist[i], shortlisted[additions[i]] = additions[i], true
+			end
+			-- A larger path can have the best net gain when a branch frees
+			-- enough points, even if a short path gives more per point.
+			table.sort(additions, function(a, b)
+				local totalA, totalB = a.gain * math.max(1, a.cost), b.gain * math.max(1, b.cost)
+				if totalA ~= totalB then return totalA > totalB end
+				return a.node.id < b.node.id
+			end)
+			for i = 1, math.min(#additions, math.ceil(additionPool / 2)) do
+				if not shortlisted[additions[i]] then shortlist[#shortlist + 1] = additions[i] end
+			end
 
-			-- Evaluate the combinations together, since nodes interact.
-			local best
-			local function consider(unit, addition)
+			-- Test the most promising combinations first. Individual gains only
+			-- set the order, since added and removed passives can interact.
+			local candidates, viable = {}, {}
+			local function queue(unit, addition)
 				local freed = unit and unit.freed or 0
 				if addition.cost > freed + unspent then return end
-				if unit and not pathStaysConnected(spec, addition.node.path, unit.set) then return end
-				local output = eval({ addNodes = addition.set, removeNodes = unit and unit.set or nil })
-				if not output or not acceptable(output) then return end
-				local delta = (tonumber(output[primary]) or 0) - basePrimary
-				if delta > math.abs(basePrimary) * minGainPct / 100 and (not best or delta > best.delta) then
-					best = { unit = unit, addition = addition, delta = delta, output = output }
+				if unit and not pathStaysConnected(spec, addition, unit.set) then return end
+				local estimate = addition.gain * math.max(1, addition.cost) - (unit and unit.loss * freed or 0)
+				candidates[#candidates + 1] = { unit = unit, addition = addition, estimate = estimate, order = #candidates }
+			end
+			for _, addition in ipairs(shortlist) do
+				queue(nil, addition)
+				for _, unit in ipairs(units) do queue(unit, addition) end
+			end
+			table.sort(candidates, function(a, b)
+				if a.estimate ~= b.estimate then return a.estimate > b.estimate end
+				return a.order < b.order
+			end)
+			for _, candidate in ipairs(candidates) do
+				if os.clock() >= stepDeadline then incomplete = true; break end
+				local unit, addition = candidate.unit, candidate.addition
+				local remove = unit and unit.set or addition.remove
+				if unit and addition.remove then
+					remove = {}
+					for node in pairs(unit.set) do remove[node] = true end
+					for node in pairs(addition.remove) do remove[node] = true end
+				end
+				local output = eval({ addNodes = addition.set, removeNodes = remove }, swaps)
+				if output then testedSwaps = testedSwaps + 1 end
+				local delta = output and metricNumber(output, primary) - basePrimary
+				if delta and delta > math.abs(basePrimary) * minGainPct / 100 and acceptable(output) then
+					candidate.delta = delta
+					viable[#viable + 1] = candidate
 				end
 			end
-			for _, addition in ipairs(additions) do
-				consider(nil, addition)
-				for _, unit in ipairs(units) do
-					consider(unit, addition)
+			table.sort(viable, function(a, b)
+				if a.delta ~= b.delta then return a.delta > b.delta end
+				return a.order < b.order
+			end)
+			local best, freed, spent, actual
+			local stepUndo = passiveUndo(spec)
+			local stepPoints = countPoints(spec)
+			for attempt, candidate in ipairs(viable) do
+				if attempt > 1 and os.clock() >= deadline then incomplete = true; break end
+				if candidate.unit then
+					for _, root in ipairs(candidate.unit.roots or { candidate.unit.root }) do
+						if spec.allocNodes[root.id] then spec:DeallocNode(root) end
+					end
 				end
+				freed = stepPoints - countPoints(spec)
+				local reason = allocatePassive(spec, candidate.addition.node, index, candidate.addition.path)
+				spent = countPoints(spec) - stepPoints + freed
+				recalc()
+				local _
+				_, actual = miscCalculator(build, useFullDPS)
+				if not reason and spent <= unspent + freed and respecPoints + freed <= maxRespec
+					and acceptable(actual) and metricNumber(actual, primary) > basePrimary + math.abs(basePrimary) * minGainPct / 100 then
+					best = candidate
+					break
+				end
+				restorePassiveSpec(spec, stepUndo)
 			end
+			timedOut = os.clock() >= deadline
 			if not best then
+				if #viable > 0 and not timedOut then
+					stopReason = "The tested swaps did not meet the constraints after recalculation."
+				end
 				break
 			end
-
-			local freed = best.unit and best.unit.freed or 0
-			local move = {
+			respecPoints = respecPoints + freed
+			unspent = unspent + freed - spent
+			local notCalculated, grantedSkills, configuration = passiveDetails(best.addition.node)
+			moves[#moves + 1] = {
 				step = step,
 				remove = best.unit and nodeNames(best.unit.set) or {},
 				add = nodeNames(best.addition.set),
 				target = best.addition.node.dn,
+				notCalculated = notCalculated,
+				grantedSkills = grantedSkills,
+				configuration = configuration,
 				pointsFreed = freed,
-				pointsSpent = best.addition.cost,
-				deltas = metricDeltas(base, best.output, reportKeys),
-				sideEffects = sideEffects(base, best.output),
+				pointsSpent = spent,
+				deltas = metricDeltas(base, actual, reportKeys),
+				sideEffects = sideEffects(base, actual),
 			}
-			if best.unit then
-				for _, root in ipairs(best.unit.roots or { best.unit.root }) do
-					if spec.allocNodes[root.id] then
-						spec:DeallocNode(root)
-					end
-				end
-			end
-			spec:AllocNode(best.addition.node)
-			recalc()
-			respecPoints = respecPoints + freed
-			unspent = unspent + freed - best.addition.cost
-			moves[#moves + 1] = move
 		end
 	end)
 
 	-- The respec plan relative to the original tree.
-	local removed, added = {}, {}
+	local removed, added, refunded = {}, {}, 0
 	for id, node in pairs(originalAlloc) do
-		if not spec.allocNodes[id] then removed[#removed + 1] = { id = id, name = node.dn } end
+		if not spec.allocNodes[id] then
+			removed[#removed + 1] = { id = id, name = node.dn }
+			refunded = refunded + nodePointCost(node)
+		end
 	end
 	for id, node in pairs(spec.allocNodes) do
 		if not originalAlloc[id] then added[#added + 1] = { id = id, name = node.dn } end
@@ -1982,7 +2869,10 @@ function commands.tree_optimize(params)
 		resourceMargins = { before = originalMargins, after = resourceMargins(final) },
 		maxLossPct = maxLossPct,
 		moves = moves,
-		plan = { remove = removed, add = added, pointsRefunded = #removed, unspentPoints = unspent },
+		plan = { remove = removed, add = added, pointsRefunded = refunded, unspentPoints = unspent },
+		searchStopped = stopReason or ((timedOut or incomplete) and (testedSwaps == 0
+			and "Search incomplete, no swap was tested." or "Time budget reached. Only evaluated swaps are ranked.")) or nil,
+		testedSwaps = testedSwaps,
 		summary = metricDeltas(original, final, reportKeys),
 		sideEffects = sideEffects(original, final),
 		note = "Check sideEffects: PoB's DPS can ignore costs such as a shorter skill duration or smaller area.",
@@ -1993,76 +2883,141 @@ function commands.tree_optimize(params)
 		result.error = tostring(err)
 	end
 	if not params.apply or not ok then
-		spec:RestoreUndoState(undo)
-		spec:BuildAllDependsAndPaths()
-		recalc()
+		restorePassiveSpec(spec, undo)
 	else
 		spec:AddUndoState()
 	end
 	return result
 end
 
+local function changePassives(spec, params, index)
+	for _, ref in ipairs(params.add or {}) do
+		local node = findNode(spec, ref)
+		local reason = allocatePassive(spec, node, index)
+		if reason then return reason, nodeRef(node) end
+	end
+	for _, ref in ipairs(params.remove or {}) do
+		local node = findNode(spec, ref)
+		if node.alloc and not isStartNode(node) then spec:DeallocNode(node) end
+	end
+end
+
 function commands.tree_whatif(params)
 	local build = requireBuild()
 	local spec = build.spec
 	local metrics = params.metrics or { "CombinedDPS", "TotalEHP", "Life" }
-	local calcFunc, base = miscCalculator(build, metrics[1] == "FullDPS")
-	local addNodes, removeNodes = {}, {}
-	local hasAdd, hasRemove = false, false
-	for _, ref in ipairs(params.add or {}) do
-		local node = findNode(spec, ref)
-		for _, pathNode in ipairs(node.path or { node }) do
-			addNodes[pathNode] = true
-			hasAdd = true
-		end
+	local useFullDPS = metrics[1] == "FullDPS"
+	local index = attributeIndex(spec, params.attribute)
+	local calcFunc, base = miscCalculator(build, useFullDPS)
+	local before = pointsUsed(spec)
+	local warningsBefore = buildWarnings(build)
+	local warningsAfter
+	local added, removed, uncalculated, granted, config = {}, {}, {}, {}, {}
+	local function add(node)
+		added[#added + 1] = node.dn
+		local missing, skills, options = passiveDetails(node)
+		for _, line in ipairs(missing or {}) do uncalculated[#uncalculated + 1] = line end
+		for _, skill in ipairs(skills or {}) do granted[#granted + 1] = skill end
+		for _, option in ipairs(options or {}) do config[#config + 1] = option end
 	end
-	for _, ref in ipairs(params.remove or {}) do
-		local node = findNode(spec, ref)
-		removeNodes[node] = true
-		for _, dependent in ipairs(node.depends or {}) do
-			removeNodes[dependent] = true
+	local output, points
+	if params.hypothetical then
+		local path, cost = {}, 0
+		for _, ref in ipairs(params.add or {}) do
+			local node = findNode(spec, ref)
+			if not node.alloc then
+				path[#path + 1] = node
+				cost = cost + nodePointCost(node)
+				add(node)
+			end
 		end
-		hasRemove = true
+		local override = pathOverride(spec, path, index, {})
+		for _, ref in ipairs(params.remove or {}) do
+			local node = findNode(spec, ref)
+			if node.alloc then
+				override.removeNodes = override.removeNodes or {}
+				override.removeNodes[node] = true
+			end
+		end
+		for node in pairs(override.removeNodes or {}) do removed[#removed + 1] = node.dn end
+		output, warningsAfter = warningPreview(build, override, calcFunc, useFullDPS)
+		points = { before = before, hypotheticalCost = cost }
+	else
+		local undo = passiveUndo(spec)
+		local original = {}
+		for id, node in pairs(spec.allocNodes) do original[id] = node.dn end
+		local ok, result, blocked = pcall(function()
+			local reason, node = changePassives(spec, params, index)
+			if reason then return reason, node end
+			for id, node in pairs(spec.allocNodes) do
+				if not original[id] then add(node) end
+			end
+			for id, name in pairs(original) do
+				if not spec.allocNodes[id] then removed[#removed + 1] = name end
+			end
+			points = { before = before, after = pointsUsed(spec) }
+			-- Rebuild the calculator against the actual temporary tree, including any
+			-- granted skills and jewel effects that allocation unlocks.
+			recalc()
+			warningsAfter = buildWarnings(build)
+			local _, calculated = miscCalculator(build, useFullDPS)
+			return calculated
+		end)
+		restorePassiveSpec(spec, undo)
+		if not ok then error(result, 0) end
+		if blocked then
+			return { reachable = false, reason = result, node = blocked, points = { before = before } }
+		end
+		output = result
 	end
-	local output = calcFunc({ addNodes = hasAdd and addNodes or nil, removeNodes = hasRemove and removeNodes or nil }, metrics[1] == "FullDPS")
-	local added, removed = {}, {}
-	for node in pairs(addNodes) do added[#added + 1] = node.dn end
-	for node in pairs(removeNodes) do removed[#removed + 1] = node.dn end
+	table.sort(added)
+	table.sort(removed)
 	return {
-		summary = metricDeltas(base, output, metrics),
-		warnings = whatifWarnings(base, output),
+		reachable = not params.hypothetical,
+		hypothetical = params.hypothetical or nil,
+		note = params.hypothetical and "Values the requested nodes alone without paths or prerequisites." or nil,
+		points = points,
+		warnings = appendWarnings(whatifWarnings(base, output), newWarnings(warningsBefore, warningsAfter or {})),
 		addedNodes = added,
 		removedNodes = removed,
+		notCalculated = #uncalculated > 0 and uncalculated or nil,
+		grantedSkills = #granted > 0 and granted or nil,
+		configuration = #config > 0 and config or nil,
+		summary = metricDeltas(base, output, metrics),
 		changed = params.detail == "full" and changedScalars(base, output) or nil,
 	}
 end
 
 function commands.tree_alloc(params)
-	local build = requireBuild()
-	local spec = build.spec
-	local add, remove = {}, {}
-	for _, ref in ipairs(params.add or {}) do
-		local node = findNode(spec, ref)
-		if not spec.allocNodes[node.id] and (not node.path or not meetsUnlock(spec, node)) then
-			error("Node " .. tostring(node.dn) .. " cannot be allocated from this tree")
+	local spec = requireBuild().spec
+	local index = attributeIndex(spec, params.attribute)
+	local mode = params.weaponSet
+	if mode ~= nil and mode ~= 0 and mode ~= 1 and mode ~= 2 then error("Weapon set must be 0, 1 or 2.") end
+	if mode and mode > 0 and spec.allocMode == nil then error("This PoB version does not support weapon-set passives.") end
+	local already = {}
+	if mode ~= nil then
+		for _, ref in ipairs(params.add or {}) do
+			local node = findNode(spec, ref)
+			if node.alloc then already[#already + 1] = node.dn end
 		end
-		add[#add + 1] = node
 	end
-	for _, ref in ipairs(params.remove or {}) do remove[#remove + 1] = findNode(spec, ref) end
-	for _, node in ipairs(add) do
-		if not spec.allocNodes[node.id] then spec:AllocNode(node) end
-	end
-	for _, node in ipairs(remove) do
-		if spec.allocNodes[node.id] then spec:DeallocNode(node) end
+	local savedMode, undo = spec.allocMode, passiveUndo(spec)
+	spec.allocMode = mode or savedMode
+	local ok, reason, blocked = pcall(changePassives, spec, params, index)
+	spec.allocMode = savedMode
+	if not ok or reason then
+		restorePassiveSpec(spec, undo)
+		error(ok and (blocked.name .. ": " .. reason) or reason, 0)
 	end
 	spec:AddUndoState()
 	recalc()
-	return commands.summary()
+	local result = commands.summary()
+	if #already > 0 then
+		result.note = "Already allocated. The weapon set is unchanged for " .. table.concat(already, ", ") .. "."
+	end
+	return result
 end
 
--- Items -----------------------------------------------------------------------
-
--- Current PoB builds items with new("Item"):Item(raw, ...); releases before about 0.22 passed the
 -- raw text to the constructor. Support both so older data versions can be compared.
 local function newItem(raw, rarity, highQuality)
 	local item = new("Item")
@@ -2079,6 +3034,29 @@ local function parseItem(text)
 	end
 	item:NormaliseQuality()
 	item:BuildModList()
+	if item.jewelData and not item.jewelRadiusIndex then
+		item.jewelRadiusIndex = item.jewelData.timeLostJewelRadiusOverride or item.jewelData.radiusIndex
+			or item.base.jewelRadiusIndex or item.base.radiusIndex
+		if not item.jewelRadiusIndex and not item.jewelRadiusLabel then
+			if item.base.subType == "Radius" then
+				-- A radius base starts with the smallest non-ring radius when the item
+				-- text omits it. The parsed radius modifier takes priority.
+				for i, radius in ipairs(data.jewelRadius or {}) do
+					if radius.inner == 0 then item.jewelRadiusIndex = i; break end
+				end
+			elseif item.title then
+				for _, raw in ipairs((data.uniques or {}).jewel or (data.uniques or {}).Jewel or {}) do
+					if raw:match("^%s*([^\n]+)") == item.title then
+						local label = raw:match("\nRadius: ([^\n]+)")
+						for i, radius in ipairs(data.jewelRadius or {}) do
+							if radius.label == label then item.jewelRadiusIndex = i; break end
+						end
+						break
+					end
+				end
+			end
+		end
+	end
 	return item
 end
 
@@ -2164,20 +3142,354 @@ local function validateSlot(itemsTab, item, slot)
 	end
 end
 
+local ringNames
+local function radiusName(index, radius)
+	if not radius then return nil end
+	if radius.inner == 0 then return radius.label end
+	if not ringNames then
+		ringNames = {}
+		for _, raw in ipairs((data.uniques or {}).jewel or (data.uniques or {}).Jewel or {}) do
+			for name in raw:gmatch("Only affects Passives in ([^\n]+)") do
+				local mods = modLib.parseMod("Only affects Passives in " .. name)
+				for _, mod in ipairs(mods or {}) do
+					if mod.name == "JewelData" and mod.value.key == "radiusIndex" then
+						ringNames[mod.value.value] = name
+					end
+				end
+			end
+		end
+	end
+	return ringNames[index] or ("Ring " .. radius.inner .. "-" .. radius.outer)
+end
+
+local function socketRadii(spec, node, detailed)
+	local results, previous, previousWasRing = {}, {}, false
+	if node.sinister or node.noRadius or node.containJewelSocket then return results end
+	for index, radius in ipairs(data.jewelRadius or {}) do
+		local isRing = radius.inner > 0
+		if isRing ~= previousWasRing then previous = {} end
+		previousWasRing = isRing
+		local members = node.nodesInRadius and node.nodesInRadius[index]
+		if members then
+			local notable, small, allocatedNotable, allocatedSmall = 0, 0, 0, 0
+			local names, current = {}, {}
+			for id in pairs(members) do
+				local member = spec.nodes[id]
+				if member and member.type == "Notable" then
+					notable = notable + 1
+					if member.alloc then allocatedNotable = allocatedNotable + 1 end
+					if detailed then
+						names[#names + 1] = { id = id, name = member.dn, allocated = member.alloc or false,
+							added = not previous[id] or nil }
+						current[id] = true
+					end
+				elseif member and member.type == "Normal" and not member.isAttribute then
+					small = small + 1
+					if member.alloc then allocatedSmall = allocatedSmall + 1 end
+				end
+			end
+			local row = { radius = radiusName(index, radius), coverage = string.format("%d/%d notables, %d/%d small",
+				allocatedNotable, notable, allocatedSmall, small) }
+			if detailed then
+				table.sort(names, function(a, b)
+					if a.allocated ~= b.allocated then return a.allocated end
+					if a.name ~= b.name then return a.name < b.name end
+					return a.id < b.id
+				end)
+				row.notables = names
+				previous = current
+			end
+			results[#results + 1] = detailed and row or string.format("%d/%d,%d/%d",
+				allocatedNotable, notable, allocatedSmall, small)
+		end
+	end
+	return results
+end
+
+local function socketInfo(build, slot, detailed)
+	local spec = build.spec
+	local node = spec.nodes[slot.nodeId]
+	local _, cost, reason = passiveRoute(spec, node)
+	local held = build.itemsTab.items[slot.selItemId]
+	return {
+		id = node.id, name = node.dn, slot = slot.slotName, allocated = node.alloc or false,
+		points = cost, reason = reason, holds = held and held.name,
+		sinister = node.sinister or false,
+		noRadius = (not node.nodesInRadius or node.noRadius or node.sinister or node.containJewelSocket) and true or false,
+		radii = socketRadii(spec, node, detailed),
+	}
+end
+
+local function changesTree(item)
+	local jewel = item and item.jewelData
+	return jewel and (jewel.conqueredBy or jewel.intuitiveLeapLike or jewel.alternateClassStart
+		or jewel.fromNothingKeystone or item.clusterJewel)
+end
+
+local function openedPassives(build, socket, calc, base, metrics, full)
+	local spec = build.spec
+	local results = {}
+	local index, attributes = attributeIndex(spec), {}
+	for _, node in pairs(spec.nodes) do
+		if not node.alloc and (node.type == "Notable" or node.type == "Keystone")
+			and (not node.pathDist or node.pathDist > nodePointCost(node))
+			and isValueInArray(node.intuitiveLeapLikesAffecting or {}, socket) then
+			local path, cost = passiveRoute(spec, node)
+			if path then
+				clearRadiusCache()
+				local output = calc(pathOverride(spec, path, index, attributes), full)
+				results[#results + 1] = { node = nodeRef(node), points = cost,
+					gain = metricDeltas(base, output, { metrics[1] })[metrics[1]].delta,
+					notCalculated = passiveDetails(node) }
+			end
+		end
+	end
+	table.sort(results, function(a, b)
+		if a.gain ~= b.gain then return a.gain > b.gain end
+		return a.node.id < b.node.id
+	end)
+	for i = #results, 4, -1 do results[i] = nil end
+	return results
+end
+
+local function freshCalculator(build, full)
+	local engine = build.calcsTab.calcs
+	if not engine or not engine.getMiscCalculator then
+		recalc()
+		return miscCalculator(build, full)
+	end
+	clearRadiusCache()
+	local calculate, base = engine.getMiscCalculator(build)
+	if full then
+		clearRadiusCache()
+		base = calculate({}, true)
+	end
+	return calculate, base
+end
+
+local function withSocketedJewel(build, node, slot, item, full, callback)
+	local spec, tab = build.spec, build.itemsTab
+	local priorId, priorJewel = slot.selItemId, spec.jewels[node.id]
+	local old = tab.items[priorId]
+	local cluster = item.clusterJewel or (old and old.clusterJewel)
+	local engine = build.calcsTab.calcs
+	local undo = cluster and passiveUndo(spec)
+	local alloc = copyTable(spec.allocNodes, true)
+	local overrides = copyTable(spec.hashOverrides or {}, true)
+	local masteries = copyTable(spec.masterySelections or {}, true)
+	local modes, jewelLimits = {}, {}
+	for id, allocated in pairs(alloc) do modes[id] = allocated.allocMode end
+	for _, existing in pairs(tab.items) do
+		if existing.jewelData then
+			jewelLimits[#jewelLimits + 1] = { existing.jewelData, existing.jewelData.limitDisabled }
+		end
+	end
+	local itemId = 1
+	while tab.items[itemId] do itemId = itemId + 1 end
+	local ok, result, beforePath, opened = pcall(function()
+		local reason = allocatePassive(spec, node, attributeIndex(spec))
+		if reason then error(reason) end
+		local _, before = freshCalculator(build, full)
+		tab.items[itemId] = item
+		if cluster then
+			slot:SetSelItemId(itemId)
+		else
+			-- Radius and alternate-start jewels need the real selection, but do
+			-- not change the cluster jewel graph.
+			slot.selItemId, spec.jewels[node.id] = itemId, itemId
+			spec:BuildAllDependsAndPaths()
+		end
+		return callback(before)
+	end)
+	if cluster then slot:SetSelItemId(priorId) end
+	slot.selItemId, spec.jewels[node.id] = priorId, priorJewel
+	tab.items[itemId] = nil
+	for _, saved in ipairs(jewelLimits) do saved[1].limitDisabled = saved[2] end
+	if cluster then
+		restorePassiveSpec(spec, undo)
+	else
+		for id, allocated in pairs(spec.allocNodes) do
+			if not alloc[id] then allocated.alloc, allocated.allocMode = false, 0 end
+		end
+		for id, allocated in pairs(alloc) do
+			allocated.alloc, allocated.allocMode = true, modes[id]
+		end
+		spec.allocNodes, spec.hashOverrides, spec.masterySelections = alloc, overrides, masteries
+		spec:BuildAllDependsAndPaths()
+		if not engine or not engine.getMiscCalculator then recalc() end
+	end
+	if not ok then error(result, 0) end
+	return result, beforePath, opened
+end
+
+local function evaluateJewel(build, slot, item, metrics, calc, base, includeOpened, warningsBefore)
+	local spec = build.spec
+	local node = spec.nodes[slot.nodeId]
+	local path, cost, reason = passiveRoute(spec, node)
+	if not path then return { reachable = false, reason = reason, slot = slot.slotName } end
+	if not build.itemsTab:IsItemValidForSlot(item, slot.slotName) then
+		return { reachable = false, reason = "PoB does not allow this jewel in this socket.", slot = slot.slotName }
+	end
+	local full = metrics[1] == "FullDPS"
+	if not item.jewelRadiusIndex and (item.jewelRadiusLabel or item.jewelData.conqueredBy
+		or item.jewelData.intuitiveLeapLike or item.jewelData.fromNothingKeystone) then
+		return { reachable = false, reason = "PoB could not determine this jewel's radius.", slot = slot.slotName }
+	end
+	local old = build.itemsTab.items[slot.selItemId]
+	local output, withPath, opened, warningsAfter
+	if changesTree(item) or changesTree(old) then
+		clearRadiusCache()
+		item.jewelData.limitDisabled = nil
+		output, withPath, opened = withSocketedJewel(build, node, slot, item, full, function(before)
+			local evaluate, after = freshCalculator(build, full)
+			if item.jewelData.limitDisabled then
+				-- The calculator detects the limit after the tree was rebuilt.
+				spec:BuildAllDependsAndPaths()
+				evaluate, after = freshCalculator(build, full)
+			end
+			local opens = includeOpened and (item.jewelData.intuitiveLeapLike or item.jewelData.fromNothingKeystone)
+				and openedPassives(build, node, evaluate, after, metrics, full) or nil
+			if warningsBefore then
+				local _
+				clearRadiusCache()
+				_, warningsAfter = warningPreview(build, {}, evaluate, false)
+			end
+			return after, before, opens
+		end)
+	else
+		local override = pathOverride(spec, path, attributeIndex(spec), {})
+		clearRadiusCache()
+		withPath = #path > 0 and calc(override, full) or base
+		override.repSlotName, override.repItem = slot.slotName, item
+		clearRadiusCache()
+		if warningsBefore then
+			output, warningsAfter = warningPreview(build, override, calc, full)
+		else
+			output = calc(override, full)
+		end
+	end
+	local note = #path > 0 and "Includes the path to allocate this socket." or nil
+	local function addNote(line)
+		note = note and (note .. " " .. line) or line
+	end
+	if item.jewelData.conqueredBy then
+		addNote("PoB applies the Timeless changes it implements. Seed-specific replacements and bonuses can be missing.")
+	end
+	if item.jewelRadiusIndex and (node.sinister or node.noRadius or not node.nodesInRadius) then
+		addNote("PoB does not calculate radius effects in this socket.")
+	end
+	if item.jewelData.limitDisabled then addNote("PoB disabled this jewel because its limit is already reached.") end
+	return {
+		id = node.id, slot = slot.slotName, reachable = true, points = cost,
+		allocated = #path == 0, radius = radiusName(item.jewelRadiusIndex,
+			item.jewelRadiusIndex and (data.jewelRadius or {})[item.jewelRadiusIndex]),
+		jewelOnly = metricDeltas(withPath, output, metrics),
+		withPath = metricDeltas(base, output, metrics), opened = opened,
+		warnings = warningsAfter and newWarnings(warningsBefore, warningsAfter) or nil,
+		alternateStart = not item.jewelData.limitDisabled and item.jewelData.alternateClassStart or nil,
+		note = note,
+	}, output
+end
+
+local function jewelSlots(build, socket)
+	local slots = {}
+	local filter = socket and tostring(socket):gsub("^Jewel ", ""):gsub("^node%-", "")
+	for id, slot in pairs(build.itemsTab.sockets or {}) do
+		if build.spec.nodes[id] and (not filter or tostring(id) == filter) then
+			slots[#slots + 1] = slot
+		end
+	end
+	table.sort(slots, function(a, b) return a.nodeId < b.nodeId end)
+	if socket and #slots == 0 then error("Unknown tree socket: " .. tostring(socket)) end
+	return slots
+end
+
+function commands.jewel_sockets(params)
+	local build = requireBuild()
+	local slots = jewelSlots(build, params.socket)
+	local results = {}
+	if not params.jewel then
+		for _, slot in ipairs(slots) do
+			results[#results + 1] = socketInfo(build, slot, params.socket ~= nil)
+		end
+		table.sort(results, function(a, b)
+			if a.points ~= b.points then return (a.points or math.huge) < (b.points or math.huge) end
+			return a.id < b.id
+		end)
+		local radii = {}
+		if not params.socket then
+			for index, radius in ipairs(data.jewelRadius or {}) do radii[index] = radiusName(index, radius) end
+		end
+		return { sockets = results, radii = not params.socket and radii or nil,
+			coverage = not params.socket and "Allocated/total notables, allocated/total small passives, in radius order." or nil }
+	end
+	local item = parseItem(params.jewel)
+	if item.type ~= "Jewel" then error("Provide the copied text of a jewel.") end
+	local metrics = params.metrics or { "CombinedDPS", "TotalEHP", "Life" }
+	local primary = metrics[1]
+	local calc, base = miscCalculator(build, primary == "FullDPS")
+	for _, slot in ipairs(slots) do
+		local row = evaluateJewel(build, slot, item, metrics, calc, base, params.socket ~= nil)
+		if row.reachable or params.socket then results[#results + 1] = row end
+	end
+	table.sort(results, function(a, b)
+		local aGain, bGain = a.withPath[primary].delta, b.withPath[primary].delta
+		if aGain ~= bGain then return aGain > bGain end
+		if a.points ~= b.points then return a.points < b.points end
+		return a.id < b.id
+	end)
+	clearRadiusCache()
+	local evaluated = #results
+	if not params.socket then
+		for i = evaluated, 9, -1 do results[i] = nil end
+	end
+	return { item = itemInfo(item), metric = primary, sockets = results, evaluated = evaluated,
+		note = #results == 0 and "No compatible tree socket is reachable." or nil }
+end
+
 function commands.item_whatif(params)
 	local build = requireBuild()
 	local item = parseItem(params.text)
-	local slotName = resolveSlot(build.itemsTab, params.slot or primarySlot(item))
-	validateSlot(build.itemsTab, item, slotName)
+	local slotName = (params.slot or item.type ~= "Jewel")
+		and resolveSlot(build.itemsTab, params.slot or primarySlot(item))
 	local metrics = params.metrics or { "CombinedDPS", "TotalEHP", "Life", "EnergyShield" }
 	local useFullDPS = metrics[1] == "FullDPS"
 	local calcFunc, base = miscCalculator(build, useFullDPS)
+	local slot = build.itemsTab.slots[slotName]
+	local warningsBefore = buildWarnings(build)
+	if item.type == "Jewel" and (not params.slot or (slot and slot.nodeId)) then
+		local best, bestOutput
+		for _, candidate in ipairs(params.slot and { slot } or jewelSlots(build)) do
+			if params.slot or build.spec.allocNodes[candidate.nodeId] then
+				local row, output = evaluateJewel(build, candidate, item, metrics, calcFunc, base, false, warningsBefore)
+				if params.slot or (row.reachable and (not best
+					or row.withPath[metrics[1]].delta > best.withPath[metrics[1]].delta)) then
+					best, bestOutput = row, output
+				end
+			end
+		end
+		if not best then
+			return { reachable = false, reason = "No compatible allocated tree socket. Pass an explicit Jewel <id> slot or use jewel_sockets." }
+		end
+		best.item = itemInfo(item, best.slot)
+		best.summary = best.withPath
+		best.withPath = nil
+		clearRadiusCache()
+		if bestOutput then
+			best.warnings = appendWarnings(whatifWarnings(base, bestOutput, unparsedLines(item)), best.warnings)
+			local equipped = build.itemsTab.items[build.itemsTab.slots[best.slot].selItemId]
+			best.replacedItem = equipped and itemInfo(equipped, best.slot) or dkjson.null
+			if params.detail == "full" then best.changed = changedScalars(base, bestOutput) end
+		end
+		return best
+	end
+	validateSlot(build.itemsTab, item, slotName)
 	local function evaluate(slot)
-		local output = calcFunc({ repSlotName = slot, repItem = item }, useFullDPS)
+		local output, warnings = warningPreview(build, { repSlotName = slot, repItem = item }, calcFunc, useFullDPS)
 		local equipped = build.itemsTab.items[build.itemsTab.slots[slot].selItemId]
 		return {
 			summary = metricDeltas(base, output, metrics),
-			warnings = whatifWarnings(base, output, unparsedLines(item)),
+			warnings = appendWarnings(whatifWarnings(base, output, unparsedLines(item)), newWarnings(warningsBefore, warnings)),
 			slot = slot,
 			replacedItem = equipped and itemInfo(equipped, slot) or dkjson.null,
 			item = itemInfo(item, slot),
@@ -2529,13 +3841,14 @@ function commands.items_whatif_batch(params)
 	local useFullDPS = metrics[1] == "FullDPS"
 	local calcFunc, base = miscCalculator(build, useFullDPS)
 	local reference = base
+	local referenceWarnings = buildWarnings(build)
 	local referenceInfo
 	if params.reference then
 		local ok, item = pcall(parseItem, params.reference)
 		if not ok then
 			error("Reference item: " .. tostring(item))
 		end
-		reference = calcFunc({ repSlotName = slotName, repItem = item }, useFullDPS)
+		reference, referenceWarnings = warningPreview(build, { repSlotName = slotName, repItem = item }, calcFunc, useFullDPS)
 		referenceInfo = itemInfo(item, slotName)
 	end
 	local results = {}
@@ -2545,7 +3858,7 @@ function commands.items_whatif_batch(params)
 			results[index] = { index = index, error = tostring(item) }
 		else
 			local valid = build.itemsTab:IsItemValidForSlot(item, slotName)
-			local output = calcFunc({ repSlotName = slotName, repItem = item }, useFullDPS)
+			local output, warnings = warningPreview(build, { repSlotName = slotName, repItem = item }, calcFunc, useFullDPS)
 			results[index] = {
 				index = index,
 				name = item.title or item.name,
@@ -2555,6 +3868,7 @@ function commands.items_whatif_batch(params)
 				sideEffects = sideEffects(reference, output),
 				resourceMargins = resourceMargins(output),
 				costWarnings = costWarnings(output),
+				warnings = newWarnings(referenceWarnings, warnings),
 			}
 		end
 	end
@@ -2775,6 +4089,7 @@ function commands.plan_stage(params)
 		if node.dn == "Eldritch Battery" then eldritchBattery = true end
 	end
 	local mana = pick(output, SUSTAIN_KEYS)
+	mana.Speed = plain(output.Speed)
 	return {
 		summary = summary, plannedSkill = mainGem and mainGem.nameSpec, mainSkillBlocked = blocked,
 		attributeNeeds = attributeNeeds, mainAttributeNeeds = mainAttributeNeeds,

@@ -614,14 +614,13 @@ def build_parser() -> argparse.ArgumentParser:
     gem = sub.add_parser("gem", help="gem knowledge and gem changes").add_subparsers(dest="gem_command", required=True)
     gem_info = gem.add_parser("info")
     gem_info.add_argument("name")
-    gem_info.add_argument("--level", type=int, default=20)
+    gem_info.add_argument("--level", type=int)
+    gem_info.add_argument("--raw", action="store_true", help="include raw PoB stats and IDs")
     gem_search = gem.add_parser("search")
     gem_search.add_argument("query")
     gem_search.add_argument("--supports", action="store_true", help="support gems only")
-    gem_supports = gem.add_parser("supports", help="supports compatible with a skill (default: main skill)")
-    gem_supports.add_argument("skill", nargs="?")
-    support_options = gem.add_parser("support-options", help="compatible support families and drop tiers")
-    support_options.add_argument("skill")
+    support_options = gem.add_parser("support-options", help="rank or browse compatible supports")
+    support_options.add_argument("skill", nargs="?")
     support_options.add_argument("--level", type=int)
     support_options.add_argument("--limit", type=int, default=20)
     support_options.add_argument("--offset", type=int, default=0)
@@ -645,12 +644,17 @@ def build_parser() -> argparse.ArgumentParser:
     tree_search.add_argument("query")
     tree_search.add_argument("--type", choices=["Normal", "Notable", "Keystone"])
     tree_search.add_argument("--limit", type=int, default=20)
-    suggest = tree.add_parser("suggest", help="rank reachable nodes by gain per point")
+    ascendancies = tree.add_parser("ascendancies", help="list ascendancies or inspect one")
+    ascendancies.add_argument("name", nargs="?")
+    ascendancies.add_argument("--class", dest="class_name")
+    suggest = tree.add_parser("suggest", help="rank reachable passives or anoints")
+    suggest.add_argument("--source", choices=["tree", "anoint"], default="tree")
     suggest.add_argument("--metrics", help="comma-separated output keys; the first ranks")
     suggest.add_argument("--max-cost", type=int, default=3)
     suggest.add_argument("--types", help="comma-separated node types")
     suggest.add_argument("--ascendancy", action="store_true")
     suggest.add_argument("--limit", type=int, default=15)
+    suggest.add_argument("--attribute", choices=["Str", "Dex", "Int"])
     node = tree.add_parser("node", help="one node: stats, neighbours, path, nearby notables")
     node.add_argument("node", help="node id or exact name")
     node.add_argument("--radius", type=int, default=4)
@@ -668,18 +672,29 @@ def build_parser() -> argparse.ArgumentParser:
     optimize.add_argument("--max-loss-pct", type=float, default=0.0, help="allowed drop of the guarded metrics")
     optimize.add_argument("--max-respec", type=int, default=12, help="most points to refund in total")
     optimize.add_argument("--max-steps", type=int, default=6)
+    optimize.add_argument("--max-seconds", type=float, default=20, help="search budget including swap tests")
     optimize.add_argument("--max-remove", type=int, default=4, help="largest branch removed in one swap")
     optimize.add_argument("--max-cost", type=int, default=5, help="longest path added in one swap")
     optimize.add_argument("--apply", action="store_true", help="keep the optimised tree")
+    optimize.add_argument("--attribute", choices=["Str", "Dex", "Int"])
     for name in ("whatif", "alloc"):
         change = tree.add_parser(name)
         if name == "whatif":
             change.add_argument("--detail", choices=("brief", "full"), default="brief")
         change.add_argument("--add", help="comma-separated node ids or names")
         change.add_argument("--remove", help="comma-separated node ids or names")
+        change.add_argument("--attribute", choices=["Str", "Dex", "Int"])
+        if name == "whatif":
+            change.add_argument("--hypothetical", action="store_true")
+        else:
+            change.add_argument("--weapon-set", type=int, choices=[0, 1, 2])
 
     items = sub.add_parser("item", help="items").add_subparsers(dest="item_command", required=True)
     items.add_parser("list")
+    jewel_sockets = items.add_parser("jewel-sockets", help="tree jewel sockets and radius coverage")
+    jewel_sockets.add_argument("--jewel", help="item text, @file or - for stdin")
+    jewel_sockets.add_argument("--socket")
+    jewel_sockets.add_argument("--metrics", help="comma-separated output keys; the first ranks")
     for name in ("parse", "whatif", "equip"):
         change = items.add_parser(name, help="item text, @file or - for stdin")
         change.add_argument("text")
@@ -867,11 +882,9 @@ def run(args: argparse.Namespace, session: Session) -> Any:
     if command == "gem":
         sub = args.gem_command
         if sub == "info":
-            return session.call("gem_info", name=args.name, level=args.level)
+            return session.call("gem_info", name=args.name, level=args.level, raw=args.raw)
         if sub == "search":
             return session.call("gem_search", query=args.query, support=True if args.supports else None)
-        if sub == "supports":
-            return session.call("supports_for", name=args.skill)
         if sub == "support-options":
             return build_plan.support_options(session, args.skill, args.level, limit=args.limit, offset=args.offset)
         if sub in ("whatif", "apply"):
@@ -883,6 +896,8 @@ def run(args: argparse.Namespace, session: Session) -> Any:
             return session.call("remove_socket_group", group=args.group)
     if command == "tree":
         sub = args.tree_command
+        if sub == "ascendancies":
+            return session.call("ascendancies", name=args.name, className=args.class_name)
         if sub == "allocated":
             return session.call("tree_allocated", notablesOnly=args.notables)
         if sub == "search":
@@ -895,6 +910,8 @@ def run(args: argparse.Namespace, session: Session) -> Any:
                 types=_csv(args.types),
                 includeAscendancy=args.ascendancy,
                 limit=args.limit,
+                attribute=args.attribute,
+                source=args.source,
             )
         if sub == "node":
             return session.call("tree_node", node=args.node, radius=args.radius)
@@ -909,18 +926,25 @@ def run(args: argparse.Namespace, session: Session) -> Any:
                 maxLossPct=args.max_loss_pct,
                 maxRespec=args.max_respec,
                 maxSteps=args.max_steps,
+                maxSeconds=args.max_seconds,
                 maxRemove=args.max_remove,
                 maxCost=args.max_cost,
                 apply=args.apply,
+                attribute=args.attribute,
             )
         if sub == "whatif":
-            return session.call("tree_whatif", add=_csv(args.add), remove=_csv(args.remove), detail=args.detail)
+            return session.call("tree_whatif", add=_csv(args.add), remove=_csv(args.remove),
+                                attribute=args.attribute, hypothetical=args.hypothetical, detail=args.detail)
         if sub == "alloc":
-            return session.call("tree_alloc", add=_csv(args.add), remove=_csv(args.remove))
+            return session.call("tree_alloc", add=_csv(args.add), remove=_csv(args.remove),
+                                attribute=args.attribute, weaponSet=args.weapon_set)
     if command == "item":
         sub = args.item_command
         if sub == "list":
             return session.call("items")
+        if sub == "jewel-sockets":
+            return session.call("jewel_sockets", jewel=_text(args.jewel) if args.jewel else None,
+                                socket=args.socket, metrics=_csv(args.metrics))
         if sub == "parse":
             return session.call("parse_item", text=_text(args.text))
         if sub == "whatif":

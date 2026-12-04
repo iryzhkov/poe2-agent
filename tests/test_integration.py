@@ -1,10 +1,12 @@
 """End-to-end checks against a real Path of Building install. Skipped when PoB or LuaJIT is missing."""
 
+import json
 import shutil
+import xml.etree.ElementTree as ET
 
 import pytest
 
-from poe2agent import paths
+from poe2agent import build_plan, paths, tree_growth
 from poe2agent.bridge import BridgeError, PobBridge
 from poe2agent.service import Session
 
@@ -67,9 +69,39 @@ def test_gem_whatif_leaves_build_unchanged(session):
     assert session.call("summary")["offence"]["TotalDPS"] == pytest.approx(before)
 
 
-def test_supports_for_a_named_skill(session):
-    names = {s["name"] for s in session.call("supports_for", name="Ember Fusillade")["supports"]}
-    assert "Controlled Destruction" in names
+def test_support_options_rank_named_loaded_skill_and_restore_main(session):
+    session.call("add_socket_group", text="Orb of Storms 7/0", makeMain=True)
+    before = session.build_xml()
+    ranked = build_plan.support_options(session, "Ember Fusillade", level=16, limit=100)
+    assert ranked["group"] == 1
+    calculated = [row for row in ranked["results"] if "gain" in row]
+    gains = [row["gain"]["delta"] for row in calculated]
+    assert gains == sorted(gains, reverse=True)
+    assert all(row["level"] <= 16 for row in ranked["results"] if "level" in row)
+    assert all(row.get("note") == "PoB does not calculate this."
+               for row in ranked["results"][len(calculated):])
+    assert session.build_xml() == before
+    assert session.call("summary")["mainSkill"]["name"] == "Orb of Storms"
+
+    chosen = next(row for row in calculated if row["name"] == "Controlled Destruction")
+    session.call("set_main_skill", group=1)
+    applied = session.call("gem_apply", group=1, add=[chosen["name"]])
+    assert chosen["gain"]["after"] == pytest.approx(applied["offence"]["CombinedDPS"])
+    assert chosen["manaCost"]["after"] == applied["offence"]["ManaCost"]
+    assert chosen["effects"]
+
+
+def test_support_ranking_shows_cooldown_and_empty_stat_mappings(session):
+    session.call("add_socket_group", text="Orb of Storms 7/0", makeMain=True)
+    options = build_plan.support_options(session, level=1, limit=100)
+    hourglass = next(row for row in options["results"] if row["name"] == "Hourglass")
+    assert any("more Damage" in line for line in hourglass["effects"])
+    assert any("Cooldown" in line for line in hourglass["effects"])
+    applied = session.call("gem_apply", group=2, add=["Hourglass"])
+    assert hourglass["sideEffects"]["Cooldown"]["after"] == applied["offence"]["Cooldown"]
+    barbs = session.call("gem_info", name="Barbs I")["statSets"][0]
+    assert barbs["note"] == "PoB does not calculate this."
+    assert any("Thorns" in line for line in barbs["notCalculated"])
 
 
 def test_bridge_log_stays_in_scratch_home(bridge, scratch_home):
@@ -100,6 +132,9 @@ def test_tree_optimize_keeps_points_and_restores_build(session):
     result = session.call("tree_optimize", maxSteps=2, maxRespec=4)
     assert session.state_file.stat().st_mtime_ns == saved_mtime
     assert "error" not in result
+    tiny = session.call("tree_optimize", maxSeconds=0.000001)
+    assert tiny["testedSwaps"] == 0
+    assert "no swap was tested" in tiny["searchStopped"]
     plan = result["plan"]
     assert len(plan["add"]) == len(plan["remove"]) - plan["unspentPoints"]
     after = session.call("summary")
@@ -383,3 +418,359 @@ def test_pinned_calculation_numbers(session):
     assert summary["defence"]["Life"] == 506
     assert summary["offence"]["CombinedDPS"] == pytest.approx(88.367857142857)
     assert summary["offence"]["Speed"] == pytest.approx(1.4285714285714)
+
+
+def test_variant_ascendancy_is_visible_and_allocates(session):
+    session.load('{"ascendancy":"Witch3b"}')
+    assert session.call("summary")["character"]["ascendancy"] == "Abyssal Lich"
+    node = session.call("tree_search", query="Umbral Well")["results"][0]
+    assert node["pathCost"] == 2
+    suggestions = session.call("tree_suggest", includeAscendancy=True, limit=500)["results"]
+    assert any(row["node"]["id"] == node["id"] for row in suggestions)
+    assert not tree_growth.grow(session, ["Umbral Well"])["unreached"]
+    assert session.call("tree_alloc", add=[node["id"]])["character"]["ascendancyPointsUsed"] == 2
+
+
+def test_locked_and_leap_allocations_match_pob(session):
+    session.load('{"ascendancy":"Druid1"}')
+    blocked = session.call("tree_whatif", add=["Hidden Forms"])
+    assert blocked["reachable"] is False
+    assert "The Unseen Path" in blocked["reason"]
+    assert "summary" not in blocked and "points" in blocked
+    hypothetical = session.call("tree_whatif", add=["Hidden Forms"], hypothetical=True)
+    assert hypothetical["hypothetical"] and hypothetical["addedNodes"] == ["Hidden Forms"]
+    assert session.call("tree_whatif", add=["Earthbreaker"])["reachable"] is False
+
+    session.call("tree_alloc", add=["Entwined Realities", "Scarred Faith"])
+    before = session.build_xml()
+    path = session.call("tree_path", to="One For All")
+    assert path["cost"] == 1
+    assert [node["name"] for node in path["path"]] == ["One For All"]
+    preview = session.call("tree_whatif", add=["One For All"])
+    assert preview["addedNodes"] == ["One For All"]
+    assert session.build_xml() == before
+    growth = tree_growth.grow(session, ["One For All"])
+    assert [node["name"] for stage in growth["stages"] for node in stage["add"]] == ["One For All"]
+    applied = session.call("tree_alloc", add=["One For All"])
+    assert preview["points"]["after"]["passive"] == applied["character"]["passivePointsUsed"]
+    assert applied["character"]["passivePointsUsed"] == preview["points"]["before"]["passive"] + 1
+    path = session.call("tree_path", to="9018")
+    growth = tree_growth.grow(session, [9018])
+    assert sum(len(stage["add"]) for stage in growth["stages"]) == path["cost"]
+
+
+def test_attribute_preview_and_suggestion_match_allocation(session):
+    session.load('{"ascendancy":"Sorceress1"}')
+    metrics = ["Dex"]
+    rows = session.call("tree_suggest", attribute="Dex", metrics=metrics, types=["Normal"], limit=40)["results"]
+    row = next(row for row in rows if row["node"].get("isAttribute"))
+    node = row["node"]["id"]
+    before = session.build_xml()
+    preview = session.call("tree_whatif", add=[node], attribute="Dex", metrics=metrics)
+    assert session.build_xml() == before
+    applied = session.call("tree_alloc", add=[node], attribute="Dex", weaponSet=1)
+    # The active skill uses set 1. That set receives the allocated attribute.
+    assert applied["character"]["weaponSet1PointsUsed"] > 0
+    assert session.call("tree_node", node=node, radius=0)["weaponSet"] == 1
+    retry = session.call("tree_alloc", add=[node], weaponSet=2)
+    assert "weapon set is unchanged" in retry["note"]
+    assert session.call("tree_node", node=node, radius=0)["weaponSet"] == 1
+    assert applied["defence"]["Dex"] == preview["summary"]["Dex"]["after"]
+    assert row["deltas"]["Dex"]["delta"] == preview["summary"]["Dex"]["delta"] > 0
+
+
+def test_ascendancy_choice_preview_replaces_other_option(session):
+    session.load('{"ascendancy":"Mercenary3"}')
+    session.call("add_socket_group", text="Fireball 20/20 1", makeMain=True)
+    session.call("tree_alloc", add=["Bolstering Implants"])
+    before = session.build_xml()
+    assert session.call("tree_path", to="Neurological Implants")["cost"] == 0
+    preview = session.call("tree_whatif", add=["Neurological Implants"])
+    assert preview["removedNodes"] == ["Bolstering Implants"]
+    assert preview["points"]["before"] == preview["points"]["after"]
+    assert session.build_xml() == before
+    applied = session.call("tree_alloc", add=["Neurological Implants"])
+    assert preview["summary"]["CombinedDPS"]["after"] == pytest.approx(applied["offence"]["CombinedDPS"])
+
+
+def test_unmodelled_passive_lines_are_visible(session):
+    session.load('{"ascendancy":"Witch1"}')
+    info = session.call("tree_node", node="Pyromantic Pact", radius=0)
+    assert any("Infernal Flame" in line for line in info["notCalculated"])
+    hit = session.call("tree_search", query="Pyromantic Pact")["results"][0]
+    preview = session.call("tree_whatif", add=[info["id"]])
+    assert hit["notCalculated"] == info["notCalculated"]
+    assert preview["notCalculated"] == info["notCalculated"]
+
+
+def test_jewel_preview_includes_socket_path_and_default_radius(session):
+    session.load('{"ascendancy":"Sorceress1"}')
+    session.call("add_socket_group", text="Fireball 20/20 1", makeMain=True)
+    text = ("Rarity: Rare\nTest Star\nTime-Lost Sapphire\n--------\n"
+            "Small Passive Skills in Radius also grant 3% increased Spell Damage\n")
+    explicit = text.replace("--------\n", "--------\nRadius: Small\n--------\n", 1)
+    socket = "Jewel 61419"
+    radii = session.call("jewel_sockets", socket=61419)["sockets"][0]["radii"]
+    small, medium = radii[:2]
+    assert small["radius"] == "Small" and medium["radius"] == "Medium"
+    assert {row["id"] for row in medium["notables"] if not row.get("added")} == {
+        row["id"] for row in small["notables"]
+    }
+    before = session.build_xml()
+    preview = session.call("item_whatif", slot=socket, text=text)
+    assert preview["points"] > 0 and preview["radius"] == "Small"
+    assert session.build_xml() == before
+    upgraded = text.replace("Small Passive Skills", "Upgrades Radius to Large\nSmall Passive Skills")
+    assert session.call("jewel_sockets", socket=61419, jewel=upgraded)["sockets"][0]["radius"] == "Large"
+    session.call("tree_alloc", add=[61419])
+    applied = session.call("equip_item", slot=socket, text=explicit)["summary"]
+    assert preview["summary"]["CombinedDPS"]["after"] == pytest.approx(applied["offence"]["CombinedDPS"])
+    assert preview["summary"]["Life"]["after"] == applied["defence"]["Life"]
+    assert preview["summary"]["Life"]["delta"] > 0
+    assert session.call("item_whatif", text=text)["slot"] == socket
+
+
+def test_radius_jewels_do_not_reuse_previous_socket_results(session):
+    session.load('{"ascendancy":"Sorceress1"}')
+    session.call("add_socket_group", text="Fireball 20/0", makeMain=True)
+    slots = [61419, 7960]
+    session.call("tree_alloc", add=slots)
+    compact = session.call("jewel_sockets")
+    assert len(json.dumps(compact, separators=(",", ":"))) < 6000
+    for slot in slots:
+        radius = session.call("jewel_sockets", socket=slot)["sockets"][0]["radii"][0]
+        session.call("tree_alloc", add=[node["id"] for node in radius["notables"][:2]])
+    before = session.build_xml()
+
+    def item(value):
+        return ("Rarity: Rare\nTest Jewel\nTime-Lost Sapphire\n--------\nRadius: Small\n--------\n"
+                f"Small Passive Skills in Radius also grant {value}% increased maximum Life\n"
+                f"Notable Passive Skills in Radius also grant {value}% increased Spell Damage")
+
+    cases = [(item(value), f"Jewel {slot}") for value in (3, 40) for slot in slots]
+    previews = [session.call("item_whatif", text=text, slot=slot)["summary"]["Life"]["after"]
+                for text, slot in cases]
+    assert session.build_xml() == before
+    assert previews[0] != previews[1] and previews[0] < previews[2]
+    for expected, (text, slot) in zip(previews, cases, strict=True):
+        session.call("load_xml", xml=before)
+        assert session.call("equip_item", text=text, slot=slot)["summary"]["defence"]["Life"] == expected
+
+
+def test_granted_gem_preview_and_allocation_use_the_settled_level(session):
+    session.load('{"ascendancy":"Sorceress1"}')
+    xml = ET.fromstring(session.build_xml())
+    xml.find("Build").set("level", "90")
+    xml.find("Build").set("characterLevelAutoMode", "false")
+    session.call("load_xml", xml=ET.tostring(xml, encoding="unicode"))
+    intelligence = session.call("summary")["defence"]["Int"]
+    threshold = session.call("gem_info", name="Firebolt", level=20)["gem"]["reqInt"]
+    travel = session.call("tree_search", query="+5 to any Attribute")["results"][0]["id"]
+    staff = ("Rarity: Rare\nTest Staff\nAshen Staff\n--------\nImplicits: 1\n"
+             "Grants Skill: Level 20 Firebolt")
+    session.call("equip_item", slot="Weapon 1", text=staff)
+    group = next(group["index"] for group in session.call("skills")["groups"]
+                 if any(skill["name"] == "Firebolt" for skill in group["activeSkills"]))
+    session.call("set_main_skill", group=group)
+    ring = f"Rarity: Rare\nTest Ring\nSapphire Ring\n+{threshold - intelligence - 5} to Intelligence"
+    session.call("equip_item", slot="Ring 1", text=ring)
+    initial = session.call("tree_alloc", add=[travel], attribute="Int")
+    assert initial["mainSkill"]["level"] == 20
+    before = session.build_xml()
+    gem_preview = session.call("gem_whatif", group=group, set=[{"name": "Firebolt", "level": 1}])
+    assert gem_preview["summary"]["CombinedDPS"]["delta"] == 0
+    assert any("Firebolt" in warning and "granted skill" in warning for warning in gem_preview["warnings"])
+    assert "changed" not in gem_preview
+    assert session.build_xml() == before
+    preview = session.call("tree_whatif", remove=[travel])["summary"]["CombinedDPS"]
+    assert session.build_xml() == before
+    assert session.call("summary")["offence"]["CombinedDPS"] == initial["offence"]["CombinedDPS"]
+    applied = session.call("tree_alloc", remove=[travel])
+    assert applied["mainSkill"]["level"] < 20
+    assert preview["after"] == pytest.approx(applied["offence"]["CombinedDPS"])
+
+
+def test_tree_changing_jewel_is_socketed_and_restored(session):
+    session.load('{"ascendancy":"Sorceress1"}')
+    session.call("add_socket_group", text="Fireball 20/20 1", makeMain=True)
+    session.call("tree_alloc", add=[61419, 60878, 10398, 47441])
+    text = ("Rarity: UNIQUE\nUndying Hate\nTimeless Jewel\n--------\n"
+            "Limited to: 1 Historic\nRadius: Very Large\n--------\n"
+            "Glorifying the defilement of 2000 souls in tribute to Amanamu\n"
+            "Passives in radius are Conquered by the Abyssals\nHistoric\n")
+    socket = "Jewel 61419"
+    before = session.build_xml()
+    preview = session.call("item_whatif", slot=socket, text=text)
+    assert session.build_xml() == before
+    assert "Seed-specific" in preview["note"]
+    applied = session.call("equip_item", slot=socket, text=text)["summary"]
+    metric = preview["summary"]["CombinedDPS"]
+    assert metric["after"] == pytest.approx(applied["offence"]["CombinedDPS"])
+    assert metric["after"] != metric["before"]
+
+
+def test_controlled_metamorphosis_reports_opened_passives(session):
+    session.load('{"ascendancy":"Sorceress1"}')
+    session.call("add_socket_group", text="Fireball 20/20 1", makeMain=True)
+    slot = "Jewel 61419"
+    text = ("Rarity: UNIQUE\nControlled Metamorphosis\nDiamond\n--------\n"
+            "Limited to: 1\nRadius: Variable\n--------\nOnly affects Passives in Large Ring\n"
+            "Passives in Radius can be Allocated without being connected to your tree\n"
+            "-10% to all Elemental Resistances\n")
+    before = session.build_xml()
+    row = session.call("jewel_sockets", socket=slot, jewel=text, metrics=["Life"])["sockets"][0]
+    assert row["radius"] == "Large Ring"
+    assert session.build_xml() == before
+    opened = row["opened"][0]
+    assert opened["points"] == 1
+    assert session.call("tree_path", to=opened["node"]["id"])["cost"] > 1
+    session.call("tree_alloc", add=[61419])
+    equipped = session.call("equip_item", slot=slot, text=text)["summary"]["defence"]["Life"]
+    allocated = session.call("tree_alloc", add=[opened["node"]["id"]])["defence"]["Life"]
+    assert opened["gain"] == allocated - equipped
+
+
+def test_gem_info_translates_both_qualities_and_requirements(session):
+    session.load('{"ascendancy":"Mercenary3"}')
+    session.call("add_socket_group", text="Fireball 20/20 1", makeMain=True)
+    info = session.call("gem_info", name="Fireball", level=20)
+    assert info["gem"]["reqInt"] == 157
+    assert info["requiredLevel"] == 90
+    assert not info["additionalQualityActive"]
+    assert any("10%" in row["at20"] and "0.5%" in row["per1"] for row in info["quality"])
+    assert info["additionalQualityAdds"]
+    assert any("fire" in line.lower() for line in info["statSets"][0]["lines"])
+    assert "levelData" not in info and "qualityStats" not in info
+    assert session.call("gem_info", name="Fireball", raw=True)["altQualityStats"]
+    session.call("tree_alloc", add=["Advanced Thaumaturgy"])
+    assert session.call("gem_info", name="Fireball")["additionalQualityActive"]
+
+
+def test_ascendancies_browse_tree_without_loading_build(tmp_path, session):
+    with PobBridge() as fresh:
+        empty = Session(bridge=fresh, state_dir=tmp_path / "empty", persist=False)
+        classes = empty.call("ascendancies", className="Witch")["classes"]
+        assert "Abyssal Lich" in classes[0]["ascendancies"]
+        with pytest.raises(BridgeError, match="Nearby names: Abyssal Lich"):
+            empty.call("ascendancies", name="Abyssal Lihc")
+        lich = empty.call("ascendancies", name="Abyssal Lich")
+        gemling = empty.call("ascendancies", name="Gemling Legionnaire")
+        infernalist = empty.call("ascendancies", name="Infernalist")
+        with pytest.raises(BridgeError, match="No build is loaded"):
+            empty.build_xml()
+    session.load('{"ascendancy":"Witch3b"}')
+    well = next(row for row in lich["nodes"] if row["name"] == "Umbral Well")
+    detail = session.call("tree_node", node=well["id"], radius=0)
+    assert well["stats"] == detail["stats"]
+    assert well["via"][0]["id"] == detail["pathFromTree"][0]["id"]
+    implants = next(row for row in gemling["nodes"] if row["name"] == "Implanted Gems")
+    assert {choice["name"] for choice in implants["choices"]} == {
+        "Bolstering Implants", "Motoric Implants", "Neurological Implants",
+    }
+    assert any(row.get("grantedSkills") == ["Virtuous Barrier"] for row in gemling["nodes"])
+    pact = next(row for row in infernalist["nodes"] if row["name"] == "Pyromantic Pact")
+    assert any("Infernal Flame" in line for line in pact["notCalculated"])
+
+
+def test_anoint_ranking_matches_replacing_first_anoint(session):
+    base = "Rarity: Rare\nTest Amulet\nLapis Amulet\n{anoint} (enchant)\n+12 to maximum Life"
+    session.call("equip_item", slot="Amulet", text=base.format(anoint="Allocates Touch the Arcane"))
+    before = session.build_xml()
+    ranked = session.call("tree_suggest", source="anoint", maxCost=0, limit=3)
+    assert ranked["evaluated"] > 100
+    for row in ranked["results"]:
+        assert row["score"] == pytest.approx(row["deltas"]["CombinedDPS"]["delta"])
+    assert session.build_xml() == before
+    best = ranked["results"][0]
+    recipe = session.call("tree_node", node=best["node"]["id"], radius=0)["recipe"]
+    assert best["recipe"] == recipe
+    applied = session.call("equip_item", slot="Amulet",
+                           text=base.format(anoint=f"Allocates {best['node']['name']}"))["summary"]
+    assert best["deltas"]["CombinedDPS"]["after"] == pytest.approx(applied["offence"]["CombinedDPS"])
+
+
+def test_minion_metrics_match_raw_engine_and_actual_changes(session):
+    session.call("add_socket_group", text="Skeletal Sniper 20/0", makeMain=True)
+    raw = session.call("output")
+    assert raw["player"]["CombinedDPS"] == 0 < raw["minion"]["CombinedDPS"]
+    summary = session.call("summary")
+    assert summary["damageSource"] == "minion"
+    assert summary["offence"]["CombinedDPS"] == raw["minion"]["CombinedDPS"]
+    skill = next(row for row in session.call("all_skills")["skills"] if row["group"] == 2)
+    assert skill["damageSource"] == "minion"
+    assert skill["offence"]["CombinedDPS"] == raw["minion"]["CombinedDPS"]
+    for key in ("Speed", "CritChance", "HitChance"):
+        assert summary["offence"].get(key) == raw["minion"].get(key)
+        assert skill["offence"].get(key) == raw["minion"].get(key)
+
+    text = "Rarity: Rare\nTest Ring\nSapphire Ring\nMinions deal 30% increased Damage"
+    before = session.build_xml()
+    preview = session.call("item_whatif", text=text, slot="Ring 1")["summary"]["CombinedDPS"]
+    assert session.build_xml() == before
+    assert preview["delta"] > 0
+    assert preview["afterSource"] == "minion"
+    session.call("equip_item", text=text, slot="Ring 1")
+    assert preview["after"] == pytest.approx(session.call("output")["minion"]["CombinedDPS"])
+
+    gem = "Uul-Netol's Embrace"
+    preview = session.call("gem_whatif", group=2, add=[gem])["summary"]["CombinedDPS"]
+    assert preview["delta"] > 0
+    session.call("gem_apply", group=2, add=[gem])
+    assert preview["after"] == pytest.approx(session.call("output")["minion"]["CombinedDPS"])
+
+
+def test_pob_warnings_follow_temporary_spirit_and_lineage_changes(session):
+    for gem in ("Skeletal Sniper", "Skeletal Arsonist", "Skeletal Frost Mage", "Skeletal Reaver"):
+        session.call("add_socket_group", text=f"{gem} 20/0", makeMain=True)
+    warnings = session.call("summary")["warnings"]
+    assert any("Intelligence requirement" in line for line in warnings)
+    spirit = "Your unreserved Spirit is negative"
+    assert spirit in warnings
+
+    amulet = "Rarity: Rare\nTest Amulet\nLapis Amulet\n+100 to Spirit"
+    session.call("equip_item", slot="Amulet", text=amulet)
+    assert spirit not in session.call("summary")["warnings"]
+    baseline = session.build_xml()
+    preview = session.call("item_whatif", slot="Amulet", text=amulet.replace("+100 to Spirit", "+1 to maximum Life"))
+    assert spirit in preview["warnings"]
+    assert session.build_xml() == baseline
+
+    gem = "Uul-Netol's Embrace"
+    session.call("gem_apply", group=2, add=[gem])
+    before = set(session.call("summary")["warnings"])
+    preview = session.call("gem_whatif", group=3, add=[gem])
+    assert any(gem in line and "lineage" in line for line in preview["warnings"])
+    assert set(session.call("summary")["warnings"]) == before
+    applied = session.call("gem_apply", group=3, add=[gem])
+    assert set(applied["warnings"]) - before <= set(preview["warnings"])
+
+
+def test_pob_jewel_limit_warning_matches_equipped_jewel(session):
+    session.load('{"ascendancy":"Sorceress1"}')
+    sockets = session.call("jewel_sockets")["sockets"]
+    first, second = [row for row in sockets if row.get("points") and not row["sinister"]][:2]
+    session.call("tree_alloc", add=[first["id"], second["id"]])
+    jewel = ("Rarity: UNIQUE\nControlled Metamorphosis\nDiamond\n--------\n"
+             "Limited to: 1\nRadius: Variable\n--------\nOnly affects Passives in Large Ring\n"
+             "Passives in Radius can be Allocated without being connected to your tree\n"
+             "-10% to all Elemental Resistances\n")
+    session.call("equip_item", slot=first["slot"], text=jewel)
+    before = session.build_xml()
+    preview = session.call("item_whatif", slot=second["slot"], text=jewel)
+    assert session.build_xml() == before
+    assert any("exceeding jewel limit" in line for line in preview["warnings"])
+    actual = session.call("equip_item", slot=second["slot"], text=jewel)["summary"]
+    limits = [line for line in preview["warnings"] if "exceeding jewel limit" in line]
+    assert set(limits) <= set(actual["warnings"])
+
+
+def test_gem_studded_warns_only_for_an_allocated_tie(session):
+    session.load('{"ascendancy":"Mercenary3"}')
+    session.call("add_socket_group", text="Fireball 1/0\nControlled Destruction\nChain I", makeMain=True)
+    assert not any("Gem Studded" in line for line in session.call("summary")["warnings"])
+    warnings = session.call("tree_alloc", add=["Gem Studded"])["warnings"]
+    tie = next(line for line in warnings if "Gem Studded" in line)
+    assert "green, blue tie" in tie
+    assert "applies only green" in tie
+    applied = session.call("gem_apply", group=1, remove=["Chain I"])
+    assert not any("Gem Studded" in line for line in applied["warnings"])

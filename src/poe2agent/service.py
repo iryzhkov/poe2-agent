@@ -46,7 +46,7 @@ ROLLBACK_ON_ERROR = MUTATING | {"gem_whatif", "plan_stage", "sustain_raw"}
 HISTORY_LIMIT = 5
 
 # Commands that answer from game data alone and work without a loaded build.
-NO_BUILD_NEEDED = {"ping", "gem_info", "gem_search", "unique_search", "unique_library", "parse_item", "new_build", "load_xml", "load_character_json", "build_import_catalog"}
+NO_BUILD_NEEDED = {"ping", "gem_info", "gem_search", "unique_search", "unique_library", "parse_item", "new_build", "load_xml", "load_character_json", "build_import_catalog", "ascendancies"}
 
 
 class NoBuildError(BridgeError):
@@ -234,7 +234,10 @@ class Session:
             if mutating and cmd not in REPLACE_BUILD:
                 self._check_current(current)
             generation = None
-            if cmd not in NO_BUILD_NEEDED and not (cmd == "supports_for" and params.get("name")):
+            if cmd == "support_options":
+                if self._xml is not None or self.state_file.is_file() or not params.get("name"):
+                    generation = self._ensure_loaded()
+            elif cmd not in NO_BUILD_NEEDED:
                 generation = self._ensure_loaded()
             try:
                 result = self.bridge.call(cmd, _generation=generation, **params)

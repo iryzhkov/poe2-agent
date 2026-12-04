@@ -74,17 +74,34 @@ when no family query is supplied. Use `detail="full"` or `--detail full` for the
 - Rank reachable passive nodes by gain per point in any output (DPS, EHP, life, maximum hit
   taken), counting the whole path; evaluate adding or removing nodes without changing the build.
 - Explain any passive node: stats, neighbours, path from the current tree, what removing it also
-  removes, and the notables, keystones and jewel sockets within a few steps.
+  removes, and the notables, keystones and jewel sockets within a few steps. Paths follow the
+  loaded ascendancy variant, prerequisites and one-point allocations granted by jewels or
+  ascendancies. Unreachable previews explain what is missing. Pass `hypothetical=true` to value
+  nodes alone with no path or unlock. Choose `attribute="Str"`, `"Dex"` or `"Int"` for new travel
+  passives. Allocation can also use weapon set 1 or 2, with 0 for shared points. Search results,
+  previews and rankings show `notCalculated` when PoB cannot model a passive's stat lines.
 - Optimise the tree for the same number of points (`tree optimize`): a local search that swaps
   small removable branches for reachable paths, keeps the best swap each step, and never lets the
   guarded metrics or resource sustain get worse. Sockets holding jewels are never removed. Each
-  move lists side effects PoB's DPS may not price, such as a shorter skill duration.
+  move lists side effects PoB's DPS may not price, such as a shorter skill duration. The result says
+  when the search reaches its time budget. Set `max_seconds` (`--max-seconds` in the CLI) to
+  adjust the 20-second default. Part of the budget is reserved for testing combinations.
 - Judge sustain (`sustain`): mana, life and energy shield spend per second against regeneration,
   leech and recoup, how long nonstop casting lasts, and the casting uptime recovery supports.
   It times Arcane Surge support uptime and Sigil of Power stages from the mana spend rate, and
   flips each configured buff to show which assumptions sustain depends on.
 - Swap items and gems hypothetically and report every number that changes, including item lines
-  PoB does not understand.
+  PoB does not understand. Use `jewel_sockets` to see what each tree socket holds and which
+  passives its radii cover. The compact counts follow the response's radius order. Pass a socket ID
+  for notable names, or copied jewel text to evaluate compatible reachable sockets and show the top
+  eight. Each valuation gives the jewel's gain and the gain with the socket's path. `item_whatif` picks among allocated sockets when you omit the slot. Use
+  `"Jewel <id>"` to include the cost and stats of the path to a specific socket. Timeless jewel
+  previews only cover effects the installed PoB implements.
+- `gem_info` gives level lines in words and attribute requirements at that level. It describes
+  both quality effects at 20% and per quality point. `additionalQualityAdds` lists the amount added
+  to the skill when the build activates the additional effect. Use `raw=true` for PoB stat identifiers.
+  PoB sets the levels of item- and ascendancy-granted skills. A requested level change to one
+  of those skills appears as a warning in `gem_whatif` or `gem_apply`.
 - Look up gems, which supports fit a skill, uniques, item bases, and every modifier that can roll
   on a base at an item level with its tiers. See [crafting odds](#crafting-odds) for estimates
   based on the optional Craft of Exile weight cache.
@@ -328,6 +345,8 @@ poe2 load https://pobb.in/XXXXXXXX
 poe2 summary
 poe2 tree suggest --metrics CombinedDPS,TotalEHP --max-cost 3
 poe2 item whatif @ring.txt --slot "Ring 2"
+poe2 item jewel-sockets --jewel @jewel.txt
+poe2 gem info Fireball --level 20
 poe2 gem whatif 1 --add "Controlled Destruction"
 poe2 mechanics
 poe2 sustain
@@ -471,13 +490,29 @@ membership, unlock prerequisites, multiple-choice flags and free allocations whe
   A final spec or full list limits the routes and lets the plan refund base-only nodes once the
   final tree fits. Set `apply=true` to replace the tree specs with the completed plan and make
   its stages available to `build_plan_export`.
-- `support_options(skill, level?, limit?, offset?)` lists PoB-compatible support families
-  by earliest uncut gem drop level, 20 per page by default. A level filters regular supports.
-  Lineage names appear in a separate list.
+- `ascendancies(name?, class_name?)` lists the tree's classes and ascendancies without a build.
+  Name an ascendancy for its passives, shortest routes, choices, unlocks and granted skills.
+- `tree_suggest(source="anoint")` ranks anointable notables by gain in the first metric and lists
+  their Distilled Emotion recipes. It previews replacing the equipped amulet's first anoint.
+  Without an amulet it values each notable on its own.
+- `support_options(skill?, level?, limit?, offset?)` ranks compatible supports for the main skill
+  or another active skill in the build. Rows show mana cost, effect lines and side effects such as
+  cooldown. Rows whose DPS can ignore the cooldown appear below the DPS ranking alongside supports
+  whose effects PoB cannot calculate. For a skill outside the build, it lists compatible
+  families by earliest uncut gem drop level and shows lineage names separately. In rankings,
+  level filters uncut tiers and known lineage drop levels. Each page defaults to 20 results.
+
+`build_summary` shows PoB's warnings. Item, gem and passive previews show warnings introduced
+by the change, such as negative Spirit, unmet attribute requirements, jewel limits or duplicate
+lineage supports. A Gem Studded tie names the colour PoB actually applies. When the selected skill
+deals its damage through a minion, summary and preview damage metrics use that minion's values.
+`FullDPS` still uses PoB's aggregate and `build_output` shows the raw player and minion tables.
 
 ```sh
 poe2 tree node 'Hidden Forms'
 poe2 tree path 'Touch the Arcane'
+poe2 tree ascendancies 'Abyssal Lich'
+poe2 tree suggest --source anoint
 poe2 tree grow 'Touch the Arcane' 'Chaos Inoculation' --hold-keystones-until 65
 poe2 gem support-options 'Ember Fusillade' --level 33
 ```

@@ -772,29 +772,46 @@ def _reward_warnings(content: Content, area_levels: dict[str, int], rewards: lis
     return warnings
 
 
-def support_options(session: Session, skill: str, level: int | None = None, *,
+def support_options(session: Session, skill: str | None = None, level: int | None = None, *,
                     limit: int = 20, offset: int = 0) -> Row:
-    """Group compatible supports by family, ordered by earliest drop level."""
+    """Rank supports for a loaded skill or browse compatible families by drop level."""
     if level is not None and (type(level) is not int or not 1 <= level <= MAX_LEVEL):
         raise ValueError("Support options level must be an integer from 1 through 100.")
-    if type(limit) is not int or limit < 1 or type(offset) is not int or offset < 0:
-        raise ValueError("Support options needs a positive limit and a nonnegative offset.")
+    if type(limit) is not int or not 1 <= limit <= 100 or type(offset) is not int or offset < 0:
+        raise ValueError("Limit must be 1 to 100 and offset must be nonnegative.")
     try:
         bases = {key.casefold(): row for key, row in GameData().bases.items()}
     except FileNotFoundError:
         bases = {}
-    result = session.call("supports_for", name=skill, options=True)
+    result = session.call("support_options", name=skill)
+    group = result.get("group")
     families: dict[str, list[Row]] = {}
     lineage = []
+    candidates = []
     for support in result["supports"]:
         name, family = support["name"], support["family"]
+        tier = support.get("tier")
         if support["lineage"]:
             lineage.append(name)
+            unlock = bases.get((support.get("gameId") or "").casefold(), {}).get("drop_level")
+            gem = {"name": name, "lineage": True}
+        else:
+            unlock = _support_drop_level(tier, bases)
+            gem = {"name": name, "tier": tier}
+        if level is not None and unlock is not None and unlock > level:
             continue
-        tier = support.get("tier")
-        unlock = _support_drop_level(tier, bases)
-        if unlock is not None and (level is None or unlock <= level):
-            families.setdefault(family, []).append({"name": name, "tier": tier, "level": unlock})
+        if unlock is not None:
+            gem["level"] = unlock
+        else:
+            gem["levelUnknown"] = True
+        if group is not None:
+            candidates.append(gem)
+        elif not support["lineage"] and unlock is not None:
+            families.setdefault(family, []).append(gem)
+    if group is not None:
+        rows = session.call("support_options", name=skill, candidates=candidates)["results"] if candidates else []
+        return {"skill": result["skill"], "group": group, "level": level, "total": len(rows),
+                "offset": offset, "results": rows[offset:offset + limit]}
     ranked = sorted(families, key=lambda family: (
         min(gem["level"] for gem in families[family]), -len(families[family]), family))
     return {"skill": result["skill"], "level": level, "total_families": len(ranked), "offset": offset,

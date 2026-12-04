@@ -28,7 +28,7 @@ Path of Exile 2 tool map
 
 - Start or switch builds with load_build, new_build (class_name, ascendancy, level), build_history and build_summary. Compare with compare_build or export with export_build.
 - Skills and damage: list_skills, set_main_skill, gem_search, gem_info, support_options, gem_whatif and skill_mechanics. For mana, life and buffs use sustainability and config_list. For why a number changed use stat_breakdown or mod_sources.
-- Passives and ascendancies: tree_search, tree_node, tree_path, tree_suggest and tree_optimize. Use jewel_sockets to find sockets and evaluate jewels. Use tree_convert for the newest passive tree.
+- Passives and ascendancies: ascendancies, tree_search, tree_node, tree_path, tree_suggest and tree_optimize. Use jewel_sockets to find sockets and evaluate jewels. Use tree_convert for the newest passive tree.
 - Gear: parse_item, item_whatif, rank_uniques_for_slot, rank_affixes_for_slot, ideal_rare and item_progression. Find items with base_search, library_uniques and affix_tiers. For crafting use craft_mods and craft_odds.
 - Progression: build_plan, plan_check and availability_ladder. Follow campaign progress with companion_state, companion_runs and companion_run_report.
 - Patch day: data_versions, data_update, patch_diff and refs_check.
@@ -49,7 +49,9 @@ files. Gem and skill data come from PoB's copy of the game data.
 
 What PoB does not know. Item lines that PoB cannot parse are listed as unsupportedLines in item
 results; they contribute nothing to the numbers, so call them out. Some skills have mechanics PoB
-does not calculate. skill_mechanics recognises those (currently Ember Fusillade style
+does not calculate. Passive results list those lines in notCalculated. gem_info describes normal
+and additional quality effects and flags effects without an engine stat mapping.
+skill_mechanics recognises some unsupported complex skills (currently Ember Fusillade style
 accumulate-and-release skills) and returns a corrected model with its assumptions. If PoB's DPS for
 such a skill differs from skill_mechanics, prefer skill_mechanics and explain why.
 
@@ -65,6 +67,17 @@ gem_whatif, which never change the build. tree_optimize answers "is there a bett
 same points"; tree_node explains a node and what is near it. Use tree_allocate, equip_item, gem_apply and config_set only when the user
 wants the build changed; changes are saved automatically. Use stat_breakdown and mod_sources to
 explain where a number comes from. Use mods_for_base for what can roll on an item.
+
+Passive paths follow PoB's unlocks and one-point jewel or ascendancy effects. If a passive is
+unreachable, tree_whatif returns the reason. Only use hypothetical=true for the node in isolation.
+Use jewel_sockets for radius coverage or to rank copied jewels by their gain with the socket path.
+An explicit "Jewel <id>" slot in item_whatif also includes any points to allocate the socket.
+Use ascendancies to browse class passives without a build. For amulets, tree_suggest(source="anoint")
+ranks recipes by gain. support_options ranks compatible supports for a loaded skill by DPS and
+shows mana cost and effect lines. Check sideEffects for cooldown and speed. Supports without a
+reliable DPS comparison appear below the ranking. Skills outside the build get families by drop level.
+Read warnings in build_summary and in previews that introduce new PoB warnings. When the main
+skill deals damage through a minion, use the numbers labeled as minion damage.
 
 Data versions. Several versions of PoB and the game data can be installed side by side
 (data_versions). After a patch, data_update installs the new one and keeps the old; refs_check
@@ -426,9 +439,9 @@ def sustainability(scan_config: bool = True) -> dict[str, Any]:
 
 
 @tool()
-def gem_info(name: str, level: int = 20) -> dict[str, Any]:
-    """A skill or support gem: description, skill types, cast time, stats at a level, and support requirements."""
-    return session().call("gem_info", name=name, level=level)
+def gem_info(name: str, level: int | None = None, raw: bool = False) -> dict[str, Any]:
+    """Gem level lines, attribute requirements, and normal and additional quality effects. Raw includes stat IDs."""
+    return session().call("gem_info", name=name, level=level, raw=raw)
 
 
 @tool()
@@ -438,16 +451,11 @@ def gem_search(query: str, support: bool | None = None, limit: int = 40) -> dict
 
 
 @tool()
-def supports_for(skill: str | None = None) -> dict[str, Any]:
-    """Support gems that can support a skill (by name), or the current main skill when no name is given."""
-    return session().call("supports_for", name=skill)
+def support_options(skill: str | None = None, level: int | None = None, limit: int = 20,
+                    offset: int = 0) -> dict[str, Any]:
+    """Rank compatible supports by DPS gain and show mana cost, or browse families for a skill outside the build.
 
-
-@tool()
-def support_options(skill: str, level: int | None = None, limit: int = 20, offset: int = 0) -> dict[str, Any]:
-    """List compatible support families by earliest uncut gem drop level, 20 per page by default.
-
-    Level filters regular supports. Offset skips families in ranked order. Lineage names are separate.
+    Omit skill for the main skill. Level filters by known drop levels.
     """
     return planner.support_options(session(), skill, level, limit=limit, offset=offset)
 
@@ -465,7 +473,7 @@ def gem_whatif(
 
     Add by name or ID. If a name belongs to a skill and a support, a group with an active skill
     picks the support. The result lists the gem IDs chosen. Remove by name or ID.
-    set_levels: [{"name": ..., "level": ..., "quality": ..., "enabled": ...}].
+    set_levels: [{"name": ..., "level": ..., "quality": ..., "enabled": ...}]. PoB sets granted skill levels.
     """
     return session().call("gem_whatif", group=group, add=add, remove=remove, set=set_levels, metrics=metrics, detail=detail)
 
@@ -497,6 +505,12 @@ def remove_socket_group(group: int) -> dict[str, Any]:
 
 
 @tool()
+def ascendancies(name: str | None = None, class_name: str | None = None) -> dict[str, Any]:
+    """List ascendancies by class, or give a named ascendancy's passives and prerequisites. Works without a build."""
+    return session().call("ascendancies", name=name, className=class_name)
+
+
+@tool()
 def tree_allocated(notables_only: bool = False, limit: int = 30, offset: int = 0) -> dict[str, Any]:
     """List allocated nodes. Use limit and offset to page through the tree."""
     result = session().call("tree_allocated", notablesOnly=notables_only)
@@ -519,11 +533,13 @@ def tree_suggest(
     node_types: list[str] | None = None,
     include_ascendancy: bool = False,
     limit: int = 15,
+    attribute: Literal["Str", "Dex", "Int"] | None = None,
+    source: Literal["tree", "anoint"] = "tree",
 ) -> dict[str, Any]:
-    """Rank reachable passive nodes by gain per point in the first metric, counting the whole path.
+    """Rank reachable passives by gain per point or anoints by gain with recipes.
 
-    metrics: PoB output keys, first one ranks (default CombinedDPS, TotalEHP, Life).
-    Use FullDPS to rank by all skills marked for full DPS. max_cost: longest path in points.
+    The first PoB metric ranks (default CombinedDPS). FullDPS uses skills marked for full DPS.
+    max_cost limits path length in points for source="tree".
     """
     return session().call(
         "tree_suggest",
@@ -532,19 +548,24 @@ def tree_suggest(
         types=node_types,
         includeAscendancy=include_ascendancy,
         limit=limit,
+        attribute=attribute,
+        source=source,
     )
 
 
 @tool()
 def tree_whatif(
-    add: list[str] | None = None, remove: list[str] | None = None, metrics: list[str] | None = None,
+    add: list[str] | None = None,
+    remove: list[str] | None = None,
+    metrics: list[str] | None = None,
+    attribute: Literal["Str", "Dex", "Int"] | None = None,
+    hypothetical: bool = False,
     detail: Literal["brief", "full"] = "brief",
 ) -> dict[str, Any]:
-    """Evaluate allocating nodes (with their paths) or removing nodes (with dependants) without keeping it.
-
-    Nodes are given by id or exact name.
-    """
-    return session().call("tree_whatif", add=add, remove=remove, metrics=metrics, detail=detail)
+    """Preview passive changes by ID or name. Hypothetical values nodes alone, ignoring paths and prerequisites."""
+    return session().call(
+        "tree_whatif", add=add, remove=remove, metrics=metrics, attribute=attribute, hypothetical=hypothetical, detail=detail
+    )
 
 
 @tool()
@@ -591,9 +612,11 @@ def tree_optimize(
     max_loss_pct: float = 0.0,
     max_respec: int = 12,
     max_steps: int = 6,
+    max_seconds: float = 20,
     max_remove: int = 4,
     max_cost: int = 5,
     apply: bool = False,
+    attribute: Literal["Str", "Dex", "Int"] | None = None,
 ) -> dict[str, Any]:
     """Search for a nearby tree with the same number of points that does better.
 
@@ -602,7 +625,8 @@ def tree_optimize(
     metric is maximised; the other metrics are guarded and may not drop more than max_loss_pct percent
     below the starting tree. max_respec caps the total points refunded. Returns each move, a respec plan
     (nodes to remove and add) and before/after numbers. The build is left unchanged unless apply=True.
-    Travel attribute nodes added by a path count as Strength (PoB's default choice) until you pick one.
+    Travel passives use PoB's current attribute choice unless you specify Str, Dex or Int.
+    max_seconds is the search budget, including time reserved for swap tests.
     """
     return session().call(
         "tree_optimize",
@@ -610,16 +634,23 @@ def tree_optimize(
         maxLossPct=max_loss_pct,
         maxRespec=max_respec,
         maxSteps=max_steps,
+        maxSeconds=max_seconds,
         maxRemove=max_remove,
         maxCost=max_cost,
         apply=apply,
+        attribute=attribute,
     )
 
 
 @tool(read_only=False, destructive=True)
-def tree_allocate(add: list[str] | None = None, remove: list[str] | None = None) -> dict[str, Any]:
-    """Allocate nodes (by id or name, with their paths) or deallocate nodes, and keep the change."""
-    return session().call("tree_alloc", add=add, remove=remove)
+def tree_allocate(
+    add: list[str] | None = None,
+    remove: list[str] | None = None,
+    attribute: Literal["Str", "Dex", "Int"] | None = None,
+    weapon_set: Literal[0, 1, 2] | None = None,
+) -> dict[str, Any]:
+    """Apply passive changes by ID or name. Weapon set 0 is shared, 1 or 2 specializes eligible nodes."""
+    return session().call("tree_alloc", add=add, remove=remove, attribute=attribute, weaponSet=weapon_set)
 
 
 # Items ------------------------------------------------------------------------
@@ -644,9 +675,18 @@ def item_whatif(
 ) -> dict[str, Any]:
     """Compare the build with an item swapped into a slot (default: the item's natural slot), without keeping it.
 
-    Slots: Weapon 1, Weapon 2, Helmet, Body Armour, Gloves, Boots, Amulet, Ring 1, Ring 2, Belt, and so on.
+    For a jewel, omit slot to use the best compatible allocated tree socket. Use "Jewel <id>"
+    to value a specific socket, including any points to reach it.
     """
     return session().call("item_whatif", text=text, slot=slot, metrics=metrics, detail=detail)
+
+
+@tool()
+def jewel_sockets(
+    jewel: str | None = None, metrics: list[str] | None = None, socket: int | str | None = None
+) -> dict[str, Any]:
+    """List socket coverage or rank the top eight sockets for copied jewel text. Pass a socket ID for detail."""
+    return session().call("jewel_sockets", jewel=jewel, metrics=metrics, socket=socket)
 
 
 @tool(read_only=False, destructive=True)
