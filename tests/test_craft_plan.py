@@ -5,17 +5,19 @@ from poe2agent import affix_weights, craft_plan
 from poe2agent.gamedata import GameData
 
 
-def make_mod(name, text, level, group, side, domain="item", tags=(), lo=1, hi=2):
+def make_mod(name, text, level, group, side, domain="item", tags=(), lo=1, hi=2, spawn="ring"):
     # Craft of Exile weights are matched by group and value range.
     return {"name": name, "text": text, "generation_type": side, "required_level": level, "domain": domain,
             "groups": [group], "stats": [{"id": group, "min": lo, "max": hi}], "implicit_tags": list(tags),
-            "spawn_weights": [{"tag": "ring", "weight": 1}]}
+            "spawn_weights": [{"tag": spawn, "weight": 1}, {"tag": "default", "weight": 0}]}
 
 
 ESSENCES = ('["Metadata/E1"] = { name = "Greater Essence of Sparks", type = 1, mods = { ["Ring"] = "LowLightning", }, },\n'
             '["Metadata/E2"] = { name = "Perfect Essence of Guarding", type = 1, mods = { ["Ring"] = "Guard", }, },\n')
 RUNES = ('return {\n\t["Archer Rune"] = {\n\t\t["ring"] = {\n\t\t\t\ttype = "Rune",\n'
-         '\t\t\t\t"+1 to Level of all Projectile Skills",\n\t\t},\n\t},\n}\n')
+         '\t\t\t\t"+1 to Level of all Projectile Skills",\n\t\t},\n\t},\n'
+         '\t["Test Hunt"] = {\n\t\t["ring"] = {\n\t\t\t\ttype = "Rune",\n'
+         '\t\t\t\t"Can roll Marksman modifiers",\n\t\t},\n\t},\n}\n')
 
 
 @pytest.fixture
@@ -35,6 +37,9 @@ def ring(monkeypatch, tmp_path):
                           ("kurgal_mod",)),
         "Abyss": make_mod("Ulaman's", "(15-25)% increased Attack Damage while on Low Life", 65, "abyss", "prefix",
                           "desecrated", ("ulaman_mod",)),
+        "MarkLow": make_mod("of Marking", "+1 to Level of all Mark Skills", 45, "mark", "suffix", spawn="marksman"),
+        "MarkHigh": make_mod("of the Hunt", "+2 to Level of all Mark Skills", 65, "mark", "suffix", lo=2, hi=3,
+                             spawn="marksman"),
     }
     meta = [{"id_modifier": "1", "affix": "suffix", "modgroups": ["lr"]},
             {"id_modifier": "2", "affix": "prefix", "modgroups": ["life"]},
@@ -76,6 +81,25 @@ def test_special_sources_lead_and_natural_rolls_go_hardest_first(ring):
     assert levels["maximum life T1"] == 60 and levels["spell skills"] == 65 and levels["lightning res T1"] == 82
     assert result["minItemLevel"] == 82 and "Minimum item level 82 (set by lightning res T1)" in result["answer"]
     assert "[item level 60+]" in result["hardestFirst"][-1]
+
+
+def test_a_rune_that_opens_a_pool_is_named_with_the_level_its_tier_needs(ring):
+    game, pob = ring
+    result = craft_plan.craft_plan(game, pob, "Sapphire Ring", ["mark level T1", "maximum T1"], detail="full")
+    rows = {row["want"]: row for row in result["wants"]}
+    mark = rows["mark level T1"]
+    assert mark["kind"] == "rune unlock" and mark["minItemLevel"] == 65
+    assert [(u["rune"], u["pool"]) for u in mark["runeUnlocks"]] == [("Test Hunt", "marksman")]
+    assert any("socket Test Hunt first" in line and "no Craft of Exile weight" in line for line in result["hardestFirst"])
+    assert any(step.startswith("mark level T1: socket Test Hunt before rolling") for step in result["order"])
+    # An ambiguous name is reported, not matched to a stray essence or desecration.
+    assert rows["maximum T1"]["kind"] == "unclear" and not rows["maximum T1"]["essences"]
+    socketed = craft_plan.craft_plan(game, pob, {"base": "Sapphire Ring", "runes": ["Test Hunt"], "mods": ["Dex"]},
+                                     ["mark level T2"])
+    assert socketed["hardestFirst"][0].startswith("mark level T2 (suffix) [item level 45+]")
+    assert socketed["blockers"].startswith("Craft of Exile has no weight for mark level T2")
+    with pytest.raises(ValueError, match="Archer Rune opens no modifier pool"):
+        craft_plan.craft_plan(game, pob, {"base": "Sapphire Ring", "runes": ["Archer Rune"]}, ["mark level"])
 
 
 def test_a_tier_above_the_item_level_reports_the_level_it_needs(ring):

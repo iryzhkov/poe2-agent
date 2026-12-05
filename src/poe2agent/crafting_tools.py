@@ -63,7 +63,7 @@ def _base(game, name, rarity):
 
 
 class CraftItem:
-    def __init__(self, game, item, item_level=None, fractured=()):
+    def __init__(self, game, item, item_level=None, fractured=(), extra_tags=()):
         self.game = game
         self.notes = []
         copied = None
@@ -92,7 +92,8 @@ class CraftItem:
         if self.rarity not in ("normal", "magic", "rare"):
             raise ValueError("Crafting supports normal, magic and rare equipment and basic jewels.")
         self.base = _base(game, item["base"], self.rarity)
-        self.tags = frozenset(self.base.get("tags", ()))
+        # Extra tags open modifier pools the base alone cannot roll, such as a rune's Marksman modifiers.
+        self.tags = frozenset(self.base.get("tags", ())) | frozenset(extra_tags)
         jewel = self.base.get("item_class") == rules()["jewel_class"]
         if self.base.get("domain") not in rules()["domains"]:
             raise ValueError("This item domain has a different crafting pool.")

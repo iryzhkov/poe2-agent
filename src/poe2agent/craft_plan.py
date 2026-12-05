@@ -28,6 +28,7 @@ PLAN_TRANSITIONS = 12_000_000
 _RUNE_NAME = re.compile(r'^\t\["(.+)"\] = \{$')
 _RUNE_SLOT = re.compile(r'^\t\t\["(.+)"\] = \{$')
 _RUNE_LINE = re.compile(r'^\t\t\t\t"(.+)",$')
+_UNLOCK = re.compile(r"Can roll (\w+) modifiers")
 WHITTLE_NOTE = ("An unrevealed desecrated modifier counts as level 1 (PoE2 wiki, Omen of Whittling), so Whittling "
                 "removes it first: reveal a desecrated blocker before whittling.")
 
@@ -55,6 +56,17 @@ def rune_table(pob_dir: Path) -> dict[str, dict[str, list[str]]]:
 def _slot_fits(item: CraftItem, slot: str) -> bool:
     item_class = item.base["item_class"].casefold()
     return slot.replace(" ", "_") in item.tags or slot == item_class or slot + "s" == item_class
+
+
+def unlocks(item: CraftItem, runes: dict) -> dict[str, str]:
+    """Runes for this slot that let the base roll another modifier pool, as rune name to spawn tag."""
+    found = {}
+    for name, slots in runes.items():
+        for slot, lines in slots.items():
+            for line in lines:
+                if _slot_fits(item, slot) and (match := _UNLOCK.fullmatch(line)):
+                    found[name] = match[1].casefold()
+    return found
 
 
 def _split(selector: str) -> tuple[str, int | None]:
@@ -108,22 +120,68 @@ def _lord_omen(item: CraftItem, affix) -> str | None:
 
 def _share(item: CraftItem, tiers, side: str, method: crafting.Method) -> float | None:
     """The chance that one roll on this side, on an empty item, is one of these tiers."""
+    if any(a.weight is None for a in tiers):
+        return None
     eligible = [a for a in item.pool.eligible((), method) if a.side == side]
     total = sum(a.weight or 0 for a in eligible)
     hit = sum(a.weight or 0 for a in eligible if a in tiers)
     return hit / total if total and hit else (0.0 if total else None)
 
 
+def _select(item: CraftItem, selector: str, pool) -> list:
+    """The tiers a selector names, also when its words are in another order ("projectile level")."""
+    tiers = item.select(selector, pool)
+    if tiers:
+        return tiers
+    query, rank = _split(selector)
+    words = set(_core(query))
+    loose = [a for a in pool if words and words <= set(_core(item.line(a)))]
+    if len({a.family for a in loose}) != 1:
+        return []
+    loose.sort(key=lambda a: -a.level)
+    return loose[:rank] if rank else loose
+
+
+def _missing(item: CraftItem, selector: str) -> bool:
+    try:
+        return not _select(item, selector, item.natural)
+    except ValueError:
+        return True
+
+
+def _unlocked(item: CraftItem, selector: str, method: crafting.Method, unlocked: dict) -> list[dict]:
+    """The wanted modifier in a pool a rune opens, with its tier levels and the chance per roll there."""
+    found = []
+    own = {a.id for a in item.natural}
+    for rune, (tag, other) in unlocked.items():
+        try:
+            tiers = _select(other, selector, [a for a in other.natural if a.id not in own])
+        except ValueError:
+            continue
+        if not tiers:
+            continue
+        legal = frozenset(a for a in tiers if a.level <= item.level)
+        found.append({"rune": rune, "pool": tag, "side": tiers[0].side, "modifier": other.line(min(tiers, key=lambda a: a.level)),
+                      "minItemLevel": min(a.level for a in tiers),
+                      "chance": _share(other, legal, tiers[0].side, method) if legal else None,
+                      "rollable": bool(legal)})
+    return found
+
+
 def analyse(item: CraftItem, selector: str, method: crafting.Method, essences: dict, desecrated: list,
-            runes: dict) -> dict[str, Any]:
+            runes: dict, unlocked: dict | None = None) -> dict[str, Any]:
     """Where one wanted modifier can come from on this base, and how rare its natural roll is."""
     query, rank = _split(selector)
     row: dict[str, Any] = {"want": selector}
     try:
-        tiers = item.select(selector, item.natural)
+        tiers = _select(item, selector, item.natural)
     except ValueError as exc:
         row["problem"] = str(exc)
         tiers = []
+    if not tiers and unlocked:
+        row["runeUnlocks"] = _unlocked(item, selector, method, unlocked)
+        if row["runeUnlocks"]:
+            row.pop("problem", None)
     legal = frozenset(a for a in tiers if a.level <= item.level)
     row["tiers"] = legal
     if tiers:
@@ -152,7 +210,11 @@ def analyse(item: CraftItem, selector: str, method: crafting.Method, essences: d
     needle = _words(query)
     row["runes"] = sorted({name for name, slots in runes.items() for slot, lines in slots.items()
                            if _slot_fits(item, slot) and any(_contains(needle, line) for line in lines)})
-    if legal:
+    if "problem" in row:
+        # An ambiguous name; guessing a source for it would name the wrong modifier.
+        row["kind"] = "unclear"
+        row["essences"], row["desecrated"], row["runes"] = [], [], []
+    elif legal:
         row["kind"] = "natural"
         row["minItemLevel"] = min(a.level for a in legal)
     elif row["essences"] and any(e["enough"] for e in row["essences"]):
@@ -161,6 +223,14 @@ def analyse(item: CraftItem, selector: str, method: crafting.Method, essences: d
     elif row["desecrated"]:
         row["kind"] = "desecration only"
         row["minItemLevel"] = min(d["level"] for d in row["desecrated"])
+    elif any(u["rollable"] for u in row.get("runeUnlocks", ())):
+        best = next(u for u in row["runeUnlocks"] if u["rollable"])
+        row["kind"] = "rune unlock"
+        row["side"], row["chance"], row["minItemLevel"] = best["side"], best["chance"], best["minItemLevel"]
+    elif row.get("runeUnlocks"):
+        row["kind"] = "higher item level"
+        row["side"] = row["runeUnlocks"][0]["side"]
+        row["needsItemLevel"] = min(u["minItemLevel"] for u in row["runeUnlocks"])
     elif "needsItemLevel" in row:
         # The base rolls it; a rune adds a separate line and never a tier.
         row["kind"] = "higher item level"
@@ -188,8 +258,14 @@ def _summary(item: CraftItem, row: dict) -> str:
         parts.append(f"[item level {row['minItemLevel']}+]")
     if kind == "natural":
         parts.append("- " + _odds_text(row.get("chance")))
+    elif kind == "rune unlock":
+        rune = next(u for u in row["runeUnlocks"] if u["rollable"])
+        parts.append(f"- socket {rune['rune']} first (the base can then roll {rune['pool']} modifiers), then "
+                     + _odds_text(row.get("chance")))
     elif kind == "higher item level":
         parts.append(f"- needs item level {row['needsItemLevel']}")
+    elif kind == "unclear":
+        parts.append(f"- {row['problem']}")
     else:
         parts.append(f"- {kind}")
     extra = []
@@ -233,6 +309,10 @@ def _order(item: CraftItem, rows: list[dict], method_code: str, table: dict) -> 
         steps.append(f"{r['want']}: only desecration gives it; use {how} last, when its {found['side']} slot is the "
                      "only one open.")
     for r in rows:
+        if r["kind"] == "rune unlock":
+            rune = next(u for u in r["runeUnlocks"] if u["rollable"])
+            steps.append(f"{r['want']}: socket {rune['rune']} before rolling; while it is socketed the base also "
+                         f"rolls {rune['pool']} {rune['side']}es, so they dilute the other {rune['side']}es.")
         if r["kind"] == "rune only":
             steps.append(f"{r['want']}: not a modifier on this base. Socket {', '.join(r['runes'][:3])}.")
         elif r["kind"] in ("not on this base", "higher item level"):
@@ -473,8 +553,19 @@ def craft_plan(game, pob_dir: Path, item: Any, want: list[str], methods: list[st
         if item_level is not None:
             item["item_level"] = item_level
         item.setdefault("item_level", 82)
+    socketed = item.pop("runes", []) if isinstance(item, dict) else []
+    if isinstance(socketed, str):
+        socketed = [socketed]
+    runes = rune_table(Path(pob_dir))
     try:
-        current = CraftItem(game, item, fractured=fractured or ())
+        probe = CraftItem(game, item, fractured=fractured or ())
+        opened = unlocks(probe, runes)
+        unknown = [name for name in socketed if name not in opened]
+        if unknown:
+            raise ValueError(f"{', '.join(unknown)} opens no modifier pool on {probe.base['name']}. "
+                             f"Runes that do: {', '.join(sorted(opened)) or 'none'}.")
+        extra = {opened[name] for name in socketed}
+        current = CraftItem(game, item, fractured=fractured or (), extra_tags=extra) if extra else probe
     except crafting_copy.AmbiguousCopy as exc:
         return {"answer": str(exc), "modifiers": exc.recognised, "alternatives": exc.alternatives}
     if current.rarity != "rare":
@@ -486,8 +577,12 @@ def craft_plan(game, pob_dir: Path, item: Any, want: list[str], methods: list[st
     table = essence_table(Path(pob_dir))
     essences = essence_mods(current, table)
     desecrated = _desecrated(current)
-    runes = rune_table(Path(pob_dir))
-    rows = [analyse(current, selector, first, essences, desecrated, runes) for selector in want]
+    # Pools a rune would open, built only when a want is missing from the item's own pool.
+    unlocked = {}
+    if any(_missing(current, selector) for selector in want):
+        unlocked = {name: (tag, CraftItem(game, item, fractured=fractured or (), extra_tags=current.tags | {tag}))
+                    for name, tag in opened.items() if tag not in current.tags}
+    rows = [analyse(current, selector, first, essences, desecrated, runes, unlocked) for selector in want]
     if not methods:
         # Erasure keeps the other side's modifiers, which is where a blocker on that side pays.
         open_sides = {r["side"] for r in rows if r["kind"] == "natural" and not (r["tiers"] & set(current.state))}
@@ -498,8 +593,13 @@ def craft_plan(game, pob_dir: Path, item: Any, want: list[str], methods: list[st
     calculation = dict(rules()["calculation"])
     calculation["max_transitions"] //= max(1, len(codes))
     plans = []
-    if current.state:
+    unweighted = [r["want"] for r in rows if r["kind"] in ("natural", "rune unlock") and r.get("chance") is None
+                  and not (r["tiers"] & set(current.state))]
+    if current.state and not unweighted:
         plans = [blockers(current, code, rows, essences, desecrated, calculation, table) for code in codes]
+    blocker_text = (f"Craft of Exile has no weight for {', '.join(unweighted)}, so blockers cannot be scored."
+                    if unweighted else "Give the item as it is now (base with mods) to compare blockers for the next "
+                    "rolls.")
     needed = [r for r in rows if r.get("minItemLevel") or r.get("needsItemLevel")]
     floor = max(needed, key=lambda r: r.get("minItemLevel") or r["needsItemLevel"]) if needed else None
     result: dict[str, Any] = {
@@ -508,7 +608,7 @@ def craft_plan(game, pob_dir: Path, item: Any, want: list[str], methods: list[st
         "hardestFirst": [_summary(current, r) for r in ranked],
         "order": _order(current, rows, codes[0], table),
         "blockers": [{k: v for k, v in plan.items() if k not in ("rows", "baselineRow")} for plan in plans]
-        if plans else "Give the item as it is now (base with mods) to compare blockers for the next rolls.",
+        if plans else blocker_text,
         "modifiers": [current.describe(a) | {"fractured": a in current.fractured} for a in current.state],
         "notes": [*current.notes, WHITTLE_NOTE,
                   "Chances use Craft of Exile weight estimates. A blocker counts only if an essence or a desecration "
@@ -516,7 +616,8 @@ def craft_plan(game, pob_dir: Path, item: Any, want: list[str], methods: list[st
     }
     hardest = ranked[0]
     lead = (f"Hardest: {hardest['want']}, {_odds_text(hardest.get('chance'))}." if hardest["kind"] == "natural"
-            else f"{hardest['want']}: {hardest['kind']}.")
+            else f"{hardest['want']}: {hardest.get('problem') or hardest['kind']}"
+            + ("" if hardest.get("problem") else "."))
     level_text = []
     if floor:
         level_text.append(f"Minimum item level {result['minItemLevel']} (set by {floor['want']}).")

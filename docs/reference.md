@@ -63,7 +63,13 @@ as it is now (an object with `mods`, or a copied item; item level 82 unless give
 
 - `hardestFirst` ranks the wanted modifiers. Ones that cannot be rolled lead: `desecration only`
   (with the Abyssal lord's omen; only Jawbones and Collarbones take one), `essence only`, `rune only`
-  (from Path of Building's `ModRunes.lua`), `higher item level` and `not on this base`. Natural
+  (from Path of Building's `ModRunes.lua`), `rune unlock`, `higher item level`, `not on this base`
+  and `unclear` (a name that matches several modifiers; it says which). `rune unlock` means a rune
+  for the slot lets the base roll another pool, such as Kolr's Hunt on gloves opening Marksman
+  modifiers (+2 to Level of all Projectile Skills from item level 65); `runeUnlocks` names the
+  rune. Give `"runes": ["Kolr's Hunt"]` in the item when one is socketed, and that pool joins the
+  rolls. Craft of Exile has no weights for these pools, so their chance and the blockers for them
+  are not scored. Natural
   ones follow by their chance per roll on their side, an empty item and the first method's minimum
   level, from Craft of Exile weights. Each line names the essences that give the modifier and
   their tier, marked when it is lower than wanted, and the lowest item level that can roll a wanted

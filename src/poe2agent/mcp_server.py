@@ -1035,10 +1035,12 @@ def craft_plan(
     detail: Literal["compact", "full"] = "compact",
 ) -> dict[str, Any]:
     """Plan a rare: wanted modifiers hardest first, which need an essence, desecration (and which Abyssal lord's
-    omen), a rune or cannot roll, a suggested order, and which blocker helps the next rolls.
+    omen), a rune or cannot roll, which need a rune that opens another pool (Kolr's Hunt opens Marksman
+    modifiers on gloves), the minimum item level, a suggested order, and which blocker helps the next rolls.
 
     item as in craft_mods; give its current mods to compare blockers, such as {"base": "Sapphire Ring",
-    "item_level": 82, "mods": ["maximum mana T1", "dexterity T8"]}. want as in craft_odds. Blockers are
+    "item_level": 82, "mods": ["maximum mana T1", "dexterity T8"]}. Add "runes": ["Kolr's Hunt"] when such
+    a rune is socketed. want as in craft_odds. Blockers are
     a revealed desecrated modifier or a Perfect essence's, scored by the odds of each method (default
     chaos and greater chaos with whittling, and greater chaos with the erasure omen of the side to roll).
     """
