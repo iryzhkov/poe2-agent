@@ -187,6 +187,7 @@ def test_boss_times_come_from_the_log(tmp_path):
     content = two_acts(tmp_path)
     companion = make(tmp_path, content, [
         zone(0, "G1_1", 1), zone(1, "G1_3", 3), zone(2, "G1_2", 2), zone(4, "G1_3", 3), info(5, "The Rust King: Mine!", 30), zone(9, "G1_2", 2),
+        zone(10, "G2_1", 4),  # on past every zone of the act, so each of them is a record
     ])
     tracker = companion.tracker
     first = tracker.active_run()

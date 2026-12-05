@@ -140,10 +140,10 @@ def test_baseline_and_records_prefer_the_same_base_class(tmp_path):
     assert splits is not None and splits["zones"][0]["record"] == 150 and splits["zones"][0]["best"] == 150
     # A run given up a few seconds into a zone never got through it, so that zone gives no record;
     # the zones it did get through still count.
-    _runs(tracker, [(5, "Witch", "abandoned", [("G1_1", 1000, 1050), ("G2_1", 1050, 1052)])])
+    _runs(tracker, [(5, "Witch", "abandoned", [("G1_1", 1000, 1050), ("G1_2", 1050, 1052)])])
     tracker.history_version += 1
     best = sum_of_best(tracker, content)
-    assert best["G1_1"] == 50 and best["G2_1"] == 10
+    assert best["G1_1"] == 50 and "G1_2" not in best
 
 
 def test_next_trial_says_where_when_and_with_what():
