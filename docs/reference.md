@@ -58,7 +58,35 @@ You can also supply a list of original affixes in `fractured`.
   when chances are equal, and the items and currency per success. Replacement items are not priced.
   Otherwise it compares repeat-to-hit costs and reports one-use results separately.
 
-The CLI exposes the same results as `poe2 craft mods` and `poe2 craft odds`. Both accept
+`craft_plan(item, want, methods, item_level, fractured)` plans a rare from a base name or the item
+as it is now (an object with `mods`, or a copied item; item level 82 unless given).
+
+- `hardestFirst` ranks the wanted modifiers. Ones that cannot be rolled lead: `desecration only`
+  (with the Abyssal lord's omen; only Jawbones and Collarbones take one), `essence only`, `rune only`
+  (from Path of Building's `ModRunes.lua`), `higher item level` and `not on this base`. Natural
+  ones follow by their chance per roll on their side, an empty item and the first method's minimum
+  level, from Craft of Exile weights. Each line names the essences that give the modifier and
+  their tier, marked when it is lower than wanted.
+- `order` suggests starting from a base with the hardest natural roll (or fracturing it), the
+  essence that gives a wanted modifier for certain (ordinary essences turn a magic item rare;
+  Perfect ones replace a random modifier of a side on a rare), and a desecration last. Only one
+  desecrated modifier fits on an item.
+- `blockers` (only when the item has modifiers) compares the item as it is with the item plus a
+  blocker, for each method: by default `chaos+whittling`, `greater-chaos+whittling` and, when the
+  missing modifiers are all on one side, `greater-chaos` with that side's erasure omen. A blocker
+  is a revealed desecrated modifier added to an open slot with the side's necromancy omen, or a
+  Perfect essence's modifier, which replaces a removable modifier of its side with the side's
+  crystallisation omen (the chance it removes a kept one counts as failure). Blockers that would
+  take a slot or group a wanted modifier needs are left out; so are ones Whittling would remove
+  first. Blockers that change the pool the same way are shown once. Each line gives the share of
+  attempts that reach the goal, the uses per success and how that compares with no blocker, from
+  the exact chain where it is small enough and otherwise 4000 seeded trials with a 95% range.
+  `why` explains a hopeless start in words: too few modifiers for Chaos (which keeps the count),
+  Whittling's lowest-level modifier being one you keep, or a kept modifier holding a wanted group.
+- An unrevealed desecrated modifier counts as level 1 for Whittling (PoE2 wiki, Omen of
+  Whittling), so it is removed first. The blockers assume the desecration is revealed.
+
+The CLI exposes the same results as `poe2 craft mods`, `poe2 craft odds` and `poe2 craft plan`. They accept
 `@file` or `-` for stdin. Use repeated `--want` and `--method` flags to compare targets
 and methods. The [0.5.x rules file](../src/poe2agent/data/crafting.yaml) records the sources and
 assumptions. Weight coverage distinguishes anonymous Craft of Exile weight included in the

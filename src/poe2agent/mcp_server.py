@@ -1026,6 +1026,28 @@ def craft_odds(
 
 
 @tool()
+def craft_plan(
+    item: str | dict[str, Any],
+    want: list[str],
+    methods: list[str] | None = None,
+    item_level: int | None = None,
+    fractured: list[str] | None = None,
+    detail: Literal["compact", "full"] = "compact",
+) -> dict[str, Any]:
+    """Plan a rare: wanted modifiers hardest first, which need an essence, desecration (and which Abyssal lord's
+    omen), a rune or cannot roll, a suggested order, and which blocker helps the next rolls.
+
+    item as in craft_mods; give its current mods to compare blockers, such as {"base": "Sapphire Ring",
+    "item_level": 82, "mods": ["maximum mana T1", "dexterity T8"]}. want as in craft_odds. Blockers are
+    a revealed desecrated modifier or a Perfect essence's, scored by the odds of each method (default
+    chaos and greater chaos with whittling, and greater chaos with the erasure omen of the side to roll).
+    """
+    from . import craft_plan as plans
+
+    return plans.craft_plan(search_goals.game_data(), paths.pob_dir(), item, want, methods, item_level, fractured, detail)
+
+
+@tool()
 def gear_demand(builds: list[str], item_class: str | None = None) -> dict[str, Any]:
     """What do players of a build wear in each slot? Bases, uniques and modifiers with their usual rolls.
 

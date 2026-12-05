@@ -493,6 +493,13 @@ def build_parser() -> argparse.ArgumentParser:
     crafts.add_argument("query", nargs="?")
     crafts.add_argument("--league")
     crafts.add_argument("--limit", type=int, default=20)
+    craft_plan = craft_sub.add_parser("plan", help="hardest modifiers first, special sources and the best blocker")
+    craft_plan.add_argument("item", help="base, JSON item with its mods, copied item text, @file or - for stdin")
+    craft_plan.add_argument("want", nargs="+", help='such as "cold res T1" "maximum mana T2"')
+    craft_plan.add_argument("--method", action="append", help="such as greater-chaos+whittling (repeatable)")
+    craft_plan.add_argument("--fractured", action="append", help="a fractured modifier on the item")
+    craft_plan.add_argument("--ilvl", type=int)
+    craft_plan.add_argument("--detail", choices=("compact", "full"), default="compact")
     craft_demand = craft_sub.add_parser("demand", help="what builds wear, from PoB codes, links or files")
     craft_demand.add_argument("builds", nargs="+")
     craft_demand.add_argument("--class", dest="item_class")
@@ -902,6 +909,11 @@ def run(args: argparse.Namespace, session: Session) -> Any:
         raw = _text(args.item)
         item = json.loads(raw) if raw.lstrip().startswith("{") else raw
         game = search_goals.game_data()
+        if args.craft_command == "plan":
+            from . import craft_plan
+
+            return craft_plan.craft_plan(game, paths.pob_dir(), item, args.want, args.method, args.ilvl,
+                                         args.fractured, args.detail)
         if args.craft_command == "mods":
             return crafting_tools.craft_mods(game, item, args.ilvl, args.query, args.side, args.method, args.detail)
         return crafting_tools.craft_odds(game, item, args.want, args.match, args.keep,
