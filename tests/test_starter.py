@@ -128,7 +128,7 @@ def test_automatic_picks_work_in_normal_play():
     # One use of Earthquake is counted as often as it is used.
     _, slam = one(ascendancy="Titan", skill="Earthquake", levels=[68])
     assert slam["otherSkills"][0]["dps"] == pytest.approx(slam["dps"], rel=0.01)
-    assert not slam["doubts"] and any("once per use" in note for note in slam["problems"])
+    assert ["Aftershock" in doubt for doubt in slam["doubts"]] == [True] and any("once per use" in note for note in slam["problems"])
     _, caster = one(ascendancy="Lich", skill="Essence Drain", levels=[68])
     assert [row["name"] for row in caster["worksWith"]] == ["Contagion"]
     assert "Soul Offering" not in {row["name"] for row in caster["helpers"]}
