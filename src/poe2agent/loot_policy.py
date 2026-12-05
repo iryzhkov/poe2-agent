@@ -335,7 +335,7 @@ def default_shared_policy() -> dict:
         "mapping": {"waystones": {"relative_to_current": -1}, "other_gear": "hide",
                     "always_show": dict.fromkeys(MAPPING_ALWAYS_SHOW, True),
                     "tablets": {"rarities": ["Magic", "Rare"]}, "rares_by_class": {}, "bands": _bands()},
-        "relics": {"rarities": list(RARITIES), "levels": {}, "hide_non_unique_sizes": [3]},
+        "relics": {"rarities": list(RARITIES), "levels": {}, "hide_non_unique_sizes": []},
         "jewels": {"levels": {"Magic": "on_the_way", "Rare": "detour"}},
         # Unidentified high tier magic items are worth more than rare ones: a magic item has
         # fewer mods, so a high tier roll is easier to use or sell.

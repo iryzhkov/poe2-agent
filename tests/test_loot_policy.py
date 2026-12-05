@@ -676,7 +676,11 @@ def test_base_filter_route_signals_stay_only_for_apex_drops(store, ladder):
         "Show\n\tBaseType == \"Minor Base\"\n\tSetFontSize 40\n\tPlayAlertSound 2 300\n\tPlayEffect White\n"
         "\tMinimapIcon 1 White Cross\n"
         "Show\n\tBaseType == \"Apex Base\"\n\tPlayAlertSound 1 300\n\tMinimapIcon 0 Red Diamond\n"
-        "Show\n\tBaseType == \"Loud Base\"\n\tPlayAlertSound 6 300\n", encoding="utf-8")
+        "Show\n\tBaseType == \"Loud Base\"\n\tPlayAlertSound 6 300\n"
+        "Show # $type->currency $tier->restex !utility_unknownitem\n\tBaseType == \"New Base\"\n\tSetFontSize 45\n"
+        "\tPlayAlertSound 3 300\n\tPlayEffect Pink\n\tMinimapIcon 0 Pink Pentagon\n"
+        "Show # $type->questlikeexception $tier->questitems\n\tBaseType == \"Quest Base\"\n\tPlayAlertSound 3 300\n"
+        "\tMinimapIcon 0 Green Pentagon\n", encoding="utf-8")
     compiler = PlanCompiler(store, ladder, shared_policy=loot_policy.default_shared_policy())
     bases = {}
     wizard, *_ = compiler.build(new_plan("Wizard", "storm-caster", base="Loud"), bases=bases)
@@ -688,8 +692,12 @@ def test_base_filter_route_signals_stay_only_for_apex_drops(store, ladder):
 
     # A minor base signal loses its sound, beam and icon but keeps its look.
     assert look(wizard, "Minor Base") == {"SetFontSize": "40"}
-    assert look(wizard, "Apex Base") == {"PlayAlertSound": "1 300", "MinimapIcon": "0 Red Diamond"}
+    # An apex drop keeps its icon and gets the one top sound, whatever NeverSink chose.
+    assert look(wizard, "Apex Base") == {"PlayAlertSound": "6 300", "MinimapIcon": "0 Red Diamond"}
     assert look(wizard, "Loud Base") == {"PlayAlertSound": "6 300"}
+    # NeverSink's unknown items are loud to be noticed, not for their worth: they stay shown, silent.
+    assert look(wizard, "New Base") == {"SetFontSize": "45"}
+    assert look(wizard, "Quest Base") == {"PlayAlertSound": "3 300", "MinimapIcon": "0 Green Pentagon"}
     # The cached base filter is not changed, and a hand-written plan keeps the base as it is.
     hand, *_ = compiler.build({"name": "Hand", "base": "Loud", "rules": []}, bases=bases)
     assert look(hand, "Minor Base")["MinimapIcon"] == "1 White Cross"

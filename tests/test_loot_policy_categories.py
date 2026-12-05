@@ -199,15 +199,26 @@ def test_hide_below_and_signals_from_validation():
 # 2. Relic size
 
 @pytest.mark.parametrize("name, rarity, area, expected", [
-    ("Amphora Relic", "Magic", T16, "hidden"),
-    ("Tapestry Relic", "Rare", T16, "hidden"),
+    ("Amphora Relic", "Magic", T16, "on_the_way"),
+    ("Tapestry Relic", "Rare", T16, "on_the_way"),
     ("Urn Relic", "Magic", T16, "on_the_way"),
     ("Coffer Relic", "Normal", T16, "on_the_way"),
     ("Amphora Relic", "Magic", 40, "on_the_way"),
 ])
-def test_default_hides_three_cell_relics_in_maps(game, name, rarity, area, expected):
+def test_default_shows_every_relic_size(game, name, rarity, area, expected):
     item = FilterItem("Relics", name, rarity=rarity, area_level=area)
     assert tier(decide(shared(), game, item)) == expected
+
+
+@pytest.mark.parametrize("name, rarity, area, expected", [
+    ("Amphora Relic", "Magic", T16, "hidden"),
+    ("Tapestry Relic", "Rare", T16, "hidden"),
+    ("Urn Relic", "Magic", T16, "on_the_way"),
+    ("Amphora Relic", "Magic", 40, "on_the_way"),
+])
+def test_three_cell_relics_can_be_hidden_in_maps(game, name, rarity, area, expected):
+    item = FilterItem("Relics", name, rarity=rarity, area_level=area)
+    assert tier(decide(shared(relics={"hide_non_unique_sizes": [3]}), game, item)) == expected
 
 
 def test_relic_size_never_hides_uniques_and_is_configurable(game):

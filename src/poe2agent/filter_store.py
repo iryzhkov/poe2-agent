@@ -1351,7 +1351,29 @@ def route_signals_for_top_only(block: Block) -> Block:
     style = block.style()
     if not set(style) & set(ROUTE_SIGNAL_ACTIONS):
         return block
-    return block if _is_apex(block) else without_route_signals(block)
+    tag = NEVERSINK_TAG.search(block.comment or "")
+    # NeverSink's blocks for unknown items are loud so they get noticed, not because of their worth.
+    if not _is_apex(block) or (tag and tag.group(2) == UNKNOWN_TIER):
+        return without_route_signals(block)
+    # Quest items keep their own sound, as the generated quest rules do.
+    return block if tag and "quest" in tag.group(1) else with_top_sound(block)
+
+
+def with_top_sound(block: Block) -> Block:
+    """A copy of an apex block that sounds like a top drop of the generated rules.
+
+    NeverSink gives its apex blocks several sounds (1, 3 or 6), so the same alert would mean
+    different things. The kept blocks get the one top sound; beams, icons and colours stay.
+    """
+    sound = loot_policy_styles.TOP_STYLE["PlayAlertSound"].split()
+    if block.style().get("PlayAlertSound") == sound and not {"PlayAlertSoundPositional", "CustomAlertSound", "CustomAlertSoundOptional"} & set(block.style()):
+        return block
+    loud = copy.deepcopy(block)
+    for keyword in ("PlayAlertSound", "PlayAlertSoundPositional", "CustomAlertSound", "CustomAlertSoundOptional"):
+        loud.remove(keyword)
+    loud.lines.append(Line("PlayAlertSound", None, sound))
+    loud.touch()
+    return loud
 
 
 def _is_apex(block: Block) -> bool:

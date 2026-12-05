@@ -819,7 +819,7 @@ function mappingCategories(wizard, editor) {
         ${mappingChoiceTiles(wizard, ["relics", "hide_non_unique_sizes"], "Hide non-unique relics by cells",
           Array.from({ length: relicMax }, (_, i) => i + 1), Object.fromEntries(Array.from({ length: relicMax }, (_, i) =>
             [i + 1, i + 1 + (i ? " cells" : " cell")])))}
-        <p class="fm-help">3 cells covers Amphora and Tapestry relics. Unique relics and valuable relics always show.</p>` },
+        <p class="fm-help">3 cells covers Amphora and Tapestry relics. None are hidden by default. Unique relics and valuable relics always show.</p>` },
     { key: "chance", icon: "unique", title: "Valuable bases", errors: [["chance_bases"]], body: mappingChanceMarkup(wizard) },
     { key: "always", icon: "ready", title: "Always visible", errors: [["mapping", "always_show"]], inline: true,
       bands: mappingAlwaysShow.map(([key]) => ["mapping", "always_show", key]),
