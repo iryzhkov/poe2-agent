@@ -914,6 +914,26 @@ class _Stage:
         rotation = self.rotation(dps) if self.direction["combo"] else None
         share = rotation["dps"] / dps if rotation and dps else self.plain_share
         dps *= share
+        # Bonuses for using skills again, which PoB does not count.
+        uses_per_second = _number(raw["summary"]["offence"].get("Speed"))
+        main_name = self.direction.get("minion_skill") or self.direction["skill"]
+        streak, steps = combos.in_a_row(main_name, uses_per_second)
+        if streak > 1:
+            dps *= streak
+            self.notes.append(f"{main_name} gains for every use in a row and reaches its most after {steps} uses, about "
+                              f"{(steps - 1) / uses_per_second:.0f} seconds. This counts {streak:.2f} times the damage, its average over a "
+                              f"minute of using it in a row. Another command of the same minion in between starts it over.")
+        recently = 1.0
+        if per := combos.per_skill_recently(self.direction["skill"]):
+            # A command is a skill the player uses. The setup skills of a round count too.
+            uses = (max(1.0, 4 * uses_per_second) if self.direction.get("minion_skill") else 0.0) + (
+                4 * (len(rotation["skills"]) - 1) / rotation["roundSeconds"] if rotation and rotation["roundSeconds"] else 0.0)
+            recently = 1 + per / 100 * uses
+            dps *= recently
+            if uses:
+                self.notes.append(f"{self.direction['skill']} deals {per:g}% more damage for each damaging skill used in the last 4 seconds. "
+                                  f"This counts {uses:.1f} uses from this build, so {recently:.2f} times the damage. Any other damaging "
+                                  "skill used in between adds more.")
         life = raw["monsterLife"]
         hit = _number(raw["summary"]["offence"].get("AverageHit"))
         upgrades = sorted((row for slot, base in self.slots().items() if slot not in {item["slot"] for item in items}
@@ -923,7 +943,7 @@ class _Stage:
             xml = self.call("export_xml")["xml"]
             for item in items:
                 self._equip(item["slot"], item["base"], [])
-            without = self.measure()[0] * share
+            without = self.measure()[0] * share * streak * recently
             self.call("load_xml", xml=xml)
         mana = stage["volley_mana_sustain"] or stage["mana_sustain"] or {}
         others = self.other_skills()
@@ -935,6 +955,8 @@ class _Stage:
         # A debuff from the setup helps every command of the minion, not only the one the round measures.
         if combined and rotation and rotation.get("debuffTimesTheDamage"):
             combined = round(combined * rotation["debuffTimesTheDamage"], 1)
+        if combined:
+            combined = round(combined * recently, 1)
         ratio = max(dps, combined or 0) / life if life else 0
         doubts = []
         # One modifier or two on rings and amulet cover a small gap.

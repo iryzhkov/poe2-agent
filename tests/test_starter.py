@@ -239,7 +239,8 @@ def test_check_finds_minion_levels_and_muster_for_a_djinn(tmp_path, monkeypatch)
     assert all("Level of all Minion Skills" in item["lines"][0] for item in late["easyItems"])
     assert "Muster" in {row["name"] for row in late["supports"]}
     assert {"Skeletal Sniper", "Skeletal Arsonist"} <= {row["name"] for row in late["helpers"]}
-    assert late["dpsUsingAllCommands"] > late["dps"]
+    # Kelari's Deception used in a row gains more than mixing in the other commands, which starts it over.
+    assert late["dps"] > late["dpsUsingAllCommands"] > 0
     assert late["mana"] == "free" and late["dps"] > late["dpsWithoutEasyItems"]
     assert starter.compare()["starters"][0]["name"] == "Djinn"
     assert "Kelari's Deception" in late["ascendancyPassives"] and not late["doubts"]

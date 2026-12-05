@@ -10,6 +10,17 @@
 # skill that hits it, also one whose text does not use the state: one setting, a list of settings, or settings with
 # their values. A support gem whose text makes a debuff can bring it to a skill, such as Mark for Death on Pounce.
 # delayed is for texts where the state only comes when the skill has run out.
+#
+# repeat_bonus is more damage for using skills again, which PoB has in its data but does not count. in_a_row is the
+# percent more for each previous use of the skill in a row, up to most. per_skill_recently is the percent more that a
+# minion deals for each damaging skill the player used in the last 4 seconds; it helps every command of that minion.
+# Check both against the game data on patch day.
+repeat_bonus:
+  - skill: Kelari's Deception
+    in_a_row: 50
+    most: 300
+  - minion: Ruzhan, the Blazing Sword
+    per_skill_recently: 10
 states:
   - name: Frozen enemy
     used_by: "Frozen (enem|target)|Frozen, Shocked|Consumes? Freeze|Freeze,? (and|or)? ?.*Consumed|Freeze is Consumed"

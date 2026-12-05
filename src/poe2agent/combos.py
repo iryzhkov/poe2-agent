@@ -101,6 +101,29 @@ def states() -> list[Row]:
     return yaml.safe_load(Path(__file__).with_name("data").joinpath("combos.yaml").read_text(encoding="utf-8"))["states"]
 
 
+@lru_cache(maxsize=1)
+def repeat_bonuses() -> list[Row]:
+    return yaml.safe_load(Path(__file__).with_name("data").joinpath("combos.yaml").read_text(encoding="utf-8"))["repeat_bonus"]
+
+
+def in_a_row(skill: str, uses_per_second: float, seconds: float = 60.0) -> tuple[float, int]:
+    """How many times the damage a skill deals on average over a fight when it gains for every use in a row, and the uses
+    it takes to reach the most. 1.0 for a skill without such a bonus."""
+    row = next((row for row in repeat_bonuses() if (row.get("skill") or "").lower() == skill.lower() and row.get("in_a_row")), None)
+    if not row or uses_per_second <= 0:
+        return 1.0, 0
+    uses = max(1, int(seconds * uses_per_second))
+    steps = -(-row["most"] // row["in_a_row"])
+    times = [1 + min(row["most"], row["in_a_row"] * done) / 100 for done in range(uses)]
+    return sum(times) / uses, steps + 1
+
+
+def per_skill_recently(minion: str | None) -> float:
+    """Percent more damage a minion deals for each damaging skill used in the last 4 seconds."""
+    return next((row["per_skill_recently"] for row in repeat_bonuses()
+                 if minion and (row.get("minion") or "").lower() == minion.lower() and row.get("per_skill_recently")), 0.0)
+
+
 def state_named(name: str) -> Row:
     """The general state with this name. A link that only a text names has none."""
     return next((row for row in states() if row["name"] == name), {})

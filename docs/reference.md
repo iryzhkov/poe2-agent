@@ -618,7 +618,10 @@ data update.
 
 Every direction gets the same rules, so use the numbers to compare directions. They are not what a
 finished build does. Path of Building does not judge area clear, range or feel. It counts Djinns as
-minion types for Muster, and it leaves out bonuses for using a Djinn command several times in a row.
+minion types for Muster. Two bonuses for using skills again are in PoB's data but not in its numbers, so the check
+adds them: Kelari's Deception deals 50% more for each use in a row, up to 300%, counted as its average over a minute
+of using it in a row, and Ruzhan deals 10% more for each damaging skill used in the last 4 seconds, counted from the
+uses the check knows about. Both are in `repeat_bonus` in `data/combos.yaml`.
 
 ```sh
 poe2 starter check 'Disciple of Varashta' 'Kelari, the Tainted Sands' --minion-skill "Kelari's Deception"

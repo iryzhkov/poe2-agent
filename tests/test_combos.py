@@ -107,6 +107,13 @@ def test_a_support_gem_brings_its_debuff_to_a_skill_that_triggers_a_mark():
     assert combos.supports(OPENING, Skill("Leap Slam", "Jump.", types=frozenset({"Attack", "Travel"})))
 
 
+def test_bonuses_for_using_a_skill_again():
+    # 50% more for each use in a row, up to 300%: one use every 5 seconds averages 3.125 over a minute.
+    assert combos.in_a_row("Kelari's Deception", 0.2) == (3.125, 7)
+    assert combos.in_a_row("Arc", 1.0) == (1.0, 0)
+    assert combos.per_skill_recently("Ruzhan, the Blazing Sword") == 10 and combos.per_skill_recently(None) == 0
+
+
 def test_debuffs_name_their_pob_settings():
     assert combos.settings(combos.state_named("Shocked enemy")) == {"conditionEnemyShocked": True}
     assert len(combos.settings(combos.state_named("Exposure"))) == 3
@@ -258,6 +265,8 @@ def test_only_a_setup_that_works_is_counted():
     plain = starter.check(paths.pob_dir(), game, ascendancy="Disciple of Varashta", skill="Kelari, the Tainted Sands",
                           minion_skill="Kelari's Deception", weapon=marked["weapon"], levels=[68], seconds=2, save=False)["stages"][0]
     assert marked["dpsUsingAllCommands"] > plain["dpsUsingAllCommands"] * 1.2
+    # Kelari's Deception gains for every use in a row, which PoB does not count. Other commands in between start it over.
+    assert plain["dps"] > 3 * plain["dpsUsingAllCommands"] / 2 and any("in a row" in line for line in plain["problems"])
     with pytest.raises(ValueError, match="Mark for Death cannot go on Arc"):
         check("Spark", ["Arc + Mark for Death"])
     with pytest.raises(ValueError, match="Siphoning Strike cannot be used with this weapon"):
