@@ -63,7 +63,9 @@ as it is now (an object with `mods`, or a copied item; item level 82 unless give
 
 - `hardestFirst` ranks the wanted modifiers. Ones that cannot be rolled lead: `desecration only`
   (with the Abyssal lord's omen; only Jawbones and Collarbones take one), `essence only`, `rune only`
-  (from Path of Building's `ModRunes.lua`), `rune unlock`, `higher item level`, `not on this base`
+  (from Path of Building's `ModRunes.lua`), `alloy only` (a Verisium alloy modifier, such as Celestial
+  Alloy's maximum Mana and +1 to Level of all Spell Skills; the data does not say which item classes
+  each alloy takes), `rune unlock`, `higher item level`, `not on this base`
   and `unclear` (a name that matches several modifiers; it says which). `rune unlock` means a rune
   for the slot lets the base roll another pool, such as Kolr's Hunt on gloves opening Marksman
   modifiers (+2 to Level of all Projectile Skills from item level 65); `runeUnlocks` names the
@@ -75,7 +77,8 @@ as it is now (an object with `mods`, or a copied item; item level 82 unless give
   their tier, marked when it is lower than wanted, and the lowest item level that can roll a wanted
   tier (`minItemLevel`). The top-level `minItemLevel` is the highest of these, and the answer names
   the modifier that sets it, so you know which bases are worth buying.
-- `order` suggests starting from a base with the hardest natural roll (or fracturing it), the
+- `order` first lists wants that cannot share one item: more than a rare's three of a side, two
+  that each need the one essence modifier, or two in one modifier group. It then suggests starting from a base with the hardest natural roll (or fracturing it), the
   essence that gives a wanted modifier for certain (ordinary essences turn a magic item rare;
   Perfect ones replace a random modifier of a side on a rare), and a desecration last. Only one
   desecrated modifier fits on an item.

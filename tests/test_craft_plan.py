@@ -37,6 +37,8 @@ def ring(monkeypatch, tmp_path):
                           ("kurgal_mod",)),
         "Abyss": make_mod("Ulaman's", "(15-25)% increased Attack Damage while on Low Life", 65, "abyss", "prefix",
                           "desecrated", ("ulaman_mod",)),
+        "AlloySpellMana": make_mod("Verisium", "+(20-30) to maximum Mana\n+1 to Level of all Spell Skills", 65, "alloy",
+                                  "prefix", spawn="default"),
         "MarkLow": make_mod("of Marking", "+1 to Level of all Mark Skills", 45, "mark", "suffix", spawn="marksman"),
         "MarkHigh": make_mod("of the Hunt", "+2 to Level of all Mark Skills", 65, "mark", "suffix", lo=2, hi=3,
                              spawn="marksman"),
@@ -100,6 +102,31 @@ def test_a_rune_that_opens_a_pool_is_named_with_the_level_its_tier_needs(ring):
     assert socketed["blockers"].startswith("Craft of Exile has no weight for mark level T2")
     with pytest.raises(ValueError, match="Archer Rune opens no modifier pool"):
         craft_plan.craft_plan(game, pob, {"base": "Sapphire Ring", "runes": ["Archer Rune"]}, ["mark level"])
+
+
+def test_wants_that_cannot_share_an_item_are_named_first(ring):
+    game, pob = ring
+    result = craft_plan.craft_plan(game, pob, "Sapphire Ring", [
+        "maximum life T1", "mana maximum", "armour", "attack damage while on low life", "lightning res T1"])
+    assert result["order"][0].startswith("Cannot fit: 4 prefixes wanted")
+    assert "Cannot fit: 4 prefixes wanted" in result["answer"]
+    grouped = craft_plan.craft_plan(game, pob, "Sapphire Ring", ["maximum life T1", "Healthy"])
+    assert any("share a modifier group" in step for step in grouped["order"])
+
+
+def test_an_alloy_modifier_is_named_as_its_only_source(ring):
+    game, pob = ring
+    result = craft_plan.craft_plan(game, pob, "Sapphire Ring", ["spell level and mana", "maximum life T1"],
+                                   detail="full")
+    alloy = next(row for row in result["wants"] if row["want"] == "spell level and mana")
+    assert alloy["kind"] == "alloy only" and alloy["minItemLevel"] == 65 and alloy["side"] == "prefix"
+    assert any("only a Verisium alloy gives it" in step and "Sinistral" in step for step in result["order"])
+
+
+def test_player_shorthand_matches_the_modifier_text():
+    from poe2agent.crafting_tools import _words
+    assert _words("mana regen") == "mana regeneration"
+    assert _words("cold res") == "cold resistance"
 
 
 def test_a_tier_above_the_item_level_reports_the_level_it_needs(ring):

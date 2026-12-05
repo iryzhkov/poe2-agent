@@ -24,8 +24,13 @@ def rules():
     return yaml.safe_load(Path(__file__).with_name("data").joinpath("crafting.yaml").read_text(encoding="utf-8"))
 
 
+# Player shorthand for words the modifier text spells out.
+_SHORTHAND = {"res": "resistance", "regen": "regeneration", "dmg": "damage", "crit": "critical",
+              "ele": "elemental", "es": "energy shield"}
+
+
 def _words(text):
-    return " ".join(re.findall(r"\w+", re.sub(r"\bres\b", "resistance", text.casefold())))
+    return " ".join(_SHORTHAND[word] if word in _SHORTHAND else word for word in re.findall(r"\w+", text.casefold()))
 
 
 def _core(text):

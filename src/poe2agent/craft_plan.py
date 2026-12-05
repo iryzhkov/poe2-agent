@@ -129,17 +129,41 @@ def _share(item: CraftItem, tiers, side: str, method: crafting.Method) -> float 
 
 
 def _select(item: CraftItem, selector: str, pool) -> list:
-    """The tiers a selector names, also when its words are in another order ("projectile level")."""
-    tiers = item.select(selector, pool)
+    """The tiers a selector names, also when its words are in another order ("projectile level") or when it
+    names the plain modifier among longer variants ("spell level" is not the Cold Spell one)."""
+    try:
+        tiers = item.select(selector, pool)
+    except ValueError as exc:
+        ambiguous, tiers = exc, []
+    else:
+        ambiguous = None
     if tiers:
         return tiers
     query, rank = _split(selector)
     words = set(_core(query))
     loose = [a for a in pool if words and words <= set(_core(item.line(a)))]
-    if len({a.family for a in loose}) != 1:
+    extra = {a.family: len(set(_core(item.line(a))) - words) for a in loose}
+    fewest = [family for family, count in extra.items() if count == min(extra.values(), default=0)]
+    if len(fewest) != 1:
+        if ambiguous:
+            raise ambiguous
         return []
-    loose.sort(key=lambda a: -a.level)
+    loose = sorted((a for a in loose if a.family == fewest[0]), key=lambda a: -a.level)
     return loose[:rank] if rank else loose
+
+
+def _alloys(item: CraftItem, query: str) -> list[dict]:
+    """Verisium alloy modifiers with the query's words. The game data does not say which alloy or item class
+    gives each one, so they are offered by text and item level only."""
+    words = set(_core(query)) - {"and", "of", "the", "with"}
+    found = []
+    for key, mod in item.game.mods.items():
+        if not key.startswith("Alloy") or mod.get("required_level", 0) > item.level:
+            continue
+        affix = item.make_affix(key, mod)
+        if words and words <= set(_core(item.line(affix))):
+            found.append({"modifier": item.line(affix), "side": affix.side, "level": affix.level, "affix": affix})
+    return found
 
 
 def _missing(item: CraftItem, selector: str) -> bool:
@@ -182,6 +206,8 @@ def analyse(item: CraftItem, selector: str, method: crafting.Method, essences: d
         row["runeUnlocks"] = _unlocked(item, selector, method, unlocked)
         if row["runeUnlocks"]:
             row.pop("problem", None)
+    # An ambiguous name already matches natural modifiers; an alloy would be a guess.
+    row["alloys"] = [] if tiers or "problem" in row else _alloys(item, query)
     legal = frozenset(a for a in tiers if a.level <= item.level)
     row["tiers"] = legal
     if tiers:
@@ -194,15 +220,20 @@ def analyse(item: CraftItem, selector: str, method: crafting.Method, essences: d
     acceptable = {item.line(a) for a in legal}
     families = {a.family for a in tiers}
 
+    family_lines = {item.line(a) for a in item.natural if a.family in families}
+
     def same(affix) -> bool:
-        # The natural modifier's own family, or, when the base has none, the same words.
-        return affix.family in families if families else set(_core(query)) <= set(_core(item.line(affix)))
+        # The natural modifier's own family or one of its lines (an essence's own copy of a tier), or, when
+        # the base has none, the same words.
+        if families:
+            return affix.family in families or item.line(affix) in family_lines
+        return set(_core(query)) <= set(_core(item.line(affix)))
 
     row["essences"] = [
         {"essence": name, "modifier": item.line(affix), "side": affix.side, "tier": _rank_of(item, affix),
          "enough": not tiers or item.line(affix) in acceptable, "level": affix.level, "affix": affix}
         for name, affix in essences.items()
-        if affix.level <= item.level and _matching(item, query, None, [affix]) and same(affix)]
+        if affix.level <= item.level and (families or _matching(item, query, None, [affix])) and same(affix)]
     row["desecrated"] = [
         {"modifier": item.line(affix), "side": affix.side, "level": affix.level, "omen": _lord_omen(item, affix),
          "affix": affix}
@@ -223,6 +254,10 @@ def analyse(item: CraftItem, selector: str, method: crafting.Method, essences: d
     elif row["desecrated"]:
         row["kind"] = "desecration only"
         row["minItemLevel"] = min(d["level"] for d in row["desecrated"])
+    elif row["alloys"]:
+        row["kind"] = "alloy only"
+        row["side"] = row["alloys"][0]["side"]
+        row["minItemLevel"] = min(a["level"] for a in row["alloys"])
     elif any(u["rollable"] for u in row.get("runeUnlocks", ())):
         best = next(u for u in row["runeUnlocks"] if u["rollable"])
         row["kind"] = "rune unlock"
@@ -266,6 +301,8 @@ def _summary(item: CraftItem, row: dict) -> str:
         parts.append(f"- needs item level {row['needsItemLevel']}")
     elif kind == "unclear":
         parts.append(f"- {row['problem']}")
+    elif kind == "alloy only":
+        parts.append("- Verisium alloy: " + "; ".join(f"{a['side']} {a['modifier']}" for a in row["alloys"][:2]))
     else:
         parts.append(f"- {kind}")
     extra = []
@@ -282,9 +319,42 @@ def _summary(item: CraftItem, row: dict) -> str:
     return " ".join(parts)
 
 
+def _source(row: dict):
+    """The modifier that would fill this want, for slot and group checks."""
+    if row["kind"] == "natural":
+        return min(row["tiers"], key=lambda a: a.level)
+    if row["kind"] == "essence only":
+        return next(e["affix"] for e in row["essences"] if e["enough"])
+    if row["kind"] == "desecration only":
+        return row["desecrated"][0]["affix"]
+    if row["kind"] == "alloy only":
+        return row["alloys"][0]["affix"]
+    return None
+
+
+def _conflicts(item: CraftItem, rows: list[dict]) -> list[str]:
+    """Wants that cannot all be on one item: too many for a side, two essences, or one modifier group."""
+    found = [(row, _source(row)) for row in rows]
+    found = [(row, affix) for row, affix in found if affix is not None]
+    problems = []
+    limit = item.limit("rare")
+    for side in SIDES:
+        wanted = [row["want"] for row, affix in found if affix.side == side]
+        if len(wanted) > limit:
+            problems.append(f"Cannot fit: {len(wanted)} {side}es wanted ({', '.join(wanted)}) but a rare holds {limit}.")
+    essence = [row["want"] for row in rows if row["kind"] == "essence only"]
+    if len(essence) > 1:
+        problems.append(f"Cannot fit: an item holds one essence modifier, but {' and '.join(essence)} each need one.")
+    for (one, first), (two, second) in combinations(found, 2):
+        if first.groups & second.groups:
+            problems.append(f"Cannot fit: {one['want']} and {two['want']} share a modifier group, so only one can "
+                            "be on the item.")
+    return problems
+
+
 def _order(item: CraftItem, rows: list[dict], method_code: str, table: dict) -> list[str]:
     """A suggested order: special modifiers first or last as they need, the rarest natural one bought."""
-    steps = []
+    steps = _conflicts(item, rows)
     natural = sorted((r for r in rows if r["kind"] == "natural" and r.get("chance")), key=lambda r: r["chance"])
     essence = [r for r in rows if r["kind"] == "essence only" or (
         r["kind"] == "natural" and any(e["enough"] for e in r["essences"]))]
@@ -309,6 +379,11 @@ def _order(item: CraftItem, rows: list[dict], method_code: str, table: dict) -> 
         steps.append(f"{r['want']}: only desecration gives it; use {how} last, when its {found['side']} slot is the "
                      "only one open.")
     for r in rows:
+        if r["kind"] == "alloy only":
+            steps.append(f"{r['want']}: only a Verisium alloy gives it ({r['alloys'][0]['modifier']}). On a rare it "
+                         f"removes a random modifier and adds its own, like a Perfect essence, so add it late with "
+                         f"the {'Sinistral' if r['side'] == 'prefix' else 'Dextral'} Crystallisation omen to keep "
+                         f"the other side safe. The data does not say which item classes take it; check the alloy.")
         if r["kind"] == "rune unlock":
             rune = next(u for u in r["runeUnlocks"] if u["rollable"])
             steps.append(f"{r['want']}: socket {rune['rune']} before rolling; while it is socketed the base also "
@@ -318,7 +393,7 @@ def _order(item: CraftItem, rows: list[dict], method_code: str, table: dict) -> 
         elif r["kind"] in ("not on this base", "higher item level"):
             steps.append(f"{r['want']}: cannot be crafted here"
                          + (f"; it needs item level {r['needsItemLevel']}." if r.get("needsItemLevel") else "."))
-    rest = [r["want"] for r in natural[1:]]
+    rest = [r["want"] for r in natural[1:] if r not in essence]
     if rest:
         steps.append(f"Roll the rest ({', '.join(rest)}) with {method_code}, easiest last.")
     return steps
@@ -618,7 +693,7 @@ def craft_plan(game, pob_dir: Path, item: Any, want: list[str], methods: list[st
     lead = (f"Hardest: {hardest['want']}, {_odds_text(hardest.get('chance'))}." if hardest["kind"] == "natural"
             else f"{hardest['want']}: {hardest.get('problem') or hardest['kind']}"
             + ("" if hardest.get("problem") else "."))
-    level_text = []
+    level_text = _conflicts(current, rows)
     if floor:
         level_text.append(f"Minimum item level {result['minItemLevel']} (set by {floor['want']}).")
     result["answer"] = " ".join([lead] + level_text + [plan["answer"] for plan in plans if plan.get("answer")])
