@@ -584,7 +584,9 @@ until the setup can be ready again: an Orb of Storms leaves its Infusion only wh
 skill counts without the setup, as `mainSkillWithoutSetup`. A setup counts only when the texts say that it gives
 what the main skill uses, in the order you name them, and when the setup gets what it needs itself. The round
 repeats, so that can come from any skill in it, also from the main one. Ice Nova only leaves Chilled Ground with a
-Cold Infusion, so `auto` adds a third skill such as Snap when one setup is not enough. The setup skills have no supports, and nothing checks that the setup succeeds, such as a
+Cold Infusion, so `auto` adds a third skill such as Snap when one setup is not enough. A Shocked enemy takes more
+damage from every hit, so a skill that Shocks, such as Thunderstorm, sets up any main skill: PoB measures the gain
+as if the enemy were always Shocked, shown as `debuffTimesTheDamage`. The setup skills have no supports, and nothing checks that the setup succeeds, such as a
 boss being Frozen in time.
 
 `skill_combos` (or `poe2 starter combos`) finds what chains into what. It reads the game texts against

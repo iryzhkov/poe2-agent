@@ -194,9 +194,9 @@ def test_only_a_setup_that_works_is_counted():
         result = starter.check(paths.pob_dir(), game, ascendancy=ascendancy, skill=skill, combo=combo, levels=[level], seconds=2, save=False)
         return result["stages"][0]
 
-    # Arc leaves no Cold Infusion.
+    # Arc leaves no Cold Infusion, but its Shock helps Spark like any other hit.
     spark = check("Spark", ["Arc"])
-    assert "Infused" not in (spark["part"] or "") and spark["rotation"]["through"] == []
+    assert "Infused" not in (spark["part"] or "") and spark["rotation"]["through"] == ["Shocked enemy"]
     early = check("Arc", ["Comet"], level=28)
     assert not early["usable"] and early["why"] == "Comet needs character level 41."
     # Frost Wall takes the Infusion of the Orb before Arc can.
@@ -216,6 +216,11 @@ def test_only_a_setup_that_works_is_counted():
     # Contagion goes on for the whole round, however long casting it takes.
     drain = check("Essence Drain", ["contagion"], "Lich")["rotation"]
     assert sum(row["damage"] for row in drain["skills"]) / drain["roundSeconds"] == pytest.approx(drain["dps"], rel=0.01)
+    # Shock helps every hit, also Kelari's, whose text does not use it.
+    kelari = starter.check(paths.pob_dir(), game, ascendancy="Disciple of Varashta", skill="Kelari, the Tainted Sands",
+                           minion_skill="Kelari's Deception", combo=["Thunderstorm"], levels=[68], seconds=2, save=False)
+    storm = kelari["stages"][0]["rotation"]
+    assert storm["through"] == ["Shocked enemy"] and storm["debuffTimesTheDamage"] > 1 and storm["buildsUp"]
     with pytest.raises(ValueError, match="Siphoning Strike cannot be used with this weapon"):
         check("Arc", ["Siphoning Strike"])
     with pytest.raises(ValueError, match="comes from Disciple of Varashta"):

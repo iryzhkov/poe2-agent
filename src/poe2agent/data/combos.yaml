@@ -6,7 +6,8 @@
 # that the skill that makes the state deals the damage. builds_up: true means that one use is not enough on a boss.
 # bonus_line is the word in a "more damage" line that is about the state, by default the first word of its name.
 # element limits which part of a skill the state brings about. used_up: true means that the first skill that consumes
-# it leaves nothing for the next one. delayed is for texts where the state only comes when the skill has run out.
+# it leaves nothing for the next one. debuff is the PoB setting for an enemy that has the state, which helps any
+# skill that hits it, also one whose text does not use the state. delayed is for texts where the state only comes when the skill has run out.
 states:
   - name: Frozen enemy
     used_by: "Frozen (enem|target)|Frozen, Shocked|Consumes? Freeze|Freeze,? (and|or)? ?.*Consumed|Freeze is Consumed"
@@ -23,7 +24,9 @@ states:
     used_by: "(to|Hits? an?|target is|If the target is|there is an?) Shocked|Shocked (enem|target)|Frozen, Shocked|Consumes? (their )?Shock|Freeze, Shock and"
     used_by_types: [SkillConsumesShock]
     made_by: "chance to Shock|Shocking|Shocked Ground"
-    made_by_lines: "Magnitude of Shock|more chance to Shock|chance to Shock|Shock chance"
+    made_by_lines: "Magnitude of Shock|more chance to Shock|chance to Shock|Shock chance|chance to be Shocked"
+    debuff: conditionEnemyShocked
+    debuff_note: "A Shocked enemy takes more damage from every skill. This counts it as Shocked all the time, but Shock comes by chance."
     element: Lightning
     used_up: true
   - name: Ignited enemy

@@ -308,7 +308,7 @@ class _Stage:
                 self.plans = [{**plan, "links": [link for link in plan["links"] if combos.part_fits(chosen["name"], self.part, link["state"])]}
                               for plan in self.plans]
                 if self.auto:
-                    self.plans = [plan for plan in self.plans if plan["links"]]
+                    self.plans = [plan for plan in self.plans if plan["links"] or plan.get("debuffOnly")]
             if best is not chosen and plain and (best["name"], best["statSet"]["label"]) not in OTHER_ENEMIES:
                 self.better_part = {"part": best["statSet"]["label"],
                                     "timesTheDamage": round(_number(best["offence"].get("CombinedDPS")) / plain, 1)}
@@ -606,6 +606,13 @@ class _Stage:
                     if (helper.name != self.payoff and helper.fits(self.known[self.payoff])
                             and (plan := self._plan([helper.name, partner.name], mine))["links"] and self._usable(helper, usable)):
                         self.plans.append(plan)
+            # A debuff such as Shock helps every hit, also where no text says so.
+            main = self.known.get(self.payoff)
+            for state in (row for row in combos.states() if row.get("debuff")):
+                for one in everyone:
+                    if (main and one is not main and one.name not in self.dependent and combos.makes(state, one) and one.fits(main)
+                            and not combos.unreliable(one, state["name"]) and not combos.uses(state, main) and self._usable(one, usable)):
+                        self.plans.append({**self._plan([one.name], []), "debuffOnly": True})
             return None
         if unknown := [name for name in wanted if name.lower() not in by_name]:
             raise ValueError(f"Unknown skill in combo: {', '.join(unknown)}. Find names with skill_combos.")
@@ -620,6 +627,20 @@ class _Stage:
                 return why
         self.plans = [self._plan(setups, links)]
         return None
+
+    def _debuff_gain(self, settings: tuple[str, ...]) -> float:
+        """How many times the damage of the main skill on an enemy with these debuffs, by PoB."""
+        if not settings:
+            return 1.0
+        if settings not in self.debuff_gains:
+            before = self.measure()[0]
+            self.call("config_set", values=dict.fromkeys(settings, True))
+            try:
+                after = self.measure()[0]
+            finally:
+                self.call("config_set", values=dict.fromkeys(settings, False))
+            self.debuff_gains[settings] = max(1.0, after / before) if before else 1.0
+        return self.debuff_gains[settings]
 
     def _usable(self, one: combos.Skill, known: dict[str, bool]) -> bool:
         if one.name not in known:
@@ -687,6 +708,7 @@ class _Stage:
     def rotation(self, dps: float) -> Row | None:
         """One round: every setup skill once, then the main skill set up. It repeats as soon as the setup can be ready again."""
         self.measured: dict[str, list[Row]] = {}
+        self.debuff_gains: dict[tuple[str, ...], float] = {}
         summary = self.call("summary")
         main, offence = summary["mainSkill"] or {}, summary["offence"]
         # The calculated part may have what the setup adds already. Otherwise a line of the skill can say it.
@@ -720,8 +742,17 @@ class _Stage:
                     seconds = self._timing(name, {})[0]
                     row = {"skill": name, "seconds": seconds, "every": seconds, "hits": 0.0, "lasting": 0.0, "lastsFor": 0.0, "unknown": True}
                 setups.append(row if order.works(one) else {**row, "hits": 0.0, "lasting": 0.0})
+            # What the round leaves on the enemy that the main skill does not use up.
+            debuffs = [state for state in combos.states() if state.get("debuff") and state["name"] not in {row["state"] for row in used}
+                       and order.has(order.order[-1], state["name"])]
+            more = self._debuff_gain(tuple(state["debuff"] for state in debuffs))
+            main_one = order.order[-1]
+            # A debuff is no setup for a main skill that cannot be used at all without one.
+            if plan.get("debuffOnly") and (not debuffs or self.payoff in self.dependent and not any(
+                    order.has(main_one, state) for state in combos.needs(main_one))):
+                return None
             gain = max(map(times, used), default=1.0)
-            set_up = dps * gain if used else dps * self.plain_share
+            set_up = (dps * gain if used else dps * self.plain_share) * more
             casting = busy + sum(row["seconds"] for row in setups)
             seconds = max([casting, every, order.wait(busy if spell else None), *(row["every"] for row in setups)])
             rows = [{"skill": row["skill"], "seconds": row["seconds"],
@@ -729,15 +760,17 @@ class _Stage:
             rows.append({"skill": self.payoff, "seconds": busy, "damage": set_up * ((1 - lasting) * every + lasting * seconds)})
             # A main skill with a cooldown has no uses left for the wait.
             spare = 0.0 if minion or lasting > 0.9 or _number(offence.get("Cooldown")) else seconds - casting
-            between = {"seconds": spare, "damage": unaided * (1 - lasting) * spare}
+            between = {"seconds": spare, "damage": unaided * more * (1 - lasting) * spare}
             damage = sum(row["damage"] for row in rows) + between["damage"]
             needy = [states for one in order.order[:-1] if one.name in self.dependent and (states := order.given(one))]
             return {"skills": [_rounded(row) for row in rows], **({"mainSkillWithoutSetup": _rounded(between)} if spare > 0.01 else {}),
                     "roundSeconds": round(seconds, 2), "dps": round(damage / seconds, 1), "mainSkillNonstop": round(set_up, 1),
-                    "through": list(dict.fromkeys(row["state"] for row in used)),
-                    "buildsUp": any(row["builds_up"] or row["unreliable"] for row in used) or any(
+                    "through": list(dict.fromkeys([*(row["state"] for row in used), *(state["name"] for state in debuffs)])),
+                    **({"debuffTimesTheDamage": round(more, 2)} if debuffs else {}),
+                    "buildsUp": any(row["builds_up"] or row["unreliable"] for row in used) or bool(debuffs) or any(
                         all(combos.state_named(state).get("builds_up") for state in states) for states in needy),
                     "notes": [*dict.fromkeys(row[key] for row in used for key in ("note", "unreliable") if row[key]),
+                              *(state["debuff_note"] for state in debuffs if state.get("debuff_note")),
                               *(f"PoB has no damage for {row['skill']} here, so only its time is counted." for row in setups if "unknown" in row)],
                     "_gain": gain, "_round": order}
 
