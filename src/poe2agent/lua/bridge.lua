@@ -1522,7 +1522,7 @@ function commands.all_skills()
 				row.triggered = selected and selected.triggered
 				row.offence = pick(build.calcsTab.mainOutput, {
 					"TotalDPS", "CombinedDPS", "AverageHit", "Speed", "TotalDotDPS", "IgniteDPS",
-					"BleedDPS", "PoisonDPS", "CritChance", "HitChance",
+					"BleedDPS", "PoisonDPS", "CritChance", "HitChance", "Cooldown",
 				})
 				row.damageSource = select(2, metricValue(build.calcsTab.mainOutput, "CombinedDPS"))
 			else

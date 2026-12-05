@@ -65,12 +65,35 @@ def test_what_expires_first_has_to_run_out():
     assert combos.delay(orb, None) == 12 and combos.delay(orb, 1) == pytest.approx(4.8)
     assert combos.delay(Skill("Bomb", "", ("Detonation Time is 4 seconds", "Exposure duration is 8 seconds")), 0.5) == 4
     assert combos.delay(ARC, 0.5) == 0
-    assert pairs()["Orb of Storms", "Arc"]["delayed"] and not pairs()["Snap", "Arc"]["delayed"]
+    storms = Skill(ORB.name, ORB.text, orb.lines)
+    assert combos.Round([storms, ARC]).wait(1) == pytest.approx(4.8) and combos.Round([storms, SPARK]).wait(1) == 0
 
 
 def test_a_skill_in_between_can_use_the_state_up():
     assert combos.takes("Lightning Infusion", ARC) and not combos.takes("Cold Infusion", ARC)
     assert combos.takes("Shocked enemy", STRIKE) and not combos.takes("Lightning Infusion", ORB)
+
+
+def test_a_round_has_to_give_every_skill_what_it_needs():
+    nova = Skill("Ice Nova", "Conjure a wave of ice. Consumes a Cold Infusion if possible to leave a patch of Chilled Ground.")
+    fracture = Skill("Fracture", "Command her to fracture all nearby areas of Chilled Ground, doing high damage with extreme Freeze potential.")
+    bomb = Skill("Bomb", "Detonates when the duration ends, leaving behind a Cold Infusion.", ("Detonation Time is 4 seconds",))
+    every = (*KNOWN, nova, fracture, bomb)
+    dependent = frozenset({"Snap", "Fracture"})
+
+    def through(main, *setups):
+        order = combos.Round([*setups, main], dependent)
+        return [link["state"] for row in combos.setups(every, main.name) if combos.partner(row) in setups for link in order.working(row)]
+
+    # The three feed each other, and the bomb can start the round as well. Ice Nova alone leaves no Chilled Ground.
+    assert through(fracture, nova) == [] and through(fracture, SNAP, nova) == through(fracture, bomb, nova) == ["Chilled Ground"]
+    assert through(SNAP, fracture) == [] and through(SNAP, bomb, nova, fracture) == ["Frozen enemy"]
+    assert "Cold Infusion" in combos.Round([nova, fracture], dependent).lacking(nova)[0]
+    assert [one.name for one in combos.helpers(every, nova, [row for row in combos.setups(every, "Fracture")])] == ["Snap", "Bomb"]
+    # Arc Shocks for Snap, unless something takes the Shock first, and what Snap leaves has to reach Arc.
+    assert through(ARC, SNAP) == ["Lightning Infusion"] and through(ARC, STRIKE, SNAP) == []
+    assert through(SPARK, SNAP) == [] and through(SPARK, RAISE, SNAP) == ["Cold Infusion"]
+    assert through(THUNDER, STRIKE) == [] and through(THUNDER, ARC, STRIKE) == ["Power Charge"]
 
 
 def test_chains_use_each_state_once_and_keep_the_element(known):
@@ -119,10 +142,10 @@ def test_a_combo_counts_the_time_of_every_skill():
     game = GameData(paths.repoe_dir())
     arguments = {"ascendancy": "Stormweaver", "skill": "Arc", "levels": [68], "seconds": 3, "save": False}
     plain = starter.check(paths.pob_dir(), game, **arguments)["stages"][0]
-    result = starter.check(paths.pob_dir(), game, combo=["auto"], **arguments)
+    result = starter.check(paths.pob_dir(), game, combo=["orb of storms"], **arguments)
     stage = result["stages"][0]
     rotation = stage["rotation"]
-    assert result["name"] == "Stormweaver Arc combo"
+    assert result["name"] == "Stormweaver Arc with orb of storms"
     assert [row["skill"] for row in rotation["skills"]] == ["Orb of Storms", "Arc"] and rotation["through"] == ["Lightning Infusion"]
     between = rotation["mainSkillWithoutSetup"]
     total, seconds = (sum(row[key] for row in [*rotation["skills"], between]) for key in ("damage", "seconds"))
@@ -131,6 +154,20 @@ def test_a_combo_counts_the_time_of_every_skill():
     assert between["seconds"] > 2 * rotation["skills"][1]["seconds"]
     assert plain["dps"] < stage["dps"] < 0.6 * rotation["mainSkillNonstop"]
     assert any("one use of Orb of Storms for every Arc" in line for line in result["verdict"]["why"])
+
+
+@needs_engine
+@pytest.mark.skipif(not (paths.repoe_dir() / "mods.json").exists(), reason="Game data is not installed")
+def test_auto_finds_the_third_skill_that_closes_a_round():
+    from poe2agent.gamedata import GameData
+    stage = starter.check(paths.pob_dir(), GameData(paths.repoe_dir()), ascendancy="Disciple of Varashta", skill="Navira, the Last Mirage",
+                          minion_skill="Navira's Fracturing", combo=["auto"], levels=[68], seconds=2, save=False)["stages"][0]
+    rounds = [[row["skill"] for row in stage["rotation"]["skills"][:-1]], *(row["skills"] for row in stage["rotation"]["otherSetups"])]
+    assert ["Snap", "Ice Nova"] in rounds and ["Frost Bomb", "Ice Nova"] in rounds and ["Ice Nova"] not in rounds
+    main = stage["rotation"]["skills"][-1]
+    assert not any("Arctic Howl" in names or "Fangs of Frost" in names for names in rounds)  # These need another weapon.
+    # Each use needs new Chilled Ground, so it counts once per round.
+    assert main["damage"] < stage["rotation"]["mainSkillNonstop"] * stage["rotation"]["roundSeconds"]
 
 
 @needs_engine
@@ -154,11 +191,19 @@ def test_only_a_setup_that_works_is_counted():
     assert check("Arc", ["Snap", "Ice Nova"])["rotation"]["through"] == ["Lightning Infusion"]
     solar = check("Snap", ["Solar Orb"])
     assert solar["part"] == "Fire" and solar["rotation"]["through"] == ["Ignited enemy"]
-    granted = check("Snap", ["Navira's Fracturing"], "Disciple of Varashta")
-    assert granted["part"] == "Cold" and granted["rotation"]["skills"][0]["skill"] == "Navira's Fracturing"
+    # A skill of the ascendancy can set up another one, but this one hits nothing without Chilled Ground.
+    alone = check("Snap", ["Navira's Fracturing"], "Disciple of Varashta")["rotation"]
+    assert alone["through"] == [] and alone["skills"][0]["damage"] == 0
+    granted = check("Snap", ["Frost Bomb", "Ice Nova", "Navira's Fracturing"], "Disciple of Varashta")
+    assert granted["part"] == "Cold" and granted["rotation"]["through"] == ["Frozen enemy"]
+    assert granted["rotation"]["skills"][2]["damage"] > 0 and granted["rotation"]["buildsUp"]
+    # Spark is slower than its base cast time here, which is no cooldown.
+    assert check("Spark", ["Frost Bomb"])["rotation"]["mainSkillWithoutSetup"]["damage"] > 0
     # Contagion goes on for the whole round, however long casting it takes.
     drain = check("Essence Drain", ["contagion"], "Lich")["rotation"]
     assert sum(row["damage"] for row in drain["skills"]) / drain["roundSeconds"] == pytest.approx(drain["dps"], rel=0.01)
+    with pytest.raises(ValueError, match="Siphoning Strike cannot be used with this weapon"):
+        check("Arc", ["Siphoning Strike"])
     with pytest.raises(ValueError, match="comes from Disciple of Varashta"):
         check("Snap", ["Navira's Fracturing"])
     with pytest.raises(ValueError, match="Unknown skill in combo: Nothing"):

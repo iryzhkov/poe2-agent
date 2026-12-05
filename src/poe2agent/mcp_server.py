@@ -351,7 +351,7 @@ def starter_check(
     chosen tree is only a start: naming the passives you would take often gives more.
 
     combo names the skills used before every main skill to set it up, for example ["Orb of Storms"] for
-    Arc, or ["auto"] to try every one that can. The main skill is then calculated set up, and rotation
+    Arc, or ["auto"] to try every one that can, with a third skill where one is not enough. The main skill is then calculated set up, and rotation
     has the damage of each skill per round, in the order you name them. A round lasts until the setup can
     be ready again. Find such chains with skill_combos.
 

@@ -17,6 +17,8 @@ from .bridge import PobBridge
 Row = dict[str, Any]
 MAX_SKILLS = 4
 LONG_NAME = 9
+# How long an Ignite lasts when the skill does not say more.
+AILMENT_SECONDS = 4.0
 _BONUS = re.compile(r"(\d+)% more (?:Damage|Arrows)|to deal (\d+)% more Damage", re.IGNORECASE)
 _WHEN = re.compile(r"Infused|Consum|was used up", re.IGNORECASE)
 _ELEMENT_WORDS = {"Cold": r"\b(Cold|Ice|Icy)\b", "Lightning": r"\b(Lightning|Shocked)\b", "Fire": r"\b(Fire|Ignited)\b"}
@@ -72,13 +74,16 @@ def takes(state: str, skill: Skill) -> bool:
     return bool(row.get("used_up")) and uses(row, skill) and "consum" in skill.text.lower()
 
 
+def duration(skill: Skill, unknown: float = AILMENT_SECONDS) -> float:
+    """Seconds that what the skill leaves behind lasts."""
+    found = re.search(r"(?:Detonation Time|\w+ duration) is ([\d.]+) seconds", " | ".join(skill.lines))
+    return float(found[1]) if found else unknown
+
+
 def delay(skill: Skill, cast_every: float | None) -> float:
     """Seconds until a skill that leaves something behind when it ends has ended. cast_every is for Spells cast near it."""
     text = " | ".join(skill.lines)
-    times = [float(match[1]) for match in re.finditer(r"(?:Detonation Time|\w+ duration) is ([\d.]+) seconds", text)]
-    if not times:
-        return 0.0
-    seconds = times[0]
+    seconds = duration(skill, 0.0)
     bolts, every = re.search(r"expires after firing (\d+) bolts", text), re.search(r"a bolt every ([\d.]+) seconds", text)
     if bolts and every:
         rate = 1 / float(every[1]) + (1 / cast_every if cast_every and "when you cast a Spell" in text else 0.0)
@@ -146,7 +151,7 @@ def links(known: tuple[Skill, ...]) -> list[Row]:
         for first in known:
             if makes(state, first):
                 rows += [{"first": first, "then": then, "state": state["name"], "note": state.get("note"), "builds_up": state.get("builds_up", False),
-                          "delayed": _found(state.get("delayed"), first.text), "elements": state.get("element_from"),
+                          "elements": state.get("element_from"),
                           "payoff": first if state.get("payoff") == "first" else then}
                          for then in users if then is not first and first.fits(then) and _together(first, then)]
     paired = {frozenset((row["first"].name, row["then"].name)) for row in rows}
@@ -159,7 +164,7 @@ def links(known: tuple[Skill, ...]) -> list[Row]:
                 after = re.search(rf"(^|\. ){re.escape(first.name)} can ", then.text)
                 before, last = (then, first) if after else (first, then)
                 rows.append({"first": before, "then": last, "state": before.name, "note": None, "builds_up": False,
-                             "delayed": False, "elements": None, "payoff": last})
+                             "elements": None, "payoff": last})
     return rows
 
 
@@ -179,6 +184,108 @@ def partner(row: Row) -> Skill:
 def needs(skill: Skill) -> list[str]:
     """The states this skill uses itself."""
     return [state["name"] for state in states() if uses(state, skill) and state.get("payoff") != "first"]
+
+
+def requires(state: Row, skill: Skill) -> list[str]:
+    """The states of which the skill needs one before it makes this one. Ice Nova needs a Cold Infusion to leave Chilled Ground."""
+    if (state.get("payoff") == "first" or _found(state.get("made_by_lines"), " | ".join(skill.lines))
+            or skill.types & set(state.get("made_by_types", [])) or skill.name in state.get("also_made_by", [])):
+        return []
+    needed: list[str] = []
+    for sentence in re.split(r"(?<=\.)\s+", skill.text):
+        if _found(state.get("made_by"), sentence) and not _found(state.get("used_by"), sentence):
+            found = [other["name"] for other in states() if other is not state and "element_from" not in other
+                     and other.get("payoff") != "first" and _found(other.get("used_by"), sentence)]
+            if not found:
+                return []
+            needed += found
+    return needed
+
+
+def _turns(skill: Skill) -> Row:
+    """Which ailment a skill such as Snap turns into which Infusion."""
+    return next((state["element_from"] for state in states() if "element_from" in state and makes(state, skill)), {})
+
+
+def helpers(known: tuple[Skill, ...], partner_: Skill, rows: list[Row]) -> list[Skill]:
+    """The skills that could give a partner what it needs itself before these links work."""
+    needed = {state for row in rows for state in requires(state_named(row["state"]), partner_)} | {
+        state for state in needs(partner_) if "Infusion" not in state}
+    return [one for one in known if one is not partner_ and one.fits(partner_) and _together(one, partner_)
+            and any(makes(state_named(state), one) or state in _turns(one).values() for state in needed)]
+
+
+class Round:
+    """Skills used one after the other, over and over, the one that deals the damage last.
+
+    What one leaves lasts until a skill uses it up, also into the next round. dependent names the skills that do
+    nothing at all without a state they use."""
+
+    def __init__(self, order: list[Skill], dependent: frozenset[str] = frozenset()):
+        self.order, self.dependent = order, dependent
+
+    def _before(self, skill: Skill) -> list[Skill]:
+        """The others, the latest one first."""
+        place = self.order.index(skill)
+        return [*reversed(self.order[:place]), *reversed(self.order[place + 1:])]
+
+    def has(self, skill: Skill, state: str, seen: frozenset = frozenset()) -> bool:
+        """Whether the state is there when the skill is used."""
+        if (skill.name, state) in seen:
+            return True  # The round feeds itself.
+        seen |= {(skill.name, state)}
+        for other in self._before(skill):
+            if self.gives(other, state, seen):
+                return True
+            if takes(state, other):
+                return False
+        return False
+
+    def gives(self, skill: Skill, state: str, seen: frozenset = frozenset()) -> bool:
+        row = state_named(state)
+        if not self.works(skill, seen):
+            return False
+        if makes(row, skill) and (not (needed := requires(row, skill)) or any(self.has(skill, one, seen) for one in needed)):
+            return True
+        return any(infusion == state and self.has(skill, ailment, seen) for ailment, infusion in _turns(skill).items())
+
+    def works(self, skill: Skill, seen: frozenset = frozenset()) -> bool:
+        return (skill.name not in self.dependent or skill is self.order[-1]
+                or any(self.has(skill, state, seen) for state in needs(skill) if "Infusion" not in state))
+
+    def given(self, skill: Skill) -> list[str]:
+        """The states that are there for the skill, apart from Infusions."""
+        return [state for state in needs(skill) if "Infusion" not in state and self.has(skill, state)]
+
+    def working(self, row: Row) -> list[Row]:
+        """The link with the state it really leaves for the main skill, or nothing. source is the ailment that an Infusion comes from."""
+        one, state = partner(row), row["state"]
+        # What an earlier skill leaves is gone when one in between uses it up.
+        between = self.order[self.order.index(one) + 1:-1]
+        if row["elements"]:
+            return [{**row, "state": infusion, "source": ailment, "builds_up": state_named(ailment).get("builds_up", False)}
+                    for ailment, infusion in row["elements"].items()
+                    if uses(state_named(infusion), row["then"]) and self.works(one) and self.has(one, ailment)
+                    and not any(takes(infusion, other) for other in between)]
+        if not state_named(state) or row["payoff"] is row["first"]:
+            fine = self.works(one)
+        else:
+            fine = self.gives(one, state) and not any(takes(state, other) for other in between)
+        return [{**row, "source": None}] if fine else []
+
+    def lacking(self, skill: Skill) -> list[str]:
+        """What the skill would leave for another one here if it had what it needs itself."""
+        if not self.works(skill):
+            return []
+        return [f"{skill.name} gives {row['name']} only when it has {' or '.join(needed)}, which no other skill here leaves for it."
+                for row in states() if "element_from" not in row and makes(row, skill) and not self.gives(skill, row["name"])
+                and (needed := requires(row, skill)) and any(uses(row, other) for other in self.order if other is not skill)]
+
+    def wait(self, cast_every: float | None) -> float:
+        """Seconds that the slowest setup needs to leave what another skill here uses."""
+        return max((delay(one, cast_every) for one in self.order[:-1] for state in states()
+                    if _found(state.get("delayed"), one.text) and makes(state, one)
+                    and any(uses(state, other) for other in self.order if other is not one)), default=0.0)
 
 
 def _why(text: str, state: str, other: str) -> str:
