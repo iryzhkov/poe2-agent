@@ -379,12 +379,13 @@ def test_only_rolls_at_or_above_the_minimum_count(game):
 
 
 @needs_data
-def test_an_unpriced_base_never_gives_a_profit(game):
+def test_an_unlisted_plain_base_is_nearly_free_and_the_reply_says_so(game):
     market = Market([4, 4.1, 4.2], [])
     want = ["cold resistance"]
     result = craft_profit.evaluate(game, "Sapphire Ring", 82, want, recipe="slam", client=market, seconds=1)
-    assert result["profit"] is None and result["returnPercent"] is None
     best = result["cheapest"]
+    assert best["basePrice"] == craft_profit.WHITE_PRICE and best["basePriceFrom"] == "assumed"
+    assert any("no price for plain bases" in note for note in result["notes"])
     assert result["breakEvenBase"] == pytest.approx((4 - best["currencyCost"]) / best["basesPerItem"])
     priced = craft_profit.evaluate(game, "Sapphire Ring", 82, want, recipe="slam", sell_price=4,
                                    base_price=result["breakEvenBase"], seconds=1)
@@ -417,6 +418,12 @@ def test_each_recipe_is_priced_with_the_base_it_buys(game, monkeypatch):
         assert magic["basePrice"] > 1 and magic["basePriceFrom"] == "rolling it yourself"
         assert given["cheapest"]["cost"] == pytest.approx(min(row["cost"] for row in given["ways"]), rel=0.2)
         assert any("essence, bone" in note for note in given["notes"])
+    # Plain bases that nobody lists are nearly free, so the cheap way still has a cost and leads.
+    empty = craft_profit.evaluate(game, "Sapphire Ring", 82, want, sell_price=4, client=Market(*[[]] * 4), seconds=1)
+    assert all(row["cost"] is not None for row in empty["ways"]) and empty["profit"] is not None
+    shown = craft_profit.brief(empty)
+    assert shown["accepts"][1] == {"modifier": "+#% to Fire Resistance", "atLeast": 31, "howMany": 1}
+    assert shown["cheapest"]["steps"] and "steps" not in shown["ways"][0] and len(shown["ways"]) == len(empty["ways"]) - 1
 
 
 @needs_data

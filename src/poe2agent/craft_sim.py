@@ -60,6 +60,11 @@ def either(wants: list[Want]) -> Want:
     return Want(frozenset().union(*(want.tiers for want in wants)), min(want.floor for want in wants), tuple(wants))
 
 
+def same(one: Want, other: Want) -> bool:
+    """Whether both want the same modifier, perhaps with another least roll."""
+    return {affix.family for affix in one.tiers} == {affix.family for affix in other.tiers}
+
+
 def affix_template(item: CraftItem, affix) -> str:
     return " / ".join("#".join(words) for words, _ in item.rows[affix.id])
 

@@ -35,6 +35,8 @@ SIM_SECONDS = 4.0
 MIN_FINISHED = 25
 FEW_LISTINGS = 10
 SHOWN_WAYS = 5
+# What a plain base is worth when nobody lists one, in Divine Orbs.
+WHITE_PRICE = 0.02
 CATEGORIES = {
     "Body Armour": "armour.chest", "Helmet": "armour.helmet", "Gloves": "armour.gloves", "Boots": "armour.boots",
     "Shield": "armour.shield", "Buckler": "armour.buckler", "Focus": "armour.focus", "Quiver": "armour.quiver",
@@ -315,7 +317,7 @@ def save_recipe(name: str, recipe: list[Row] | None) -> Row:
 
 
 def read_wants(item: CraftItem, texts: list[str], special: tuple) -> list[Want]:
-    """Exact wants as given. Anything else is read the way a player says it, any tier unless it names one."""
+    """Exact wants as given. Anything else is read like in craft_cost, a good roll unless it names one."""
     exact: dict[int, Want] = {}
     errors: list[ValueError] = []
     for index, text in enumerate(texts):
@@ -325,7 +327,7 @@ def read_wants(item: CraftItem, texts: list[str], special: tuple) -> list[Want]:
             errors.append(error)
     words = [text for index, text in enumerate(texts) if index not in exact]
     try:
-        read = iter(craft_words.read_each(item, words, special, "any", named=list(exact.values())))
+        read = iter(craft_words.read_each(item, words, special, named=list(exact.values())))
     except ValueError:
         if any("#" in text for text in words):
             raise errors[next(index for index, text in enumerate(words) if "#" in text)] from None
@@ -409,15 +411,20 @@ def evaluate(game, base: str, item_level: int, want: list[str], *, recipe: str |
         if buy not in bases and not (known_costs and row["currencyCost"] >= min(known_costs)):
             bases[buy] = base_market(client, league, rates, item, buy, wants)
         ways[label] = way(label, runs[label])
-    white = bases.get(Buy(), {}).get("divine")
-    if white is not None:
-        for label, row in ways.items():
-            buy = read[label].buy
-            if row["currencyCost"] is None or row["cost"] is not None:
-                continue
-            if bases.get(buy, {}).get("divine") is None:
-                bases[buy] = {"divine": base_estimate(bench, buy, prices["items"], white, seconds / 4), "source": "rolling it yourself"}
-            ways[label] = way(label, runs[label])
+    if bases.get(Buy(), {}).get("divine") is None:
+        # Plain bases are rarely listed because most are worth next to nothing.
+        listed = bases.get(Buy(), {}).get("cheapest")
+        bases[Buy()] = {"divine": listed[-1] if listed else WHITE_PRICE, "source": "few listings" if listed else "assumed"}
+        if not listed and base_price is None:
+            notes.append(f"There is no price for plain bases, so one counts as {WHITE_PRICE:g} Divine. Give base_price if yours costs more.")
+    white = bases[Buy()]["divine"]
+    for label, row in ways.items():
+        buy = read[label].buy
+        if row["currencyCost"] is None or row["cost"] is not None:
+            continue
+        if bases.get(buy, {}).get("divine") is None:
+            bases[buy] = {"divine": base_estimate(bench, buy, prices["items"], white, seconds / 4), "source": "rolling it yourself"}
+        ways[label] = way(label, runs[label])
 
     def order(row: Row) -> tuple:
         # A sure loss comes after a way that can still pay for its base, the one that can pay the most first.
@@ -463,6 +470,25 @@ def evaluate(game, base: str, item_level: int, want: list[str], *, recipe: str |
         with file_lock(_folder() / ".lock"):
             _atomic_write(path, json.dumps(result, indent=1).encode())
     return result
+
+
+def brief(result: Row) -> Row:
+    """The result for reading: the best way in full, the others in one line each, and rounded numbers."""
+    def short(value: Any) -> Any:
+        if isinstance(value, float):
+            return float(f"{value:.3g}")
+        if isinstance(value, dict):
+            return {key: short(one) for key, one in value.items()}
+        return [short(one) for one in value] if isinstance(value, list) else value
+
+    accepts = {}
+    for row in result["accepts"]:
+        key = tuple(row["tiers"])
+        texts = sorted({re.sub(r"\([^)]*\)|\d+(?:\.\d+)?", "#", line) for line in row["tiers"]})
+        accepts.setdefault(key, {"modifier": " or ".join(texts), "atLeast": row["atLeast"], "howMany": 0})["howMany"] += 1
+    others = [{key: row.get(key) for key in ("recipe", "cost", "currencyCost", "basesPerItem", "basePrice", "basePriceFrom")}
+              for row in result["ways"][1:] if row["currencyCost"] is not None]
+    return short({**result, "accepts": list(accepts.values()), "ways": others[:SHOWN_WAYS], "notes": result["notes"][:SHOWN_WAYS]})
 
 
 def compare(limit: int = 20, query: str | None = None, league: str | None = None) -> Row:

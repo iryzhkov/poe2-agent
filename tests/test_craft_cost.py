@@ -56,6 +56,7 @@ def test_a_base_costs_what_rolling_it_costs():
     ("Sapphire Ring", "fire res T2", "+#% to Fire Resistance", 36),
     ("Lunar Amulet", "+3 to all minion skill levels", "+# to Level of all Minion Skills", 3),
     ("Aegis Quarterstaff", "high % phys", "#% increased Physical Damage", None),
+    ("Aegis Quarterstaff", "phys", "#% increased Physical Damage", None),
     ("Aegis Quarterstaff", "flat phys", "Adds # to # Physical Damage", None),
     ("Aegis Quarterstaff", "Adds # to # Physical Damage T3", "Adds # to # Physical Damage", None),
     ("Twisted Wand", "+3 spell levels", "+# to Level of all Spell Skills", 3),
@@ -85,6 +86,9 @@ def test_choices_count_and_leave_out_what_is_named(game):  # noqa: F811
     wants, _ = craft_words.read_wants(item, ["fire res or cold res", "fire res or lightning res"], ())
     with pytest.raises(ValueError, match="Fire Resistance is in two of your choices"):
         craft_sim.bench(item, wants, {}, {})
+    # "Any" leaves the element open, not the roll.
+    _, rows = craft_words.read_wants(item, ["any res"], ())
+    assert {row["atLeast"] for row in rows} == {31}
     wants, _ = craft_words.read_wants(item, ["life or mana"], ())
     assert len(wants) == 1 and len(wants[0].options) == 2
     for said, message in (("banana", "fits 'banana'"), ("4 of life, mana", "4 of 2"), ("life T30", "tiers, not 30"), ("900 life", "at most")):
@@ -137,7 +141,8 @@ def test_kinds_of_items_become_a_base(game):  # noqa: F811
     def tags(text, wants=""):
         return set(game.base_by_name(craft_words.read_base(game, text, 82, craft_profit.CATEGORIES, wants)[0])[1]["tags"])
 
-    assert {"int_armour", "body_armour"} <= tags("energy shield body armour") and "boots" in tags("evasion boots")
+    assert {"int_armour", "body_armour"} <= tags("ES chest") & tags("energy shield body armour") and "shield" in tags("armour shield")
+    assert "boots" in tags("evasion boots")
     assert "int_armour" in tags("helmets", "high ES") and "dex_armour" in tags("evasion boots")
     assert "str_dex_armour" in tags("armour and evasion gloves") and "warstaff" in tags("quarterstaves")
     assert craft_words.read_base(game, "sapphire ring", 82, craft_profit.CATEGORIES) == ("Sapphire Ring", None)
@@ -169,5 +174,10 @@ def test_a_ballpark_needs_no_trade_site(game, monkeypatch):  # noqa: F811
     mine = craft_cost.estimate(game, "Sapphire Ring", ["a resistance"], have=["life"], fractured=True, seconds=0.3)
     assert mine["cost"]["average"] < cost["average"] and mine["alreadyOnIt"][0]["means"] == "+# to maximum Life"
     assert mine["bases"]["kind"].startswith("yours")
+    # The finished item may name what is already there.
+    again = craft_cost.estimate(game, "Sapphire Ring", ["good life", "a resistance"], have=["life"], fractured=True, seconds=0.3)
+    assert len(again["understood"]) == len(mine["understood"]) and again["alreadyOnIt"] == mine["alreadyOnIt"]
+    with pytest.raises(ValueError, match="already has everything"):
+        craft_cost.estimate(game, "Sapphire Ring", ["life"], have=["life"])
     with pytest.raises(ValueError, match="fractured modifier first"):
         craft_cost.estimate(game, "Sapphire Ring", ["life"], fractured=True)

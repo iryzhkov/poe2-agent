@@ -49,11 +49,13 @@ def read_base(game, text: str, level: int, classes, wants: str = "") -> tuple[st
         pass
     said = " ".join(re.findall(r"[a-z]+", re.sub(r"\bes\b", "energy shield", text.lower())))
     names = {**{name.lower(): name for name in classes}, **_CLASSES}
-    found = max((word for word in names if re.search(rf"\b{word}(?:s|es)?\b", said)), key=len, default=None)
+    # An energy shield is not a shield.
+    kind = said.replace("energy shield", " ")
+    found = max((word for word in names if re.search(rf"\b{word}(?:s|es)?\b", kind)), key=len, default=None)
     if found is None:
         raise ValueError(f"No base or kind of item is called {text!r}. Use a base name or one of {', '.join(sorted(classes))}.")
     item_class = names[found]
-    rest = re.sub(rf"\b{found}(?:s|es)?\b", "", said).replace("body", "")
+    rest = ("energy shield " if "energy shield" in said else "") + re.sub(rf"\b{found}(?:s|es)?\b", "", kind).replace("body", "")
     bases = [base for key, base in game.bases.items() if game._is_real_base(key, base) and base["item_class"] == item_class
              and "runeforged" not in base["tags"] and (base.get("requirements") or {}).get("level", 0) <= level]
     chosen = []
@@ -118,6 +120,9 @@ def _single(item: CraftItem, text: str, special: tuple, quality: str) -> tuple[W
             quality = _QUALITY_WORDS.get(word, word)
             words = re.sub(rf"\b{word}\b", " ", words, count=1)
     texts = _matches(item, words, special)
+    if not percent and "adds" not in words and _tokens(words) in (["physical"], ["physical", "damage"]):
+        # On a weapon this is mostly the percentage, and "flat phys" is the other one.
+        percent = True
     if percent:
         texts.sort(key=lambda found: "#%" not in found)
     if not texts:
@@ -159,7 +164,9 @@ def read_each(item: CraftItem, texts: list[str], special: tuple, quality: str = 
         elif found := re.fullmatch(r"(?:(\d|one|two|three|a|both) )?((?:any|top|best|good|high|great|nice|decent|ok|okay|some|low) )?"
                                    r"(?:elemental |ele )?(?:res|resists?|resistances?)( t\d+| \d+%?\+?)?", said):
             count = int(_COUNTS.get(found[1] or "one", found[1] or 1))
-            options = [f"{found[2] or ''}{element}{found[3] or ''}" for element in _ELEMENTS]
+            # "Any resistance" leaves the element open and says nothing about the roll.
+            words = "" if found[2] == "any " else found[2] or ""
+            options = [f"{words}{element}{found[3] or ''}" for element in _ELEMENTS]
         elif re.search(r"\bor\b(?! (?:more|better|higher))", said):
             options = re.split(r"\s*(?:,|\bor\b(?! (?:more|better|higher)))\s*", said)
         options = [option for option in options if option.strip()]

@@ -503,8 +503,8 @@ Three questions, in this order:
 
    A wanted minimum such as `>=44` means exactly that: lower rolls of the same tier count as misses, and
    the trade search asks for 44 too. Recipes must end with a rare item, because rare items are what is
-   priced. Without a price for the base the profit is unknown, and `breakEvenBase` says the most a base
-   may cost. `profitAtWorst` allows for the luck of the simulation.
+   priced. A base nobody lists is priced at what rolling it yourself costs, and `breakEvenBase` says the
+   most a base may cost. `profitAtWorst` allows for the luck of the simulation.
 3. **Which craft is best?** `craft_compare` ranks the saved results by return on cost. `uses` is the
    number of currency clicks one finished item takes.
 
@@ -522,6 +522,7 @@ poe2 craft cost quarterstaff 'flat phys' 'attack speed' --have '% physical damag
 - `cost` is for one finished item with its failed bases: the average, and what half and nine of ten items stay under.
 - A base that comes with a modifier is priced at what rolling it yourself costs. `ifYouFindCheapBases` says what
   you may pay for a listed one.
+- "phys" on a weapon means the percentage, and "flat phys" the other one.
 - `have` names the modifiers your own base already has, and `fractured` that the first of them is fractured.
 
 `craft_recipes` lists the recipes. The cheap ones put an essence, a bone and exalts on a magic base. The

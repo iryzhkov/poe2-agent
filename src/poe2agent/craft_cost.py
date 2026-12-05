@@ -9,14 +9,15 @@ from __future__ import annotations
 from typing import Any
 
 from . import craft_profit, craft_sim, craft_words, economy, paths
-from .craft_profit import MIN_FINISHED, _divine
+from .craft_profit import MIN_FINISHED, WHITE_PRICE, _divine
 from .craft_sim import Buy
 from .crafting_tools import CraftItem, rules
 
 Row = dict[str, Any]
 
 ITEM_LEVEL = 82
-WHITE_PRICE = 0.02
+# From this many uses on, the reply says how much work it is.
+MANY_USES = 300
 SECONDS = 1.0
 OTHER_WAYS = 3
 # A way this much dearer than the best one is not worth mentioning.
@@ -87,6 +88,16 @@ def estimate(game, item: str, want: list[str], *, have: list[str] | None = None,
         raise ValueError(f"There are no modifier weights for {base}.")
     table = craft_sim.essence_table(paths.pob_dir())
     special = (*craft_sim.essence_mods(thing, table).values(), *craft_sim.abyssal_mods(thing))
+    # What the item already has may be named again as part of the finished item.
+    there = [one for found_wants, _ in craft_words.read_each(thing, have, special, quality) for one in found_wants]
+    repeated = []
+    for text in want:
+        (found_wants, _), = craft_words.read_each(thing, [text], special, quality)
+        if len(found_wants) == 1 and not found_wants[0].options and any(craft_sim.same(found_wants[0], one) for one in there):
+            repeated.append(text)
+    want = [text for text in want if text not in repeated]
+    if not want:
+        raise ValueError("The item already has everything you want. Name what is missing.")
     # Read together, so that a choice means modifiers the item does not have yet.
     read = craft_words.read_each(thing, [*have, *want], special, quality)
     owned, owned_rows = ([entry for part in read[:len(have)] for entry in part[index]] for index in (0, 1))
@@ -163,10 +174,10 @@ def estimate(game, item: str, want: list[str], *, have: list[str] | None = None,
         "item": base, "itemLevel": item_level, "understood": rows, **({"alreadyOnIt": owned_rows} if owned else {}),
         "cost": {"average": _rounded(best["average"]), "halfOfTheTimeUnder": _rounded(best["half"]), "nineOfTenUnder": _rounded(best["most"]),
                  "unit": "Divine Orb", **({"averageInExalted": _rounded(best["average"] / exalted)} if exalted else {})},
-        "way": best["name"], "steps": [describe(step) for step in best["recipe"].steps],
+        "way": best["name"], "steps": [describe(step) for step in best["recipe"].steps if any(name in best["run"]["spent"] for use in step.uses for name in use.costs)],
         "bases": {"kind": best["kind"], "needed": _rounded(best["used"]), "priceEach": _rounded(best["each"]) if best["priced"] else None,
                   "priceFrom": "assumed" if best["recipe"].buy == Buy() else "what rolling it yourself costs" if best["priced"] else "unknown"},
-        "successPerBase": _rounded(1 / best["used"]),
+        "successPerBase": _rounded(1 / best["used"]), "usesOfCurrency": _rounded(best["run"]["clicks"] / finished),
         "currency": {name: _rounded(count) for name, count in shopping},
     }
     unlike = {way["name"]: way for way in reversed(ways) if way["name"] != best["name"]}
@@ -185,6 +196,8 @@ def estimate(game, item: str, want: list[str], *, have: list[str] | None = None,
                 "worthItUnder": _rounded((best["average"] - bargain["currency"]) / bargain["used"]),
                 "note": "Average cost is currencyOnly plus basesNeeded times what you pay for one base."}
     result["notes"] = [*([chosen] if chosen else []), *NOTES]
+    if best["run"]["clicks"] / finished > MANY_USES:
+        result["notes"].insert(0, f"This is a lot of work: about {_rounded(best['run']['clicks'] / finished):.0f} uses of currency per item.")
     if owned and not best["priced"]:
         result["notes"].insert(0, f"Your base alone succeeds {100 / best['used']:.0f}% of the time. Rolling another one like it is too rare "
                                   "to price, so the cost is currency only. Add what such a base costs you.")

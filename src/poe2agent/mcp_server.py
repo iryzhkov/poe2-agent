@@ -1053,25 +1053,27 @@ def craft_profit(
     base_price: float | None = None,
     league: str | None = None,
     name: str | None = None,
+    detail: Literal["brief", "full"] = "brief",
 ) -> dict[str, Any]:
     """Is this item worth crafting to sell? Cost per finished item, asking price now, profit and return.
 
     want uses texts from gear_demand (">=28 Adds # to # Cold Damage to Attacks") or craft_odds selectors
-    ("fire resistance T3"), and the plain words of craft_cost. accepts shows what was understood. Put the modifier a bought base should already have first. Modifiers from perfect
+    ("fire resistance T3"), and the plain words of craft_cost, where a good roll is meant. accepts shows
+    what was understood. Put the modifier a bought base should already have first. Modifiers from perfect
     essences and desecration work too. Without recipe, every known way is simulated and the cheapest leads:
     slamming, chaos, essence with a bone and exalts, and fracturing with whittling and bones. A recipe is a
     name from craft_recipes or steps, described there.
-    It must end with a rare item. A minimum such as >=28 counts lower rolls as misses. Without a base
-    price the profit is null and breakEvenBase is the most a base may cost. A base nobody lists is priced at
-    what rolling it yourself costs, so read the notes: finding one cheaper lowers the cost. Simulating takes half a minute. Prices are in Divine Orbs.
+    It must end with a rare item. A minimum such as >=28 counts lower rolls as misses. breakEvenBase
+    is the most a base may cost. A base nobody lists is priced at what rolling it yourself costs, so read the notes: finding one cheaper lowers the cost. Simulating takes half a minute. Prices are in Divine Orbs.
     Give sell_price and base_price to skip the trade site, which is slow on purpose: two to five searches,
     half a minute apart. base_price is for the base the recipe buys, or a normal base without a recipe. Results are saved for craft_compare.
     """
     from . import craft_profit as crafts
 
     try:
-        return crafts.evaluate(search_goals.game_data(), base, item_level, want, recipe=recipe, sell_price=sell_price,
-                               base_price=base_price, league=league, name=name)
+        result = crafts.evaluate(search_goals.game_data(), base, item_level, want, recipe=recipe, sell_price=sell_price,
+                                 base_price=base_price, league=league, name=name)
+        return result if detail == "full" else crafts.brief(result)
     except (crafts.TradeError, economy.FetchError) as exc:
         raise ValueError(f"{exc} Give sell_price and base_price to calculate without the trade site.") from exc
 
