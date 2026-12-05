@@ -407,7 +407,7 @@ function setupMappingBandCurrency(wizard, editor) {
 function setupKeepMarkup(wizard, editor) {
   const keep = editor.document.mapping.keep_search;
   const groups = new Map();
-  for (const entry of wizard.info.keep) {
+  for (const entry of wizard.info.keep || []) { // a draft saved before the list existed has none
     if (!groups.has(entry.group)) groups.set(entry.group, []);
     groups.get(entry.group).push(entry);
   }

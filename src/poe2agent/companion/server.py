@@ -58,7 +58,9 @@ from .views import run_report, snapshot
 
 WEB_DIR = Path(__file__).parent / "web"
 POLL_SECONDS = 0.5
-HEARTBEAT_SECONDS = 20
+HEARTBEAT_SECONDS = 10
+# How long a stream may hold up a restart: a page reconnects by itself, so open streams are cut.
+SHUTDOWN_GRACE_SECONDS = 2
 VENDOR_COPY_INTERVAL = 3
 # How much of the log before the saved offset the boss-defeat backfill reads: a whole campaign run's
 # lines fit with room to spare, and an old log of many leagues is never read in full.
@@ -1292,4 +1294,5 @@ def serve(host: str | None = None, port: int | None = None) -> None:
     current = settings.current()
     host = host or current.get("companion.host")
     port = port or current.get("companion.port")
-    uvicorn.run(create_app(), host=host, port=port, log_level="warning", access_log=False)
+    uvicorn.run(create_app(), host=host, port=port, log_level="warning", access_log=False,
+                timeout_graceful_shutdown=SHUTDOWN_GRACE_SECONDS)

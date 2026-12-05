@@ -2089,7 +2089,9 @@ says danger); it is marked "now" in the trial's act town or the zone with its en
 Comparisons prefer runs of the same base class: the baseline is the fastest other run of the same
 base class (a Stormweaver is a Sorceress, from PoB's tree data) that finished the act, else the
 fastest of any class, and the page says which ("vs best Sorceress", or "vs best · Witch"). The sum
-of best and the per-zone records follow the same preference. The strip's edges use racing colours:
+of best and the per-zone records follow the same preference. A run that did not finish the campaign
+gives records only for the zones before the furthest one it reached on the route, since it may have
+given up a few seconds into a zone. The strip's edges use racing colours:
 purple for a zone faster than every other run (a personal best), green ahead of the baseline by more
 than ten seconds, yellow within ten seconds, red behind.
 

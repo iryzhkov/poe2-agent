@@ -5,7 +5,7 @@
 
 const $ = (id) => document.getElementById(id);
 const TURN = { N: 0, NE: 45, E: 90, SE: 135, S: 180, SW: 225, W: 270, NW: 315 };
-const SILENCE_MS = 45000; // the stream sends something every 20 s, so this long without is a dead link
+const SILENCE_MS = 25000; // the stream sends something every 10 s, so this long without is a dead link
 const FIRST_MS = 6000; // no stream message by then: this browser or proxy cannot stream, so ask instead
 const POLL_MS = 3000;
 

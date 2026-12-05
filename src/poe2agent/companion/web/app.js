@@ -2973,7 +2973,8 @@ try {
 } catch (_) { /* defaults */ }
 let audio = null; // made on the first tap: iPad Safari plays nothing before a user gesture
 let prefsOpen = false;
-let startShown = false; // the one-time "tap to start" overlay was answered
+let startShown = false; // the one-time "tap to start" overlay was answered, or went by itself
+let startTimer = 0;
 let flashUntil = 0; // the yellow edge after leaving a zone with something to do
 let wakeUntil = 0; // a tap wakes a dimmed page for a minute
 const dismissed = { left: null, act: null }; // the leftBehind.at / lastAct.at the player closed
@@ -3100,7 +3101,11 @@ function prefsHtml() {
   const start = $("startover");
   if (start) {
     start.hidden = currentView() === "desk" || startShown || ready || !!fixture;
-    if (!start.hidden) setHtml("startover", `<div class="stin" data-action="start-ok"><b>Tap to start</b><span>sound and keeping the screen on need one tap</span></div>`);
+    if (!start.hidden) {
+      setHtml("startover", `<div class="stin" data-action="start-ok"><b>Tap to start</b><span>sound and keeping the screen on need one tap</span></div>`);
+      // Nothing may need a tap to go away: without one the page stays silent, and the grey speaker says so.
+      startTimer = startTimer || setTimeout(() => { startShown = true; render(); }, 20000);
+    }
   }
   const panel = $("prefpanel");
   panel.hidden = !prefsOpen;
@@ -3305,7 +3310,7 @@ function actCardHtml() {
   if (card.hidden) actCardArea = state.area;
   setTimeout(render, Math.max(ACT_CARD_SECONDS - age, 0) * 1000 + 50);
   card.hidden = false;
-  setHtml("actcard", `<div class="acin" data-action="act-ok">${actCardBody(last, { coachLimit: 2 })}<em>tap to close</em></div>`);
+  setHtml("actcard", `<div class="acin" data-action="act-ok">${actCardBody(last, { coachLimit: 2 })}<em>closes by itself</em></div>`);
 }
 
 // The pace bar: how far into the baseline's act time this act is, in racing colours (purple when
@@ -3516,8 +3521,8 @@ function connect() {
 
   function renew() {
     clearTimeout(deadline);
-    // The server sends a heartbeat after 20 seconds without a state update.
-    deadline = setTimeout(disconnect, 45000);
+    // The server sends a heartbeat after 10 seconds without a state update.
+    deadline = setTimeout(disconnect, 25000);
   }
 
   source.addEventListener("heartbeat", () => { if (!closed) renew(); });

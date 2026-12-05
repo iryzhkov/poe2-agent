@@ -528,35 +528,30 @@ maps:
   MapRupture:
     name: Rupture
     juice: Abyss tier A (0.4)
-    note: Ranked A for Abyss in 0.4; no layout source
     confidence: low
     sources:
     - https://www.aoeah.com/news/4353--poe-2-04-best-omen-of-light-map-tier-list
   MapRiverhold:
     name: Riverhold
     juice: Abyss tier A (0.4)
-    note: Ranked A for Abyss in 0.4; no layout source
     confidence: low
     sources:
     - https://www.aoeah.com/news/4353--poe-2-04-best-omen-of-light-map-tier-list
   MapStronghold:
     name: Stronghold
     juice: Abyss tier A (0.4)
-    note: Ranked A for Abyss in 0.4; no layout source
     confidence: low
     sources:
     - https://www.aoeah.com/news/4353--poe-2-04-best-omen-of-light-map-tier-list
   MapSpring_:
     name: Spring
     juice: Abyss tier A (0.4)
-    note: Ranked A for Abyss in 0.4; no layout source
     confidence: low
     sources:
     - https://www.aoeah.com/news/4353--poe-2-04-best-omen-of-light-map-tier-list
   MapSevenWaters:
     name: Confluence
     juice: Abyss tier S (0.4)
-    note: Ranked S for Abyss in 0.4; no layout source
     confidence: low
     sources:
     - https://www.aoeah.com/news/4353--poe-2-04-best-omen-of-light-map-tier-list
@@ -584,49 +579,43 @@ maps:
   MapCliffside:
     name: Cliffside
     juice: Abyss tier D (0.4)
-    note: Very annoying layout (0.4 Abyss list)
+    note: Very annoying layout
     confidence: low
     sources:
     - https://www.aoeah.com/news/4353--poe-2-04-best-omen-of-light-map-tier-list
   MapGrimhaven:
     name: Grimhaven
     juice: Abyss tier B (0.4)
-    note: Ranked B for Abyss in 0.4; no layout source
     confidence: low
     sources:
     - https://www.aoeah.com/news/4353--poe-2-04-best-omen-of-light-map-tier-list
   MapCanyon:
     name: Canyon
     juice: Abyss tier B (0.4)
-    note: Ranked B for Abyss in 0.4; no layout source
     confidence: low
     sources:
     - https://www.aoeah.com/news/4353--poe-2-04-best-omen-of-light-map-tier-list
   MapRockpools:
     name: Rockpools
     juice: Abyss tier B (0.4)
-    note: Ranked B for Abyss in 0.4; no layout source
     confidence: low
     sources:
     - https://www.aoeah.com/news/4353--poe-2-04-best-omen-of-light-map-tier-list
   MapBastille:
     name: Bastille
     juice: Abyss tier C (0.4)
-    note: Ranked C for Abyss in 0.4; no layout source
     confidence: low
     sources:
     - https://www.aoeah.com/news/4353--poe-2-04-best-omen-of-light-map-tier-list
   MapSinkhole:
     name: Sinkhole
     juice: Abyss tier D (0.4)
-    note: Ranked D for Abyss in 0.4; no layout source
     confidence: low
     sources:
     - https://www.aoeah.com/news/4353--poe-2-04-best-omen-of-light-map-tier-list
   MapIceCave:
     name: Ice Cave
     juice: Abyss tier D (0.4)
-    note: Ranked D for Abyss in 0.4; no layout source
     confidence: low
     sources:
     - https://www.aoeah.com/news/4353--poe-2-04-best-omen-of-light-map-tier-list

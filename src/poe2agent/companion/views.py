@@ -372,11 +372,23 @@ def sum_of_best(tracker: Tracker, content: Content, base: str | None = None, exc
 
     With base, only runs of that base class count when there are any, as for the baseline; exclude
     leaves one run out (the live run, whose own times are what is being compared)."""
-    rows = [row for row in tracker.db.execute("select id, class from runs").fetchall() if row["id"] != exclude]
+    rows = [row for row in tracker.db.execute("select id, class, status from runs").fetchall() if row["id"] != exclude]
     same = [row for row in rows if base and build_plan_view.base_class(row["class"]) == base]
     best: dict[str, float] = {}
     for run in same or rows:
-        for area, entry in run_splits(tracker, content, run["id"], closed_only=True).items():
+        visits = tracker.visits(run["id"])
+        splits = run_splits(tracker, content, run["id"], closed_only=True, visits=visits)
+        if run["status"] != "finished":
+            # A run given up after a few seconds in a zone never got through it, so only the zones
+            # before the furthest one it reached on the route count.
+            def order(area: str) -> tuple[float, int] | None:
+                spot = route_position(content, area)
+                return (act_number(act_of(area)) or 0, spot["index"]) if spot else None
+
+            furthest = max((spot for visit in visits if (spot := order(visit["area"]))), default=None)
+            splits = {area: entry for area, entry in splits.items()
+                      if (spot := order(area)) is None or (furthest is not None and spot < furthest)}
+        for area, entry in splits.items():
             if entry["seconds"] > 0:
                 best[area] = min(best.get(area, entry["seconds"]), entry["seconds"])
     return best
