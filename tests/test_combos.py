@@ -56,6 +56,9 @@ def test_a_state_only_brings_about_the_parts_of_its_element():
     assert not combos.part_fits("Spark", "Cold-Infused", "Lightning Infusion") and not combos.part_fits("Spark", "Cold-Infused", "Power Charge")
     assert combos.part_fits("Snap", "Fire", "Ignited enemy") and not combos.part_fits("Snap", "Cold", "Ignited enemy")
     assert not combos.part_fits("Firestorm", "Ice Bolts", "Lightning Infusion")
+    assert combos.part_fits("Explosive Spear", "Frenzy-Charged", "Frenzy Charge") and combos.part_fits("Rend", "Lightning-Charged", "Power Charge")
+    assert not combos.part_fits("Explosive Spear", "Frenzy-Charged", "Something to detonate")
+    assert not combos.part_fits("Oil Barrage", "Oil Ground", "Power Charge")
     assert combos.part_fits("Falling Thunder", "Projectile", "Power Charge") and combos.part_fits("Ice Nova", "Ice Nova", "Shocked enemy")
 
 
@@ -72,6 +75,17 @@ def test_what_expires_first_has_to_run_out():
 def test_a_skill_in_between_can_use_the_state_up():
     assert combos.takes("Lightning Infusion", ARC) and not combos.takes("Cold Infusion", ARC)
     assert combos.takes("Shocked enemy", STRIKE) and not combos.takes("Lightning Infusion", ORB)
+
+
+def test_charges_from_kills_and_background_buffs_are_marked():
+    palm = Skill("Killing Palm", "Strike them. Each enemy killed by this strike grants a Power Charge.")
+    frenzy = Skill("Combat Frenzy", "While active, grants you a Frenzy Charge when you Freeze an enemy.", types=frozenset({"Persistent"}))
+    user = Skill("Rain", "Consumes a Frenzy Charge to fire more arrows.")
+    found = {(row["first"].name, row["then"].name): row["unreliable"] for row in combos.links((palm, frenzy, user, STRIKE, THUNDER))}
+    assert "only for a kill" in found["Killing Palm", "Falling Thunder"] and "in the background" in found["Combat Frenzy", "Rain"]
+    assert found["Siphoning Strike", "Falling Thunder"] is None
+    wing = Skill("Wing Blast", "Enemies Primed for Heavy Stun will be stunned and have a chance to grant you a Power Charge.")
+    assert "only by chance" in combos.unreliable(wing, "Power Charge")
 
 
 def test_a_round_has_to_give_every_skill_what_it_needs():

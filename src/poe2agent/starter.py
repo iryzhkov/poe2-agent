@@ -80,6 +80,9 @@ NOT_NONSTOP = [(re.compile(pattern), doubt) for pattern, doubt in (
     (r"^Detonate a Curse", "It needs a Curse on the enemy that has run for half its duration, every time."),
     (r"under the Cull threshold", "It only hurts enemies that are nearly dead, or others beside them."),
     (r"^Consume the elemental energy from", "Every use needs an enemy that is Frozen, Shocked or Ignited, and ends that."),
+    (r"Cannot create Jagged Ground on top", "The Aftershock comes once per patch of Jagged Ground, and patches cannot overlap, "
+     "so a lone enemy takes it far less often than calculated."),
+    (r"spit Oil at enemies", "PoB counts the Oil itself as full weapon hits, which the game text does not say."),
     (r"^Plant a seed of Fire", "The seed explodes only after other damage, so it needs a second skill."),
 )]
 # The conditions above that a combo takes care of.
@@ -592,8 +595,8 @@ class _Stage:
         if self.auto:
             usable: dict[str, bool] = {}
             for partner in dict.fromkeys(combos.partner(row) for row in links):
-                mine = [row for row in links if combos.partner(row) is partner]
-                if not self._usable(partner, usable):
+                mine = [row for row in links if combos.partner(row) is partner and not row["unreliable"]]
+                if not mine or not self._usable(partner, usable):
                     continue
                 if (plan := self._plan([partner.name], mine))["links"]:
                     self.plans.append(plan)
@@ -732,9 +735,9 @@ class _Stage:
             return {"skills": [_rounded(row) for row in rows], **({"mainSkillWithoutSetup": _rounded(between)} if spare > 0.01 else {}),
                     "roundSeconds": round(seconds, 2), "dps": round(damage / seconds, 1), "mainSkillNonstop": round(set_up, 1),
                     "through": list(dict.fromkeys(row["state"] for row in used)),
-                    "buildsUp": any(row["builds_up"] for row in used) or any(
+                    "buildsUp": any(row["builds_up"] or row["unreliable"] for row in used) or any(
                         all(combos.state_named(state).get("builds_up") for state in states) for states in needy),
-                    "notes": [*dict.fromkeys(row["note"] for row in used if row["note"]),
+                    "notes": [*dict.fromkeys(row[key] for row in used for key in ("note", "unreliable") if row[key]),
                               *(f"PoB has no damage for {row['skill']} here, so only its time is counted." for row in setups if "unknown" in row)],
                     "_gain": gain, "_round": order}
 

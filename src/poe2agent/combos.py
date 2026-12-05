@@ -64,8 +64,24 @@ def part_fits(skill: str, part: str | None, state: str) -> bool:
     element = state_named(state).get("element")
     if part and (only := _ELEMENT_PART.search(part)):
         return only[1] == element
+    if part and (charged := re.search(r"^(\w+)-Charged$", part)):
+        # Rend calls it Lightning-Charged and uses any Power Charge.
+        return state.endswith(" Charge") and (state == f"{charged[1]} Charge" or not state_named(f"{charged[1]} Charge"))
+    if part == "Oil Ground":
+        return state in ("Something to detonate", "Ignited enemy")
     about = [name for name, words in _ELEMENT_WORDS.items() if part and part != skill and re.search(words, part)]
     return not about or not element or element in about
+
+
+def unreliable(skill: Skill, state: str) -> str | None:
+    """Why the skill cannot give the state whenever another one needs it."""
+    if state.endswith(" Charge") and re.search(r"\bkill|\bCull|devour", skill.text):
+        return f"{skill.name} gives a {state} only for a kill, so not against a lone boss."
+    if state.endswith(" Charge") and re.search(r"chance to grant you a (Power|Frenzy) Charge", skill.text):
+        return f"{skill.name} gives a {state} only by chance, so not every round."
+    if "Persistent" in skill.types and "CreatesMinion" not in skill.types and state_named(state):
+        return f"{skill.name} works in the background and gives {state} now and then, not once per round."
+    return None
 
 
 def takes(state: str, skill: Skill) -> bool:
@@ -151,7 +167,7 @@ def links(known: tuple[Skill, ...]) -> list[Row]:
         for first in known:
             if makes(state, first):
                 rows += [{"first": first, "then": then, "state": state["name"], "note": state.get("note"), "builds_up": state.get("builds_up", False),
-                          "elements": state.get("element_from"),
+                          "elements": state.get("element_from"), "unreliable": unreliable(first, state["name"]),
                           "payoff": first if state.get("payoff") == "first" else then}
                          for then in users if then is not first and first.fits(then) and _together(first, then)]
     paired = {frozenset((row["first"].name, row["then"].name)) for row in rows}
@@ -164,7 +180,7 @@ def links(known: tuple[Skill, ...]) -> list[Row]:
                 after = re.search(rf"(^|\. ){re.escape(first.name)} can ", then.text)
                 before, last = (then, first) if after else (first, then)
                 rows.append({"first": before, "then": last, "state": before.name, "note": None, "builds_up": False,
-                             "elements": None, "payoff": last})
+                             "elements": None, "unreliable": None, "payoff": last})
     return rows
 
 
@@ -212,7 +228,7 @@ def helpers(known: tuple[Skill, ...], partner_: Skill, rows: list[Row]) -> list[
     needed = {state for row in rows for state in requires(state_named(row["state"]), partner_)} | {
         state for state in needs(partner_) if "Infusion" not in state}
     return [one for one in known if one is not partner_ and one.fits(partner_) and _together(one, partner_)
-            and any(makes(state_named(state), one) or state in _turns(one).values() for state in needed)]
+            and any(makes(state_named(state), one) and not unreliable(one, state) or state in _turns(one).values() for state in needed)]
 
 
 class Round:
