@@ -72,6 +72,19 @@ def test_special_sources_lead_and_natural_rolls_go_hardest_first(ring):
     assert "Archer Rune" in " ".join(result["order"])
     assert any("only desecration gives it" in step for step in result["order"])
     assert result["blockers"].startswith("Give the item as it is now")
+    levels = {row["want"]: row.get("minItemLevel") for row in result["wants"]}
+    assert levels["maximum life T1"] == 60 and levels["spell skills"] == 65 and levels["lightning res T1"] == 82
+    assert result["minItemLevel"] == 82 and "Minimum item level 82 (set by lightning res T1)" in result["answer"]
+    assert "[item level 60+]" in result["hardestFirst"][-1]
+
+
+def test_a_tier_above_the_item_level_reports_the_level_it_needs(ring):
+    game, pob = ring
+    result = craft_plan.craft_plan(game, pob, "Sapphire Ring", ["lightning res T1", "lightning res T2"], item_level=75)
+    assert result["minItemLevel"] == 82
+    assert any("needs item level 82" in line for line in result["hardestFirst"])
+    assert result["answer"].startswith("lightning res T1: higher item level.")
+    assert any("[item level 71+]" in line for line in result["hardestFirst"])
 
 
 def test_an_essence_that_reaches_the_tier_is_named(ring):

@@ -66,7 +66,9 @@ as it is now (an object with `mods`, or a copied item; item level 82 unless give
   (from Path of Building's `ModRunes.lua`), `higher item level` and `not on this base`. Natural
   ones follow by their chance per roll on their side, an empty item and the first method's minimum
   level, from Craft of Exile weights. Each line names the essences that give the modifier and
-  their tier, marked when it is lower than wanted.
+  their tier, marked when it is lower than wanted, and the lowest item level that can roll a wanted
+  tier (`minItemLevel`). The top-level `minItemLevel` is the highest of these, and the answer names
+  the modifier that sets it, so you know which bases are worth buying.
 - `order` suggests starting from a base with the hardest natural roll (or fracturing it), the
   essence that gives a wanted modifier for certain (ordinary essences turn a magic item rare;
   Perfect ones replace a random modifier of a side on a rare), and a desecration last. Only one

@@ -32,7 +32,8 @@ When the item has affixes to protect, the best chance on that one item leads.
 Use `--detail full` for the full breakdown.
 
 `craft_plan` takes a base, or the item as it is now, and the modifiers you want. It lists them
-hardest first by their chance per roll on their side, and names the ones that need an essence, a
+hardest first by their chance per roll on their side, gives the minimum item level for the tiers
+you ask for, and names the ones that need an essence, a
 desecration (with the Abyssal lord's omen), a rune, or cannot roll on the base at all. It suggests
 an order, and for the item as it is it compares blockers: a revealed desecrated modifier or a Perfect
 essence's that closes a side or a modifier group, scored by the odds of each Chaos method.

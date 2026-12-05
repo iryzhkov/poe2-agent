@@ -154,14 +154,18 @@ def analyse(item: CraftItem, selector: str, method: crafting.Method, essences: d
                            if _slot_fits(item, slot) and any(_contains(needle, line) for line in lines)})
     if legal:
         row["kind"] = "natural"
+        row["minItemLevel"] = min(a.level for a in legal)
     elif row["essences"] and any(e["enough"] for e in row["essences"]):
         row["kind"] = "essence only"
+        row["minItemLevel"] = min(e["level"] for e in row["essences"] if e["enough"])
     elif row["desecrated"]:
         row["kind"] = "desecration only"
+        row["minItemLevel"] = min(d["level"] for d in row["desecrated"])
+    elif "needsItemLevel" in row:
+        # The base rolls it; a rune adds a separate line and never a tier.
+        row["kind"] = "higher item level"
     elif row["runes"]:
         row["kind"] = "rune only"
-    elif "needsItemLevel" in row:
-        row["kind"] = "higher item level"
     else:
         row["kind"] = "not on this base"
     return row
@@ -180,6 +184,8 @@ def _summary(item: CraftItem, row: dict) -> str:
     if row.get("side"):
         parts.append(f"({row['side']})")
     kind = row["kind"]
+    if row.get("minItemLevel"):
+        parts.append(f"[item level {row['minItemLevel']}+]")
     if kind == "natural":
         parts.append("- " + _odds_text(row.get("chance")))
     elif kind == "higher item level":
@@ -494,8 +500,11 @@ def craft_plan(game, pob_dir: Path, item: Any, want: list[str], methods: list[st
     plans = []
     if current.state:
         plans = [blockers(current, code, rows, essences, desecrated, calculation, table) for code in codes]
+    needed = [r for r in rows if r.get("minItemLevel") or r.get("needsItemLevel")]
+    floor = max(needed, key=lambda r: r.get("minItemLevel") or r["needsItemLevel"]) if needed else None
     result: dict[str, Any] = {
         "base": current.base["name"], "itemLevel": current.level, "methods": codes,
+        "minItemLevel": floor.get("minItemLevel") or floor["needsItemLevel"] if floor else None,
         "hardestFirst": [_summary(current, r) for r in ranked],
         "order": _order(current, rows, codes[0], table),
         "blockers": [{k: v for k, v in plan.items() if k not in ("rows", "baselineRow")} for plan in plans]
@@ -508,7 +517,10 @@ def craft_plan(game, pob_dir: Path, item: Any, want: list[str], methods: list[st
     hardest = ranked[0]
     lead = (f"Hardest: {hardest['want']}, {_odds_text(hardest.get('chance'))}." if hardest["kind"] == "natural"
             else f"{hardest['want']}: {hardest['kind']}.")
-    result["answer"] = " ".join([lead] + [plan["answer"] for plan in plans if plan.get("answer")])
+    level_text = []
+    if floor:
+        level_text.append(f"Minimum item level {result['minItemLevel']} (set by {floor['want']}).")
+    result["answer"] = " ".join([lead] + level_text + [plan["answer"] for plan in plans if plan.get("answer")])
     if detail == "full":
         result["wants"] = [{k: v for k, v in r.items() if k != "tiers"} | {
             "essences": [{k: v for k, v in e.items() if k != "affix"} for e in r["essences"]],
