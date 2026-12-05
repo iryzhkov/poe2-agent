@@ -179,5 +179,7 @@ def test_a_ballpark_needs_no_trade_site(game, monkeypatch):  # noqa: F811
     assert len(again["understood"]) == len(mine["understood"]) and again["alreadyOnIt"] == mine["alreadyOnIt"]
     with pytest.raises(ValueError, match="already has everything"):
         craft_cost.estimate(game, "Sapphire Ring", ["life"], have=["life"])
+    with pytest.raises(ValueError, match="lower roll than you want"):
+        craft_cost.estimate(game, "Sapphire Ring", ["fire res T1"], have=["fire res T4"], fractured=True)
     with pytest.raises(ValueError, match="fractured modifier first"):
         craft_cost.estimate(game, "Sapphire Ring", ["life"], fractured=True)

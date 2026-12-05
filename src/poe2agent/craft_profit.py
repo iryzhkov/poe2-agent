@@ -411,17 +411,19 @@ def evaluate(game, base: str, item_level: int, want: list[str], *, recipe: str |
         if buy not in bases and not (known_costs and row["currencyCost"] >= min(known_costs)):
             bases[buy] = base_market(client, league, rates, item, buy, wants)
         ways[label] = way(label, runs[label])
-    if bases.get(Buy(), {}).get("divine") is None:
+    unpriced = [label for label, row in ways.items() if row["currencyCost"] is not None and row["cost"] is None]
+    if unpriced and bases.get(Buy(), {}).get("divine") is None:
         # Plain bases are rarely listed because most are worth next to nothing.
-        listed = bases.get(Buy(), {}).get("cheapest")
-        bases[Buy()] = {"divine": listed[-1] if listed else WHITE_PRICE, "source": "few listings" if listed else "assumed"}
-        if not listed and base_price is None:
-            notes.append(f"There is no price for plain bases, so one counts as {WHITE_PRICE:g} Divine. Give base_price if yours costs more.")
-    white = bases[Buy()]["divine"]
-    for label, row in ways.items():
-        buy = read[label].buy
-        if row["currencyCost"] is None or row["cost"] is not None:
-            continue
+        if Buy() not in bases:
+            bases[Buy()] = base_market(client, league, rates, item, Buy(), wants)
+        listed = bases[Buy()].get("cheapest")
+        if bases[Buy()]["divine"] is None:
+            bases[Buy()] = {"divine": listed[-1] if listed else WHITE_PRICE, "source": "few listings" if listed else "assumed"}
+        if not listed:
+            notes.append(f"No plain base of item level {item_level} is listed, so one counts as {WHITE_PRICE:g} Divine. "
+                         "Give base_price if yours costs more.")
+    for label in unpriced:
+        buy, white = read[label].buy, bases[Buy()]["divine"]
         if bases.get(buy, {}).get("divine") is None:
             bases[buy] = {"divine": base_estimate(bench, buy, prices["items"], white, seconds / 4), "source": "rolling it yourself"}
         ways[label] = way(label, runs[label])
@@ -458,7 +460,9 @@ def evaluate(game, base: str, item_level: int, want: list[str], *, recipe: str |
         profit, worst = sale["divine"] - cheapest["cost"], sale["divine"] - cheapest["costAtWorst"]
     result = {
         "name": name or f"{item.base['name']}: {', '.join(want)}", "base": item.base["name"], "itemLevel": item_level, "want": want,
-        "accepts": [{"atLeast": row.floor, "tiers": sorted({item.line(affix) for affix in row.tiers})} for row in wants],
+        "accepts": [{"atLeast": row.floor, "tiers": sorted({item.line(affix) for affix in row.tiers}),
+                     **({"anyOf": [{"atLeast": one.floor, "tiers": sorted({item.line(affix) for affix in one.tiers})} for one in row.options]}
+                        if row.options else {})} for row in wants],
         "profit": profit, "profitAtWorst": worst, "breakEvenBase": cheapest["breakEvenBase"] if cheapest else None,
         "returnPercent": 100 * profit / cheapest["cost"] if profit is not None and cheapest["cost"] else None,
         "sale": sale, "cheapest": cheapest, "ways": ranked, "notes": notes, "league": league,
@@ -481,11 +485,16 @@ def brief(result: Row) -> Row:
             return {key: short(one) for key, one in value.items()}
         return [short(one) for one in value] if isinstance(value, list) else value
 
+    def wanted(row: Row) -> Row:
+        texts = sorted({re.sub(r"\([^)]*\)|\d+(?:\.\d+)?", "#", line) for line in row["tiers"]})
+        return {"modifier": " or ".join(texts), "atLeast": row["atLeast"]}
+
     accepts = {}
     for row in result["accepts"]:
-        key = tuple(row["tiers"])
-        texts = sorted({re.sub(r"\([^)]*\)|\d+(?:\.\d+)?", "#", line) for line in row["tiers"]})
-        accepts.setdefault(key, {"modifier": " or ".join(texts), "atLeast": row["atLeast"], "howMany": 0})["howMany"] += 1
+        choices = [wanted(one) for one in row.get("anyOf", [])]
+        # One least roll says enough when it is the same for every choice.
+        entry = {"anyOf": choices} if len({one["atLeast"] for one in choices}) > 1 else wanted(row)
+        accepts.setdefault(tuple(row["tiers"]), {**entry, "howMany": 0})["howMany"] += 1
     others = [{key: row.get(key) for key in ("recipe", "cost", "currencyCost", "basesPerItem", "basePrice", "basePriceFrom")}
               for row in result["ways"][1:] if row["currencyCost"] is not None]
     return short({**result, "accepts": list(accepts.values()), "ways": others[:SHOWN_WAYS], "notes": result["notes"][:SHOWN_WAYS]})

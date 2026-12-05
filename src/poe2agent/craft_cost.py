@@ -93,7 +93,13 @@ def estimate(game, item: str, want: list[str], *, have: list[str] | None = None,
     repeated = []
     for text in want:
         (found_wants, _), = craft_words.read_each(thing, [text], special, quality)
-        if len(found_wants) == 1 and not found_wants[0].options and any(craft_sim.same(found_wants[0], one) for one in there):
+        if len(found_wants) != 1 or found_wants[0].options:
+            continue
+        owned_rolls = [one.floor for one in there if craft_sim.same(found_wants[0], one)]
+        if owned_rolls and max(owned_rolls) < found_wants[0].floor:
+            raise ValueError(f"The item has {text!r} with a lower roll than you want ({max(owned_rolls):g}, not {found_wants[0].floor:g}). "
+                             "Leave it out of have to make it new, or out of want to keep it.")
+        if owned_rolls:
             repeated.append(text)
     want = [text for text in want if text not in repeated]
     if not want:

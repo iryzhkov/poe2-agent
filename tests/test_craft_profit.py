@@ -385,13 +385,30 @@ def test_an_unlisted_plain_base_is_nearly_free_and_the_reply_says_so(game):
     result = craft_profit.evaluate(game, "Sapphire Ring", 82, want, recipe="slam", client=market, seconds=1)
     best = result["cheapest"]
     assert best["basePrice"] == craft_profit.WHITE_PRICE and best["basePriceFrom"] == "assumed"
-    assert any("no price for plain bases" in note for note in result["notes"])
+    assert any("No plain base of item level 82 is listed" in note for note in result["notes"])
     assert result["breakEvenBase"] == pytest.approx((4 - best["currencyCost"]) / best["basesPerItem"])
     priced = craft_profit.evaluate(game, "Sapphire Ring", 82, want, recipe="slam", sell_price=4,
                                    base_price=result["breakEvenBase"], seconds=1)
     assert priced["profit"] == pytest.approx(0, abs=0.5)
     craft_profit.evaluate(game, "Sapphire Ring", 75, want, recipe="slam", sell_price=4, base_price=0, seconds=1)
     assert craft_profit.compare()["total"] == 2
+
+
+@needs_data
+def test_rolling_an_unlisted_magic_base_looks_up_the_plain_one(game):
+    recipe = [{"buy": "magic", "with": 1}, {"use": "regal"}]
+    market = Market([], [3, 3, 3])
+    result = craft_profit.evaluate(game, "Sapphire Ring", 82, ["cold resistance"], recipe=recipe, sell_price=4, client=market, seconds=1)
+    assert [body["filters"]["type_filters"]["filters"]["rarity"]["option"] for body in market.bodies] == ["magic", "normal"]
+    assert result["cheapest"]["basePriceFrom"] == "rolling it yourself" and result["cheapest"]["basePrice"] > 3
+    assert not any("No plain base" in note for note in result["notes"])
+
+
+@needs_data
+def test_a_brief_reply_keeps_the_least_roll_of_every_choice(game):
+    result = craft_profit.evaluate(game, "Sapphire Ring", 82, ["40 life or 100 mana"], recipe="slam", sell_price=4, base_price=0, seconds=0.5)
+    choice, = craft_profit.brief(result)["accepts"]
+    assert [(row["modifier"], row["atLeast"]) for row in choice["anyOf"]] == [("+# to maximum Life", 40), ("+# to maximum Mana", 100)]
 
 
 @needs_data
