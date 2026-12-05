@@ -26,6 +26,16 @@ def write(tmp_path, name, stages, source="direction"):
         "checked": "2026-12-04", "engine": "test"}))
 
 
+def test_skills_that_cannot_be_used_nonstop_are_doubted():
+    glory = "Build Glory by Heavy Stunning enemies. When you have maximum Glory you may entreat the Ancestors."
+    assert "Glory" in starter.not_nonstop(glory, None)[0]
+    assert "Corpse" in starter.not_nonstop("Mark a Corpse with a profane rune.", None)[0]
+    assert "Perfect Timing" in starter.not_nonstop("Channel to charge up your weapon with Fire.", "Perfect Strike")[0]
+    assert not starter.not_nonstop("Attack enemies with a melee Strike.", "Initial Strike")
+    assert not starter.not_nonstop(None, None)
+    assert not starter.always_happens("Stormblast Bolts", "Explosion")
+
+
 def test_verdict_names_what_is_wrong():
     assert starter.verdict([stage(28), stage(68)]) == {"viable": "yes", "why": [
         "50% of its level 68 damage comes from two single-modifier items (Helmet: +2 to Level of all Minion Skills)."]}

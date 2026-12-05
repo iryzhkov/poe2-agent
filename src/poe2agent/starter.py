@@ -63,8 +63,24 @@ CONDITIONAL_PARTS = {
     "Incinerate": {"Ignited Ground"}, "Lightning Arrow": {"Beam"}, "Lightning Spear": {"Lightning Bolts"}, "Magnetic Salvo": {"Explosion"},
     "Oil Barrage": {"Oil Ground"}, "Oil Grenade": {"Oil Ground"}, "Primal Strikes": {"Spirits"}, "Rapid Assault": {"Explosion"},
     "Shockchain Arrow": {"Shockwave"}, "Siphoning Strike": {"Shockwave"}, "Snipe": {"Icy Blast"}, "Storm Lance": {"Detonation"},
+    "Stormblast Bolts": {"Explosion"},
     "Sunder": {"Shockwave"}, "Wind Serpent's Fury": {"Serpent"}, "Wing Blast": {"Shockwave"},
 }
+# Game texts of skills that cannot be used nonstop as calculated, and what that means for a starter.
+NOT_NONSTOP = [(re.compile(pattern), doubt) for pattern, doubt in (
+    (r"maximum Glory", "Every use needs full Glory, which builds slowly from fighting. The damage is calculated as if it were used nonstop."),
+    (r"maximum Combo", "Every use needs Combo from hits with other skills. The damage is calculated as if it were used nonstop."),
+    (r"\ba Corpse\b", "Every use needs a Corpse, so it does little against a lone boss."),
+    (r"accumulated fuel", "It burns fuel from Mana spent on other skills, so it is not used nonstop as calculated."),
+    (r"At maximum stages", "The explosion needs a full charge-up, but PoB counts only the first stage of it, so the real damage is several times lower."),
+    (r"gains Seals over time", "Most of its damage needs Seals, which build up while it is not used."),
+    (r"reaching maximum heat", "It overheats and then pauses for a short time, which PoB does not count."),
+    (r"when enemies (step on|touch) them", "Enemies have to walk into it, so a boss that stands still takes less than calculated."),
+    (r"^Detonate a Curse", "It needs a Curse on the enemy that has run for half its duration, every time."),
+    (r"under the Cull threshold", "It only hurts enemies that are nearly dead, or others beside them."),
+    (r"^Consume the elemental energy from", "Every use needs an enemy that is Frozen, Shocked or Ignited, and ends that."),
+    (r"^Plant a seed of Fire", "The seed explodes only after other damage, so it needs a second skill."),
+)]
 # Close range for projectiles is not how a starter wants to fight.
 AVOID_STATS = ["^projectiles .* within [%d%.]+ ?m"]
 
@@ -96,6 +112,14 @@ def grade(level: int, ratio: float) -> str:
 
 def always_happens(skill: str, part: str) -> bool:
     return not CONDITIONAL_PART.search(part) and part not in CONDITIONAL_PARTS.get(skill, ())
+
+
+def not_nonstop(description: str | None, part: str | None) -> list[str]:
+    """Why the skill cannot be used the way its damage is calculated, from its game text."""
+    doubts = [doubt for pattern, doubt in NOT_NONSTOP if pattern.search(description or "")]
+    if part and part.startswith("Perfect"):
+        doubts.append("The damage assumes that every release has Perfect Timing.")
+    return doubts
 
 
 def _is_gem(info: Row) -> bool:
@@ -618,6 +642,7 @@ class _Stage:
             doubts.append(f"One use every {1 / speed:.0f} seconds, so the damage comes in bursts with gaps.")
         if "Flask" in (skill.get("description") or ""):
             doubts.append("Every use spends flask charges, which PoB does not limit.")
+        doubts += not_nonstop(skill.get("description"), self.part)
         notables = [name for pick in order for name in pick["notables"]]
         defence = raw["summary"]["defence"]
         return {
