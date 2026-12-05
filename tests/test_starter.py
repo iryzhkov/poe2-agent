@@ -255,4 +255,5 @@ def test_check_finds_minion_levels_and_muster_for_a_djinn(tmp_path, monkeypatch)
     with PobBridge() as bridge:
         session = Session(bridge=bridge, persist=False)
         session.load(result["builds"]["68"])
-        assert session.call("summary")["offence"]["CombinedDPS"] == pytest.approx(late["dps"], rel=0.02)
+        # PoB leaves out the bonus for using Kelari's Deception in a row.
+        assert session.call("summary")["offence"]["CombinedDPS"] * late["repeatTimesTheDamage"] == pytest.approx(late["dps"], rel=0.02)

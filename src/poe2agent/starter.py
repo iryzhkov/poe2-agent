@@ -985,7 +985,8 @@ class _Stage:
             "monsterLife": life, "monsterLivesPerSecond": round(ratio, 1),
             "normalMonsterDiesIn": f"{max(1, -(-life // hit)):g} hits" if hit else None,
             "damageGrade": grade(self.level, ratio),
-            "dpsUsingAllCommands": combined, "doubts": doubts, "skillDescription": skill.get("description"),
+            "dpsUsingAllCommands": combined, **({"repeatTimesTheDamage": round(streak * recently, 2)} if streak * recently > 1 else {}),
+            "doubts": doubts, "skillDescription": skill.get("description"),
             "survival": "danger" if any("Mana" not in reason for reason in stage["danger_reasons"]) else "ok",
             "mana": "free" if not mana else "sustained" if mana["sustainable"] else
                     f"empty after {mana['secondsOfNonstopCasting']:g}s of nonstop use",
