@@ -586,8 +586,14 @@ what the main skill uses, in the order you name them, and when the setup gets wh
 repeats, so that can come from any skill in it, also from the main one. Ice Nova only leaves Chilled Ground with a
 Cold Infusion, so `auto` adds a third skill such as Snap when one setup is not enough. A Shocked enemy takes more
 damage from every hit, so a skill that Shocks, such as Thunderstorm, sets up any main skill: PoB measures the gain
-as if the enemy were always Shocked, shown as `debuffTimesTheDamage`. The setup skills have no supports, and nothing checks that the setup succeeds, such as a
-boss being Frozen in time.
+as if the enemy were always Shocked, shown as `debuffTimesTheDamage`. Other debuffs that PoB can set count the
+same way: Broken Armour, Exposure, Critical Weakness, Freeze, Ignite, Poison, Bleeding, Curse, Daze, Maim, Hinder,
+Blind, Wither, Electrocute and Pin. A debuff that adds nothing for the main skill is left out. A setup skill can carry
+a support gem that brings a debuff, written as `Pounce + Mark for Death`: Pounce triggers a Mark, and Mark for Death
+breaks Armour for Physical hits such as Kelari's. A named combo first tries the weapons its setup skills need.
+`auto` tries the four quickest skills for each debuff, and supports only where the main skill cannot carry them
+itself. Other setup skills have no supports, and nothing checks that the setup succeeds, such as a boss being
+Frozen in time.
 
 `skill_combos` (or `poe2 starter combos`) finds what chains into what. It reads the game texts against
 `data/combos.yaml`: one skill leaves a Frozen enemy, an Infusion, a Charge or gas, and another uses it. Name a
@@ -619,6 +625,7 @@ poe2 starter check 'Disciple of Varashta' 'Kelari, the Tainted Sands' --minion-s
 poe2 starter check any 'Essence Drain'
 poe2 starter combos 'Falling Thunder'
 poe2 starter check Stormweaver Arc --combo 'Orb of Storms'
+poe2 starter check 'Disciple of Varashta' 'Kelari, the Tainted Sands' --minion-skill "Kelari's Deception" --combo 'Pounce + Mark for Death,Thunderstorm'
 poe2 starter check Titan Boneshatter --weapon 'Two Hand Mace' --levels 14,28,50,68
 poe2 starter scan
 poe2 starter compare

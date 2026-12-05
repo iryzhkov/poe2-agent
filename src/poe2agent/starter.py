@@ -32,6 +32,8 @@ SLOT_CLASSES = {"Helmet": "Helmet", "Gloves": "Gloves", "Amulet": "Amulet", "Rin
 SUPPORT_SOCKETS = ((60, 4), (30, 3), (1, 2))
 EASY_ITEMS = 2
 MAX_HELPERS = 2
+# How many of the quickest skills that put one debuff on enemies combo=['auto'] tries.
+DEBUFF_MAKERS = 4
 MAX_MINIONS = 6
 MAX_ENGINES = 3
 ROLL = 0.5
@@ -179,6 +181,8 @@ class _Stage:
         self.part: str | None = None
         # For a combo: the rounds to measure with their links to the main skill, and the share of the damage that needs no setup.
         self.plans: list[Row] = []
+        self.auto = False
+        self.known: dict[str, combos.Skill] = {}
         self.plain_share = 1.0
         self.better_part: Row | None = None
         self.item_skill = False
@@ -346,11 +350,16 @@ class _Stage:
                 options = [(self.library.gamedata.base_by_name(wanted)[1]["item_class"], wanted)]
         else:
             options = [(name, self._base(name)) for name in WEAPON_CLASSES]
+        # A named combo first tries the weapons that its setup skills can use, such as a Talisman for Pounce.
+        needed = [one.weapons for plan in ([] if wanted or self.auto else self.plans[:1]) for name in plan["setups"]
+                  if (one := self.known.get(name)) and one.weapons]
+        allowed = frozenset.intersection(*needed) if needed else frozenset()
+        fitting = [row for row in options if row[0] in allowed or row[0] == "Warstaff" and "Staff" in allowed]
         clean = self.call("export_xml")["xml"]
         best: tuple[float, str, str] | None = None
         errors = []
-        for item_class, base in options:
-            if not base:
+        for item_class, base in [*fitting, *options]:
+            if not base or fitting and best is not None and (item_class, base) not in fitting:
                 continue
             try:
                 self._equip("Weapon 1", base, [])
@@ -606,14 +615,40 @@ class _Stage:
                     if (helper.name != self.payoff and helper.fits(self.known[self.payoff])
                             and (plan := self._plan([helper.name, partner.name], mine))["links"] and self._usable(helper, usable)):
                         self.plans.append(plan)
-            # A debuff such as Shock helps every hit, also where no text says so.
+            # A debuff such as Shock helps every hit, also where no text says so. A support gem can bring one to a skill that
+            # the main skill cannot take, such as Mark for Death on Pounce. The quickest few makers of each debuff are tried.
             main = self.known.get(self.payoff)
+            gems = combos.support_gems(self.session.bridge.pob_dir)
             for state in (row for row in combos.states() if row.get("debuff")):
-                for one in everyone:
-                    if (main and one is not main and one.name not in self.dependent and combos.makes(state, one) and one.fits(main)
-                            and not combos.unreliable(one, state["name"]) and not combos.uses(state, main) and self._usable(one, usable)):
+                if not main or combos.uses(state, main):
+                    continue
+                makers = [one for one in everyone if combos.makes(state, one)]
+                makers += [combos.with_support(one, gem) for gem in gems if combos.makes(state, gem) and not combos.supports(gem, main)
+                           for one in everyone if combos.supports(gem, one) and not combos.makes(state, one)]
+                tried = 0
+                for one in sorted(makers, key=lambda one: one.cast):
+                    if tried >= DEBUFF_MAKERS:
+                        break
+                    if (one.gem != main.name and one.gem not in self.dependent and one.fits(main) and not (one.support and one.granted_by)
+                            and not combos.unreliable(one, state["name"]) and self._usable(one, usable)):
+                        self.known[one.name] = one
                         self.plans.append({**self._plan([one.name], []), "debuffOnly": True})
+                        tried += 1
             return None
+        gems = {one.name.lower(): one for one in combos.support_gems(self.session.bridge.pob_dir)}
+        for name in wanted:
+            if " + " in name and (base := by_name.get(combos.gem_of(name).lower())):
+                support = gems.get(name.split(" + ", 1)[1].strip().lower())
+                if support is None:
+                    raise ValueError(f"{name.split(' + ', 1)[1]} is no support gem that puts a debuff on enemies. Known: "
+                                     + ", ".join(sorted(one.name for one in gems.values())) + ".")
+                if not combos.supports(support, self.known[base]):
+                    raise ValueError(f"{support.name} cannot go on {base}.")
+                one = combos.with_support(self.known[base], support)
+                self.known[one.name] = one
+                by_name[name.lower()] = one.name
+                if base in self.dependent:
+                    self.dependent |= {one.name}
         if unknown := [name for name in wanted if name.lower() not in by_name]:
             raise ValueError(f"Unknown skill in combo: {', '.join(unknown)}. Find names with skill_combos.")
         setups = [by_name[name.lower()] for name in wanted]
@@ -621,6 +656,8 @@ class _Stage:
             raise ValueError("Name every skill of a combo once, without the main skill.")
         for name in setups:
             granted_by = self.known[name].granted_by
+            if granted_by and self.known[name].support:
+                raise ValueError(f"{combos.gem_of(name)} comes from the ascendancy and takes no support gem.")
             if granted_by not in (None, self.direction["ascendancy"]):
                 raise ValueError(f"{name} comes from {granted_by} and not from {self.direction['ascendancy']}.")
             if granted_by is None and (why := self._too_early(name)):
@@ -628,19 +665,22 @@ class _Stage:
         self.plans = [self._plan(setups, links)]
         return None
 
-    def _debuff_gain(self, settings: tuple[str, ...]) -> float:
+    def _debuff_gain(self, states: list[Row]) -> float:
         """How many times the damage of the main skill on an enemy with these debuffs, by PoB."""
-        if not settings:
+        values = {key: value for state in states for key, value in combos.settings(state).items()}
+        key = tuple(sorted(values))
+        if not key:
             return 1.0
-        if settings not in self.debuff_gains:
+        if key not in self.debuff_gains:
             before = self.measure()[0]
-            self.call("config_set", values=dict.fromkeys(settings, True))
+            self.call("config_set", values=values)
             try:
                 after = self.measure()[0]
             finally:
-                self.call("config_set", values=dict.fromkeys(settings, False))
-            self.debuff_gains[settings] = max(1.0, after / before) if before else 1.0
-        return self.debuff_gains[settings]
+                self.call("config_set", values={name: 0 if isinstance(value, (int, float)) and not isinstance(value, bool) else False
+                                                 for name, value in values.items()})
+            self.debuff_gains[key] = max(1.0, after / before) if before else 1.0
+        return self.debuff_gains[key]
 
     def _usable(self, one: combos.Skill, known: dict[str, bool]) -> bool:
         if one.name not in known:
@@ -657,7 +697,8 @@ class _Stage:
 
     def _too_early(self, name: str) -> str | None:
         group = len(self.call("skills")["groups"]) + 1
-        added = self.call("add_socket_group", text=name)
+        # A skill with a support gem, such as Pounce + Mark for Death, is one gem on each line.
+        added = self.call("add_socket_group", text="\n".join(name.split(" + ")))
         self.call("remove_socket_group", group=group)
         needs = max((row.get("requiresLevel", 0) for row in added.get("gemRequirements") or []), default=0)
         return f"{name} needs character level {needs}." if needs > self.level else None
@@ -667,7 +708,7 @@ class _Stage:
 
     def _timing(self, name: str, offence: Row) -> tuple[float, float]:
         """Seconds one use keeps the player busy, and seconds from one use to the next with the cooldown."""
-        cast, rate = _number(self.call("gem_info", name=name).get("castTime")) or 1.0, _number(offence.get("Speed"))
+        cast, rate = _number(self.call("gem_info", name=combos.gem_of(name)).get("castTime")) or 1.0, _number(offence.get("Speed"))
         every = 1 / rate if rate else cast
         return (min(every, cast) if _number(offence.get("Cooldown")) else every), every
 
@@ -679,7 +720,7 @@ class _Stage:
                 rows = self._granted(name)
             else:
                 group = len(self.call("skills")["groups"]) + 1
-                self.call("add_socket_group", text=name)
+                self.call("add_socket_group", text="\n".join(name.split(" + ")))
                 try:
                     # The first one is the skill of the gem, and others are what it triggers.
                     rows = [row for row in self.call("all_skills")["skills"] if row["group"] == group and row["activeSkill"] == 1]
@@ -726,9 +767,17 @@ class _Stage:
         def times(row: Row) -> float:
             return mine.bonus(row["state"]) if mine and plain_part and row["payoff"] is row["then"] else 1.0
 
+        def left(order: combos.Round, used: list[Row]) -> list[Row]:
+            """What the round leaves on the enemy that the main skill does not use up, and that PoB counts for it."""
+            return [state for state in combos.states() if state.get("debuff") and state["name"] not in {row["state"] for row in used}
+                    and order.has(order.order[-1], state["name"]) and self._debuff_gain([state]) > 1.005]
+
         def measure(plan: Row) -> Row | None:
             """The plan with its damage. None when one of its skills cannot be used here."""
             order, used, setups = plan["round"], [], []
+            # A debuff that does nothing for the main skill is no reason to measure the rest.
+            if plan.get("debuffOnly") and not left(order, []):
+                return None
             for name in plan["setups"]:
                 one = self.known[name]
                 best = max((row for row in plan["links"] if combos.partner(row) is one), key=times, default=None)
@@ -742,10 +791,8 @@ class _Stage:
                     seconds = self._timing(name, {})[0]
                     row = {"skill": name, "seconds": seconds, "every": seconds, "hits": 0.0, "lasting": 0.0, "lastsFor": 0.0, "unknown": True}
                 setups.append(row if order.works(one) else {**row, "hits": 0.0, "lasting": 0.0})
-            # What the round leaves on the enemy that the main skill does not use up.
-            debuffs = [state for state in combos.states() if state.get("debuff") and state["name"] not in {row["state"] for row in used}
-                       and order.has(order.order[-1], state["name"])]
-            more = self._debuff_gain(tuple(state["debuff"] for state in debuffs))
+            debuffs = left(order, used)
+            more = self._debuff_gain(debuffs)
             main_one = order.order[-1]
             # A debuff is no setup for a main skill that cannot be used at all without one.
             if plan.get("debuffOnly") and (not debuffs or self.payoff in self.dependent and not any(
@@ -789,7 +836,7 @@ class _Stage:
             notes += order.lacking(one)
         if not result["through"]:
             notes.append(f"By the game texts these skills do not set up {self.payoff} in this order, so it counts as not set up.")
-        elif gain == 1 and plain_part:
+        elif gain == 1 and plain_part and "debuffTimesTheDamage" not in result:
             notes.append(f"PoB has no number for what the setup adds to {self.payoff}, so this counts its plain damage.")
         return {**result, **({"otherSetups": others} if others else {}), **({"notes": notes} if notes else {})}
     def other_skills(self) -> list[Row]:

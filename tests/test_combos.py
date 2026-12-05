@@ -22,6 +22,13 @@ RAISE = Skill("Ice Shot", "Fire an arrow.", ("100% more Freeze Buildup",), weapo
 KNOWN = (ORB, ARC, STRIKE, THUNDER, SNAP, SPARK, DRAIN, CONTAGION, RAISE)
 
 
+POUNCE = Skill("Pounce", "Leap to a target. Predator's Mark will be Triggered targeting the highest Rarity enemy Hit.",
+               types=frozenset({"Attack", "Meta", "Slam"}), weapons=frozenset({"Talisman"}))
+MARKED = Skill("Mark for Death", "Supports Mark Skills. Enemies affected by Supported Marks will have their Armour Broken by Physical Damage they take.",
+               requires_types=("Mark",))
+OPENING = Skill("Opening Move", "Supports Travel Skills which Hit enemies.", requires_types=("Attack", "Damage", "OR", "Travel", "AND"))
+
+
 @pytest.fixture
 def known(monkeypatch):
     monkeypatch.setattr(combos, "skills", lambda pob_dir: KNOWN)
@@ -86,6 +93,25 @@ def test_charges_from_kills_and_background_buffs_are_marked():
     assert found["Siphoning Strike", "Falling Thunder"] is None
     wing = Skill("Wing Blast", "Enemies Primed for Heavy Stun will be stunned and have a chance to grant you a Power Charge.")
     assert "only by chance" in combos.unreliable(wing, "Power Charge")
+
+
+def test_a_support_gem_brings_its_debuff_to_a_skill_that_triggers_a_mark():
+    broken = combos.state_named("Fully Broken Armour")
+    assert combos.supports(MARKED, POUNCE) and not combos.supports(MARKED, ARC)
+    pounce = combos.with_support(POUNCE, MARKED)
+    assert pounce.name == "Pounce + Mark for Death" and pounce.gem == "Pounce" and pounce.weapons == POUNCE.weapons
+    assert combos.makes(broken, pounce) and not combos.makes(broken, POUNCE)
+    assert combos.Round([pounce, ARC]).has(ARC, "Fully Broken Armour")
+    # AND and OR join the two skill types before them.
+    assert not combos.supports(OPENING, POUNCE)
+    assert combos.supports(OPENING, Skill("Leap Slam", "Jump.", types=frozenset({"Attack", "Travel"})))
+
+
+def test_debuffs_name_their_pob_settings():
+    assert combos.settings(combos.state_named("Shocked enemy")) == {"conditionEnemyShocked": True}
+    assert len(combos.settings(combos.state_named("Exposure"))) == 3
+    assert combos.settings(combos.state_named("Withered enemy")) == {"multiplierWitheredStackCount": 5}
+    assert combos.settings(combos.state_named("Corpse")) == {}
 
 
 def test_a_round_has_to_give_every_skill_what_it_needs():
@@ -221,6 +247,15 @@ def test_only_a_setup_that_works_is_counted():
                            minion_skill="Kelari's Deception", combo=["Thunderstorm"], levels=[68], seconds=2, save=False)
     storm = kelari["stages"][0]["rotation"]
     assert storm["through"] == ["Shocked enemy"] and storm["debuffTimesTheDamage"] > 1 and storm["buildsUp"]
+    # Pounce triggers a Mark, and Mark for Death on it breaks Armour for the Physical damage of Kelari. Pounce needs a Talisman.
+    marked = starter.check(paths.pob_dir(), game, ascendancy="Disciple of Varashta", skill="Kelari, the Tainted Sands",
+                           minion_skill="Kelari's Deception", combo=["Pounce + Mark for Death", "Thunderstorm"], levels=[68],
+                           seconds=2, save=False)["stages"][0]
+    pounce = marked["rotation"]
+    assert marked["weapon"].endswith("Talisman") and pounce["skills"][0]["damage"] > 0
+    assert pounce["through"] == ["Shocked enemy", "Fully Broken Armour"] and pounce["debuffTimesTheDamage"] > storm["debuffTimesTheDamage"]
+    with pytest.raises(ValueError, match="Mark for Death cannot go on Arc"):
+        check("Spark", ["Arc + Mark for Death"])
     with pytest.raises(ValueError, match="Siphoning Strike cannot be used with this weapon"):
         check("Arc", ["Siphoning Strike"])
     with pytest.raises(ValueError, match="comes from Disciple of Varashta"):

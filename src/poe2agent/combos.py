@@ -35,6 +35,16 @@ class Skill:
     weapons: frozenset = frozenset()
     granted_by: str | None = None
     parts: tuple[str, ...] = ()
+    cast: float = 1.0
+    # A support gem: the skill types it needs, in the order of the game data, where AND and OR join the two before.
+    requires_types: tuple[str, ...] = ()
+    # A skill with a support gem in it, such as Pounce + Mark for Death.
+    support: str | None = None
+
+    @property
+    def gem(self) -> str:
+        """The name of the skill gem without its support."""
+        return gem_of(self.name)
 
     def bonus(self, state: str = "") -> float:
         """How many times the damage it deals once it has the state (or any) that it uses, when a line of the skill says so."""
@@ -47,6 +57,43 @@ class Skill:
     def fits(self, other: Skill) -> bool:
         """Whether one weapon allows both. Spells go with everything."""
         return not self.weapons or not other.weapons or bool(self.weapons & other.weapons)
+
+
+def gem_of(name: str) -> str:
+    return name.split(" + ")[0]
+
+
+def settings(state: Row) -> dict[str, Any]:
+    """The PoB settings for an enemy that has this debuff, and their values."""
+    debuff = state.get("debuff") or {}
+    if isinstance(debuff, str):
+        return {debuff: True}
+    return dict.fromkeys(debuff, True) if isinstance(debuff, list) else dict(debuff)
+
+
+def _supported(needed: tuple[str, ...], types: frozenset) -> bool:
+    """Whether skill types meet what a support gem needs. Without AND or OR any one of them is enough."""
+    stack: list[bool] = []
+    for word in needed:
+        if word in ("AND", "OR") and len(stack) >= 2:
+            right, left = stack.pop(), stack.pop()
+            stack.append(left and right if word == "AND" else left or right)
+        elif word not in ("AND", "OR", "NOT"):
+            stack.append(word in types)
+    return any(stack)
+
+
+def supports(support: Skill, skill: Skill) -> bool:
+    """Whether the support gem can go on the skill. A skill that triggers a Mark, such as Pounce, takes Mark supports."""
+    triggered = {word for word in support.requires_types if word not in ("AND", "OR", "NOT")
+                 and re.search(rf"\b{word}\b[^.]*\bTriggered\b|\bTriggers?\b[^.]*\b{word}\b", skill.text)}
+    return _supported(support.requires_types, skill.types | triggered)
+
+
+def with_support(skill: Skill, support: Skill) -> Skill:
+    """The skill with the support gem in it, which does what the text of both says."""
+    return Skill(f"{skill.name} + {support.name}", f"{skill.text} {support.text}", skill.lines + support.lines, skill.types,
+                 skill.weapons, skill.granted_by, skill.parts, skill.cast, support=support.name)
 
 
 @lru_cache(maxsize=1)
@@ -137,7 +184,8 @@ def skills(pob_dir: Path) -> tuple[Skill, ...]:
         lines = tuple(dict.fromkeys(line.replace("\n", " ") for part in info["statSets"] for line in part["lines"]))
         found.setdefault(name, Skill(name, info.get("description") or "", lines, frozenset(info.get("skillTypes", [])),
                                      frozenset(info.get("weapons") or []), granted_by,
-                                     tuple(part["label"] for part in info["statSets"] if part.get("label"))))
+                                     tuple(part["label"] for part in info["statSets"] if part.get("label")),
+                                     float(info.get("castTime") or 1.0)))
 
     with PobBridge(pob_dir=pob_dir) as bridge:
         for group in bridge.call("ascendancies")["classes"]:
@@ -157,6 +205,22 @@ def skills(pob_dir: Path) -> tuple[Skill, ...]:
                 if always or any(info.get("gem", {}).get(need) for need in ("reqStr", "reqDex", "reqInt")):
                     add(gem["name"], info)
     return tuple(found.values())
+
+
+@lru_cache(maxsize=2)
+def support_gems(pob_dir: Path) -> tuple[Skill, ...]:
+    """The support gems that let a skill put a debuff on enemies, such as Mark for Death."""
+    found = []
+    with PobBridge(pob_dir=pob_dir) as bridge:
+        for gem in bridge.call("gem_search", query="", support=True, limit=5000)["results"]:
+            if "{0}" in gem["name"]:
+                continue
+            info = bridge.call("gem_info", name=gem["name"])
+            lines = tuple(dict.fromkeys(line.replace("\n", " ") for part in info["statSets"] for line in part["lines"]))
+            one = Skill(gem["name"], info.get("description") or "", lines, requires_types=tuple(info.get("requireSkillTypes") or ()))
+            if any(makes(state, one) for state in states() if state.get("debuff")):
+                found.append(one)
+    return tuple(found)
 
 
 def links(known: tuple[Skill, ...]) -> list[Row]:

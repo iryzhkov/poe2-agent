@@ -7,7 +7,9 @@
 # bonus_line is the word in a "more damage" line that is about the state, by default the first word of its name.
 # element limits which part of a skill the state brings about. used_up: true means that the first skill that consumes
 # it leaves nothing for the next one. debuff is the PoB setting for an enemy that has the state, which helps any
-# skill that hits it, also one whose text does not use the state. delayed is for texts where the state only comes when the skill has run out.
+# skill that hits it, also one whose text does not use the state: one setting, a list of settings, or settings with
+# their values. A support gem whose text makes a debuff can bring it to a skill, such as Mark for Death on Pounce.
+# delayed is for texts where the state only comes when the skill has run out.
 states:
   - name: Frozen enemy
     used_by: "Frozen (enem|target)|Frozen, Shocked|Consumes? Freeze|Freeze,? (and|or)? ?.*Consumed|Freeze is Consumed"
@@ -19,6 +21,8 @@ states:
     element: Cold
     used_up: true
     builds_up: true
+    debuff: conditionEnemyFrozen
+    debuff_note: "This counts the enemy as Frozen all the time, but Freeze builds up and a boss is Frozen only now and then."
     note: "Freeze builds up, so a boss takes several hits for each one."
   - name: Shocked enemy
     used_by: "(to|Hits? an?|target is|If the target is|there is an?) Shocked|Shocked (enem|target)|Frozen, Shocked|Consumes? (their )?Shock|Freeze, Shock and"
@@ -36,6 +40,8 @@ states:
     made_by_lines: "Flammability Magnitude|Magnitude of Ignite"
     element: Fire
     used_up: true
+    debuff: conditionEnemyIgnited
+    debuff_note: "This counts the enemy as Ignited all the time. Ignite comes by chance and from big Fire hits."
   - name: Cold Infusion
     used_by: "Consumes? an? Cold Infusion|all three types of Elemental Infusion"
     made_by: "leaving behind a Cold Infusion"
@@ -80,12 +86,16 @@ states:
     used_by: "Consumes? Bleeding|suffered Blood Loss|Aggravating Bleeding"
     used_by_types: [SkillConsumesBleeding]
     made_by: "inflict\\w* (with )?Bleeding|causing Bleeding"
+    debuff: conditionEnemyBleeding
   - name: Poison
     used_by: "can (also )?be Poisoned|Consumes Poison"
     made_by: "burst of Poison|inflicting Poison|Poison enemies|Poisonous? gas"
+    debuff: conditionEnemyPoisoned
   - name: Curse
     used_by: "Detonate a Curse|Cursed targets"
     made_by: "^Curse (all|enem)"
+    debuff: conditionEnemyCursed
+    debuff_note: "Only what the main skill gains against a Cursed enemy counts here. The Curse itself counts when it is in the build."
   - name: Something to detonate
     used_by_types: [Detonator]
     made_by: "Detonator [Ss]kills?|if Detonated|is Detonated by"
@@ -94,7 +104,12 @@ states:
   - name: Fully Broken Armour
     used_by: "Fully Broken Armour"
     used_by_types: [ConsumesFullyBrokenArmour]
-    made_by: "Breaks? (enemy |enemies' )?Armour|weakening their Armour|lose Armour"
+    made_by: "Breaks? (enemy |enemies' )?Armour|weakening their Armour|lose Armour|have their Armour Broken"
+    made_by_lines: "Break Armour equal to|Break \\d+ Armour on Hit"
+    not_made_by: "cannot (themselves )?Break Armour"
+    builds_up: true
+    debuff: conditionEnemyArmourBroken
+    debuff_note: "Armour breaks with each Physical hit, so a boss takes a while before it is fully broken. This counts it as fully broken."
   - name: Chaos damage over time on a dying enemy
     used_by: "spreads itself, Curses, and other Chaos damage over time"
     made_by_all_types: [Chaos, DamageOverTime]
@@ -120,6 +135,11 @@ states:
   - name: Dazed enemy
     used_by: "to Dazed enemies"
     made_by: "will be Dazed|Dazes?\\b(?! enemies)"
+    made_by_lines: "Dazes on Hit|Daze when Hitting"
+    not_made_by: "Cannot inflict Daze"
+    builds_up: true
+    debuff: conditionEnemyDazed
+    debuff_note: "Daze builds up, so this counts a Dazed enemy that a boss is only now and then."
   - name: Molten Fissure
     used_by: "on Molten Fissures|on a Molten Fissure"
     made_by: "creat\\w+ (a branching |additional )?Molten Fissures?|number of Molten Fissures"
@@ -147,6 +167,43 @@ states:
   - name: Overgrown plants
     used_by_types: [Plant]
     made_by: "become Overgrown"
+  - name: Exposure
+    made_by: "inflicts? Elemental Exposure|Oil applies Exposure|apply Exposure on Hit"
+    made_by_lines: "Elemental Exposure|Oil applies Exposure|apply Exposure on Hit"
+    debuff: [conditionEnemyFireExposure, conditionEnemyColdExposure, conditionEnemyLightningExposure]
+    debuff_note: "Exposure lowers the Elemental Resistances of the enemy for a few seconds."
+  - name: Critical Weakness
+    made_by: "(applying|inflicts?|applies) Critical Weakness"
+    debuff: {conditionEnemyCriticalWeakness: true}
+    debuff_note: "Critical Weakness makes Critical Hits more likely against the enemy. This counts one stack."
+  - name: Maimed enemy
+    made_by: "Maiming|Maims?\\b"
+    made_by_lines: "Maim on Hit"
+    debuff: conditionEnemyMaimed
+  - name: Hindered enemy
+    made_by: "Hinder(s|ing)? (them|enemies)|Debuff that Hinders"
+    debuff: conditionEnemyHindered
+  - name: Blinded enemy
+    made_by: "Blind(s|ing)?\\b(?! enemies affected)"
+    made_by_lines: "Blinds? Enemies"
+    debuff: conditionEnemyBlinded
+  - name: Withered enemy
+    made_by: "Withers? enemies"
+    made_by_lines: "Inflicts \\d+ Withered"
+    debuff: {multiplierWitheredStackCount: 5}
+    debuff_note: "Withered makes the enemy take more Chaos damage. This counts 5 stacks."
+  - name: Electrocuted enemy
+    made_by: "to Electrocute enemies|Electrocuting Lightning"
+    made_by_lines: "more Electrocution buildup"
+    builds_up: true
+    debuff: conditionEnemyElectrocuted
+    debuff_note: "Electrocution builds up, so this counts an enemy that a boss is only now and then."
+  - name: Pinned enemy
+    made_by: "Pinning"
+    made_by_lines: "Hits are Pinning|Physical Damage from Supported Skill is Pinning"
+    builds_up: true
+    debuff: conditionEnemyPinned
+    debuff_note: "Pin builds up, so this counts an enemy that a boss is only now and then."
   - name: Corpse
     used_by: "(Consume|Cause|Mark|devour|Sacrifice) (a|the) Corpse\\b|Corpses (and|near|in)\\b"
     note: "Killed enemies leave Corpses, so it does little against a lone boss."

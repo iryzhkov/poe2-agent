@@ -353,7 +353,9 @@ def starter_check(
     combo names the skills used before every main skill to set it up, for example ["Orb of Storms"] for
     Arc, or ["auto"] to try every one that can, with a third skill where one is not enough. The main skill is then calculated set up, and rotation
     has the damage of each skill per round, in the order you name them. A round lasts until the setup can
-    be ready again. Find such chains with skill_combos.
+    be ready again. Debuffs that a setup leaves, such as Shock, Exposure or Broken Armour, count for any main
+    skill. A setup can carry a support gem that brings a debuff, as "Pounce + Mark for Death". Find such chains
+    with skill_combos.
 
     steps shows how much each part adds, so you can see what carries the build. The result is saved
     under name for starter_compare, and builds holds a file per level for load_build. The loaded
