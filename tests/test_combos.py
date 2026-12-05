@@ -254,6 +254,10 @@ def test_only_a_setup_that_works_is_counted():
     pounce = marked["rotation"]
     assert marked["weapon"].endswith("Talisman") and pounce["skills"][0]["damage"] > 0
     assert pounce["through"] == ["Shocked enemy", "Fully Broken Armour"] and pounce["debuffTimesTheDamage"] > storm["debuffTimesTheDamage"]
+    # The debuffs help every command of Kelari, which the ranking counts together.
+    plain = starter.check(paths.pob_dir(), game, ascendancy="Disciple of Varashta", skill="Kelari, the Tainted Sands",
+                          minion_skill="Kelari's Deception", weapon=marked["weapon"], levels=[68], seconds=2, save=False)["stages"][0]
+    assert marked["dpsUsingAllCommands"] > plain["dpsUsingAllCommands"] * 1.2
     with pytest.raises(ValueError, match="Mark for Death cannot go on Arc"):
         check("Spark", ["Arc + Mark for Death"])
     with pytest.raises(ValueError, match="Siphoning Strike cannot be used with this weapon"):

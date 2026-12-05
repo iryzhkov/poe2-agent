@@ -620,7 +620,7 @@ class _Stage:
             main = self.known.get(self.payoff)
             gems = combos.support_gems(self.session.bridge.pob_dir)
             for state in (row for row in combos.states() if row.get("debuff")):
-                if not main or combos.uses(state, main):
+                if not main or combos.uses(state, main) or self._own(state):
                     continue
                 makers = [one for one in everyone if combos.makes(state, one)]
                 makers += [combos.with_support(one, gem) for gem in gems if combos.makes(state, gem) and not combos.supports(gem, main)
@@ -664,6 +664,10 @@ class _Stage:
                 return why
         self.plans = [self._plan(setups, links)]
         return None
+
+    def _own(self, state: Row) -> bool:
+        """Whether the main skill, or the skill that summons its minion, puts the debuff on enemies itself, as Kelari does Critical Weakness."""
+        return any(one and combos.makes(state, one) for one in (self.known.get(self.payoff), self.known.get(self.direction["skill"])))
 
     def _debuff_gain(self, states: list[Row]) -> float:
         """How many times the damage of the main skill on an enemy with these debuffs, by PoB."""
@@ -770,7 +774,7 @@ class _Stage:
         def left(order: combos.Round, used: list[Row]) -> list[Row]:
             """What the round leaves on the enemy that the main skill does not use up, and that PoB counts for it."""
             return [state for state in combos.states() if state.get("debuff") and state["name"] not in {row["state"] for row in used}
-                    and order.has(order.order[-1], state["name"]) and self._debuff_gain([state]) > 1.005]
+                    and order.has(order.order[-1], state["name"]) and not self._own(state) and self._debuff_gain([state]) > 1.005]
 
         def measure(plan: Row) -> Row | None:
             """The plan with its damage. None when one of its skills cannot be used here."""
@@ -928,6 +932,9 @@ class _Stage:
             if row["cooldown"] and row["minion"] == self.direction["skill"]:
                 commands[row["skill"]] = max(commands.get(row["skill"], 0), row["dps"])
         combined = round(sum(commands.values()), 1) if len(commands) > 1 and self.direction.get("minion_skill") in commands else None
+        # A debuff from the setup helps every command of the minion, not only the one the round measures.
+        if combined and rotation and rotation.get("debuffTimesTheDamage"):
+            combined = round(combined * rotation["debuffTimesTheDamage"], 1)
         ratio = max(dps, combined or 0) / life if life else 0
         doubts = []
         # One modifier or two on rings and amulet cover a small gap.
@@ -1160,7 +1167,8 @@ def scan_list(pob_dir) -> list[Row]:
     names = {one.name: one for one in known}
     for row in list(found):
         mine = names.get(row["minion_skill"] or row["skill"])
-        if mine and combos.setups(known, mine.name) and (mine.bonus() > 1 or not_nonstop(mine.text, None) != not_nonstop(mine.text, None, True) or any(
+        # A minion that the player commands gains from any debuff that a setup skill leaves, such as Broken Armour.
+        if row["minion_skill"] or mine and combos.setups(known, mine.name) and (mine.bonus() > 1 or not_nonstop(mine.text, None) != not_nonstop(mine.text, None, True) or any(
                 not always_happens(mine.name, part) and (mine.name, part) not in OTHER_ENEMIES for part in mine.parts)):
             found.append({**row, "combo": [AUTO]})
     return found
