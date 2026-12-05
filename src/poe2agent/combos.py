@@ -31,9 +31,10 @@ class Skill:
     granted_by: str | None = None
     parts: tuple[str, ...] = ()
 
-    def bonus(self) -> float:
-        """How many times the damage it deals once it has what it uses, when a line of the skill says so."""
-        found = [int(match[1] or match[2]) for line in self.lines if _WHEN.search(line) and " per " not in line
+    def bonus(self, state: str = "") -> float:
+        """How many times the damage it deals once it has the state (or any) that it uses, when a line of the skill says so."""
+        about = next((row.get("bonus_line") for row in states() if row["name"] == state), None) or state.split(" ")[0]
+        found = [int(match[1] or match[2]) for line in self.lines if _WHEN.search(line) and " per " not in line and about in line
                  for match in _BONUS.finditer(line)]
         # The lower one when ordinary and unique enemies differ.
         return 1 + min(found) / 100 if found else 1.0

@@ -552,14 +552,18 @@ class _Stage:
         known = combos.skills(self.session.bridge.pob_dir)
         names = {one.name: one for one in known}
         mine = next((one for one in known if one.name.lower() == payoff.lower()), None)
-        links = {combos.partner(row).name: row for row in combos.setups(known, payoff)
-                 if combos.partner(row).granted_by in (None, self.direction["ascendancy"])}
+        # A skill that says so deals more once it is set up, unless the calculated part has that already.
+        plain = mine is not None and (not self.part or always_happens(payoff, self.part))
+        links: dict[str, Row] = {}
+        for row in combos.setups(known, payoff):
+            partner = combos.partner(row)
+            row["times"] = mine.bonus(row["state"]) if plain and row["payoff"] is row["then"] else 1.0
+            if partner.granted_by in (None, self.direction["ascendancy"]) and row["times"] > links.get(partner.name, {"times": 0})["times"]:
+                links[partner.name] = row
         auto = [name.lower() for name in self.direction["combo"]] == [AUTO]
         summary = self.call("summary")
         main = summary["mainSkill"] or {}
         speed = _number(summary["offence"].get("Speed"))
-        # A skill that says so deals more once it is set up, unless the calculated part has that already.
-        times = mine.bonus() if mine and (not self.part or always_happens(payoff, self.part)) else 1.0
         lasting = bool(main.get("minionSkill")) or "DamageOverTime" in main.get("skillTypes", []) and self.part in (None, "Damage over Time")
         every = 1 / speed if speed else 0.0
         # With a cooldown the other skills fit into the wait.
@@ -580,7 +584,11 @@ class _Stage:
             seconds = 1 / rate if rate else _number(self.call("gem_info", name=name).get("castTime")) or 1.0
             return {"skill": name, "seconds": round(seconds, 2), "damage": round(_number(best.get("CombinedDPS")) * seconds)}
 
+        def gain(setups: list[Row]) -> float:
+            return max((links[row["skill"]]["times"] for row in setups if row["skill"] in links), default=1.0)
+
         def together(setups: list[Row]) -> float:
+            times = gain(setups)
             extra, seconds = sum(row["damage"] for row in setups), sum(row["seconds"] for row in setups)
             if lasting:
                 return dps * times + extra / max(every, seconds)
@@ -613,6 +621,7 @@ class _Stage:
                 notes.append(f"{row['skill']} uses something itself: {', '.join(missing)}.")
         if not auto and not through:
             notes.append(f"No game text says that these skills set up {payoff}.")
+        times = gain(chosen)
         if times == 1 and (not self.part or always_happens(payoff, self.part)):
             notes.append(f"PoB has no number for what the setup adds to {payoff}, so this counts its plain damage.")
         return {"skills": [*chosen, {"skill": payoff, "seconds": round(busy, 2), "damage": round(dps * times * every)}],

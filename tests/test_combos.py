@@ -45,8 +45,10 @@ def test_links_go_from_what_is_left_to_what_uses_it():
 def test_the_bonus_is_read_from_the_text():
     assert ARC.bonus() == 3
     assert STRIKE.bonus() == 1
-    assert Skill("Cascade", "", ("Consumes Freeze on Non-Unique enemies to deal 250% more Damage",
-                                 "Consumes Freeze on Unique enemies to deal 425% more Damage")).bonus() == 3.5
+    assert ARC.bonus("Lightning Infusion") == ARC.bonus("Infusion of the ailment") == 3 and ARC.bonus("Power Charge") == 1
+    cascade = Skill("Cascade", "", ("Consumes Freeze on Non-Unique enemies to deal 250% more Damage",
+                                    "Consumes Freeze on Unique enemies to deal 425% more Damage"))
+    assert cascade.bonus() == cascade.bonus("Frozen enemy") == 3.5 and cascade.bonus("Ice Crystal") == 1
 
 
 def test_chains_use_each_state_once_and_keep_the_element(known):
@@ -81,6 +83,8 @@ def test_known_combos_are_found_in_the_game_data():
                      ("Whirling Slash", "Twister"), ("Parry", "Fangs of Frost"), ("Despair", "Hexblast"), ("Solar Orb", "Flameblast"),
                      ("Lightning Arrow", "Lightning Rod"), ("Siphoning Strike", "Falling Thunder"), ("Wind Blast", "Vaulting Impact")}
     assert ("Freezing Mark", "Glacial Cascade") not in found
+    users = {one.name for one in combos.skills(pob) if "Corpse" in combos.needs(one)}
+    assert users >= {"Detonate Dead", "Profane Ritual", "Raise Zombie"} and "Contagion" not in users
     loop = combos.find(pob, "Navira's Fracturing", ascendancy="disciple of varashta")["chains"][0]
     assert set(loop["skills"]) == {"Ice Nova", "Navira's Fracturing", "Snap"} and loop["startsOverThrough"]
     assert "Navira" not in str(combos.find(pob, "Snap", ascendancy="Lich"))

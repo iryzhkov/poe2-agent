@@ -4,6 +4,7 @@
 # made_by_lines looks at the numbers below the text. A skill that uses a state only makes it when the text says so
 # outside the sentence that uses it. not_made_by leaves out texts that only help with the state. payoff: first means
 # that the skill that makes the state deals the damage. builds_up: true means that one use is not enough on a boss.
+# bonus_line is the word in a "more damage" line that is about the state, by default the first word of its name.
 states:
   - name: Frozen enemy
     used_by: "Frozen (enem|target)|Frozen, Shocked|Consumes? Freeze|Freeze,? (and|or)? ?.*Consumed|Freeze is Consumed"
@@ -11,6 +12,7 @@ states:
     made_by: "Freezing wave|immediately Freez|Freezes Primed|Chill or Freeze|rapidly Freezing|extreme Freeze"
     made_by_lines: "more Freeze Buildup"
     not_made_by: "^Mark a target|attacks that hit you"
+    bonus_line: Freeze
     builds_up: true
     note: "Freeze builds up, so a boss takes several hits for each one."
   - name: Shocked enemy
@@ -36,6 +38,7 @@ states:
     used_by: "Consumes? an? (Cold|Lightning|Fire) Infusion|all three types of Elemental Infusion"
     made_by: "leaves behind an Infusion"
     note: "The Infusion has the element of the ailment that was used up."
+    bonus_line: Infused
     element_from: {Frozen enemy: Cold Infusion, Shocked enemy: Lightning Infusion, Ignited enemy: Fire Infusion}
   - name: Power Charge
     used_by: "Consum\\w+ (a|your|all) Power Charges?|Consumes Power Charges|Corpse or Power Charge"
@@ -122,5 +125,5 @@ states:
     used_by_types: [Plant]
     made_by: "become Overgrown"
   - name: Corpse
-    used_by: "\\b(a|the) Corpse\\b|Corpses (and|near|in)"
+    used_by: "(Consume|Cause|Mark|devour|Sacrifice) (a|the) Corpse\\b|Corpses (and|near|in)\\b"
     note: "Killed enemies leave Corpses, so it does little against a lone boss."
