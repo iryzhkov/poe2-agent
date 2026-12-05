@@ -107,7 +107,7 @@ def test_automatic_picks_work_in_normal_play():
     bow, archer = one(ascendancy="Deadeye", skill="lightning arrow", levels=[28, 68], avoid=["Agile Succession"],
                       supports=["Elemental Armament III"])
     assert "Hit and Run" not in {row["name"] for row in archer["supports"]}
-    assert archer["part"] == "Projectile"
+    assert archer["part"] == "Projectile" and "strongerPartWithSetup" not in archer
     marks = [row["name"] for row in archer["helpers"] if row["name"].endswith("Mark")]
     assert len(marks) <= 1 and "Voltaic Mark" not in marks
     assert not any("within 2m" in line for pick in archer["passiveOrder"] for line in pick["stats"])

@@ -571,8 +571,8 @@ that, so read the passives of the runners-up too.
 
 It does not choose what only pays off in special situations: supports that need a condition first, a second
 mark, Voltaic Mark, an offering without skeletons, keystones, or passives for projectiles at close range. Name them to use
-them. A part of a skill that needs a setup, such as an infusion, or that only
-reaches other enemies is shown as `strongerPartWithSetup` and not counted. A named
+them. A part of a skill that needs a setup, such as an infusion, is shown as
+`strongerPartWithSetup` and not counted. Neither are parts that only reach enemies beside the target. A named
 support becomes its lower rank at levels where the named one does not drop yet. `worksWith` lists skills whose
 game text names the main skill or spreads it, such as Contagion for Essence Drain.
 

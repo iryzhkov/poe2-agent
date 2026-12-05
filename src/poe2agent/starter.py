@@ -48,6 +48,8 @@ CLASS_ATTRIBUTES = {"Warrior": "Str", "Mercenary": "Str Dex", "Ranger": "Dex", "
 LONG_WAIT = 5
 # Missing attributes per character level that a modifier or two on jewellery cover.
 EASY_ATTRIBUTES = 0.5
+# The ones that never hit the target itself, so they are for clearing.
+OTHER_ENEMIES = {("Lightning Arrow", "Beam"), ("Lightning Spear", "Lightning Bolts"), ("Sunder", "Shockwave")}
 # Mana that lasts this many seconds of nonstop use is fine with a flask.
 MANA_SECONDS = 5
 # Parts of a skill that need something else first, or that only reach enemies beside the target, from the gem texts.
@@ -242,7 +244,7 @@ class _Stage:
                       minionSkill=chosen.get("minionSkill"), part=str(chosen["statSet"]["index"]))
             self.part = chosen["statSet"]["label"]
             plain = _number((chosen.get("offence") or {}).get("CombinedDPS"))
-            if best is not chosen and plain:
+            if best is not chosen and plain and (best["name"], best["statSet"]["label"]) not in OTHER_ENEMIES:
                 self.better_part = {"part": best["statSet"]["label"],
                                     "timesTheDamage": round(_number(best["offence"].get("CombinedDPS")) / plain, 1)}
 
