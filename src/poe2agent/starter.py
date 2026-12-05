@@ -85,6 +85,8 @@ NOT_NONSTOP = [(re.compile(pattern), doubt) for pattern, doubt in (
 # The conditions above that a combo takes care of.
 SET_UP_BY_COMBO = ("all nearby areas of Chilled Ground", "^Detonate a Curse", "^Consume the elemental energy from", "^Plant a seed of Fire")
 AUTO = "auto"
+# Conditions of a setup skill that the damage of the main skill meets.
+NEEDS_ONLY_DAMAGE = re.compile(r"^Plant a seed of Fire")
 # Close range for projectiles is not how a starter wants to fight.
 AVOID_STATS = ["^projectiles .* within [%d%.]+ ?m"]
 
@@ -97,6 +99,7 @@ ASSUMPTIONS = [
     "speed and area are not in it, so read the passives of the runners-up too.",
     "worksWith lists skills whose game text names the main skill or spreads it. PoB gives the pair no value.",
     "With combo, the damage is one use of every named skill before each main skill, without supports on the setup skills. "
+    "The round lasts until the setup can be ready again, such as an Orb that has to expire first. The damage in it is per round. "
     "PoB does not check that the setup really happens, such as a boss being Frozen in time.",
     "The passive tree is a greedy fill by damage and effective health per point, without keystones. A hand-made tree is usually better. "
     "Name your own passives, or lower defence_weight to 0.3 for a tree with more damage and less survival.",
@@ -127,6 +130,10 @@ def not_nonstop(description: str | None, part: str | None, combo: bool = False) 
     if part and part.startswith("Perfect"):
         doubts.append("The damage assumes that every release has Perfect Timing.")
     return doubts
+
+
+def _rounded(row: Row) -> Row:
+    return {**row, "seconds": round(row["seconds"], 2), "damage": round(row["damage"])}
 
 
 def _is_gem(info: Row) -> bool:
@@ -163,6 +170,9 @@ class _Stage:
         self.weapon_base: str | None = None
         self.weapon_class: str | None = None
         self.part: str | None = None
+        # For a combo: what each setup skill leaves for the main one, and the share of the damage that needs no setup.
+        self.links: dict[str, list[Row]] = {}
+        self.plain_share = 1.0
         self.better_part: Row | None = None
         self.item_skill = False
         self.steps: list[Row] = []
@@ -225,11 +235,12 @@ class _Stage:
     def choose_skill(self) -> str | None:
         """Make the direction's skill the main one. Returns why it cannot be used yet."""
         wanted, minion_skill = self.direction["skill"], self.direction.get("minion_skill")
-        lines = {f"grants skill: {name}".lower() for name in (wanted, minion_skill) if name}
+        lines = {f"grants skill: {name}".lower() for name in (wanted, minion_skill, *self.direction["combo"]) if name}
         granting = [node["name"] for node in self.direction["_ascendancy"]["nodes"]
                     if any(line.lower() in lines for line in node.get("stats", []))]
         if granting and self.ascendancy_points < len(granting):
-            return (f"{minion_skill or wanted} comes from the ascendancy, so it needs {len(granting)} ascendancy points. "
+            what = "The combo" if self.direction["combo"] else minion_skill or wanted
+            return (f"{what} comes from the ascendancy, so it needs {len(granting)} ascendancy points. "
                     f"Level with another skill until then.")
         self.allocate(granting + self.direction["ascendancy_passives"], "ascendancy passive")
         group = self._group(wanted)
@@ -269,13 +280,26 @@ class _Stage:
                 and (not minion_skill or (row.get("minionSkill") or "").lower() == minion_skill.lower())]
         rows.sort(key=lambda row: -_number((row.get("offence") or {}).get("CombinedDPS")))
         if len(rows) > 1:
-            always = [row for row in rows if ((row["name"], row["statSet"]["label"]) not in OTHER_ENEMIES if self.direction["combo"]
-                                              else always_happens(row["name"], row["statSet"]["label"]))] or rows
-            chosen, best = always[0], rows[0]
+            states = [link["state"] for links in self.links.values() for link in links]
+
+            def happens(row: Row) -> bool:
+                name, part = row["name"], row["statSet"]["label"]
+                if not self.direction["combo"]:
+                    return always_happens(name, part)
+                return (name, part) not in OTHER_ENEMIES and (
+                    always_happens(name, part) and combos.part_fits(name, part, "") or any(combos.part_fits(name, part, state) for state in states))
+
+            chosen, best = next(filter(happens, rows), rows[0]), rows[0]
             self.call("set_main_skill", group=self.group, activeSkill=self.active,
                       minionSkill=chosen.get("minionSkill"), part=str(chosen["statSet"]["index"]))
             self.part = chosen["statSet"]["label"]
             plain = _number((chosen.get("offence") or {}).get("CombinedDPS"))
+            if self.direction["combo"] and plain:
+                unaided = max((_number((row.get("offence") or {}).get("CombinedDPS")) for row in rows
+                               if always_happens(row["name"], row["statSet"]["label"])), default=0.0)
+                self.plain_share = min(1.0, unaided / plain)
+                self.links = {name: fitting for name, links in self.links.items()
+                              if (fitting := [link for link in links if combos.part_fits(chosen["name"], self.part, link["state"])])}
             if best is not chosen and plain and (best["name"], best["statSet"]["label"]) not in OTHER_ENEMIES:
                 self.better_part = {"part": best["statSet"]["label"],
                                     "timesTheDamage": round(_number(best["offence"].get("CombinedDPS")) / plain, 1)}
@@ -546,87 +570,169 @@ class _Stage:
                     found.append({"name": name, "what": text})
         return found[:4]
 
-    def rotation(self, dps: float) -> Row | None:
-        """The main skill after each use of the skills that set it up. Those have no supports here."""
+    def plan_combo(self) -> str | None:
+        """Which skills set up the main one, and through what. Returns why a named one cannot be used yet."""
+        wanted = self.direction["combo"]
+        if not wanted:
+            return None
+        everyone = combos.skills(self.session.bridge.pob_dir)
+        self.known = {one.name: one for one in everyone}
+        by_name = {name.lower(): name for name in self.known}
         payoff = self.direction.get("minion_skill") or self.direction["skill"]
-        known = combos.skills(self.session.bridge.pob_dir)
-        names = {one.name: one for one in known}
-        mine = next((one for one in known if one.name.lower() == payoff.lower()), None)
-        # A skill that says so deals more once it is set up, unless the calculated part has that already.
-        plain = mine is not None and (not self.part or always_happens(payoff, self.part))
-        links: dict[str, Row] = {}
-        for row in combos.setups(known, payoff):
-            partner = combos.partner(row)
-            row["times"] = mine.bonus(row["state"]) if plain and row["payoff"] is row["then"] else 1.0
-            if partner.granted_by in (None, self.direction["ascendancy"]) and row["times"] > links.get(partner.name, {"times": 0})["times"]:
-                links[partner.name] = row
-        auto = [name.lower() for name in self.direction["combo"]] == [AUTO]
-        summary = self.call("summary")
-        main = summary["mainSkill"] or {}
-        speed = _number(summary["offence"].get("Speed"))
-        lasting = bool(main.get("minionSkill")) or "DamageOverTime" in main.get("skillTypes", []) and self.part in (None, "Damage over Time")
-        every = 1 / speed if speed else 0.0
-        # With a cooldown the other skills fit into the wait.
-        busy = min(every, _number(self.call("gem_info", name=payoff).get("castTime")) or every) if "Spell" in main.get("skillTypes", []) else every
+        self.payoff = by_name.get(payoff.lower(), payoff)
+        links = combos.setups(everyone, self.payoff)
+        self.auto = [name.lower() for name in wanted] == [AUTO]
+        if self.auto:
+            early: dict[str, bool] = {}
+            for row in links:
+                partner = combos.partner(row)
+                # One setup has to be enough, so it must work without a setup of its own.
+                if row["elements"] or not_nonstop(partner.text, None) and not NEEDS_ONLY_DAMAGE.search(partner.text):
+                    continue
+                if partner.name not in early:
+                    early[partner.name] = not self._granted(partner.name) if partner.granted_by else bool(self._too_early(partner.name))
+                if not early[partner.name]:
+                    self.links.setdefault(partner.name, []).append(row)
+            return None
+        if unknown := [name for name in wanted if name.lower() not in by_name]:
+            raise ValueError(f"Unknown skill in combo: {', '.join(unknown)}. Find names with skill_combos.")
+        self.setups = [by_name[name.lower()] for name in wanted]
+        if len({*self.setups, self.payoff}) <= len(self.setups):
+            raise ValueError("Name every skill of a combo once, without the main skill.")
+        for name in self.setups:
+            granted_by = self.known[name].granted_by
+            if granted_by not in (None, self.direction["ascendancy"]):
+                raise ValueError(f"{name} comes from {granted_by} and not from {self.direction['ascendancy']}.")
+            if granted_by is None and (why := self._too_early(name)):
+                return why
+        for row in links:
+            name = combos.partner(row).name
+            if name not in self.setups:
+                continue
+            # What an earlier skill leaves is gone when one in between uses it up.
+            between = [self.known[other] for other in self.setups[self.setups.index(name) + 1:]]
+            for state, builds_up in self._states(row, name):
+                if not any(combos.takes(state, other) for other in between):
+                    self.links.setdefault(name, []).append({**row, "state": state, "builds_up": builds_up})
+        return None
 
-        def measure(name: str) -> Row | None:
+    def _states(self, row: Row, name: str) -> list[tuple[str, bool]]:
+        """What a link really leaves. An Infusion has the element of an ailment that another skill of the round causes."""
+        if not row["elements"]:
+            return [(row["state"], row["builds_up"])]
+        others = [self.known[other] for other in (*self.setups, self.payoff) if other != name and other in self.known]
+        return [(infusion, combos.state_named(ailment).get("builds_up", False)) for ailment, infusion in row["elements"].items()
+                if any(combos.makes(combos.state_named(ailment), other) for other in others)
+                and combos.uses(combos.state_named(infusion), row["then"])]
+
+    def _too_early(self, name: str) -> str | None:
+        group = len(self.call("skills")["groups"]) + 1
+        added = self.call("add_socket_group", text=name)
+        self.call("remove_socket_group", group=group)
+        needs = max((row.get("requiresLevel", 0) for row in added.get("gemRequirements") or []), default=0)
+        return f"{name} needs character level {needs}." if needs > self.level else None
+
+    def _granted(self, name: str) -> list[Row]:
+        return [row for row in self.call("all_skills")["skills"] if name in (row["name"], row.get("minionSkill"))]
+
+    def _timing(self, name: str, rate: float, spell: bool) -> tuple[float, float]:
+        """Seconds one use keeps the player busy, and seconds from one use to the next with the cooldown."""
+        cast = _number(self.call("gem_info", name=name).get("castTime")) or 1.0
+        every = 1 / rate if rate else cast
+        return (min(every, cast) if spell else every), every
+
+    def _setup(self, name: str) -> Row | None:
+        """A setup skill alone, without supports. None when PoB cannot use it here."""
+        one = self.known[name]
+        if one.granted_by:
+            rows = self._granted(name)
+        else:
             group = len(self.call("skills")["groups"]) + 1
             self.call("add_socket_group", text=name)
             try:
-                rows = [row for row in self.call("all_skills")["skills"] if row["group"] == group and row.get("offence")
-                        and always_happens(row["name"], (row.get("statSet") or {}).get("label") or "")]
+                rows = [row for row in self.call("all_skills")["skills"] if row["group"] == group]
             finally:
                 self.call("remove_socket_group", group=group)
-            if not rows:
-                return None
-            best = max(rows, key=lambda row: _number(row["offence"].get("CombinedDPS")))["offence"]
-            rate = _number(best.get("Speed"))
-            seconds = 1 / rate if rate else _number(self.call("gem_info", name=name).get("castTime")) or 1.0
-            return {"skill": name, "seconds": round(seconds, 2), "damage": round(_number(best.get("CombinedDPS")) * seconds)}
+        rows = [row for row in rows if row.get("offence") and always_happens(row["name"], (row.get("statSet") or {}).get("label") or "")]
+        if not rows:
+            return None
+        best = max(rows, key=lambda row: _number(row["offence"].get("CombinedDPS")))
+        seconds, every = self._timing(name, _number(best["offence"].get("Speed")), "Spell" in one.types)
+        minion = bool(best.get("minionSkill"))
+        # Minions and damage over time go on while the player does something else.
+        lasting = minion or "DamageOverTime" in one.types and (best.get("statSet") or {}).get("label") in (None, name, "Damage over Time")
+        return {"skill": name, "seconds": 0.0 if minion else seconds, "every": every, "lasting": lasting,
+                "dps": _number(best["offence"].get("CombinedDPS"))}
 
-        def gain(setups: list[Row]) -> float:
-            return max((links[row["skill"]]["times"] for row in setups if row["skill"] in links), default=1.0)
+    def rotation(self, dps: float) -> Row | None:
+        """One round: every setup skill once, then the main skill set up. It repeats as soon as the setup can be ready again."""
+        summary = self.call("summary")
+        main = summary["mainSkill"] or {}
+        # The calculated part may have what the setup adds already. Otherwise a line of the skill can say it.
+        plain_part = not self.part or always_happens(self.payoff, self.part)
+        mine = self.known.get(self.payoff)
+        spell, minion = "Spell" in main.get("skillTypes", []), bool(main.get("minionSkill"))
+        busy, every = self._timing(self.payoff, _number(summary["offence"].get("Speed")), spell)
+        busy = 0.0 if minion else busy
+        lasting = minion or "DamageOverTime" in main.get("skillTypes", []) and self.part in (None, "Damage over Time")
+        # While the setup is not ready the main skill goes on without it, unless it cannot.
+        unaided = 0.0 if not_nonstop(main.get("description"), None) else dps * self.plain_share
 
-        def together(setups: list[Row]) -> float:
-            times = gain(setups)
-            extra, seconds = sum(row["damage"] for row in setups), sum(row["seconds"] for row in setups)
-            if lasting:
-                return dps * times + extra / max(every, seconds)
-            cycle = max(every, busy + seconds)
-            return (dps * times * every + extra) / cycle if cycle else 0.0
+        def times(row: Row) -> float:
+            return mine.bonus(row["state"]) if mine and plain_part and row["payoff"] is row["then"] else 1.0
+
+        def together(setups: list[Row]) -> Row:
+            used = [max(fitting, key=times) for row in setups if (fitting := self.links.get(row["skill"]))]
+            gain = max(map(times, used), default=1.0)
+            set_up = dps * gain if used else dps * self.plain_share
+            casting = busy + sum(row["seconds"] for row in setups)
+            seconds = max([casting, every, *(row["every"] for row in setups), *(combos.delay(combos.partner(row), busy if spell else None) for row in used if row["delayed"])])
+            rows = [{"skill": row["skill"], "seconds": row["seconds"], "damage": row["dps"] * (seconds if row["lasting"] else row["every"])}
+                    for row in setups]
+            rows.append({"skill": self.payoff, "seconds": busy, "damage": set_up * (seconds if lasting else every)})
+            # A main skill with a cooldown has no uses left for the wait.
+            spare = 0.0 if lasting or every > busy + 0.01 else seconds - casting
+            between = {"seconds": spare, "damage": unaided * spare}
+            total = sum(row["damage"] for row in rows) + between["damage"]
+            return {"skills": [_rounded(row) for row in rows], **({"mainSkillWithoutSetup": _rounded(between)} if spare > 0.01 else {}),
+                    "roundSeconds": round(seconds, 2), "dps": round(total / seconds, 1), "mainSkillNonstop": round(set_up, 1),
+                    "through": list(dict.fromkeys(row["state"] for row in used)), "buildsUp": any(row["builds_up"] for row in used),
+                    "notes": list(dict.fromkeys(row["note"] for row in used if row["note"])), "_gain": gain}
 
         others: list[Row] = []
-        if auto:
-            found = [row for name in links if (row := measure(name))]
-            # A setup that needs its own setup is not the simple answer.
-            found.sort(key=lambda row: (bool(not_nonstop(names[row["skill"]].text, None)), -together([row])))
+        if self.auto:
+            found = [(row, together([row])) for name, rows in self.links.items() if rows and (row := self._setup(name))]
+            found.sort(key=lambda pair: -pair[1]["dps"])
             if not found:
-                self.notes.append(f"No skill was found that sets up {payoff} with this weapon.")
+                self.notes.append(f"No skill was found that sets up {self.payoff} with this weapon at this level.")
                 return None
-            chosen = found[:1]
-            others = [{"skill": row["skill"], "dps": round(together([row]), 1)} for row in found[1:6]]
+            chosen, result = [found[0][0]], found[0][1]
+            others = [{"skill": row["skill"], "dps": one["dps"]} for row, one in found[1:6]]
         else:
-            chosen = []
-            for name in self.direction["combo"]:
-                row = measure(name)
+            chosen, uncounted = [], []
+            for name in self.setups:
+                row = self._setup(name)
+                if row is None and not self.known[name].granted_by:
+                    raise ValueError(f"{name} cannot be used with this weapon, so it cannot set up {self.payoff}.")
                 if row is None:
-                    raise ValueError(f"{name} cannot be used with this weapon, so it cannot set up {payoff}.")
+                    seconds = self._timing(name, 0.0, True)[0]
+                    row = {"skill": name, "seconds": seconds, "every": seconds, "lasting": False, "dps": 0.0}
+                    uncounted.append(name)
                 chosen.append(row)
-            chosen = [{**row, "skill": next((name for name in names if name.lower() == row["skill"].lower()), row["skill"])} for row in chosen]
-        through = [links[row["skill"]] for row in chosen if row["skill"] in links]
-        notes = list(dict.fromkeys(link["note"] for link in through if link["note"]))
-        made = {state["name"] for state in combos.states() for row in chosen if row["skill"] in names and combos.makes(state, names[row["skill"]])}
-        for row in chosen:
-            if row["skill"] in names and (missing := [state for state in combos.needs(names[row["skill"]]) if state not in made]):
-                notes.append(f"{row['skill']} uses something itself: {', '.join(missing)}.")
-        if not auto and not through:
-            notes.append(f"No game text says that these skills set up {payoff}.")
-        times = gain(chosen)
-        if times == 1 and (not self.part or always_happens(payoff, self.part)):
-            notes.append(f"PoB has no number for what the setup adds to {payoff}, so this counts its plain damage.")
-        return {"skills": [*chosen, {"skill": payoff, "seconds": round(busy, 2), "damage": round(dps * times * every)}],
-                "through": [link["state"] for link in through], "buildsUp": any(link["builds_up"] for link in through), "dps": round(together(chosen), 1), "mainSkillNonstop": round(dps * times, 1),
-                **({"otherSetups": others} if others else {}), **({"notes": notes} if notes else {})}
+            result = together(chosen)
+            result["notes"] += [f"PoB has no damage for {name} here, so only its time is counted." for name in uncounted]
+        notes, gain = result.pop("notes"), result.pop("_gain")
+        everyone = [self.known[name] for name in (*(row["skill"] for row in chosen), self.payoff) if name in self.known]
+        for one in everyone[:len(chosen)]:
+            # Skills work without an Infusion. Of several other states, one is enough.
+            needs = [state for state in combos.needs(one) if "Infusion" not in state]
+            if needs and not any(combos.makes(combos.state_named(state), other) for state in needs for other in everyone if other is not one):
+                notes.append(f"{one.name} uses something itself that no other skill here gives: {' or '.join(needs)}.")
+        if not result["through"]:
+            notes.append(f"No game text says that these skills set up {self.payoff} in this order, so it counts as not set up.")
+        elif gain == 1 and plain_part:
+            notes.append(f"PoB has no number for what the setup adds to {self.payoff}, so this counts its plain damage.")
+        return {**result, **({"otherSetups": others} if others else {}), **({"notes": notes} if notes else {})}
 
     def other_skills(self) -> list[Row]:
         rows = []
@@ -666,7 +772,7 @@ class _Stage:
 
     def run(self, seconds: float) -> Row:
         self.setup()
-        if blocked := self.choose_skill():
+        if blocked := self.choose_skill() or self.plan_combo():
             return {"level": self.level, "usable": False, "why": blocked}
         self.step("main skill alone")
         self.choose_weapon()
@@ -697,7 +803,7 @@ class _Stage:
         skill = raw["summary"]["mainSkill"] or {}
         dps = self.measure()[0] if skill.get("damageIsPerUse") else _number(stage["dps"]) or _number(stage["combined_dps"])
         rotation = self.rotation(dps) if self.direction["combo"] else None
-        share = rotation["dps"] / dps if rotation and dps else 1.0
+        share = rotation["dps"] / dps if rotation and dps else self.plain_share
         dps *= share
         life = raw["monsterLife"]
         hit = _number(raw["summary"]["offence"].get("AverageHit"))
@@ -735,7 +841,7 @@ class _Stage:
             doubts.append(f"One use every {1 / speed:.0f} seconds, so the damage comes in bursts with gaps.")
         if "Flask" in (skill.get("description") or ""):
             doubts.append("Every use spends flask charges, which PoB does not limit.")
-        doubts += not_nonstop(skill.get("description"), self.part, bool(rotation))
+        doubts += not_nonstop(skill.get("description"), self.part, bool(rotation and rotation["through"]))
         notables = [name for pick in order for name in pick["notables"]]
         defence = raw["summary"]["defence"]
         return {
@@ -786,7 +892,11 @@ def verdict(stages: list[Row]) -> Row:
     last = usable[-1]
     if rotation := last.get("rotation"):
         names = [row["skill"] for row in rotation["skills"]]
-        why.append(f"Counts one use of {' and '.join(names[:-1])} for every {names[-1]}.")
+        why.append(f"Counts one use of {' and '.join(names[:-1])} for every {names[-1]}{' that is set up' if rotation['through'] else ''}, "
+                   f"in rounds of {rotation['roundSeconds']:g} seconds.")
+        if without := rotation.get("mainSkillWithoutSetup"):
+            why.append(f"The setup takes longer than casting it, so for {without['seconds']:g} seconds of each round "
+                       f"{names[-1]} {'is used without it' if without['damage'] else 'has to wait'}.")
         why += rotation.get("notes", [])
     why += last["doubts"]
     if stronger := last.get("strongerPartWithSetup"):

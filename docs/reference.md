@@ -579,8 +579,12 @@ game text names the main skill or spreads it, such as Contagion for Essence Drai
 
 Skills whose game text needs something first, such as Glory, a Corpse or a full charge-up, get a caveat. `combo`
 names the skills used before every main skill, and `auto` tries each one that can set it up. The main skill is
-then calculated set up, and `rotation` has the damage of one whole round with the time of every skill in it. The
-setup skills have no supports, and nothing checks that the setup succeeds, such as a boss being Frozen in time.
+then calculated set up, and `rotation` has the damage and the time of every skill in one round. The round lasts
+until the setup can be ready again: an Orb of Storms leaves its Infusion only when it expires. Until then the main
+skill counts without the setup, as `mainSkillWithoutSetup`. A setup counts only when the texts say that it gives
+what the main skill uses, in the order you name them. An ailment for Snap can come from any skill of the round,
+also from the main one. The setup skills have no supports, and nothing checks that the setup succeeds, such as a
+boss being Frozen in time.
 
 `skill_combos` (or `poe2 starter combos`) finds what chains into what. It reads the game texts against
 `data/combos.yaml`: one skill leaves a Frozen enemy, an Infusion, a Charge or gas, and another uses it. Name a

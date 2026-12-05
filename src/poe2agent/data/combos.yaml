@@ -5,6 +5,8 @@
 # outside the sentence that uses it. not_made_by leaves out texts that only help with the state. payoff: first means
 # that the skill that makes the state deals the damage. builds_up: true means that one use is not enough on a boss.
 # bonus_line is the word in a "more damage" line that is about the state, by default the first word of its name.
+# element limits which part of a skill the state brings about. used_up: true means that the first skill that consumes
+# it leaves nothing for the next one. delayed is for texts where the state only comes when the skill has run out.
 states:
   - name: Frozen enemy
     used_by: "Frozen (enem|target)|Frozen, Shocked|Consumes? Freeze|Freeze,? (and|or)? ?.*Consumed|Freeze is Consumed"
@@ -13,6 +15,8 @@ states:
     made_by_lines: "more Freeze Buildup"
     not_made_by: "^Mark a target|attacks that hit you"
     bonus_line: Freeze
+    element: Cold
+    used_up: true
     builds_up: true
     note: "Freeze builds up, so a boss takes several hits for each one."
   - name: Shocked enemy
@@ -20,20 +24,33 @@ states:
     used_by_types: [SkillConsumesShock]
     made_by: "chance to Shock|Shocking|Shocked Ground"
     made_by_lines: "Magnitude of Shock|more chance to Shock|chance to Shock|Shock chance"
+    element: Lightning
+    used_up: true
   - name: Ignited enemy
     used_by: "Ignited (enem|target)|Shocked or Ignited|Consum\\w+ Ignite|Shock and Ignite"
     used_by_types: [SkillConsumesIgnite]
     made_by: "Ignites|Igniting enem|are Ignited|Ignited Ground"
     made_by_lines: "Flammability Magnitude|Magnitude of Ignite"
+    element: Fire
+    used_up: true
   - name: Cold Infusion
     used_by: "Consumes? an? Cold Infusion|all three types of Elemental Infusion"
     made_by: "leaving behind a Cold Infusion"
+    delayed: "when it expires|duration ends"
+    element: Cold
+    used_up: true
   - name: Lightning Infusion
     used_by: "Consumes? an? Lightning Infusion|all three types of Elemental Infusion"
     made_by: "leav\\w+ behind a Lightning Infusion"
+    delayed: "when it expires|duration ends"
+    element: Lightning
+    used_up: true
   - name: Fire Infusion
     used_by: "Consumes? an? Fire Infusion|all three types of Elemental Infusion"
     made_by: "leav\\w+ behind a Fire Infusion"
+    delayed: "when it expires|duration ends"
+    element: Fire
+    used_up: true
   - name: Infusion of the ailment
     used_by: "Consumes? an? (Cold|Lightning|Fire) Infusion|all three types of Elemental Infusion"
     made_by: "leaves behind an Infusion"
@@ -44,15 +61,18 @@ states:
     used_by: "Consum\\w+ (a|your|all) Power Charges?|Consumes Power Charges|Corpse or Power Charge"
     used_by_types: [SkillConsumesPowerChargesOnUse]
     made_by: "(grants? (you )?|gain |grant you )a Power Charge|granting a Power Charge"
+    used_up: true
   - name: Frenzy Charge
     used_by: "Consum\\w+ (a|your|all) Frenzy Charges?|Consumes Frenzy Charges"
     used_by_types: [SkillConsumesFrenzyChargesOnUse]
     made_by: "(grants? (you )?|gain |grant you )a Frenzy Charge"
+    used_up: true
   - name: Parried enemy
     used_by: "Parried (target|Debuff)"
     used_by_types: [SkillConsumesParried]
     made_by: "apply Parried|(inflict|apply)\\w* (the )?Parried"
     also_made_by: [Parry]
+    used_up: true
   - name: Bleeding enemy
     used_by: "Consumes? Bleeding|suffered Blood Loss|Aggravating Bleeding"
     used_by_types: [SkillConsumesBleeding]

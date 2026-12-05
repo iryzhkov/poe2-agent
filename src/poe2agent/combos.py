@@ -19,6 +19,9 @@ MAX_SKILLS = 4
 LONG_NAME = 9
 _BONUS = re.compile(r"(\d+)% more (?:Damage|Arrows)|to deal (\d+)% more Damage", re.IGNORECASE)
 _WHEN = re.compile(r"Infused|Consum|was used up", re.IGNORECASE)
+_ELEMENT_WORDS = {"Cold": r"\b(Cold|Ice|Icy)\b", "Lightning": r"\b(Lightning|Shocked)\b", "Fire": r"\b(Fire|Ignited)\b"}
+# Parts that exist only with one certain element, such as Cold-Infused, or the three blasts of Snap.
+_ELEMENT_PART = re.compile(r"^(Cold|Lightning|Fire)(-Infused)?$")
 
 
 @dataclass(frozen=True)
@@ -47,6 +50,40 @@ class Skill:
 @lru_cache(maxsize=1)
 def states() -> list[Row]:
     return yaml.safe_load(Path(__file__).with_name("data").joinpath("combos.yaml").read_text(encoding="utf-8"))["states"]
+
+
+def state_named(name: str) -> Row:
+    """The general state with this name. A link that only a text names has none."""
+    return next((row for row in states() if row["name"] == name), {})
+
+
+def part_fits(skill: str, part: str | None, state: str) -> bool:
+    """Whether this state can bring about a part of a skill that needs a setup. A Cold-Infused part needs a Cold Infusion."""
+    element = state_named(state).get("element")
+    if part and (only := _ELEMENT_PART.search(part)):
+        return only[1] == element
+    about = [name for name, words in _ELEMENT_WORDS.items() if part and part != skill and re.search(words, part)]
+    return not about or not element or element in about
+
+
+def takes(state: str, skill: Skill) -> bool:
+    """Whether the skill uses the state up, so that nothing is left for the next one."""
+    row = state_named(state)
+    return bool(row.get("used_up")) and uses(row, skill) and "consum" in skill.text.lower()
+
+
+def delay(skill: Skill, cast_every: float | None) -> float:
+    """Seconds until a skill that leaves something behind when it ends has ended. cast_every is for Spells cast near it."""
+    text = " | ".join(skill.lines)
+    times = [float(match[1]) for match in re.finditer(r"(?:Detonation Time|\w+ duration) is ([\d.]+) seconds", text)]
+    if not times:
+        return 0.0
+    seconds = times[0]
+    bolts, every = re.search(r"expires after firing (\d+) bolts", text), re.search(r"a bolt every ([\d.]+) seconds", text)
+    if bolts and every:
+        rate = 1 / float(every[1]) + (1 / cast_every if cast_every and "when you cast a Spell" in text else 0.0)
+        seconds = min(seconds, int(bolts[1]) / rate)
+    return seconds
 
 
 def _found(pattern: str | None, text: str) -> bool:
@@ -109,6 +146,7 @@ def links(known: tuple[Skill, ...]) -> list[Row]:
         for first in known:
             if makes(state, first):
                 rows += [{"first": first, "then": then, "state": state["name"], "note": state.get("note"), "builds_up": state.get("builds_up", False),
+                          "delayed": _found(state.get("delayed"), first.text), "elements": state.get("element_from"),
                           "payoff": first if state.get("payoff") == "first" else then}
                          for then in users if then is not first and first.fits(then) and _together(first, then)]
     paired = {frozenset((row["first"].name, row["then"].name)) for row in rows}
@@ -120,7 +158,8 @@ def links(known: tuple[Skill, ...]) -> list[Row]:
                 # "Flameblast can target a Solar Orb" stands in the text of the Solar Orb.
                 after = re.search(rf"(^|\. ){re.escape(first.name)} can ", then.text)
                 before, last = (then, first) if after else (first, then)
-                rows.append({"first": before, "then": last, "state": before.name, "note": None, "builds_up": False, "payoff": last})
+                rows.append({"first": before, "then": last, "state": before.name, "note": None, "builds_up": False,
+                             "delayed": False, "elements": None, "payoff": last})
     return rows
 
 
