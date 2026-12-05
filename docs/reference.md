@@ -577,6 +577,16 @@ them. A part of a skill that needs a setup, such as an infusion, is shown as
 support becomes its lower rank at levels where the named one does not drop yet. `worksWith` lists skills whose
 game text names the main skill or spreads it, such as Contagion for Essence Drain.
 
+Skills whose game text needs something first, such as Glory, a Corpse or a full charge-up, get a caveat. `combo`
+names the skills used before every main skill, and `auto` tries each one that can set it up. The main skill is
+then calculated set up, and `rotation` has the damage of one whole round with the time of every skill in it. The
+setup skills have no supports, and nothing checks that the setup succeeds, such as a boss being Frozen in time.
+
+`skill_combos` (or `poe2 starter combos`) finds what chains into what. It reads the game texts against
+`data/combos.yaml`: one skill leaves a Frozen enemy, an Infusion, a Charge or gas, and another uses it. Name a
+skill for what goes before and after it and for chains of up to four skills, or leave it out to see every state.
+A chain with `startsOverThrough` feeds itself. It says what fits together and not how strong it is.
+
 The chosen tree is only a start. Name the passives you would take yourself, list others in `avoid`, or lower
 `defence_weight` to 0.3 for more damage and less survival. `passiveOrder` lists the named ones first, and
 `refundedSinceLastLevel` the notables that an earlier level had and this one does not.
@@ -588,7 +598,8 @@ for skills that do not spend any. Results and one build file per level are saved
 the data folder; open a level with `load_build`.
 
 `starter_compare` ranks every saved result, and with a name it gives one in full. `poe2 starter scan` fills it with every skill an
-ascendancy grants and every active gem, at level 68, in roughly half an hour. Gems are tried on one
+ascendancy grants and every active gem, at level 68, in one to two hours. Skills that gain from a setup are tried
+once more with the best one, under a name that ends in `combo`. Gems are tried on one
 ascendancy of their main attribute, so a better ascendancy may exist. Run the scan again after a
 data update.
 
@@ -599,6 +610,8 @@ minion types for Muster, and it leaves out bonuses for using a Djinn command sev
 ```sh
 poe2 starter check 'Disciple of Varashta' 'Kelari, the Tainted Sands' --minion-skill "Kelari's Deception"
 poe2 starter check any 'Essence Drain'
+poe2 starter combos 'Falling Thunder'
+poe2 starter check Stormweaver Arc --combo 'Orb of Storms'
 poe2 starter check Titan Boneshatter --weapon 'Two Hand Mace' --levels 14,28,50,68
 poe2 starter scan
 poe2 starter compare

@@ -17,7 +17,7 @@ from .bridge import BridgeError, PobBridge, clean_error
 
 from . import build_plan as planner
 from . import compare, economy, filter_base, filter_store, mechanics, paths, plan_check as checks, tree_growth, versions
-from . import search_goals, starter, vendor
+from . import combos, search_goals, starter, vendor
 from .economy_coach import ArchiveUnavailable
 from .gamedata import GameData, local_game_version
 from .library import ItemLibrary
@@ -31,6 +31,7 @@ Path of Exile 2 tool map
 - Passives and ascendancies: ascendancies, tree_search, tree_node, tree_path, tree_suggest and tree_optimize. Use jewel_sockets to find sockets and evaluate jewels. Use tree_convert for the newest passive tree.
 - Gear: parse_item, item_whatif, rank_uniques_for_slot, rank_affixes_for_slot, ideal_rare and item_progression. Find items with base_search, library_uniques and affix_tiers. For crafting use craft_mods and craft_odds, and craft_cost for what an item costs to make.
 - Which build to play, or is an idea viable as a league starter: starter_compare ranks saved ideas, starter_check tests one.
+- Which skills chain into each other: skill_combos. starter_check with combo measures a chain.
 - Progression: build_plan, plan_check and availability_ladder. Follow campaign progress with companion_state, companion_runs and companion_run_report.
 - Patch day: data_versions, data_update, patch_diff and refs_check.
 - What to craft for profit: gear_demand shows what a build's players wear, craft_profit compares cost and sale price, craft_compare ranks.
@@ -330,6 +331,7 @@ def starter_check(
     supports: list[str] | None = None,
     helpers: list[str] | None = None,
     avoid: list[str] | None = None,
+    combo: list[str] | None = None,
     levels: list[int] | None = None,
     defence_weight: float = 1.0,
     name: str | None = None,
@@ -348,6 +350,10 @@ def starter_check(
     which PoB cannot value. A higher defence_weight spends more passives on survival, and 0.3 goes for damage. The
     chosen tree is only a start: naming the passives you would take often gives more.
 
+    combo names the skills used before every main skill to set it up, for example ["Orb of Storms"] for
+    Arc, or ["auto"] to try every one that can. The main skill is then calculated set up, and rotation
+    has the damage of the whole round. Find such chains with skill_combos.
+
     steps shows how much each part adds, so you can see what carries the build. The result is saved
     under name for starter_compare, and builds holds a file per level for load_build. The loaded
     build does not change. Takes half a minute, or two minutes without an ascendancy. Read assumptions before quoting numbers. It is
@@ -357,8 +363,25 @@ def starter_check(
     result = starter.check(
         paths.pob_dir(), gamedata(), ascendancy=ascendancy, skill=skill, minion_skill=minion_skill, weapon=weapon,
         ascendancy_passives=ascendancy_passives, passives=passives, supports=supports, helpers=helpers, levels=levels, avoid=avoid,
-        defence_weight=defence_weight, name=name, notes=notes)
+        combo=combo, defence_weight=defence_weight, name=name, notes=notes)
     return result if detail == "full" else starter.brief(result)
+
+
+@tool()
+def skill_combos(skill: str | None = None, state: str | None = None, ascendancy: str | None = None, weapon: str | None = None,
+                 length: int = 3, limit: int = 12) -> dict[str, Any]:
+    """Which skills chain into each other: Essence Drain then Contagion, Ice Nova then Navira's Fracturing then Snap.
+
+    Read from the game texts: one skill leaves something (a Frozen enemy, an Infusion, a Charge, gas, a
+    Corpse) that another one uses. With skill: what goes before and after it, and chains of up to length
+    skills (2 to 4). A list inside a chain means any of these. startsOverThrough means the last skill sets up
+    the first again. Without skill: every state with the skills that make and use it. Narrow with
+    ascendancy (also its granted skills only), weapon (class) or state.
+
+    This says what fits together, not how strong it is. Measure promising ones with starter_check and combo.
+    Supports, passives and uniques that chain skills are not in it.
+    """
+    return combos.find(paths.pob_dir(), skill, state=state, ascendancy=ascendancy, weapon=weapon, length=length, limit=limit)
 
 
 @tool()

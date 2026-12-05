@@ -1,0 +1,263 @@
+"""Which skills work as a chain: one leaves something behind that the next one uses.
+
+The links come from the game texts, read against data/combos.yaml. starter.py measures what a chain is worth."""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from functools import lru_cache
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from .bridge import PobBridge
+
+Row = dict[str, Any]
+MAX_SKILLS = 4
+LONG_NAME = 9
+_BONUS = re.compile(r"(\d+)% more (?:Damage|Arrows)|to deal (\d+)% more Damage", re.IGNORECASE)
+_WHEN = re.compile(r"Infused|Consum|was used up", re.IGNORECASE)
+
+
+@dataclass(frozen=True)
+class Skill:
+    name: str
+    text: str
+    lines: tuple[str, ...] = ()
+    types: frozenset = frozenset()
+    weapons: frozenset = frozenset()
+    granted_by: str | None = None
+    parts: tuple[str, ...] = ()
+
+    def bonus(self) -> float:
+        """How many times the damage it deals once it has what it uses, when a line of the skill says so."""
+        found = [int(match[1] or match[2]) for line in self.lines if _WHEN.search(line) and " per " not in line
+                 for match in _BONUS.finditer(line)]
+        # The lower one when ordinary and unique enemies differ.
+        return 1 + min(found) / 100 if found else 1.0
+
+    def fits(self, other: Skill) -> bool:
+        """Whether one weapon allows both. Spells go with everything."""
+        return not self.weapons or not other.weapons or bool(self.weapons & other.weapons)
+
+
+@lru_cache(maxsize=1)
+def states() -> list[Row]:
+    return yaml.safe_load(Path(__file__).with_name("data").joinpath("combos.yaml").read_text(encoding="utf-8"))["states"]
+
+
+def _found(pattern: str | None, text: str) -> bool:
+    return bool(pattern and re.search(pattern, text, re.IGNORECASE))
+
+
+def uses(state: Row, skill: Skill) -> bool:
+    return _found(state.get("used_by"), skill.text) or bool(skill.types & set(state.get("used_by_types", [])))
+
+
+def makes(state: Row, skill: Skill) -> bool:
+    text = skill.text
+    if _found(state.get("not_made_by"), text):
+        return False
+    if state.get("payoff") != "first":
+        # "Consumes Shock" in one sentence does not mean that the skill Shocks.
+        text = " ".join(part for part in re.split(r"(?<=\.)\s+", text) if not _found(state.get("used_by"), part))
+    every = set(state.get("made_by_all_types", []))
+    return (_found(state.get("made_by"), text) or _found(state.get("made_by_lines"), " | ".join(skill.lines))
+            or bool(skill.types & set(state.get("made_by_types", []))) or skill.name in state.get("also_made_by", [])
+            or bool(every) and every <= skill.types)
+
+
+@lru_cache(maxsize=2)
+def skills(pob_dir: Path) -> tuple[Skill, ...]:
+    """Every gem a player can socket, and every skill an ascendancy grants."""
+    found: dict[str, Skill] = {}
+
+    def add(name: str, info: Row, granted_by: str | None = None) -> None:
+        lines = tuple(dict.fromkeys(line.replace("\n", " ") for part in info["statSets"] for line in part["lines"]))
+        found.setdefault(name, Skill(name, info.get("description") or "", lines, frozenset(info.get("skillTypes", [])),
+                                     frozenset(info.get("weapons") or []), granted_by,
+                                     tuple(part["label"] for part in info["statSets"] if part.get("label"))))
+
+    with PobBridge(pob_dir=pob_dir) as bridge:
+        for group in bridge.call("ascendancies")["classes"]:
+            for ascendancy in group["ascendancies"]:
+                for node in bridge.call("ascendancies", name=ascendancy)["nodes"]:
+                    for line in node.get("stats", []):
+                        if line.startswith("Grants Skill: "):
+                            name = line.removeprefix("Grants Skill: ")
+                            try:
+                                add(name, bridge.call("gem_info", name=name), ascendancy)
+                            except RuntimeError:
+                                continue  # PoB does not know it yet.
+        for gem in bridge.call("gem_search", query="", support=False, limit=5000)["results"]:
+            if "{0}" not in gem["name"]:
+                info = bridge.call("gem_info", name=gem["name"])
+                always = any(gem["name"] in state.get("also_made_by", []) for state in states())
+                if always or any(info.get("gem", {}).get(need) for need in ("reqStr", "reqDex", "reqInt")):
+                    add(gem["name"], info)
+    return tuple(found.values())
+
+
+def links(known: tuple[Skill, ...]) -> list[Row]:
+    """Every pair where the second skill uses what the first one leaves, or where a text names the other skill."""
+    rows = []
+    for state in states():
+        users = [skill for skill in known if uses(state, skill)]
+        for first in known:
+            if makes(state, first):
+                rows += [{"first": first, "then": then, "state": state["name"], "note": state.get("note"), "builds_up": state.get("builds_up", False),
+                          "payoff": first if state.get("payoff") == "first" else then}
+                         for then in users if then is not first and first.fits(then) and _together(first, then)]
+    paired = {frozenset((row["first"].name, row["then"].name)) for row in rows}
+    for then in known:
+        for first in known:
+            # Short names are also ordinary words, such as Snap.
+            named = (" " in first.name or len(first.name) >= LONG_NAME) and re.search(rf"\b{re.escape(first.name)}s?\b", then.text)
+            if named and first is not then and first.fits(then) and _together(first, then) and frozenset((first.name, then.name)) not in paired:
+                # "Flameblast can target a Solar Orb" stands in the text of the Solar Orb.
+                after = re.search(rf"(^|\. ){re.escape(first.name)} can ", then.text)
+                before, last = (then, first) if after else (first, then)
+                rows.append({"first": before, "then": last, "state": before.name, "note": None, "builds_up": False, "payoff": last})
+    return rows
+
+
+def _together(one: Skill, other: Skill) -> bool:
+    return not one.granted_by or not other.granted_by or one.granted_by == other.granted_by
+
+
+def setups(known: tuple[Skill, ...], name: str) -> list[Row]:
+    """The links in which this skill deals the damage."""
+    return [row for row in links(known) if row["payoff"].name.lower() == name.lower()]
+
+
+def partner(row: Row) -> Skill:
+    return row["then"] if row["payoff"] is row["first"] else row["first"]
+
+
+def needs(skill: Skill) -> list[str]:
+    """The states this skill uses itself."""
+    return [state["name"] for state in states() if uses(state, skill) and state.get("payoff") != "first"]
+
+
+def _why(text: str, state: str, other: str) -> str:
+    """The sentence of the game text that is about the state."""
+    words = [word for word in re.findall(r"[A-Z][a-z]+", state) if word not in ("Enemy",)] or [state]
+    parts = re.split(r"(?<=\.)\s+", text)
+    return next((part for part in parts if other in part), None) or max(parts, key=lambda part: sum(word in part for word in words))
+
+
+def follows(before: Row, after: Row) -> bool:
+    """Whether the second link can come after the first. An Infusion has the element of the ailment that gave it."""
+    elements = next((state["element_from"] for state in states() if state["name"] == after["state"] and "element_from" in state), None)
+    if not elements:
+        return True
+    element = elements.get(before["state"])
+    return any(uses(state, after["then"]) for state in states() if state["name"] == element)
+
+
+def _merged(chains: list[Row]) -> list[Row]:
+    """Chains that differ in the first or the last skill only, as one line with a choice there."""
+    for place, rest in ((0, slice(1, None)), (-1, slice(None, -1))):
+        groups: dict[tuple, Row] = {}
+        for row in chains:
+            names = row["skills"]
+            key = (str(names[rest]), tuple(row["through"]), row.get("startsOverThrough"), place == -1 and isinstance(names[0], list))
+            if key in groups:
+                known = groups[key]["skills"]
+                known[place] = [*(known[place] if isinstance(known[place], list) else [known[place]]), names[place]]
+            else:
+                groups[key] = {**row, "skills": list(names)}
+        chains = list(groups.values())
+    return chains
+
+
+def find(pob_dir: Path, skill: str | None = None, *, state: str | None = None, ascendancy: str | None = None, weapon: str | None = None,
+         length: int = 3, limit: int = 20) -> Row:
+    """Chains of up to length skills with the skill in them, or what can be chained at all."""
+    if not 2 <= length <= MAX_SKILLS:
+        raise ValueError(f"length is 2 to {MAX_SKILLS} skills.")
+    known = skills(Path(pob_dir))
+    if ascendancy:
+        names = {one.granted_by for one in known if one.granted_by}
+        match = next((name for name in names if name.lower() == ascendancy.lower()), None)
+        known = tuple(one for one in known if not one.granted_by or one.granted_by == match)
+    if weapon:
+        wanted = {word.lower() for word in (weapon, {"quarterstaff": "staff", "warstaff": "staff"}.get(weapon.lower(), weapon))}
+        if not any(wanted & {name.lower() for name in one.weapons} for one in known):
+            raise ValueError(f"No skill needs the weapon {weapon!r}. Known: {', '.join(sorted({name for one in known for name in one.weapons}))}.")
+        known = tuple(one for one in known if not one.weapons or wanted & {name.lower() for name in one.weapons})
+    rows = links(known)
+    if state:
+        rows = [row for row in rows if state.lower() in row["state"].lower()]
+    if not skill:
+        groups: dict[str, Row] = {}
+        for row in rows:
+            group = groups.setdefault(row["state"], {"state": row["state"], "first": [], "then": [], **({"note": row["note"]} if row["note"] else {})})
+            for side in ("first", "then"):
+                if row[side].name not in group[side]:
+                    group[side].append(row[side].name)
+        # Pairs that a text names say less on their own than the general ones.
+        general = [name for one in states() if (name := one["name"]) in groups]
+        pairs = [f"{first} > {then}" for name, group in groups.items() if name not in general for first in group["first"] for then in group["then"]]
+        return {"states": [groups[name] for name in general], "namedPairs": pairs,
+                "next": "Name one skill for its chains. starter_check with combo measures them."}
+    mine = next((one for one in known if one.name.lower() == skill.lower()), None)
+    if mine is None:
+        raise ValueError(f"No skill named {skill!r} here. Check the name, the weapon and the ascendancy.")
+    into: dict[str, list[Row]] = {}
+    out: dict[str, list[Row]] = {}
+    for row in rows:
+        into.setdefault(row["then"].name, []).append(row)
+        out.setdefault(row["first"].name, []).append(row)
+
+    def chain(path: list[Row]) -> Row:
+        order = [path[0]["first"], *(row["then"] for row in path)]
+        back = next((row for row in out.get(order[-1].name, []) if row["then"] is order[0] and follows(path[-1], row) and follows(row, path[0])
+                     and row["state"] not in {one["state"] for one in path}), None)
+        return {"skills": [one.name for one in order], "through": [row["state"] for row in path],
+                **({"startsOverThrough": back["state"]} if back else {})}
+
+    def usable(path: list[Row], row: Row) -> bool:
+        every = [path[0]["first"], *(one["then"] for one in path)]
+        before = row["then"] is every[0]
+        new = row["first"] if before else row["then"]
+        if not (follows(row, path[0]) if before else follows(path[-1], row)):
+            return False
+        # A state is used up by the first skill that takes it, so it cannot carry two steps.
+        return (new not in every and all(new.fits(one) and _together(new, one) for one in every)
+                and row["state"] not in {one["state"] for one in path})
+
+    pairs = [[row] for row in [*into.get(mine.name, []), *out.get(mine.name, [])]]
+    longer, grown = [], pairs
+    for _ in range(length - 2):
+        grown = [path for old in grown for path in (
+            *([row, *old] for row in into.get(old[0]["first"].name, []) if usable(old, row)),
+            *([*old, row] for row in out.get(old[-1]["then"].name, []) if usable(old, row)))]
+        longer += grown
+    unique: dict[Any, list[Row]] = {}
+    for path in longer:
+        row = chain(path)
+        # A chain that starts over is the same from every skill in it.
+        unique.setdefault(frozenset(row["skills"]) if "startsOverThrough" in row else tuple(row["skills"]), path)
+    # A chain that starts over by itself is the best rotation.
+    ranked = _merged(sorted((chain(path) for path in unique.values()), key=lambda row: ("startsOverThrough" not in row, len(row["skills"]))))
+
+    def side(rows: list[Row], other: str) -> list[Row]:
+        groups: dict[str, Row] = {}
+        for row in rows:
+            group = groups.setdefault(row["state"], {
+                "through": row["state"], "skills": [], "why": _why(row["then"].text, row["state"], row["first"].name),
+                **({"damageFrom": row["payoff"].name} if row["payoff"] is row["first"] and other == "first" else {}),
+                **({"note": row["note"]} if row["note"] else {})})
+            if other == "then" and len(group["skills"]) == 1:
+                group.pop("why", None)  # Every following skill has its own text.
+            group["skills"].append(row[other].name + (f" ({row[other].granted_by})" if row[other].granted_by else ""))
+        return list(groups.values())
+
+    return {"skill": mine.name, "text": mine.text, "weapons": sorted(mine.weapons) or "any",
+            **({"damageTimesWhenSetUp": round(mine.bonus(), 2)} if mine.bonus() > 1 else {}),
+            "before": side(into.get(mine.name, []), "first"), "after": side(out.get(mine.name, []), "then"),
+            "chains": ranked[:limit], "chainsFound": len(ranked),
+            "next": f"starter_check(skill=..., combo=[...]) measures a rotation. combo=['auto'] tries every partner of {mine.name}."}

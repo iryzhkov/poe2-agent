@@ -1,0 +1,126 @@
+# What one skill leaves behind and another skill uses. combos.py reads every gem text against this.
+#
+# made_by and used_by are regular expressions for the game text of a skill, and the *_types are its skill types.
+# made_by_lines looks at the numbers below the text. A skill that uses a state only makes it when the text says so
+# outside the sentence that uses it. not_made_by leaves out texts that only help with the state. payoff: first means
+# that the skill that makes the state deals the damage. builds_up: true means that one use is not enough on a boss.
+states:
+  - name: Frozen enemy
+    used_by: "Frozen (enem|target)|Frozen, Shocked|Consumes? Freeze|Freeze,? (and|or)? ?.*Consumed|Freeze is Consumed"
+    used_by_types: [SkillConsumesFreeze]
+    made_by: "Freezing wave|immediately Freez|Freezes Primed|Chill or Freeze|rapidly Freezing|extreme Freeze"
+    made_by_lines: "more Freeze Buildup"
+    not_made_by: "^Mark a target|attacks that hit you"
+    builds_up: true
+    note: "Freeze builds up, so a boss takes several hits for each one."
+  - name: Shocked enemy
+    used_by: "(to|Hits? an?|target is|If the target is|there is an?) Shocked|Shocked (enem|target)|Frozen, Shocked|Consumes? (their )?Shock|Freeze, Shock and"
+    used_by_types: [SkillConsumesShock]
+    made_by: "chance to Shock|Shocking|Shocked Ground"
+    made_by_lines: "Magnitude of Shock|more chance to Shock|chance to Shock|Shock chance"
+  - name: Ignited enemy
+    used_by: "Ignited (enem|target)|Shocked or Ignited|Consum\\w+ Ignite|Shock and Ignite"
+    used_by_types: [SkillConsumesIgnite]
+    made_by: "Ignites|Igniting enem|are Ignited|Ignited Ground"
+    made_by_lines: "Flammability Magnitude|Magnitude of Ignite"
+  - name: Cold Infusion
+    used_by: "Consumes? an? Cold Infusion|all three types of Elemental Infusion"
+    made_by: "leaving behind a Cold Infusion"
+  - name: Lightning Infusion
+    used_by: "Consumes? an? Lightning Infusion|all three types of Elemental Infusion"
+    made_by: "leav\\w+ behind a Lightning Infusion"
+  - name: Fire Infusion
+    used_by: "Consumes? an? Fire Infusion|all three types of Elemental Infusion"
+    made_by: "leav\\w+ behind a Fire Infusion"
+  - name: Infusion of the ailment
+    used_by: "Consumes? an? (Cold|Lightning|Fire) Infusion|all three types of Elemental Infusion"
+    made_by: "leaves behind an Infusion"
+    note: "The Infusion has the element of the ailment that was used up."
+    element_from: {Frozen enemy: Cold Infusion, Shocked enemy: Lightning Infusion, Ignited enemy: Fire Infusion}
+  - name: Power Charge
+    used_by: "Consum\\w+ (a|your|all) Power Charges?|Consumes Power Charges|Corpse or Power Charge"
+    used_by_types: [SkillConsumesPowerChargesOnUse]
+    made_by: "(grants? (you )?|gain |grant you )a Power Charge|granting a Power Charge"
+  - name: Frenzy Charge
+    used_by: "Consum\\w+ (a|your|all) Frenzy Charges?|Consumes Frenzy Charges"
+    used_by_types: [SkillConsumesFrenzyChargesOnUse]
+    made_by: "(grants? (you )?|gain |grant you )a Frenzy Charge"
+  - name: Parried enemy
+    used_by: "Parried (target|Debuff)"
+    used_by_types: [SkillConsumesParried]
+    made_by: "apply Parried|(inflict|apply)\\w* (the )?Parried"
+    also_made_by: [Parry]
+  - name: Bleeding enemy
+    used_by: "Consumes? Bleeding|suffered Blood Loss|Aggravating Bleeding"
+    used_by_types: [SkillConsumesBleeding]
+    made_by: "inflict\\w* (with )?Bleeding|causing Bleeding"
+  - name: Poison
+    used_by: "can (also )?be Poisoned|Consumes Poison"
+    made_by: "burst of Poison|inflicting Poison|Poison enemies|Poisonous? gas"
+  - name: Curse
+    used_by: "Detonate a Curse|Cursed targets"
+    made_by: "^Curse (all|enem)"
+  - name: Something to detonate
+    used_by_types: [Detonator]
+    made_by: "Detonator [Ss]kills?|if Detonated|is Detonated by"
+    payoff: first
+    note: "The first skill deals the damage once the second one sets it off."
+  - name: Fully Broken Armour
+    used_by: "Fully Broken Armour"
+    used_by_types: [ConsumesFullyBrokenArmour]
+    made_by: "Breaks? (enemy |enemies' )?Armour|weakening their Armour|lose Armour"
+  - name: Chaos damage over time on a dying enemy
+    used_by: "spreads itself, Curses, and other Chaos damage over time"
+    made_by_all_types: [Chaos, DamageOverTime]
+    payoff: first
+    note: "The spreading skill goes on one enemy. When that enemy dies, the damage jumps to the pack."
+  - name: Elemental ground
+    used_by: "Elemental Ground Surfaces?"
+    used_by_types: [InteractsWithElementalGround]
+    made_by: "(Shocked|Ignited|Chilled) Ground"
+  - name: Chilled Ground
+    used_by: "(areas of|nearby) Chilled Ground"
+    made_by: "(leave|creates?|leaving)[^.]* Chilled Ground"
+  - name: Whirlwind
+    used_by: "touches a Whirlwind|Consum\\w+ an elemental Whirlwind"
+    made_by: "kicks? up a Whirlwind"
+  - name: Ice Crystal
+    used_by: "Ice Crystals? hit|hit an Ice Crystal|destroy\\w* (an )?Ice Crystal"
+    made_by: "Ice Crystals? which|of Ice Crystals|an Ice Crystal which"
+    made_by_types: [IceCrystal]
+  - name: Ice Fragments
+    used_by: "Ice Fragments will be pulled|Detonating those Ice Fragments|targeting a different Ice Fragment"
+    made_by: "create Ice Fragments|Trigger Ice Fragments|Triggers Ice Fragments"
+  - name: Dazed enemy
+    used_by: "to Dazed enemies"
+    made_by: "will be Dazed|Dazes?\\b(?! enemies)"
+  - name: Molten Fissure
+    used_by: "on Molten Fissures|on a Molten Fissure"
+    made_by: "creat\\w+ (a branching |additional )?Molten Fissures?|number of Molten Fissures"
+  - name: Jagged Ground
+    used_by: "nearby patches of Jagged Ground|Jagged Ground erupts when hit"
+    made_by: "leav\\w+ (behind )?(a patch of )?Jagged Ground"
+  - name: Marked enemy
+    used_by: "Hitting a Marked enemy"
+    made_by: "^Mark a target"
+  - name: Enemy Primed for Stun
+    used_by: "Primed for (Heavy )?Stun|Primed for Stun,"
+    made_by_lines: "more Stun Buildup"
+    builds_up: true
+    note: "Any heavy hits build up Stun. A boss takes many for each Heavy Stun."
+  - name: Enemy Primed for Freeze
+    used_by: "Primed for Freeze|Freezes Primed"
+    made_by_lines: "more Freeze Buildup|Chills Enemies as though"
+    not_made_by: "^Mark a target|attacks that hit you"
+    builds_up: true
+  - name: Combo
+    used_by: "maximum Combo"
+    made_by_all_types: [Attack, MeleeSingleTarget]
+    builds_up: true
+    note: "Several Strikes that hit are needed for each use."
+  - name: Overgrown plants
+    used_by_types: [Plant]
+    made_by: "become Overgrown"
+  - name: Corpse
+    used_by: "\\b(a|the) Corpse\\b|Corpses (and|near|in)"
+    note: "Killed enemies leave Corpses, so it does little against a lone boss."

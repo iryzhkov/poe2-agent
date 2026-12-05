@@ -1918,6 +1918,11 @@ function commands.gem_info(params)
 	local env = build and build.calcsTab and build.calcsTab.mainEnv
 	local altActive = env and env.modDB:Flag(nil, "GemlingQuality") or false
 	local info = gemEffectDetails(effect, level, params.raw, altActive)
+	if effect.weaponTypes then
+		info.weapons = {}
+		for weapon in pairs(effect.weaponTypes) do info.weapons[#info.weapons + 1] = weapon end
+		table.sort(info.weapons)
+	end
 	if gem then
 		info.gem = { name = gem.name, tags = plain(gem.tagString or gem.tags),
 			gemType = gem.gemType, tier = gem.Tier or gem.tier }
