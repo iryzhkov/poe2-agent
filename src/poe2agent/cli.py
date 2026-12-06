@@ -264,6 +264,23 @@ def _add_filter_parser(sub: Any) -> None:
     cyc.add_argument("--by", choices=["hour", "weekday"], default="hour")
     cyc.add_argument("--unit", choices=["divine", "exalted"], default="divine")
     cyc.add_argument("--limit", type=int, default=10)
+    clog = esub.add_parser("craftlog", help="crafting log: record crafts and sales; report profit, markups and a Mirror projection")
+    clog.add_argument("action", choices=["add", "list", "sell", "delete", "show", "report"])
+    clog.add_argument("--recipe", help="a name for the craft, such as 'dagger flat'")
+    clog.add_argument("--cost", help="add: what one attempt cost, Exalted ('40' or '40ex') or Divine ('3div')")
+    clog.add_argument("--outcome", choices=["miss", "hit", "great"])
+    clog.add_argument("--count", type=int, default=1, help="add: several attempts alike")
+    clog.add_argument("--price", help="add/list/sell: listing or sale price, Exalted or Divine ('3div')")
+    clog.add_argument("--id", type=int, help="list/sell/delete: the entry")
+    clog.add_argument("--minutes", type=float, help="add: minutes one attempt took")
+    clog.add_argument("--note")
+    clog.add_argument("--unsold", action="store_true", help="show: only entries not sold yet")
+    clog.add_argument("--wealth", type=float, dest="wealth_divine", help="report: wealth on hand in Divine Orbs")
+    clog.add_argument("--hours", type=float, default=7.0, dest="hours_per_day", help="report: crafting hours a day")
+    clog.add_argument("--sleep", type=float, default=8.0, dest="sleep_hours", help="report: hours listings wait overnight")
+    clog.add_argument("--pace", type=float, dest="attempts_per_hour", help="report: attempts per hour (default: from the log)")
+    clog.add_argument("--day", type=int, dest="league_day", help="report: league day to project from")
+    clog.add_argument("--rate", type=float, dest="divine_rate", help="Exalted Orbs per Divine Orb (default: newest known)")
     archive = esub.add_parser("archive", help="the per-league price archive: status, refresh (full history) or snapshot (today)")
     archive.add_argument("action", nargs="?", default="status", choices=["status", "refresh", "snapshot"])
     archive.add_argument("--league", help="default: the current softcore challenge league")
@@ -888,6 +905,14 @@ def _run_economy(args: argparse.Namespace) -> Any:
         from . import economy_cycles
 
         return economy_cycles.cycles(args.item, args.by, args.unit, limit=args.limit)
+    if sub == "craftlog":
+        from . import crafting_log
+
+        return crafting_log.run_action(
+            args.action, recipe=args.recipe, cost=args.cost, outcome=args.outcome, count=args.count, price=args.price,
+            id=args.id, minutes=args.minutes, note=args.note, unsold=args.unsold, wealth_divine=args.wealth_divine,
+            hours_per_day=args.hours_per_day, sleep_hours=args.sleep_hours, attempts_per_hour=args.attempts_per_hour,
+            league_day=args.league_day, divine_rate=args.divine_rate)
     if sub == "portfolio":
         holdings = json.loads(_text(args.holdings)) if args.holdings else None
         if holdings is not None and not isinstance(holdings, dict):

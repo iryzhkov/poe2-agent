@@ -1704,6 +1704,46 @@ swing between the cheapest and dearest slot exceeds three times its standard err
 `--item`, it scans every item that trades at least 20 Divine Orbs a day, and the Divine-to-Exalted
 rate. Small swings are eaten by trading costs.
 
+**Crafting log** (`economy craftlog`, MCP `craft_log`) records each craft attempt and what became
+of it, in `<home>/economy/crafting.db`. Amounts are Exalted Orbs (`40` or `40ex`) or Divine Orbs
+(`3div`), and the Divine-to-Exalted rate of the moment is stored with each, taken from the hourly
+store unless `--rate` gives it. The actions are:
+
+- `add`: a recipe name (`--recipe "dagger flat"`), the cost of one attempt, the outcome (`miss`,
+  `hit` or `great`), `--count` for several alike, and optionally `--price` to list at once and
+  `--minutes` per attempt.
+- `list --id N --price P`: list an item, or reprice it. The wait restarts at the new price.
+- `sell --id N`: the item sold, at its listed price unless `--price` says otherwise.
+- `show`: the newest entries; `--unsold` shows only those still waiting.
+- `delete --id N`: remove an entry.
+- `report`: the figures below, per recipe or for one `--recipe`.
+
+The report works in Divine Orbs:
+
+- **Profit per attempt**: each outcome's share times its usual price (the median of its sales, or
+  of its listings before any sell), minus the mean cost. A miss that sells near its cost is close to
+  break-even, so most of the profit comes from the hits.
+- **Pace**: attempts per hour, from the minutes entered or the median gap between attempts within
+  a session (20 an hour until the log shows one; `--pace` overrides it).
+- **Hold model**: how long a listing waits at a markup (list price over the outcome's usual price).
+  The log's sales fit it once there are six at different markups. Until then it assumes 6 hours at
+  the usual price, doubling for each 15% of markup.
+- **Day markup**: the markup with the most profit per hour that keeps at least 5% profit per
+  attempt and sells within 4 hours, the length of a crafting session. With `--wealth`, the
+  currency in unsold listings limits how many attempts can be paid for (attempts per hour at most
+  wealth over cost times hold hours). When that limit applies, a lower price that sells faster
+  earns more, and `capitalBound` says so.
+- **Night markup**: the highest markup that still sells within the hours of sleep (`--sleep`,
+  default 8), for listings left overnight, when nothing is crafted anyway.
+- **Stale listings**: unsold items that have waited more than twice their expected hold, with a
+  price to relist them at.
+- **Projection**, with `--wealth`: wealth on league days 7, 14, 21 and 30 at `--hours` of crafting
+  a day (default 7), starting from `--day` (default today in the current league), against the
+  archived Mirror of Kalandra price on each day, and the first day wealth reaches it. It assumes the
+  same recipe and prices every day and that every item sells.
+
+With fewer than 20 attempts a recipe's figures are marked `rough`.
+
 The first archived league is Runes of Aldur (2026-05-30). With one league the confidence is
 always low: it shows a shape, not a rule. Patch 1.0 (2026-12-11) starts the first free-to-play
 league; many more players will likely make farmable items lose value faster and chase items rise

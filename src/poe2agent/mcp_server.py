@@ -127,7 +127,9 @@ poe.ninja keeps no past leagues, so the tool keeps its own archive (economy_arch
 refresh, snapshot). Always say how many leagues the advice rests on (reference.leaguesUsed) and
 its confidence, and pass on the caveats: with one archived league the shape is low confidence,
 and patch 1.0 (2026-12-11, the first free-to-play league) will likely make farmable items lose
-value faster and chase items rise faster than the archive shows.
+value faster and chase items rise faster than the archive shows. craft_log records crafts and
+sales and reports expected profit per attempt and per hour, day and night markups that weigh
+profit against how long currency waits in listings, and progress toward a Mirror.
 
 Campaign runs. The companion (`poe2 companion`, a tablet page) records campaign runs from the game
 log. companion_state shows what the player sees now; companion_runs and companion_run_report say
@@ -1620,6 +1622,48 @@ def economy_cycles(item: str | None = None, by: str = "hour", unit: str = "divin
     from . import economy_cycles
 
     return economy_cycles.cycles(item, by, unit, limit=limit)
+
+
+@tool(read_only=False)
+def craft_log(
+    action: str = "report",
+    recipe: str | None = None,
+    cost: float | str | None = None,
+    outcome: str | None = None,
+    count: int = 1,
+    price: float | str | None = None,
+    id: int | None = None,
+    minutes: float | None = None,
+    note: str | None = None,
+    unsold: bool = False,
+    wealth_divine: float | None = None,
+    hours_per_day: float = 7.0,
+    sleep_hours: float = 8.0,
+    attempts_per_hour: float | None = None,
+    league_day: int | None = None,
+    divine_rate: float | None = None,
+) -> dict[str, Any]:
+    """Crafting log: record crafts and sales, then see profit per attempt and per hour and how to price.
+
+    Amounts are Exalted Orbs (a number or "40ex") or Divine Orbs ("3div"); the Divine rate of the
+    moment comes from the hourly price store unless divine_rate is given. Actions:
+    add (recipe, cost, outcome miss|hit|great, count for several alike, price to list at once,
+    minutes per attempt, note); list (id, price; again to reprice); sell (id, price defaults to the
+    listing); delete (id); show (recipe, unsold); report (recipe or all). The report gives outcome
+    shares, usual prices from the log's sales, expected profit per attempt and per hour, a daytime
+    markup that trades profit per item against how long currency waits in listings (give
+    wealth_divine to see whether unsold listings hold crafting back), a night markup that still
+    sells within sleep_hours, stale listings to reprice and, with wealth_divine, wealth on league
+    days 7, 14, 21 and 30 against the archived Mirror of Kalandra price. Say when it is rough.
+    """
+    from . import crafting_log
+
+    return crafting_log.run_action(
+        action, recipe=recipe, cost=cost, outcome=outcome, count=count, price=price, id=id, minutes=minutes,
+        note=note, unsold=unsold, wealth_divine=wealth_divine, hours_per_day=hours_per_day,
+        sleep_hours=sleep_hours, attempts_per_hour=attempts_per_hour, league_day=league_day,
+        divine_rate=divine_rate,
+    )
 
 
 @tool(read_only=False)

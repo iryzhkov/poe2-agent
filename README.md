@@ -292,7 +292,8 @@ wins over a `POE2AGENT_*` environment variable, which wins over the file. Every 
   server gives agents the same tools. [Details](docs/reference.md).
 - **Economy coach** (`poe2 economy`): how currency and stackable items moved over an archived league,
   and what to sell, convert or hold on a given league day; how to split wealth between Exalted Orbs,
-  Divine Orbs and rising goods; and at which hour or weekday items are cheapest.
+  Divine Orbs and rising goods; at which hour or weekday items are cheapest; and a crafting log that
+  turns recorded crafts and sales into profit per hour, day and night prices and a Mirror projection.
   [Details](docs/reference.md#economy-coach).
 
 What the project is for, and what changes are held against, is in [docs/direction.md](docs/direction.md). What to do when the game is patched is in
