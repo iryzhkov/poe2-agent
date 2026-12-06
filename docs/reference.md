@@ -75,7 +75,9 @@ as it is now (an object with `mods`, or a copied item; item level 82 unless give
   ones follow by their chance per roll on their side, an empty item and the first method's minimum
   level, from Craft of Exile weights. Each line names the essences that give the modifier and
   their tier, marked when it is lower than wanted, and the lowest item level that can roll a wanted
-  tier (`minItemLevel`). The top-level `minItemLevel` is the highest of these, and the answer names
+  tier (`minItemLevel`). A natural want also gets `desecrationOffer`: a reveal shows one Abyssal
+  modifier and two ordinary ones of the side (level 40 and up with an Ancient bone), so it estimates how
+  often one bone, and one bone with Omen of Abyssal Echoes, offers the wanted tier. The top-level `minItemLevel` is the highest of these, and the answer names
   the modifier that sets it, so you know which bases are worth buying.
 - `order` first lists wants that cannot share one item: more than a rare's three of a side, two
   that each need the one essence modifier, or two in one modifier group. It then suggests starting from a base with the hardest natural roll (or fracturing it), the
@@ -85,7 +87,9 @@ as it is now (an object with `mods`, or a copied item; item level 82 unless give
 - `blockers` (only when the item has modifiers) compares the item as it is with the item plus a
   blocker, for each method: by default `chaos+whittling`, `greater-chaos+whittling` and, when the
   missing modifiers are all on one side, `greater-chaos` with that side's erasure omen. A blocker
-  is a revealed desecrated modifier added to an open slot with the side's necromancy omen, or a
+  is a revealed modifier added to an open slot with the side's necromancy omen (an Abyssal one or any
+  ordinary one the reveal offers; the highest-level ordinary one that blocks nothing wanted stands for
+  those, since Whittling removes it last), or a
   Perfect essence's modifier, which replaces a removable modifier of its side with the side's
   crystallisation omen (the chance it removes a kept one counts as failure). Blockers that would
   take a slot or group a wanted modifier needs are left out; so are ones Whittling would remove

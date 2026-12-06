@@ -273,7 +273,31 @@ def analyse(item: CraftItem, selector: str, method: crafting.Method, essences: d
         row["kind"] = "rune only"
     else:
         row["kind"] = "not on this base"
+    if row["kind"] == "natural":
+        row["desecrationOffer"] = _offer(item, legal, row["side"])
     return row
+
+
+def _offer(item: CraftItem, tiers, side: str) -> dict | None:
+    """How often a desecration offers one of these natural tiers. A reveal shows three modifiers: one Abyssal
+    one and two from the side's ordinary pool, which an Ancient bone limits to level 40 and up. This counts
+    those two draws on an otherwise empty side, so it is an estimate."""
+    if any(a.weight is None for a in tiers):
+        return None
+    minimum = rules()["bones"]["tiers"]["ancient"].get("minimum", 0)
+    eligible = [a for a in item.tiers if a.side == side and a.level >= minimum and a.weight]
+    total = sum(a.weight for a in eligible)
+    hit = sum(a.weight for a in eligible if a in tiers)
+    if not total or not hit:
+        return None
+    per_bone = 1 - (1 - hit / total) ** 2
+    return {"bone": f"Ancient {_bone(item)}", "omen": rules()["omens"][f"{side}-necromancy"]["name"],
+            "perBone": per_bone, "withEchoes": 1 - (1 - per_bone) ** 2}
+
+
+def _offer_text(offer: dict) -> str:
+    return (f"desecration offers it about 1 in {_fmt(1 / offer['perBone'])} per {offer['bone']} with {offer['omen']} "
+            f"(1 in {_fmt(1 / offer['withEchoes'])} with Omen of Abyssal Echoes)")
 
 
 def _odds_text(chance: float | None) -> str:
@@ -309,6 +333,8 @@ def _summary(item: CraftItem, row: dict) -> str:
     for essence in row["essences"]:
         tier = f"T{essence['tier']}" if essence["tier"] else essence["modifier"]
         extra.append(f"{essence['essence']} gives {tier}" + ("" if essence["enough"] else " (lower than wanted)"))
+    if row.get("desecrationOffer"):
+        extra.append(_offer_text(row["desecrationOffer"]))
     for found in row["desecrated"][:3]:
         how = f"{_bone(item)} with {found['omen']}" if found["omen"] else _bone(item)
         extra.append(f"desecration ({how}): {found['modifier']}")
@@ -355,7 +381,8 @@ def _conflicts(item: CraftItem, rows: list[dict]) -> list[str]:
 def _order(item: CraftItem, rows: list[dict], method_code: str, table: dict) -> list[str]:
     """A suggested order: special modifiers first or last as they need, the rarest natural one bought."""
     steps = _conflicts(item, rows)
-    natural = sorted((r for r in rows if r["kind"] == "natural" and r.get("chance")), key=lambda r: r["chance"])
+    natural = sorted((r for r in rows if r["kind"] == "natural" and r.get("chance")
+                      and not r["tiers"] & set(item.state)), key=lambda r: r["chance"])
     essence = [r for r in rows if r["kind"] == "essence only" or (
         r["kind"] == "natural" and any(e["enough"] for e in r["essences"]))]
     desecrated = [r for r in rows if r["kind"] == "desecration only"]
@@ -363,7 +390,10 @@ def _order(item: CraftItem, rows: list[dict], method_code: str, table: dict) -> 
         hardest = natural[0]
         steps.append(f"Hardest natural roll: {hardest['want']}, {_odds_text(hardest['chance'])}. Start from a base "
                      "that has it, or fracture it once it is on (a Fracturing Orb picks one of 4 or more "
-                     "modifiers at random).")
+                     "modifiers at random)."
+                     + (f" Or desecrate it last: {_offer_text(hardest['desecrationOffer'])}; it then takes the "
+                        "item's one desecrated modifier, so no desecrated placeholder."
+                        if hardest.get("desecrationOffer") else ""))
     for r in essence:
         best = next(e for e in r["essences"] if e["enough"])
         when = ("on a rare it replaces a random modifier of that side" if replaces(best["essence"], table)
@@ -513,6 +543,21 @@ def blockers(item: CraftItem, method_code: str, rows: list[dict], essences: dict
         if affix.level <= item.level:
             omens = [rules()["omens"][f"{affix.side}-necromancy"]["name"], _lord_omen(item, affix)]
             sources.setdefault(affix, f"{_bone(item)} with " + " and ".join(o for o in omens if o) + ", revealed")
+    # A desecration also offers ordinary modifiers, and any revealed one is a placeholder. The highest-level one
+    # per side that blocks nothing wanted stands for them: Whittling removes it last.
+    wanted_groups = 0
+    for r in rows:
+        for a in r["tiers"]:
+            wanted_groups |= a.groups
+    necro_minimum = rules()["bones"]["tiers"]["ancient"].get("minimum", 0)
+    for side in SIDES:
+        free = [a for a in item.tiers if a.side == side and a.level >= necro_minimum
+                and not a.groups & wanted_groups and a not in state]
+        if free:
+            top = max(free, key=lambda a: (a.level, a.id))
+            omen = rules()["omens"][f"{side}-necromancy"]["name"]
+            sources.setdefault(top, f"{_bone(item)} with {omen}, keeping an ordinary revealed modifier "
+                                    f"(the higher its level the later Whittling removes it)")
     swaps = {affix for affix, how in sources.items() if "Crystallisation" in how}
     special = {e["affix"] for r in rows for e in (*r["essences"], *r["desecrated"])
                if r["kind"] != "natural" and e.get("enough", True)}
@@ -689,7 +734,8 @@ def craft_plan(game, pob_dir: Path, item: Any, want: list[str], methods: list[st
                   "Chances use Craft of Exile weight estimates. A blocker counts only if an essence or a desecration "
                   "can put it on; an item holds one desecrated and one essence modifier."],
     }
-    hardest = ranked[0]
+    # What is already on the item is no longer the hard part.
+    hardest = next((r for r in ranked if not r["tiers"] & set(current.state)), ranked[0])
     lead = (f"Hardest: {hardest['want']}, {_odds_text(hardest.get('chance'))}." if hardest["kind"] == "natural"
             else f"{hardest['want']}: {hardest.get('problem') or hardest['kind']}"
             + ("" if hardest.get("problem") else "."))

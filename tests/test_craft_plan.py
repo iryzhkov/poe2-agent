@@ -83,6 +83,10 @@ def test_special_sources_lead_and_natural_rolls_go_hardest_first(ring):
     assert levels["maximum life T1"] == 60 and levels["spell skills"] == 65 and levels["lightning res T1"] == 82
     assert result["minItemLevel"] == 82 and "Minimum item level 82 (set by lightning res T1)" in result["answer"]
     assert "[item level 60+]" in result["hardestFirst"][-1]
+    # A reveal shows two ordinary suffixes of level 40 and up: lightning T1 is 1 of 3 weight there.
+    offer = next(row for row in result["wants"] if row["want"] == "lightning res T1")["desecrationOffer"]
+    assert offer["perBone"] == pytest.approx(5 / 9, abs=1e-3) and offer["omen"] == "Omen of Dextral Necromancy"
+    assert any("desecration offers it about 1 in 1.8" in line for line in result["hardestFirst"])
 
 
 def test_a_rune_that_opens_a_pool_is_named_with_the_level_its_tier_needs(ring):
