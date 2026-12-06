@@ -1583,6 +1583,45 @@ def economy_advice(
     return economy_coach.advise(league_day, holdings, categories)
 
 
+@tool()
+def economy_portfolio(
+    league_day: int | None = None,
+    holdings: dict[str, float] | None = None,
+    spend_exalted: float = 0.0,
+    horizon_days: int = 7,
+    categories: list[str] | None = None,
+) -> dict[str, Any]:
+    """How to split wealth on a league day: Exalted Orbs to spend, Divine Orbs and rising goods.
+
+    For rebalancing at the start and end of a play day and before crafting sessions. spend_exalted
+    is what the next horizon_days of crafting and buying will cost; those Exalted Orbs are kept and
+    the rest goes to Divine Orbs and to goods that gained against the Divine Orb over the horizon in
+    the archived leagues (shares capped per good and in all, sized to market depth). holdings
+    ({item: count}) turns shares into counts and trades. buyLater lists goods that dipped soon after
+    this day and recovered. categories limits the goods (e.g. ["Currency", "Ritual"]). Pass on the
+    caveats: one archived league is a shape, not a rule.
+    """
+    from . import economy_coach
+
+    return economy_coach.portfolio(league_day, holdings, spend_exalted, horizon_days, categories)
+
+
+@tool()
+def economy_cycles(item: str | None = None, by: str = "hour", unit: str = "divine", limit: int = 10) -> dict[str, Any]:
+    """Daily and weekly price cycles: at which UTC hour or weekday an item was cheapest and dearest.
+
+    by="hour" reads the hourly snapshots of the current league (needs 3 days of them); by="weekday"
+    reads the daily archive of every league, past each league's first two weeks. Each reading is
+    compared with the mean around it, so the league's trend drops out. With item: every slot's
+    mean deviation and error, the cheapest and dearest slot, the swing and whether it beats noise.
+    Without: the strongest cycles among items trading at least 20 Divine a day. unit is divine or
+    exalted (the Divine Orb is always measured in Exalted Orbs).
+    """
+    from . import economy_cycles
+
+    return economy_cycles.cycles(item, by, unit, limit=limit)
+
+
 @tool(read_only=False)
 def economy_archive(action: str = "status", league: str | None = None, categories: list[str] | None = None) -> dict[str, Any]:
     """The per-league price archive that economy_outlook and economy_advice read.

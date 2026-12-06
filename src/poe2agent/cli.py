@@ -253,6 +253,17 @@ def _add_filter_parser(sub: Any) -> None:
     advice.add_argument("--day", type=int, dest="league_day", help="league day (0 is launch day); default: today in the current league")
     advice.add_argument("--holdings", help='JSON object {item: count}, @file or -, e.g. \'{"Exalted Orb": 300}\'')
     advice.add_argument("--categories", help="comma-separated, e.g. Essences,Ritual")
+    folio = esub.add_parser("portfolio", help="how to split wealth between Exalted Orbs, Divine Orbs and rising goods")
+    folio.add_argument("--day", type=int, dest="league_day", help="league day (0 is launch day); default: today in the current league")
+    folio.add_argument("--holdings", help='JSON object {item: count}, @file or -, e.g. \'{"Exalted Orb": 300}\'')
+    folio.add_argument("--spend", type=float, default=0.0, help="Exalted Orbs the next days of crafting and buying will cost")
+    folio.add_argument("--horizon", type=int, default=7, help="days until the next judgement of the holdings (default 7)")
+    folio.add_argument("--categories", help="comma-separated goods categories, e.g. Currency,Ritual")
+    cyc = esub.add_parser("cycles", help="hour-of-day or weekday price cycles for an item or the whole market")
+    cyc.add_argument("--item")
+    cyc.add_argument("--by", choices=["hour", "weekday"], default="hour")
+    cyc.add_argument("--unit", choices=["divine", "exalted"], default="divine")
+    cyc.add_argument("--limit", type=int, default=10)
     archive = esub.add_parser("archive", help="the per-league price archive: status, refresh (full history) or snapshot (today)")
     archive.add_argument("action", nargs="?", default="status", choices=["status", "refresh", "snapshot"])
     archive.add_argument("--league", help="default: the current softcore challenge league")
@@ -873,6 +884,15 @@ def _run_economy(args: argparse.Namespace) -> Any:
         if holdings is not None and not isinstance(holdings, dict):
             raise ValueError("--holdings must be a JSON object of item name to count.")
         return economy_coach.advise(args.league_day, holdings, _csv(args.categories))
+    if sub == "cycles":
+        from . import economy_cycles
+
+        return economy_cycles.cycles(args.item, args.by, args.unit, limit=args.limit)
+    if sub == "portfolio":
+        holdings = json.loads(_text(args.holdings)) if args.holdings else None
+        if holdings is not None and not isinstance(holdings, dict):
+            raise ValueError("--holdings must be a JSON object of item name to count.")
+        return economy_coach.portfolio(args.league_day, holdings, args.spend, args.horizon, _csv(args.categories))
     if sub == "snapshots":
         from . import economy_snapshots
 

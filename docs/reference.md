@@ -1644,6 +1644,9 @@ poe2 economy outlook --category Essences
 poe2 economy outlook --item "Hinekora's Lock"
 poe2 economy advice --day 2 --holdings '{"Exalted Orb": 300, "Essence of Horror": 5}'
 poe2 economy advice                       # today's league day in the current league
+poe2 economy portfolio --holdings '{"Exalted Orb": 3000, "Divine Orb": 40}' --spend 500
+poe2 economy cycles --by hour             # strongest hour-of-day cycles in the market
+poe2 economy cycles --item "Omen of Whittling" --by weekday
 ```
 
 poe.ninja only keeps the current league, so the tool keeps its own archive: one file per league
@@ -1673,6 +1676,33 @@ distilled emotions) whether to use or sell them now, use them now and buy later 
 hold them, or use them as needed. Each line carries the curve numbers it rests on and a
 confidence. Items worth under one Exalted Orb are left out, and thinly traded items are listed
 after liquid ones.
+
+**Portfolio** (`economy portfolio`, MCP `economy_portfolio`) says how to split wealth on a league
+day, for rebalancing at the start and end of a play day and before a crafting session:
+
+- **Exalted Orbs**: keep what the planned spending (`--spend`, in Exalted Orbs) needs over the
+  horizon (`--horizon`, default 7 days), with 20% to spare. Early in a league the Exalted Orb
+  loses value against the Divine Orb, so the rest is better stored elsewhere.
+- **Goods**: up to six items that reached 1.15x or more of their Divine value over the horizon in
+  the archived leagues and traded at least 1 Divine Orb a day. Each gets a share of the remaining
+  wealth in proportion to its gain, at most 20% each and 60% in all, and never more than a
+  quarter of its median daily traded value. Goods whose one unit costs more than their share are
+  listed as skipped. `--categories` limits them, for example to `Currency,Ritual,Abyss`.
+- **Divine Orbs**: the rest.
+
+With `--holdings` the shares become counts and trades. Held items that kept 95% or more of their
+value over the horizon are kept as they are; the others are sold. Unit values come from the
+current league's archived prices when known. `buyLater` lists goods that fell to 80% or less within
+14 days and recovered by the league's end, with the day they were cheapest.
+
+**Cycles** (`economy cycles`, MCP `economy_cycles`) finds the UTC hour of the day (`--by hour`,
+from the hourly store, current league only, at least 3 days) or the weekday (`--by weekday`, from
+the daily archive of every league, after each league's first 14 days) when an item was cheapest
+and dearest. Each reading is compared with the mean of the readings within 12 hours (hours) or 3
+days (weekdays) either side, so the league's own trend drops out. A cycle is reported when the
+swing between the cheapest and dearest slot exceeds three times its standard error. Without
+`--item`, it scans every item that trades at least 20 Divine Orbs a day, and the Divine-to-Exalted
+rate. Small swings are eaten by trading costs.
 
 The first archived league is Runes of Aldur (2026-05-30). With one league the confidence is
 always low: it shows a shape, not a rule. Patch 1.0 (2026-12-11) starts the first free-to-play

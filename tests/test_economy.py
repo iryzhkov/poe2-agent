@@ -394,6 +394,101 @@ def test_advice_for_holdings(league):
     assert advice["holdingsValueDivine"] > 7
 
 
+def test_portfolio_shares_without_holdings(league):
+    plan = economy_coach.portfolio(2, horizon_days=7)
+    goods = {line["item"]: line for line in plan["goods"]}
+    assert "Chase Orb" in goods and "Essence of Alpha" not in goods
+    assert goods["Chase Orb"]["share"] <= economy_coach.PORTFOLIO_ITEM_SHARE
+    assert goods["Chase Orb"]["gainOverHorizon"] >= economy_coach.PORTFOLIO_EDGE
+    assert plan["divineOrbs"]["share"] == pytest.approx(1 - sum(line["share"] for line in plan["goods"]))
+    assert plan["exaltedOrbs"]["valueOverHorizon"] < 1, "the Divine Orb gains on Exalted Orbs early"
+    assert any("few trades" in note for note in plan["caveats"])
+    assert "Omen of Dipping" in {line["item"] for line in plan["buyLater"]}
+
+
+def test_portfolio_trades_from_holdings(league):
+    plan = economy_coach.portfolio(
+        2, holdings={"Exalted Orb": 1000, "Essence of Alpha": 10, "Steady Rune": 20, "Mystery Orb": 1}, spend_exalted=100
+    )
+    trades = {trade["item"]: trade for trade in plan["trades"]}
+    assert trades["Essence of Alpha"]["target"] == 0 and "sell" in trades["Essence of Alpha"]["why"]
+    assert trades["Steady Rune"]["change"] == 0, "a flat good outside the plan is kept"
+    assert trades["Exalted Orb"]["target"] == pytest.approx(120)
+    assert trades["Chase Orb"]["change"] > 0
+    assert trades["Divine Orb"]["change"] > 0
+    assert plan["notValued"][0]["item"] == "Mystery Orb"
+    chase = next(line for line in plan["goods"] if line["item"] == "Chase Orb")
+    assert chase["value"]["divine"] <= economy_coach.PORTFOLIO_VOLUME_SHARE * 50 + 1e-9
+    kept = plan["divineOrbs"]["keep"] + sum(line["value"]["divine"] for line in plan["goods"])
+    exalted_value = 120 * trades["Exalted Orb"]["changeDivine"] / trades["Exalted Orb"]["change"]
+    rune_value = 20 * 0.05
+    assert kept + exalted_value + rune_value == pytest.approx(plan["wealth"]["divine"], rel=1e-3)
+    with pytest.raises(ValueError):
+        economy_coach.portfolio(2, horizon_days=0)
+
+
+def _wave_store(days=6):
+    """Hourly rows: Wave Orb swings 10% over the day (cheapest at 18:00 UTC), Flat Orb does not."""
+    import math
+
+    from poe2agent import economy_snapshots
+
+    from datetime import datetime, timezone
+
+    start = int(datetime(START.year, START.month, START.day, tzinfo=timezone.utc).timestamp())
+    rows = []
+    for hour in range(days * 24):
+        when = start + hour * 3600
+        wave = 100 * (1 + 0.1 * math.sin(2 * math.pi * (hour % 24) / 24))
+        for name, value in (("Wave Orb", wave), ("Flat Orb", 50.0), ("Quiet Orb", 10.0)):
+            volume = 1.0 if name == "Quiet Orb" else 50.0
+            rows.append((when, None, "Fixture League", "Currency", name, name, value, 100.0, volume, "hourly"))
+    with economy_snapshots._connect() as connection:
+        assert connection is not None
+        connection.executemany("INSERT INTO prices VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", rows)
+        connection.commit()
+
+
+def test_hour_of_day_cycle(home):
+    from poe2agent import economy_cycles
+
+    assert economy_cycles.cycles(by="hour")["scanned"] == 0
+    _wave_store()
+    wave = economy_cycles.cycles("wave", by="hour")
+    assert wave["found"] and wave["cheapest"] == "18:00 UTC" and wave["dearest"] == "06:00 UTC"
+    assert wave["swingPct"] > 15 and wave["source"]["league"] == "Fixture League"
+    assert economy_cycles.cycles("Flat Orb", by="hour")["found"] is False
+    market = economy_cycles.cycles(by="hour")
+    assert [line["item"] for line in market["cycles"]] == ["Wave Orb"]
+    assert market["scanned"] == 2, "Quiet Orb trades too little to scan"
+    with pytest.raises(KeyError):
+        economy_cycles.cycles("Nonexistent", by="hour")
+    with pytest.raises(KeyError):
+        economy_cycles.cycles("wave", by="hour", league="Other League")
+
+
+def test_weekday_cycle(home):
+    from poe2agent import economy_cycles
+
+    start = date(2026, 3, 2)  # a Monday
+    history = []
+    for n in range(70):
+        day = start + timedelta(days=n)
+        value = 1.1 if day.weekday() == 5 else 1.0
+        history.append({"timestamp": f"{day.isoformat()}T00:00:00Z", "rate": value, "volumePrimaryValue": 50})
+    exalted = [{"timestamp": f"{(start + timedelta(days=n)).isoformat()}T00:00:00Z", "rate": 0.01, "volumePrimaryValue": 999}
+               for n in range(70)]
+    raw = {"league": "Weekday League", "source": "test", "fetched": (start + timedelta(days=69)).isoformat(),
+           "items": {"Weekend Orb": {"category": "Currency", "history": history},
+                     "Exalted Orb": {"category": "Currency", "history": exalted}}}
+    economy_history.import_history(raw, start=start.isoformat())
+    weekend = economy_cycles.cycles("weekend", by="weekday")
+    assert weekend["found"] and weekend["dearest"] == "Saturday" and weekend["weeks"] >= 4
+    assert economy_cycles.cycles("Divine Orb", by="weekday")["found"] is False, "a flat rate has no cycle"
+    with pytest.raises(ValueError):
+        economy_cycles.cycles(by="month")
+
+
 def test_cli_and_mcp_entry_points(league, capsys):
     from poe2agent import cli, mcp_server
 

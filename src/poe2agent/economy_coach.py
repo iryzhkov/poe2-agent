@@ -37,6 +37,19 @@ PATCH_1_0 = "2026-12-11"
 MIN_EXALTED = 1.0  # advice lists skip items worth less than this on the day in question
 LIST_LIMIT = 10
 
+# Portfolio: how wealth is split between Exalted Orbs to spend, Divine Orbs and goods that rose
+# against the Divine Orb over the next days in the archived leagues.
+PORTFOLIO_HORIZON = 7  # days until the holdings are judged again
+PORTFOLIO_EDGE = 1.15  # a good must have reached this multiple of its Divine value over the horizon
+PORTFOLIO_TOTAL_SHARE = 0.6  # most of the spare wealth put into goods; the rest stays in Divine Orbs
+PORTFOLIO_ITEM_SHARE = 0.2  # most of the spare wealth put into any one good
+PORTFOLIO_POSITIONS = 6
+PORTFOLIO_VOLUME_SHARE = 0.25  # most of one good's median daily traded value to hold
+PORTFOLIO_SELL_BELOW = 0.95  # held goods expected below this multiple over the horizon are sold
+SPEND_BUFFER = 1.2  # Exalted Orbs kept for planned spending, as a multiple of the plan
+DIP_DEPTH = 0.8  # a good counts as dipping when it falls to this multiple within 14 days
+THIN_EARLY_DAYS = 2  # archive days up to this one rest on few trades
+
 # Crafting materials, by what they are used for. Each entry is (label, test on name and category).
 CRAFTING_GROUPS: tuple[tuple[str, Callable[[str, str], bool]], ...] = (
     ("essences", lambda name, category: category == "Essences"),
@@ -790,3 +803,267 @@ def advise(
         totals = [h["totalValue"]["divine"] for h in result["holdings"] if h.get("totalValue", {}).get("divine") is not None]
         result["holdingsValueDivine"] = _round(sum(totals))
     return result
+
+
+# Portfolio ----------------------------------------------------------------------------
+
+
+def _unit(m: Model, item: dict[str, Any], day: int) -> tuple[float | None, float | None, str]:
+    """One unit's value in Divine and Exalted Orbs: the current league's price when known."""
+    if m.current is not None:
+        current = m.current.value_on(item["name"], day) or m.current.latest(item["name"])
+        if current and current.get("divine"):
+            return current["divine"], current.get("exalted"), f"{m.current.league}, day {current['leagueDay']}"
+    return _at(item["absDivine"], day), _at(item["absExalted"], day), "archived league, same day"
+
+
+def _ratio(item: dict[str, Any], day: int, horizon: int) -> float | None:
+    """Divine value after the horizon over the value on the day, in the archived leagues."""
+    now, later = _at(item["absDivine"], day), _at(item["absDivine"], day + horizon)
+    return later / now if now and later is not None else None
+
+
+def _goods(m: Model, day: int, horizon: int, categories: list[str] | None) -> list[tuple[float, dict[str, Any]]]:
+    """Goods traded enough to hold that gained at least PORTFOLIO_EDGE over the horizon, best first."""
+    found = []
+    wanted = {category.lower() for category in categories or ()}
+    for item in m.items.values():
+        if item["name"] in ("Divine Orb", "Exalted Orb"):
+            continue
+        if wanted and item["category"].lower() not in wanted:
+            continue
+        if (_at(item["absExalted"], day) or 0) < MIN_EXALTED or not liquid(item, day):
+            continue
+        ratio = _ratio(item, day, horizon)
+        if ratio is not None and ratio >= PORTFOLIO_EDGE:
+            found.append((ratio, item))
+    found.sort(key=lambda pair: -pair[0])
+    return found
+
+
+def _dips(m: Model, day: int, limit: int) -> list[dict[str, Any]]:
+    """Goods that fell to DIP_DEPTH or less within 14 days and were back by the league's end."""
+    out = []
+    for item in m.items.values():
+        now = _at(item["absDivine"], day)
+        if item["name"] in ("Divine Orb", "Exalted Orb") or not now or not liquid(item, day):
+            continue
+        if (_at(item["absExalted"], day) or 0) < MIN_EXALTED:
+            continue
+        window = [(d, v) for d in range(day + 1, day + 15) if (v := _at(item["absDivine"], d)) is not None]
+        if not window:
+            continue
+        low_day, low = min(window, key=lambda pair: pair[1])
+        end = end_value(item["absDivine"])
+        if low / now > DIP_DEPTH or end is None or end < now:
+            continue
+        out.append({
+            "item": item["name"],
+            "category": item["category"],
+            "cheapestDay": low_day,
+            "cheapest": _round(low / now),
+            "atEnd": _round(end / now),
+            "why": (
+                f"Fell to {_pct(low / now)} of today's Divine value around day {low_day}, then reached "
+                f"{_pct(end / now)} by the league's end: buy near day {low_day}, not now."
+            ),
+            "confidence": item["confidence"],
+        })
+    out.sort(key=lambda line: line["cheapest"])
+    return out[:limit]
+
+
+def portfolio(
+    league_day: int | None = None,
+    holdings: dict[str, float] | None = None,
+    spend_exalted: float = 0.0,
+    horizon_days: int = PORTFOLIO_HORIZON,
+    categories: list[str] | None = None,
+    today: date | None = None,
+) -> dict[str, Any]:
+    """How to split wealth on a league day: Exalted Orbs to spend, Divine Orbs and rising goods.
+
+    Goods are those that gained at least PORTFOLIO_EDGE against the Divine Orb over the horizon in
+    the archived leagues and traded enough to sell again. Each gets a share of the wealth left after
+    the Exalted Orbs kept for spending, in proportion to its gain, at most PORTFOLIO_ITEM_SHARE each
+    and PORTFOLIO_TOTAL_SHARE in all; the rest stays in Divine Orbs. With holdings ({item: count}),
+    the shares become counts and the trades that reach them.
+    """
+    m = model()
+    _require(m)
+    day = league_day if league_day is not None else m.current_day(today)
+    if day is None or day < 0:
+        raise ValueError("league_day must be 0 or more (day 0 is launch day).")
+    if horizon_days < 1:
+        raise ValueError("horizon_days must be 1 or more.")
+    if spend_exalted < 0:
+        raise ValueError("spend_exalted must be 0 or more.")
+    longest = max(league.length for league in m.leagues)
+    notes = caveats(m, today)
+    if day <= THIN_EARLY_DAYS:
+        notes.append(f"Archive days 0 to {THIN_EARLY_DAYS} rest on few trades, so gains measured from them are rough.")
+    result: dict[str, Any] = {"leagueDay": day, "horizonDays": horizon_days, "reference": m.reference(), "caveats": notes}
+    if day + horizon_days >= longest:
+        result["note"] = f"Day {day} plus {horizon_days} is beyond the {longest} days the archive covers."
+        return result
+
+    rate = m.items.get("Divine Orb")
+    rate_now = _at(rate["absExalted"], day) if rate else None
+    rate_later = _at(rate["absExalted"], day + horizon_days) if rate else None
+    exalted_ratio = rate_now / rate_later if rate_now and rate_later else None
+
+    wealth, values, unknown = None, {}, []
+    if holdings:
+        wealth = 0.0
+        for name, count in holdings.items():
+            if name == "Divine Orb":
+                values[name] = (count, 1.0, None)
+                wealth += count
+                continue
+            try:
+                item = m.find(name)
+            except KeyError as exc:
+                unknown.append({"item": name, "count": count, "why": exc.args[0]})
+                continue
+            unit, _, _ = _unit(m, item, day)
+            if not unit:
+                unknown.append({"item": name, "count": count, "why": f"No value for league day {day}."})
+                continue
+            values[item["name"]] = (count, unit, item)
+            wealth += count * unit
+
+    exalted_item = m.items.get("Exalted Orb")
+    exalted_unit = _unit(m, exalted_item, day)[0] if exalted_item else (1 / rate_now if rate_now else None)
+    keep_ex = spend_exalted * SPEND_BUFFER
+    keep_div = keep_ex * exalted_unit if exalted_unit else 0.0
+    # Held goods that keep their value stay as they are; only the rest of the wealth is moved.
+    keepers = {
+        name: count for name, (count, _, item) in values.items()
+        if item is not None and name != "Exalted Orb" and (_ratio(item, day, horizon_days) or 0) >= PORTFOLIO_SELL_BELOW
+    }
+    kept_value = sum(count * values[name][1] for name, count in keepers.items())
+    if wealth is not None:
+        keep_div = min(keep_div, wealth - kept_value)
+    spare = None if wealth is None else wealth - kept_value - keep_div
+
+    goods, skipped = [], []
+    for ratio, item in _goods(m, day, horizon_days, categories):
+        if len(goods) >= PORTFOLIO_POSITIONS:
+            break
+        unit, unit_ex, priced = _unit(m, item, day)
+        if spare is not None:
+            room = min(PORTFOLIO_ITEM_SHARE * spare, PORTFOLIO_VOLUME_SHARE * (item["volume"] or 0))
+            if not unit or room < unit:
+                if len(skipped) < PORTFOLIO_POSITIONS:
+                    skipped.append({"item": item["name"], "gainOverHorizon": _round(ratio),
+                                    "why": f"One unit costs {_round(unit)} Divine, more than the {_round(room)} it may take."})
+                continue
+        goods.append((ratio, item, unit, unit_ex, priced))
+    gains = sum(ratio - 1 for ratio, *_ in goods)
+    targets, placed = [], 0.0
+    for ratio, item, unit, unit_ex, priced in goods:
+        share = min(PORTFOLIO_ITEM_SHARE, PORTFOLIO_TOTAL_SHARE * (ratio - 1) / gains)
+        line: dict[str, Any] = {
+            "item": item["name"],
+            "category": item["category"],
+            "share": _round(share),
+            "gainOverHorizon": _round(ratio),
+            "why": (
+                f"Reached {_pct(ratio)} of its Divine value {horizon_days} days after day {day} in the archived "
+                f"league{'s' if item['leagues'] != 1 else ''}."
+            ),
+            "confidence": item["confidence"],
+            "unitValue": {"divine": _round(unit), "exalted": _round(unit_ex), "from": priced},
+            "medianVolumeDivinePerDay": _round(item["volume"]),
+        }
+        if spare is not None and unit:
+            value = share * spare
+            depth = PORTFOLIO_VOLUME_SHARE * (item["volume"] or 0)
+            if item["volume"] and value > depth:
+                value = depth
+                line["limitedBy"] = "market depth: at most a quarter of a day's traded value"
+            if value < unit:
+                skipped.append({"item": item["name"], "why": f"One unit costs {_round(unit)} Divine, more than its share ({_round(value)})."})
+                continue
+            units = int(value // unit)
+            line["share"] = _round(units * unit / wealth) if wealth else line["share"]
+            line["units"] = units
+            line["value"] = {"divine": _round(units * unit)}
+            placed += units * unit
+        else:
+            placed += share
+        targets.append(line)
+
+    exalted_line: dict[str, Any] = {
+        "keep": _round(keep_ex),
+        "why": (
+            f"Keep only what the next {horizon_days} days of crafting and buying need (plan x{SPEND_BUFFER}). "
+            + (f"An Exalted Orb was worth {_pct(exalted_ratio)} of its Divine value {horizon_days} days later."
+               if exalted_ratio is not None else "")
+        ),
+        "valueOverHorizon": _round(exalted_ratio),
+    }
+    if wealth is not None:
+        divine_value = max(0.0, (spare or 0.0) - placed)
+        exalted_line["share"] = _round(keep_div / wealth) if wealth else None
+        result["wealth"] = {"divine": _round(wealth), "exalted": _round(wealth * rate_now) if rate_now else None}
+        result["divineOrbs"] = {"keep": _round(divine_value), "share": _round(divine_value / wealth) if wealth else None}
+        result["trades"] = _trades(values, keepers, targets, keep_ex, exalted_unit, divine_value, day, horizon_days)
+        if unknown:
+            result["notValued"] = unknown
+    else:
+        result["divineOrbs"] = {"share": _round(1 - placed), "of": "the wealth left after the Exalted Orbs kept for spending"}
+    result["exaltedOrbs"] = exalted_line
+    result["goods"] = targets
+    if skipped:
+        result["skipped"] = skipped
+    result["buyLater"] = _dips(m, day, PORTFOLIO_POSITIONS)
+    return result
+
+
+def _trades(
+    values: dict[str, tuple[float, float, dict[str, Any] | None]],
+    keepers: dict[str, float],
+    targets: list[dict[str, Any]],
+    keep_ex: float,
+    exalted_unit: float | None,
+    divine_value: float,
+    day: int,
+    horizon: int,
+) -> list[dict[str, Any]]:
+    """Count changes from the holdings to the targets; held goods that keep their value stay."""
+    wanted: dict[str, float] = {
+        line["item"]: line["units"] + keepers.get(line["item"], 0) for line in targets if "units" in line
+    }
+    wanted["Exalted Orb"] = keep_ex
+    wanted["Divine Orb"] = divine_value
+    trades = []
+    for name, (count, unit, item) in values.items():
+        if name in wanted:
+            continue
+        ratio = _ratio(item, day, horizon) if item else None
+        if name in keepers:
+            wanted[name] = count
+            trades.append({"item": name, "have": count, "target": count, "change": 0,
+                           "why": f"Held its value ({_pct(ratio)} over {horizon} days): keep it or use it."})
+            continue
+        why = (f"Fell to {_pct(ratio)} of its Divine value over {horizon} days: sell it." if ratio is not None
+               else "No trend to judge it by: sell it unless a craft needs it.")
+        trades.append({"item": name, "have": count, "target": 0, "change": -count, "changeDivine": _round(-count * unit), "why": why})
+    for name, target in wanted.items():
+        if name in values and any(trade["item"] == name for trade in trades):
+            continue
+        have = values.get(name, (0.0, None, None))[0]
+        unit = 1.0 if name == "Divine Orb" else exalted_unit if name == "Exalted Orb" else values.get(name, (0, None, None))[1]
+        if unit is None:
+            line = next((t for t in targets if t["item"] == name), None)
+            unit = line["unitValue"]["divine"] if line else None
+        if name == "Divine Orb":
+            target = round(target, 1)
+        change = target - have
+        if abs(change) < 1e-9:
+            continue
+        trades.append({"item": name, "have": have, "target": _round(target), "change": _round(change),
+                       "changeDivine": _round(change * unit) if unit is not None else None})
+    trades.sort(key=lambda trade: trade.get("changeDivine") or 0)
+    return trades
