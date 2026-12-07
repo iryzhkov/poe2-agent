@@ -393,6 +393,38 @@ def test_wanted_expiry_and_unique_ambiguity(store, ladder, game):
     assert [rule["wanted"]["also"] for rule in report["rules"] if rule.get("wanted", {}).get("selector") == "unique"] == [["Second Ring"]]
 
 
+def test_defence_colours_and_early_talismans(ladder):
+    """Campaign armour is backed by its defence type's colour; Talismans show up to The Red Vale."""
+    profile = {"campaign": {"defence": [{"allow": ["armour", "evasion", "energy_shield", "armour/energy_shield"]}],
+                             "gear_rarities": ["Magic", "Rare"]}}
+    shared = loot_policy.default_shared_policy()
+    effective = loot_policy.effective_policy(profile, shared)
+    from poe2agent.filter_store import Milestones
+
+    resolve = Milestones(ladder).level
+    rules = loot_policy.rules_for(effective, resolve)
+    defence = {(rule["defence"], rule["rarity"]): rule for rule in rules if "defence" in rule}
+    assert {mix for mix, _ in defence} == {"armour", "evasion", "energy_shield", "armour/energy_shield"}
+    backgrounds = {mix: rule["style"]["SetBackgroundColor"] for (mix, rarity), rule in defence.items() if rarity == "Rare"}
+    assert len(set(backgrounds.values())) == 4, "each defence type has its own background"
+    fill = loot_policy_styles.LEVELS["detour"]["fill"]
+    assert backgrounds["armour/energy_shield"] == loot_policy_styles._part_of(
+        loot_policy_styles.DEFENCE_COLOURS["armour/energy_shield"], fill)
+    for (_, rarity), rule in defence.items():
+        assert rule["style"]["SetTextColor"] == loot_policy_styles.RARITY_COLOURS[rarity], "the text keeps the rarity"
+
+    # Worth still reads first: a wanted level keeps its full-colour look, and the switch turns it all off.
+    plain = loot_policy_styles.filter_style("wanted_gear", "wanted", "Rare")
+    assert loot_policy_styles.defence_style(plain, "armour", "wanted", "Rare") == plain
+    off = loot_policy.effective_policy({"campaign": {**profile["campaign"], "defence_colours": False}}, shared)
+    assert not any("defence" in rule for rule in loot_policy.rules_for(off, resolve))
+    with pytest.raises(FilterError):
+        loot_policy.validate_policy({"campaign": {"defence_colours": "yes"}})
+
+    talisman = [rule for rule in rules if rule["kind"] == "wanted" and rule["wanted"]["name"] == "Talismans"]
+    assert talisman and all(rule["from"] == 1 and rule["to"] == 6 and rule["tier"] == "wanted" for rule in talisman)
+
+
 def test_relics_and_identified_jewellery(stash_repoe, tmp_path, ladder):
     game = GameItems(stash_repoe)
     store = FilterStore(tmp_path, game)

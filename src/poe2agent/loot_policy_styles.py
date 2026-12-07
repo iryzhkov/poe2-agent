@@ -119,6 +119,36 @@ def filter_style(category: str, level: str, rarity: str = "Normal",
     return style
 
 
+# Campaign armour backgrounds by defence type. Hybrids mix their parts' colours, as light does:
+# armour and evasion make yellow, armour and energy shield purple, evasion and energy shield cyan.
+DEFENCE_COLOURS = {
+    "armour": "210 45 45 255",
+    "evasion": "45 175 65 255",
+    "energy_shield": "55 95 225 255",
+    "armour/evasion": "215 185 40 255",
+    "armour/energy_shield": "160 60 210 255",
+    "evasion/energy_shield": "40 185 195 255",
+    "armour/evasion/energy_shield": "190 190 190 255",
+}
+DEFENCE_FILL = 0.3  # the background share of the colour at levels that have no background of their own
+DEFENCE_MAX_FILL = 0.5  # darker than this, the rarity's text colour stays readable on it
+
+
+def defence_style(style: dict[str, str], mix: str, level: str, rarity: str) -> dict[str, str]:
+    """A shown armour piece's look with a dark background in the colour of its defence type.
+
+    The text keeps the rarity's colour. Levels that fill the label with full colour (valuable,
+    wanted) and top drops keep their own look, so a drop's worth still reads first.
+    """
+    if not style or level in ("hidden", "top") or mix not in DEFENCE_COLOURS:
+        return style
+    fill = LEVELS[level].get("fill", DEFENCE_FILL)
+    if fill > DEFENCE_MAX_FILL:
+        return style
+    return {**style, "SetBackgroundColor": _part_of(DEFENCE_COLOURS[mix], fill),
+            "SetTextColor": RARITY_COLOURS.get(rarity, WHITE)}
+
+
 def item_category(item_class: str | None, name: str) -> str:
     """The palette type of a currency-like drop, from its item class and name.
 

@@ -81,7 +81,7 @@ MAPPING_BANDS = array(obj({
 }, "from", "overrides"))
 SHARED_FIELDS = {
     "campaign": obj({"currency": CURRENCY, "levels": obj({**dict.fromkeys(policy.DEFAULT_GROUP_LEVELS, LEVEL), "unique": UNIQUE_LEVEL}),
-                     "jewellery": obj({"Rare": LEVEL, "Magic": LEVEL})}),
+                     "jewellery": obj({"Rare": LEVEL, "Magic": LEVEL}), "defence_colours": BOOL}),
     "mapping": obj({
         **MAPPING_VALUES, "bands": MAPPING_BANDS, "other_gear": choice(policy.OTHER_GEAR_ACTIONS),
         "keep_search": obj({"entries": record(BOOL),
@@ -129,7 +129,7 @@ SCHEMAS = {
         **obj({
             "campaign": obj({
                 "weapons": NAMES, "offhand": array(choice(policy.OFFHANDS)),
-                "gear_rarities": array(choice(RARITIES[:-1])), "hide_other_armour": BOOL,
+                "gear_rarities": array(choice(RARITIES[:-1])), "hide_other_armour": BOOL, "defence_colours": BOOL,
                 "defence": array(obj({**WINDOW, "allow": array(DEFENCE_MIX)}, "allow")),
                 "rares": {**obj({**WINDOW, "action": choice(policy.ACTIONS),
                                  "before_action": choice(policy.ACTIONS)}, "action"),

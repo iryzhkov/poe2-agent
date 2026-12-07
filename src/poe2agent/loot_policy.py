@@ -178,7 +178,7 @@ def _campaign(value: Any) -> None:
     path = "policy.campaign"
     campaign = _object(value, path, {
         "currency", "weapons", "offhand", "defence", "rares", "crafting", "levels", "jewellery",
-        "gear_rarities", "hide_other_armour",
+        "gear_rarities", "hide_other_armour", "defence_colours",
     })
     for rarity, level in _object(campaign.get("jewellery", {}), f"{path}.jewellery", {"Rare", "Magic"}).items():
         _choice(level, f"{path}.jewellery.{rarity}", SHOW_LEVELS)
@@ -189,8 +189,9 @@ def _campaign(value: Any) -> None:
     _names(campaign.get("weapons", []), f"{path}.weapons")
     for rarity in _names(campaign.get("gear_rarities", []), f"{path}.gear_rarities"):
         _choice(rarity, f"{path}.gear_rarities", RARITIES[:-1])
-    if "hide_other_armour" in campaign and type(campaign["hide_other_armour"]) is not bool:
-        raise FilterError(f"{path}.hide_other_armour must be a boolean.")
+    for flag in ("hide_other_armour", "defence_colours"):
+        if flag in campaign and type(campaign[flag]) is not bool:
+            raise FilterError(f"{path}.{flag} must be a boolean.")
     for name in _names(campaign.get("offhand", []), f"{path}.offhand"):
         _choice(name, f"{path}.offhand", OFFHANDS)
     for index, data in enumerate(_list(campaign.get("defence", []), f"{path}.defence")):
@@ -331,7 +332,10 @@ def default_shared_policy() -> dict:
         "early_league": True,
         "signals_from": styles.DEFAULT_SIGNALS_FROM,
         "items": {},
-        "campaign": {"jewellery": {"Rare": "detour", "Magic": "on_the_way"}},
+        "campaign": {"jewellery": {"Rare": "detour", "Magic": "on_the_way"}, "defence_colours": True},
+        # Every character can use a Talisman's wolf form, so the first ones are shown up to
+        # The Red Vale (area level 5); the window ends at area level 6, The Grim Tangle.
+        "wanted": [{"class": "Talismans", "to": 6, "note": "Talisman for the wolf form"}],
         "mapping": {"waystones": {"relative_to_current": -1}, "other_gear": "hide",
                     "always_show": dict.fromkeys(MAPPING_ALWAYS_SHOW, True),
                     "tablets": {"rarities": ["Magic", "Rare"]}, "rares_by_class": {}, "bands": _bands()},
@@ -632,7 +636,8 @@ def validate_shared_policy(policy: Any) -> None:
     shared = _object(policy, "shared policy", {"campaign", "mapping", "early_league", "signals_from", "items", "relics", "wanted",
                                                "jewellery", "reroll_bases"} | EXTRA_SECTIONS)
     if "campaign" in shared:
-        _campaign(_object(shared["campaign"], "shared policy.campaign", {"currency", "levels", "jewellery"}))
+        _campaign(_object(shared["campaign"], "shared policy.campaign",
+                          {"currency", "levels", "jewellery", "defence_colours"}))
     if "mapping" in shared:
         _mapping(shared["mapping"])
     if type(shared.get("early_league", True)) is not bool:
@@ -765,6 +770,7 @@ def validate_policy(policy: Any) -> None:
     if "campaign" in policy:
         _campaign(_object(policy["campaign"], "policy.campaign", {
             "weapons", "offhand", "defence", "rares", "crafting", "gear_rarities", "hide_other_armour",
+            "defence_colours",
         }))
     if "wanted" in policy:
         _wanted(policy["wanted"])
@@ -1148,14 +1154,18 @@ def campaign_rules(campaign: dict, resolve: Callable[[Any], int | None]) -> list
             raise FilterError("policy.campaign.defence windows must not overlap.")
         windows.append((start, end, defence["allow"]))
     defence_slots = {}
+    # With defence_colours the background tells armour, evasion and energy shield apart.
+    coloured = {"defence": None} if campaign.get("defence_colours") else {}
     for index, (start, end, mixes) in enumerate(sorted(windows), 1):
         for mix in dict.fromkeys(mixes):
             match = {"Class": exact(ARMOUR), **defence_match(mix)}
+            extra = {key: mix for key in coloured}
             for rarity in gear_rarities:
                 name = f"defence-{index}-{mix.replace('/', '-')}-{rarity.lower()}"
                 append_window_rule(defence_slots, (mix, rarity),
                                    make_rule(name, {**match, "Rarity": rarity}, start, end,
-                                             category="wanted_gear", level=levels["defence"], rarity=rarity))
+                                             category="wanted_gear", level=levels["defence"], rarity=rarity,
+                                             **extra))
     rules.extend(rule for series in defence_slots.values() for rule in series)
 
     if crafting := campaign.get("crafting"):
@@ -1670,6 +1680,8 @@ def rules_for(effective: dict, resolve: Callable, catalogue=None, game=None,
     for rule in rules:
         if rule["action"] != "hide":
             rule["style"] = styles.filter_style(rule["category"], rule["tier"], rule["rarity"], signals_from)
+            if "defence" in rule:
+                rule["style"] = styles.defence_style(rule["style"], rule["defence"], rule["tier"], rule["rarity"])
     return rules
 
 
