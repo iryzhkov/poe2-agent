@@ -127,7 +127,8 @@ def campaign_search(level: int, families: frozenset[str], profile: str | None = 
     """The vendor text search corresponding to a campaign loot profile.
 
     Every kind of + skill levels matches whatever the profile's weapons are. spell_minimum only
-    raises the roll that spell levels need. Spell weapons also show any increased Spell Damage roll.
+    raises the roll that spell levels need. Spell weapons also show any increased Spell Damage roll;
+    Spirit is left out, the player judges it by eye.
     """
     _, _, band, upper = band_for(level, profile)
     terms = [r"\b(ring|amulet)\b", "veridical chain", "abyssal signet", "increased movement"]
@@ -139,8 +140,6 @@ def campaign_search(level: int, families: frozenset[str], profile: str | None = 
     else:
         terms.append("to level of all")
     if "spell" in families:
-        # "+15 to Spirit" and "21% increased Spirit".
-        terms.append("[do] spirit$")
         # "#% increased Spell Damage", alone or with mana. In the item text only "...on Hit with Spell
         # Damage" and "Triggered Spells deal #% increased Spell Damage" also end this way, not
         # "Critical Spell Damage Bonus" or "Spell Physical Damage".

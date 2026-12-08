@@ -228,8 +228,9 @@ def test_campaign_filter_and_vendor_weapon_families(weapons, spell, attack, game
     for text in ("Iron Ring", "Amber Amulet", "Abyssal Signet", "Veridical Chain",
                  "15% increased Movement Speed"):
         assert search_matches(regex, [text])
+    assert search_matches(regex, ["40% increased Spell Damage"]) == spell
     for text in ("+15 to Spirit", "21% increased Spirit"):
-        assert search_matches(regex, [text]) == spell
+        assert not search_matches(regex, [text])
     for text in ("110% increased Physical Damage", "Adds 10 to 18 Physical Damage"):
         assert search_matches(regex, [text]) == attack
     assert not search_matches(regex, ["109% increased Physical Damage"])
@@ -501,6 +502,7 @@ def test_campaign_vendor_search_shows_any_spell_damage_on_spell_weapons(families
     assert search_matches(regex, ["Withered Wand", "105% increased Spell Damage"])
     assert not search_matches(regex, ["Withered Wand", "35% increased Critical Spell Damage Bonus",
                                       "40% increased Spell Physical Damage"])
+    assert not search_matches(regex, ["Shrine Sceptre", "+15 to Spirit", "21% increased Spirit"])
 
 
 def test_campaign_vendor_search_leaves_spell_damage_out_for_attack_weapons():
