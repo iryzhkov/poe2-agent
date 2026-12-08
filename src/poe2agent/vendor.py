@@ -127,18 +127,24 @@ def campaign_search(level: int, families: frozenset[str], profile: str | None = 
     """The vendor text search corresponding to a campaign loot profile.
 
     Every kind of + skill levels matches whatever the profile's weapons are. spell_minimum only
-    raises the roll that spell levels need.
+    raises the roll that spell levels need. Spell weapons also show any increased Spell Damage roll.
     """
     _, _, band, upper = band_for(level, profile)
     terms = [r"\b(ring|amulet)\b", "veridical chain", "abyssal signet", "increased movement"]
     if spell_minimum:
         # Attack, Mark, Melee, Minion and Projectile: one word before Skills, unlike the spell lines.
-        terms += [spell_skill_pattern(spell_minimum), r"f all [amp]\w+ skills"]
+        # Spell levels golfed for room: in the item text the short form adds only the corrupted
+        # spell skill gem level line.
+        terms += [rf"\+{_at_least(spell_minimum, 99)} to.*spell s", r"f all [amp]\w+ skills"]
     else:
         terms.append("to level of all")
     if "spell" in families:
         # "+15 to Spirit" and "21% increased Spirit".
         terms.append("[do] spirit$")
+        # "#% increased Spell Damage", alone or with mana. In the item text only "...on Hit with Spell
+        # Damage" and "Triggered Spells deal #% increased Spell Damage" also end this way, not
+        # "Critical Spell Damage Bonus" or "Spell Physical Damage".
+        terms.append("ll damage$")
     if "attack" in families:
         # Vendor text exposes the roll, not the affix name. Added damage floors
         # overlap across tiers and classes, so use the lowest accepted upper roll.

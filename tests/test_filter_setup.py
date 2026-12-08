@@ -493,6 +493,21 @@ def test_mapping_spell_minimum_in_vendor_search():
     assert not search_matches(search.regex, ["+2 to Level of all Fire Spell Skills"])
 
 
+@pytest.mark.parametrize("families", [{"spell"}, {"spell", "attack"}])
+@pytest.mark.parametrize("spell_minimum", [0, 3])
+def test_campaign_vendor_search_shows_any_spell_damage_on_spell_weapons(families, spell_minimum):
+    regex = vendor.campaign_search(65, frozenset(families), spell_minimum=spell_minimum).regex
+    assert search_matches(regex, ["Withered Wand", "15% increased Spell Damage", "+17 to maximum Mana"])
+    assert search_matches(regex, ["Withered Wand", "105% increased Spell Damage"])
+    assert not search_matches(regex, ["Withered Wand", "35% increased Critical Spell Damage Bonus",
+                                      "40% increased Spell Physical Damage"])
+
+
+def test_campaign_vendor_search_leaves_spell_damage_out_for_attack_weapons():
+    assert not search_matches(vendor.campaign_search(20, frozenset({"attack"})).regex,
+                              ["Withered Wand", "40% increased Spell Damage"])
+
+
 @pytest.mark.parametrize("families", [{"spell"}, {"attack"}, {"spell", "attack"}, set()])
 @pytest.mark.parametrize("spell_minimum", [0, 3])
 def test_campaign_vendor_search_matches_every_kind_of_skill_levels(families, spell_minimum):
