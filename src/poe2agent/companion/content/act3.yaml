@@ -93,11 +93,11 @@ sideBosses:
 - id: mektul
   name: Mektul, the Forgemaster
   zone: G3_9
-  reward: Reforging Bench (first character) and a level 10 uncut skill gem, from Oswald for the Hammer of Kamasa
+  reward: Forgemaster's Bench (first character) and a level 10 uncut skill gem, from Oswald for the Hammer of Kamasa
   gems: [{type: skill, level: 10, from: Oswald}]
   verdict: skip
   reason: Timed fight under a molten flood; account unlock, not character power.
-  lose: 'the Reforging Bench (first character only) and an uncut skill gem (level 10)'
+  lose: 'the Forgemaster''s Bench (first character only) and an uncut skill gem (level 10)'
   confidence: medium
 - id: sacrificial-dais
   detect: manual
@@ -718,7 +718,7 @@ zones:
     name: The Molten Vault
     aliases: []
     route: skip
-    objective: 'Optional: kill Mektul for the Reforging Bench.'
+    objective: 'Optional: kill Mektul for the Forgemaster''s Bench.'
     steps:
     - text: Skip on a speed route
       kind: skip
@@ -726,7 +726,7 @@ zones:
       doneWhen: {boss: 'Mektul, the Forgemaster'}
     - text: Loot the Hammer of Kamasa
       kind: loot
-    - text: Give the hammer to Oswald in town to unlock the Reforging Bench
+    - text: Give the hammer to Oswald in town to unlock the Forgemaster's Bench
       kind: quest
       doneWhen: {zone: G3_town}
     waypoint: true

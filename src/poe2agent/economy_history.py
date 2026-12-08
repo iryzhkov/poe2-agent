@@ -54,6 +54,7 @@ MAX_FAILURES = 3
 KNOWN_STARTS = {
     "Runes of Aldur": "2026-05-30",
     "Forbidden Rites": "2026-09-04",
+    "Conquerors of Wraeclast": "2026-12-11",
 }
 
 

@@ -11,7 +11,7 @@ assumptions:
   - Both sides share one weighted pool. Each addition checks slots, groups, item level and spawn tags again.
   - Added affix tags can disable base rolls. The 0.5.x equipment export has no affix tags that enable new rolls.
   - If a family has no eligible tier that meets the currency minimum, its highest eligible level remains.
-  - Fracturing hits each modifier with equal chance on an unfractured rare.
+  - Fracturing hits each modifier with equal chance on an unfractured rare. Since 1.0 it needs 4 fracturable modifiers, and desecrated modifiers are neither counted nor hit.
   - Odds use Craft of Exile estimates. Unmapped tiers still contribute their side, group and weight to the pool.
 limits: {normal: 0, magic: 1, rare: 3, rare_jewel: 2}
 jewel_class: Jewel
@@ -140,15 +140,6 @@ recipes:
     - {use: desecrate+fill}
     - {use: [greater-chaos+whittling, greater-exalt+fill, greater-exalt], until: rest, max: 1000}
     - {use: ancient-desecrate+side+lord+echoes, until: all}
-  bone, fracture, chaos, whittling, bones:
-    - {buy: rare, with: 1, mods: 3}
-    - {use: desecrate}
-    - {use: fracture}
-    - {use: annul, mods: 2}
-    - {use: greater-chaos, until: 2, max: 1000}
-    - {use: desecrate+fill}
-    - {use: [greater-chaos+whittling, greater-exalt+fill, greater-exalt], until: rest, max: 1000}
-    - {use: desecrate+side+lord+echoes, until: all}
   fracture, chaos, essence, whittling, bones:
     - {buy: rare, with: 1, mods: 4}
     - {use: fracture}

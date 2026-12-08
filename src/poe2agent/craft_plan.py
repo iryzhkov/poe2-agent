@@ -390,7 +390,7 @@ def _order(item: CraftItem, rows: list[dict], method_code: str, table: dict) -> 
         hardest = natural[0]
         steps.append(f"Hardest natural roll: {hardest['want']}, {_odds_text(hardest['chance'])}. Start from a base "
                      "that has it, or fracture it once it is on (a Fracturing Orb picks one of 4 or more "
-                     "modifiers at random)."
+                     "modifiers at random, never a desecrated one, which also does not count towards the 4)."
                      + (f" Or desecrate it last: {_offer_text(hardest['desecrationOffer'])}; it then takes the "
                         "item's one desecrated modifier, so no desecrated placeholder."
                         if hardest.get("desecrationOffer") else ""))

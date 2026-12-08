@@ -546,7 +546,7 @@
     "name": "Mektul, the Forgemaster",
     "zone": "The Molten Vault",
     "here": false,
-    "reward": "Reforging Bench (first character) and a level 10 uncut skill gem, from Oswald for the Hammer of Kamasa",
+    "reward": "Forgemaster's Bench (first character) and a level 10 uncut skill gem, from Oswald for the Hammer of Kamasa",
     "upgrade": null,
     "kind": null,
     "verdict": "skip",
@@ -1816,7 +1816,7 @@
      {
       "what": "Mektul, the Forgemaster",
       "zone": "G3_9",
-      "lose": "the Reforging Bench (first character only) and an uncut skill gem (level 10)",
+      "lose": "the Forgemaster's Bench (first character only) and an uncut skill gem (level 10)",
       "zoneName": "The Molten Vault",
       "here": false
      }

@@ -46,7 +46,8 @@ ATTRIBUTES = ("Str", "Dex", "Int")
 SCAN_ASCENDANCY = {"Str": "Titan", "Dex": "Deadeye", "Int": "Stormweaver"}
 SCAN_LEVEL = 68
 CLASS_ATTRIBUTES = {"Warrior": "Str", "Mercenary": "Str Dex", "Ranger": "Dex", "Huntress": "Dex", "Monk": "Dex Int",
-                    "Sorceress": "Int", "Witch": "Int", "Druid": "Str Int"}
+                    "Sorceress": "Int", "Witch": "Int", "Druid": "Str Int",
+                    "Duelist": "Str Dex", "Shadow": "Dex Int"}
 LONG_WAIT = 5
 # Missing attributes per character level that a modifier or two on jewellery cover.
 EASY_ATTRIBUTES = 0.5

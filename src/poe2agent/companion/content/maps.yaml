@@ -655,7 +655,7 @@ maps:
     - Avelyne, the Withered Rose
     layout: arena
     boss: bosses in the first-floor central courtyard
-    note: Boss courtyard reachable from floor 1; floor 2 optional
+    note: Boss courtyard reachable from floor 1; floor 2 optional. Fails on death since 1.0, so one try only
     confidence: high
     sources:
     - https://www.poe2wiki.net/wiki/Derelict_Mansion
@@ -663,7 +663,7 @@ maps:
     name: Sacred Reservoir
     bosses:
     - Zahmir, the Blade Sovereign
-    note: Unlock by activating tethers in 3 linked maps; T6+
+    note: Unlock by activating tethers in 3 linked maps; T6+. Fails on death since 1.0, so one try only
     confidence: medium
     sources:
     - https://www.poe2wiki.net/wiki/Sacred_Reservoir
@@ -672,7 +672,7 @@ maps:
     bosses:
     - Ytzara, Blood Oracle
     - Maztli, Flesh-Shaper
-    note: Unlock via Vessel of Estazunti in a linked map; T6+
+    note: Unlock via Vessel of Estazunti in a linked map; T6+. Fails on death since 1.0, so one try only
     confidence: medium
     sources:
     - https://www.poe2wiki.net/wiki/Sealed_Vault
@@ -843,7 +843,7 @@ maps:
     - Manoki, the Defiled
     fight: Manoki is based on Tavakai, the Chieftain
     juice: Ritual cannot spawn in the boss area (poe2db)
-    note: Unlock via Karui Beacon in a nearby map; needs T6+
+    note: Unlock via Karui Beacon in a nearby map; needs T6+. Fails on death since 1.0, so one try only
     confidence: medium
     sources:
     - https://www.poe2wiki.net/wiki/The_Jade_Isles
@@ -918,7 +918,7 @@ maps:
       boss: one corner
       note: railcar tracks cross the map; tracks light up before a car passes
     fight: Boss drops Origin Spark (key for the Arbiter of Divinity)
-    note: Start in centre, boss in a corner; dodge railcars
+    note: Start in centre, boss in a corner; dodge railcars. Fails on death since 1.0, so one try only
     confidence: high
     sources:
     - https://www.poe2wiki.net/wiki/The_Matriarch_Halls
@@ -934,7 +934,7 @@ maps:
       boss: one corner
       note: railcar tracks cross the map; tracks light up before a car passes
     fight: Boss drops Origin Cradle (key for the Arbiter of Divinity)
-    note: Start in centre, boss in a corner; dodge railcars
+    note: Start in centre, boss in a corner; dodge railcars. Fails on death since 1.0, so one try only
     confidence: high
     sources:
     - https://www.poe2wiki.net/wiki/The_Matriarch_Halls

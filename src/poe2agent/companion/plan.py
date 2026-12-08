@@ -53,7 +53,8 @@ _ASCENDANCY_OF = {
     "Sorceress": ("Stormweaver", "Chronomancer", "Disciple of Varashta"),
     "Monk": ("Martial Artist", "Invoker", "Acolyte of Chayula"),
     "Shadow": ("Assassin", "Infiltrator"),
-    "Duelist": ("Knight", "Master-at-Arms"),
+    # The 1.0 patch notes write "Master at Arms"; keep both until the game log shows which one it uses.
+    "Duelist": ("Knight", "Master-at-Arms", "Master at Arms"),
 }
 _BASE_OF = {ascendancy: base for base, names in _ASCENDANCY_OF.items() for ascendancy in names}
 

@@ -37,6 +37,18 @@ def test_a_fractured_base_keeps_its_modifier_and_is_not_fractured_again():
         craft_sim.read_recipe(bench, [{"buy": "magic", "with": 1, "fractured": True}, {"use": "regal"}])
 
 
+def test_a_desecrated_modifier_does_not_count_towards_a_fracture():
+    # Since 1.0 a Fracturing Orb needs 4 fracturable modifiers, and a desecrated one is not.
+    mods = [affix("a", 1), affix("b", 2), affix("c", 4, side="suffix"), affix("d", 8, side="suffix"), affix("e", 16)]
+    bench, work = bench_with(mods[:4], mods, mods[0])
+    fracture = craft_sim.read_recipe(bench, [{"buy": "rare", "with": 1, "mods": 4}, {"use": "fracture"}]).steps[-1].uses[0]
+    assert work.possible(fracture, False)
+    work.desecrated = mods[3]
+    assert not work.possible(fracture, False)
+    work.state = tuple(mods)
+    assert work.possible(fracture, False)
+
+
 def test_a_base_costs_what_rolling_it_costs():
     # One of four modifiers is wanted.
     target = affix("target", 1)

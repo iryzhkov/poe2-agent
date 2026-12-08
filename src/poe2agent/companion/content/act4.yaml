@@ -990,7 +990,7 @@ zones:
       confidence: medium
       note: Guide also says to walk away from a checkpoint you see; unclear, so treat as low detail.
     tips:
-    - Finishing the act unlocks the Interludes.
+    - Finishing the act leads on to Act 5; the Interludes were removed in 1.0.
     sources:
     - https://mobalytics.gg/poe-2/guides/campaign-layout-act-4
     - https://domistae.github.io/poe2-leveling/poe2_act4_guide.html

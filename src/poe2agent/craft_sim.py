@@ -533,7 +533,9 @@ class Work:
         if self.rarity != use.rarity or use.require_total is not None and len(self.state) != use.require_total:
             return False
         if use.kind == "fracture":
-            return self.fractured is None and len(self.state) >= rules()["fracture_minimum"]
+            # Since 1.0 the orb needs 4 fracturable modifiers, and a desecrated modifier is not one.
+            fracturable = sum(affix is not self.desecrated for affix in self.state)
+            return self.fractured is None and fracturable >= rules()["fracture_minimum"]
         if use.kind == "essence" and (self.crafted in self.state or self.groups() & use.gives[0][0].groups):
             return False
         if use.needed and not any(affix in options for options in self.missing() for affix, _ in use.gives):

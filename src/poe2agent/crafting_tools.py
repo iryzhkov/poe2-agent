@@ -753,7 +753,8 @@ def _fracture(item, goal, pool):
     count = len(item.state)
     if item.rarity != "rare" or count < rules()["fracture_minimum"] or pool.fractured:
         return {"available": False,
-                "note": f"Fracturing Orb needs an unfractured rare with at least {rules()['fracture_minimum']} modifiers."}
+                "note": f"Fracturing Orb needs an unfractured rare with at least {rules()['fracture_minimum']} "
+                        "fracturable modifiers; desecrated modifiers do not count."}
     wanted = sum(any(a in group for group in goal.choices) for a in item.state)
     return {"available": True, "wantedHitChance": wanted / count, "wantedOnItem": wanted, "eligibleModifiers": count}
 
