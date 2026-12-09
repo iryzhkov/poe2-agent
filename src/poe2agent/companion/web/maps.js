@@ -17,7 +17,7 @@ let tradeLoading = false;
 let hideoutPick = { entered: null, pick: null }; // a tap's choice of panel for this hideout visit
 let hideoutTimer = null;
 let tradeOpen = null; // phone: the one-line Trade panel expanded by a tap; null follows the panel that leads
-let moversOpen = null; // the pulse row showing its movers
+let moversOpen = null; // the pulse row showing its 7-day chart (and movers, for an index row)
 let keepPick = { entered: null, id: null }; // the keep search last copied by a tap in this hideout visit
 
 function mapsActive(st) {
@@ -299,6 +299,21 @@ function num(value) {
   return v >= 100 ? Math.round(v).toLocaleString("en") : v >= 10 ? v.toFixed(1) : v.toFixed(2);
 }
 
+// A tapped pulse row's 7 days: one point every 4 hours, a faint line at each day, and the week's
+// high and low.
+function weekChart(values, unit) {
+  const points = (values || []).map((value, index) => [index, value]).filter(([, value]) => value != null);
+  if (points.length < 2) return `<div class="ewk"><div class="ewkl"><span>7 days</span><span>not enough history yet</span></div></div>`;
+  const ys = points.map(([, value]) => value);
+  const low = Math.min(...ys), high = Math.max(...ys), span = high - low || 1;
+  const last = (values.length - 1) || 1;
+  const x = (index) => (index / last * 296 + 2).toFixed(1);
+  const d = points.map(([index, value], n) => `${n ? "L" : "M"}${x(index)} ${(84 - (value - low) / span * 78).toFixed(1)}`).join(" ");
+  const days = [];
+  for (let index = last - 6; index > 0; index -= 6) days.push(`<line x1="${x(index)}" x2="${x(index)}" y1="0" y2="90" />`);
+  return `<div class="ewk"><svg viewBox="0 0 300 90" preserveAspectRatio="none" aria-hidden="true"><g>${days.join("")}</g><path d="${d}" /></svg><div class="ewkl"><span>7 days</span><span>high ${num(high)} · low ${num(low)} ${esc(unit)}</span></div></div>`;
+}
+
 function pulseRowsHtml(pulse) {
   const rows = (pulse && pulse.rows) || [];
   if (!rows.length) return `<div class="erow none"><span>Economy pulse</span><em class="chg none">no data yet</em></div>`;
@@ -309,13 +324,15 @@ function pulseRowsHtml(pulse) {
       ? row.parts.map((part) => ({ label: partLabel(part.name), value: part.value, unit: "" }))
       : [{ label: "", value: row.value, unit: UNIT_WORDS[row.unit] || row.unit || "" }];
     const value = values.map((v) => (v.value == null ? `${v.label ? v.label + " " : ""}no data` : `${v.label ? v.label + " " : ""}${num(v.value)} ${v.unit || ""}`.trim())).join(" · ");
-    const movers = row.movers && moversOpen === row.key
+    const open = moversOpen === row.key;
+    const chart = open && row.week ? weekChart(row.week, UNIT_WORDS[row.unit] || row.unit || "") : "";
+    const movers = row.movers && open
       ? `<div class="emov">${[...(row.movers.up || []), ...(row.movers.down || [])].map((m) => `<span>${esc(String(m.name).replace(/^Omen of /, ""))} ${changeHtml(m.changePct)}</span>`).join("")}${row.mean != null ? `<span class="eavg">median ${num(row.value)} · mean ${num(row.mean)} ${esc(UNIT_WORDS[row.unit] || row.unit || "")}</span>` : ""}</div>`
       : "";
-    const tappable = row.movers ? ` data-pulse="${esc(row.key)}"` : "";
+    const tappable = row.movers || row.week ? ` data-pulse="${esc(row.key)}"` : "";
     const unit = row.parts ? " div" : "";
     // With its values labelled the row needs no label of its own: the labelled values take its place.
-    return `<div class="erow${row.value == null ? " none" : ""}${row.parts && row.parts.length ? " parts" : ""}"${tappable}><span class="elab">${esc(row.label)}${row.movers ? " ›" : ""}</span><b>${esc(value + unit)}</b>${changeHtml(row.changePct)}${spark(row.sparkline)}</div>${movers}`;
+    return `<div class="erow${row.value == null ? " none" : ""}${row.parts && row.parts.length ? " parts" : ""}"${tappable}><span class="elab">${esc(row.label)}${tappable ? (open ? " ▾" : " ›") : ""}</span><b>${esc(value + unit)}</b>${changeHtml(row.changePct)}${spark(row.sparkline)}</div>${chart}${movers}`;
   }).join("");
 }
 

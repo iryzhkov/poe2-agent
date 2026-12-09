@@ -85,7 +85,11 @@ CURRENT_MAX_AGE = 3 * HOUR  # the current value from an hourly point at most thi
 DAILY_CURRENT_MAX_AGE = 48 * HOUR  # ...else from a daily point at most this old
 EARLIER_TOLERANCE = 3 * HOUR  # the 24-hour-ago value from an hourly point within this...
 DAILY_EARLIER_TOLERANCE = 36 * HOUR  # ...else from a daily point within this
-LOOKBACK = 72 * HOUR  # rows read for a pulse (unchanged categories carry older rows forward)
+WEEK_POINTS = 42  # the 7-day chart a tapped pulse row opens: one point every WEEK_STEP
+WEEK_STEP = 4 * HOUR
+WEEK_MAX_AGE = 5 * HOUR  # a week point uses an hourly value at most this old...
+WEEK_DAILY_MAX_AGE = 36 * HOUR  # ...else a daily one at most this old
+LOOKBACK = 8 * 24 * HOUR  # rows read for a pulse: the week chart plus a day for carried-forward values
 NO_DATA = "no data"
 
 SCHEMA = """
@@ -764,6 +768,16 @@ def sparkline(series: list[Point], now: float, points: int = SPARK_POINTS, max_a
     return [value_at(series, now - (points - 1 - index) * HOUR, max_age) for index in range(points)]
 
 
+def weekline(hourly: list[Point], daily: list[Point], now: float) -> list[float | None]:
+    """The value every WEEK_STEP over the last 7 days (the last one is now), from the hourly points
+    and, where they have none, the daily ones; None where neither has a value."""
+    def at(moment: float) -> float | None:
+        value = value_at(hourly, moment, WEEK_MAX_AGE)
+        return value if value is not None else value_at(daily, moment, WEEK_DAILY_MAX_AGE)
+
+    return [at(now - (WEEK_POINTS - 1 - index) * WEEK_STEP) for index in range(WEEK_POINTS)]
+
+
 def movers(current: dict[str, float | None], earlier: dict[str, float | None], count: int = 3) -> dict[str, list[dict[str, Any]]]:
     """The `count` biggest rises and falls by percent change, among items with both values."""
     moves = []
@@ -819,7 +833,7 @@ class _Series:
         return points
 
     def stats(self, name: str, category: str, unit: str, now: float) -> dict[str, Any]:
-        """current, earlier (about 24 hours ago), asOf and sparkline of one item."""
+        """current, earlier (about 24 hours ago), asOf, sparkline and week of one item."""
         hourly = effective_series(self._points(self.hourly.get(name, []), category, unit), self.checks.get(category, []))
         daily = self._points(self.daily.get(name, []), category, unit)
         current = point_at(hourly, now, CURRENT_MAX_AGE) or point_at(daily, now, DAILY_CURRENT_MAX_AGE)
@@ -831,6 +845,7 @@ class _Series:
             "asOf": current[0] if current else None,
             "earlier": earlier,
             "sparkline": sparkline(hourly, now),
+            "week": weekline(hourly, daily, now),
         }
 
 
@@ -841,6 +856,7 @@ def _item_row(series: _Series, name: str, category: str, unit: str, now: float) 
         "value": _round(stats["current"]),
         "changePct": change_pct(stats["current"], stats["earlier"]),
         "sparkline": [_round(value) for value in stats["sparkline"]],
+        "week": [_round(value) for value in stats["week"]],
         "asOf": _utc(stats["asOf"]),
     }
     if stats["current"] is None:
@@ -857,6 +873,7 @@ def _index_row(series: _Series, key: str, label: str, category: str, members: Ca
     earlier = {name: item["earlier"] for name, item in stats.items() if item["earlier"] is not None}
     value, average = median(current.values()), mean(current.values())
     spark = [median(item["sparkline"][index] for item in stats.values()) for index in range(SPARK_POINTS)]
+    week = [median(item["week"][index] for item in stats.values()) for index in range(WEEK_POINTS)]
     row: dict[str, Any] = {
         "key": key,
         "label": label,
@@ -868,6 +885,7 @@ def _index_row(series: _Series, key: str, label: str, category: str, members: Ca
         "meanDivine": _round(_divide(average, divine_rate)),
         "changePct": change_pct(value, median(earlier.values())),
         "sparkline": [_round(point) for point in spark],
+        "week": [_round(point) for point in week],
         "items": len(current),
         "movers": movers(current, earlier),
         "asOf": _utc(max((item["asOf"] for item in stats.values() if item["asOf"] is not None), default=None)),
@@ -896,18 +914,19 @@ def compute_pulse(rows: list[dict[str, Any]], checks: list[dict[str, Any]], now:
         "value": mirror["value"],
         "changePct": mirror["changePct"],
         "sparkline": mirror["sparkline"],
+        "week": mirror["week"],
         "asOf": mirror["asOf"],
         "parts": [mirror, lock],
     }
     if mirror["value"] is None and lock["value"] is None:
         mirror_lock["note"] = NO_DATA
     divine_row = {"key": "divine", "label": "Divine", "unit": "exalted",
-                  **{field: divine[field] for field in ("value", "changePct", "sparkline", "asOf")}}
+                  **{field: divine[field] for field in ("value", "changePct", "sparkline", "week", "asOf")}}
     if divine["value"] is None:
         divine_row["note"] = NO_DATA
     fracturing = _item_row(series, FRACTURING, "Currency", "divine", now)
     fracturing_row = {"key": "fracturing", "label": "Fracturing", "unit": "divine",
-                      **{field: fracturing[field] for field in ("value", "changePct", "sparkline", "asOf")}}
+                      **{field: fracturing[field] for field in ("value", "changePct", "sparkline", "week", "asOf")}}
     if fracturing["value"] is None:
         fracturing_row["note"] = NO_DATA
     return [
@@ -948,7 +967,8 @@ def pulse(league: str | None = None, now: float | None = None) -> dict[str, Any]
     - desecration, "Desecration", exalted: the same index over the Abyss category (desecration
       bones and the Abyssal Gazes).
     Every row has changePct against the value about 24 hours earlier (None without one), a
-    24-point hourly sparkline (oldest first, None for hours without data) and asOf. A row without
+    24-point hourly sparkline (oldest first, None for hours without data), week (42 points, one
+    every 4 hours over 7 days, oldest first, from daily rows where hourly ones are missing) and asOf. A row without
     a current value has value None and note "no data". Never fetches from poe.ninja.
 
     When no row has a current value (between leagues, or before poe.ninja prices a new one), the

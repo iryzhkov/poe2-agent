@@ -387,6 +387,11 @@ def test_pulse_rows(home):
     assert divine["value"] == 500 and divine["unit"] == "exalted"
     assert divine["changePct"] == snaps.change_pct(500, 404)
     assert divine["sparkline"][0] == 408 and divine["sparkline"][-1] == 500 and len(divine["sparkline"]) == 24
+    week = divine["week"]
+    assert len(week) == 42 and week[-1] == 500 and week[-2] == 484, "one point every 4 hours"
+    assert week[-7] == 404 and week[:35] == [None] * 35, "26 hours of history fill the last 7 points"
+    assert [len(row["week"]) for row in result["rows"]] == [42] * 5
+    assert omens["week"][-1] == pytest.approx(15.0)
 
     assert omens["category"] == "Ritual" and omens["items"] == 3, "Sacred Bloom is not an omen"
     assert omens["value"] == pytest.approx(15.0) and omens["mean"] == pytest.approx(65 / 3, rel=1e-4)
@@ -427,7 +432,9 @@ def test_pulse_falls_back_to_daily_rows_for_the_day_before(home):
         connection.execute(
             "INSERT INTO prices VALUES (?, NULL, ?, 'Currency', 'divine', 'Divine Orb', 400.0, 400.0, NULL, 'daily')",
             (T - 24 * 3600 - 7 * 60, LEAGUE))
-    assert snaps.pulse(LEAGUE, now=T)["rows"][1]["changePct"] == 25.0
+    divine = snaps.pulse(LEAGUE, now=T)["rows"][1]
+    assert divine["changePct"] == 25.0
+    assert divine["week"][35] == 400.0 and divine["week"][34] is None, "the week chart uses the daily point too"
 
 
 def test_export_csv(home, tmp_path):
