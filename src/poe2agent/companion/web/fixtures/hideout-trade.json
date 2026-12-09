@@ -380,6 +380,12 @@
    "ageHours": 0.4,
    "minSpreadPct": 15.0,
    "caveat": "poe.ninja averages, check the exchange",
+   "loopsFirst": true,
+   "suspectCount": 2,
+   "loops": [
+    {"label": "+33 ex per Omen of Light", "loop": "Exalted -> Omen of Light -> Divine -> Exalted", "item": "Omen of Light", "bridge": "divine", "costExalted": 35.0, "profitExalted": 33.0, "gainPct": 94.3, "capacityPerDay": 9.2, "capacityWords": "~9/day", "exaltedPerDay": 303.6, "withInflation": true},
+    {"label": "+16 ex per Greater Jeweller's Orb", "loop": "Exalted -> Greater Jeweller's Orb -> Divine -> Exalted", "item": "Greater Jeweller's Orb", "bridge": "divine", "costExalted": 11.0, "profitExalted": 16.0, "gainPct": 145.5, "capacityPerDay": 14.0, "capacityWords": "~14/day", "exaltedPerDay": 224.0, "withInflation": true}
+   ],
    "momentum": [
     {"item": "Omen of Whittling", "category": "Ritual", "risePct": 31.5, "volumeDivine": 64.0, "leagueDay": 3, "weekOne": true}
    ],

@@ -11,12 +11,18 @@ rate_B / rate_A units of B; converting directly returns B_per_A. The spread is
 (rate_B / rate_A) / B_per_A - 1. The Chaos, Exalted and Divine Orbs are exchange items too, so the
 loop between the three base currencies is the same scan over their own pairs.
 
+The same rates give loops: round trips from Exalted Orbs back to Exalted Orbs through an item and
+the Divine or Chaos Orb, in either order (item first, or the bridge currency first). On the first
+day of Forbidden Rites, Exalted -> Omen of Light -> Divine -> Exalted made about 33 Exalted Orbs
+per omen; loops are reported from a 5% gain, with their profit per item and a rough daily capacity.
+
 Thinly traded pairs produce large fake spreads (a pair that traded under one Divine Orb all day
 can show a capped rate such as 2000 Exalted Orbs), so every leg must have traded at least
-min_volume Divine Orbs a day. Which items are scanned: every category's overview (one cached
-request each), the items trading at least min_volume Divine Orbs a day, the max_items most traded
-of them; then each one's details, one request at a time with a pause between requests that are not
-already in the hour-long file cache.
+min_volume_exalted Exalted Orbs' worth a day (converted at the scan's own rate, so the bar does
+not price out the first days, when Divine Orbs are scarce). Gains over 300% are set apart as
+suspect. Which items are scanned: every category's overview (one cached request each), the items
+trading at least that much, the max_items most traded of them; then each one's details, one
+request at a time with a pause between requests that are not already in the hour-long file cache.
 
 Temporal arbitrage reads the hourly store (economy_snapshots.py) over the last few days: an item's
 typical three-hour move (the 90th percentile of the absolute change between a reading and the
@@ -34,11 +40,12 @@ league only, so entries carry leagueDay and weekOne. Seasonal: items that gained
 against the Divine Orb over the next three league days in every archived league with data for them
 (economy_coach's per-league curves).
 
-A route that starts in a currency losing value fast against the Divine Orb is marked withInflation:
-an item's price in a falling currency trails the market, so most such spreads are stale listings,
-not money left on the table (replaying the rule over the first week of Forbidden Rites found most
-routes ran from the inflating Exalted or Chaos Orb into a stronger currency). A route that also
-cleared the bar in the previous stored scan is marked seenBefore.
+A route or loop that starts in a currency losing value fast against the Divine Orb is marked
+withInflation: an item's price in a falling currency trails the market, so such spreads are often
+stale listings that go quickly (replaying the rule over the first week of Forbidden Rites found
+most routes ran from the inflating Exalted or Chaos Orb into a stronger currency). Early in a
+league those stale listings are the opportunity, so the flag does not demote them. A route that
+also cleared the bar in the previous stored scan is marked seenBefore.
 
 While the companion runs, a background scan (BackgroundScan) runs both scans after each successful
 hourly snapshot and keeps the result in memory and in <home>/economy/arbitrage.json, which the
@@ -72,7 +79,13 @@ logger = logging.getLogger(__name__)
 CURRENCIES = ("divine", "exalted", "chaos")
 CURRENCY_NAMES = {"divine": "Divine", "exalted": "Exalted", "chaos": "Chaos"}
 MIN_SPREAD = 0.15  # a route or a move must be worth at least this fraction
-MIN_VOLUME = 20.0  # Divine Orbs traded a day, on every leg of a route and for a scanned item
+MIN_VOLUME = 20.0  # Divine Orbs traded a day: the temporal scan's liquidity bar
+MIN_VOLUME_EXALTED = 150.0  # spot: Exalted Orbs' worth traded a day on every leg and for a scanned item
+MIN_LOOP_GAIN = 0.05  # spot: a round trip from Exalted Orbs back to them must gain at least this
+SUSPECT_GAIN = 3.0  # spot: a gain above this (300%) is almost always a thin or mispriced pair
+LOOP_SHARE = 0.25  # a loop's capacity: this share of the items its thinner leg trades a day...
+LOOP_CAP = 50  # ...but never more items a day than this
+BRIDGES = ("divine", "chaos")  # the currencies a loop passes through on its way back to Exalted Orbs
 MAX_ITEMS = 60  # items whose details a spot scan fetches, the most traded first
 REQUEST_DELAY = 1.0  # seconds between two poe.ninja requests that are not cached
 
@@ -104,10 +117,15 @@ SPOT_NOTES = [
     "Rates are poe.ninja's averages since its last update, not a live order book.",
     "The in-game exchange charges a gold fee per trade, and a thin order book may not fill at these rates; "
     "check each leg in game before trading.",
-    "Each leg must have traded at least the minimum volume, because thin pairs show capped fake rates.",
-    "withInflation marks a route that starts in a currency that lost more than 10% against the Divine Orb in "
-    "24 hours (drift). An item's price in a falling currency lags the market, so such routes are often stale "
-    "listings: check the exchange's order book before trading. They are listed after the others.",
+    "Each leg must have traded at least the minimum volume (150 Exalted Orbs' worth a day by default, at the "
+    "scan's own rate), because thin pairs show capped fake rates.",
+    "withInflation: the route or loop starts in a falling currency (it lost more than 10% against the Divine "
+    "Orb in 24 hours). Its price there is often a stale listing: act fast and check the order book. Early in a "
+    "league those stale Exalted listings are the opportunity, so they are not demoted.",
+    "loops are round trips from Exalted Orbs back to them through an item and the Divine or Chaos Orb. "
+    "exaltedPerDay is profit per item times a rough capacity: a quarter of the items the thinner leg trades "
+    "a day, at most 50; the real capacity is whatever the order book holds.",
+    "suspect holds routes and loops that gain over 300%: almost always a thin or mispriced pair on poe.ninja.",
     "seenBefore marks a route that also cleared the minimum spread in the previous stored scan; a route seen "
     "in two scans in a row is more likely real.",
 ]
@@ -153,13 +171,9 @@ def market_units(core: dict[str, Any] | None) -> dict[str, float] | None:
     return units if all(value > 0 for value in units.values()) else None
 
 
-def item_routes(name: str, category: str, item_id: str | None, pairs: Iterable[dict[str, Any]],
-                units: dict[str, float], min_spread: float = MIN_SPREAD,
-                min_volume: float = MIN_VOLUME) -> tuple[list[dict[str, Any]], int]:
-    """Every two-trade route through one item that beats direct conversion by min_spread.
-
-    Returns the routes and how many pairs were skipped for a rate that is missing or not positive.
-    """
+def item_legs(name: str, item_id: str | None, pairs: Iterable[dict[str, Any]]) -> tuple[dict[str, tuple[float, float]], int]:
+    """An item's usable pairs as {currency: (rate, volume in Divine)}, and how many were skipped for a
+    rate that is missing or not positive."""
     legs: dict[str, tuple[float, float]] = {}
     skipped = 0
     for pair in pairs:
@@ -175,6 +189,18 @@ def item_routes(name: str, category: str, item_id: str | None, pairs: Iterable[d
             skipped += 1
             continue
         legs[currency] = (rate, float(pair.get("volumePrimaryValue") or 0.0))
+    return legs, skipped
+
+
+def item_routes(name: str, category: str, item_id: str | None, pairs: Iterable[dict[str, Any]],
+                units: dict[str, float], min_spread: float = MIN_SPREAD,
+                min_volume: float = MIN_VOLUME) -> tuple[list[dict[str, Any]], int]:
+    """Every two-trade route through one item that beats direct conversion by min_spread.
+
+    min_volume is in Divine Orbs a day, on both legs. Returns the routes and how many pairs were
+    skipped for a rate that is missing or not positive.
+    """
+    legs, skipped = item_legs(name, item_id, pairs)
     routes = []
     for start, (buy_rate, buy_volume) in legs.items():
         for end, (sell_rate, sell_volume) in legs.items():
@@ -203,6 +229,64 @@ def item_routes(name: str, category: str, item_id: str | None, pairs: Iterable[d
                 "note": ROUTE_NOTE,
             })
     return routes, skipped
+
+
+def item_loops(name: str, category: str, item_id: str | None, pairs: Iterable[dict[str, Any]],
+               units: dict[str, float], min_gain: float = MIN_LOOP_GAIN,
+               min_volume: float = MIN_VOLUME) -> list[dict[str, Any]]:
+    """Round trips from Exalted Orbs back to them through one item and a bridge currency.
+
+    For a bridge B (the Divine or Chaos Orb), with the item's Exalted rate r_ex, its B rate r_b and
+    the market's Exalted per B:
+    - item first: buy the item for r_ex Exalted, sell it for r_b of B, convert that to Exalted:
+      back r_b * (Exalted per B);
+    - currency first: convert Exalted to B, buy the item for r_b of B (cost r_b * Exalted per B),
+      sell it for r_ex Exalted.
+    Both legs must trade min_volume Divine Orbs a day. The capacity is LOOP_SHARE of the items the
+    thinner leg trades a day (its Divine volume over the item's Divine value), at most LOOP_CAP.
+    """
+    legs, _ = item_legs(name, item_id, pairs)
+    if "exalted" not in legs:
+        return []
+    exalted_rate, exalted_volume = legs["exalted"]
+    divine_value = legs["divine"][0] if "divine" in legs else exalted_rate / units["exalted"]
+    loops = []
+    for bridge in BRIDGES:
+        if bridge not in legs:
+            continue
+        bridge_rate, bridge_volume = legs[bridge]
+        thinner = min(exalted_volume, bridge_volume)
+        if thinner < min_volume:
+            continue
+        bridge_exalted = bridge_rate * units["exalted"] / units[bridge]  # the item's B price in Exalted
+        bridge_word = CURRENCY_NAMES[bridge]
+        for direction, cost, back, words in (
+            ("item first", exalted_rate, bridge_exalted, f"Exalted -> {name} -> {bridge_word} -> Exalted"),
+            ("currency first", bridge_exalted, exalted_rate, f"Exalted -> {bridge_word} -> {name} -> Exalted"),
+        ):
+            gain = back / cost - 1
+            if gain < min_gain:
+                continue
+            items_per_day = thinner / divine_value if divine_value > 0 else 0.0
+            capacity = min(items_per_day * LOOP_SHARE, LOOP_CAP)
+            loops.append({
+                "item": name,
+                "category": category,
+                "bridge": bridge,
+                "direction": direction,
+                "loop": words,
+                "costExalted": _sig(cost),
+                "backExalted": _sig(back),
+                "profitExalted": _sig(back - cost),
+                "gainPct": round(gain * 100, 2),
+                "exaltedVolumeDivine": round(exalted_volume, 1),
+                "bridgeVolumeDivine": round(bridge_volume, 1),
+                "itemsPerDay": _sig(items_per_day, 3),
+                "capacityPerDay": _sig(capacity, 3),
+                "exaltedPerDay": _sig((back - cost) * capacity),
+                "note": ROUTE_NOTE,
+            })
+    return loops
 
 
 def history_drift(pairs: Iterable[dict[str, Any]]) -> float | None:
@@ -248,9 +332,11 @@ def _previous_routes(previous: dict[str, Any] | None, league: str, min_spread: f
 def spot(
     league: str | None = None,
     min_spread: float = MIN_SPREAD,
-    min_volume: float = MIN_VOLUME,
+    min_volume: float | None = None,
     max_items: int = MAX_ITEMS,
     *,
+    min_volume_exalted: float = MIN_VOLUME_EXALTED,
+    min_loop_gain: float = MIN_LOOP_GAIN,
     categories: Iterable[str] | None = None,
     fetch_overview: Callable[[str, str], dict[str, Any]] | None = None,
     fetch_details: Callable[[str, str, str], dict[str, Any]] | None = None,
@@ -260,7 +346,12 @@ def spot(
     now: float | None = None,
     previous: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Two-trade routes (currency, item, other currency) that beat converting directly.
+    """Two-trade routes (currency, item, other currency) that beat converting directly, and loops
+    from Exalted Orbs back to them (item_loops) that gain min_loop_gain.
+
+    Every leg must trade min_volume_exalted Exalted Orbs' worth a day, converted to Divine Orbs at
+    each response's own rate; min_volume, when given, is a fixed minimum in Divine Orbs instead.
+    Routes and loops gaining over SUSPECT_GAIN go to suspect rather than the main lists.
 
     fetch_overview(league, kind) and fetch_details(league, kind, details_id) default to the cached
     economy.overview and economy.details, so a rescan within the hour asks poe.ninja nothing.
@@ -270,8 +361,14 @@ def spot(
     percent, from the hourly store or else from the details' daily history), withInflation (that
     change is a loss of more than 10%) and seenBefore (the route also cleared min_spread in
     previous, the last stored scan's spot result, read from the scan file when not given). Routes
-    without inflation come first, then by spread and volume.
+    are sorted by spread, then volume; loops by exaltedPerDay. Inflation does not demote either.
     """
+
+    def leg_minimum(units: dict[str, float] | None) -> float:
+        if min_volume is not None:
+            return min_volume
+        return min_volume_exalted / units["exalted"] if units else MIN_VOLUME
+
     now = time.time() if now is None else now
     league = _league(league)
     if previous is None:
@@ -303,17 +400,20 @@ def spot(
             continue
         if fallback_core is None and market_units(data.get("core")):
             fallback_core = data["core"]
+        minimum = leg_minimum(market_units(data.get("core")) or market_units(fallback_core))
         items = {item.get("id"): item for item in data.get("items", [])}
         for line in data.get("lines", []):
             item = items.get(line.get("id"))
             volume = line.get("volumePrimaryValue") or 0.0
-            if item and item.get("detailsId") and item.get("name") and volume >= min_volume:
+            if item and item.get("detailsId") and item.get("name") and volume >= minimum:
                 candidates.append((float(volume), kind, item))
     candidates.sort(key=lambda entry: -entry[0])
     chosen = candidates[:max(0, max_items)]
 
     routes: list[dict[str, Any]] = []
+    loops: list[dict[str, Any]] = []
     skipped_rates = 0
+    scan_units = market_units(fallback_core)
     drift: dict[str, float] = {"divine": 0.0}
     drift_source = {"divine": "by definition"}
     for _, kind, item in chosen:
@@ -332,9 +432,11 @@ def spot(
         if units is None:
             errors.append(f"{item['name']}: no Divine, Exalted and Chaos rates to compare with")
             continue
-        found, skipped = item_routes(item["name"], item.get("category") or kind, item.get("id"), data.get("pairs") or [],
-                                     units, min_spread, min_volume)
+        category = item.get("category") or kind
+        pairs = data.get("pairs") or []
+        found, skipped = item_routes(item["name"], category, item.get("id"), pairs, units, min_spread, leg_minimum(units))
         routes.extend(found)
+        loops.extend(item_loops(item["name"], category, item.get("id"), pairs, units, min_loop_gain, leg_minimum(units)))
         skipped_rates += skipped
     for currency, change in store_drift(league, now).items():
         drift[currency] = change
@@ -344,17 +446,31 @@ def spot(
         route["drift"] = round(change * 100, 2) if change is not None else None
         route["withInflation"] = change is not None and change < INFLATION
         route["seenBefore"] = _route_key(route) in seen
-    routes.sort(key=lambda route: (route["withInflation"], -route["spreadPct"], -route["minLegVolumeDivine"]))
+    exalted_drift = drift.get("exalted")
+    for loop in loops:
+        loop["drift"] = round(exalted_drift * 100, 2) if exalted_drift is not None else None
+        loop["withInflation"] = exalted_drift is not None and exalted_drift < INFLATION
+    suspect = ([{"kind": "route", **route} for route in routes if route["spreadPct"] > SUSPECT_GAIN * 100]
+               + [{"kind": "loop", **loop} for loop in loops if loop["gainPct"] > SUSPECT_GAIN * 100])
+    routes = [route for route in routes if route["spreadPct"] <= SUSPECT_GAIN * 100]
+    loops = [loop for loop in loops if loop["gainPct"] <= SUSPECT_GAIN * 100]
+    routes.sort(key=lambda route: (-route["spreadPct"], -route["minLegVolumeDivine"]))
+    loops.sort(key=lambda loop: (-(loop["exaltedPerDay"] or 0), -loop["gainPct"]))
     result: dict[str, Any] = {
         "kind": "spot",
         "league": league,
         "minSpreadPct": round(min_spread * 100, 2),
-        "minVolumeDivine": min_volume,
+        "minLoopGainPct": round(min_loop_gain * 100, 2),
+        "minVolumeExalted": None if min_volume is not None else min_volume_exalted,
+        "minVolumeDivine": min_volume if min_volume is not None else _sig(leg_minimum(scan_units)),
+        "exaltedPerDivine": scan_units["exalted"] if scan_units else None,
         "scanned": {"categories": len(kinds), "liquidItems": len(candidates), "items": len(chosen)},
         "requests": counts["requests"],
         "cached": counts["cached"],
         "found": len(routes),
         "routes": routes,
+        "loops": loops,
+        "suspect": suspect,
         "skippedRates": skipped_rates,
         "drift": {currency: {"pct": round(change * 100, 2), "source": drift_source[currency]}
                   for currency, change in drift.items()},
@@ -362,7 +478,8 @@ def spot(
         "notes": SPOT_NOTES,
     }
     if not candidates:
-        result["reason"] = (f"No item in {league} trades at least {min_volume:g} Divine Orbs a day on poe.ninja"
+        bar = f"{min_volume:g} Divine Orbs" if min_volume is not None else f"{min_volume_exalted:g} Exalted Orbs' worth"
+        result["reason"] = (f"No item in {league} trades at least {bar} a day on poe.ninja"
                             + (" (some categories could not be fetched)" if errors else "") + ".")
     return result
 
@@ -821,12 +938,19 @@ class BackgroundScan:
 
 
 def arbitrage(kind: str = "spot", league: str | None = None, min_spread: float = MIN_SPREAD,
-              min_volume: float = MIN_VOLUME, max_items: int = MAX_ITEMS) -> dict[str, Any]:
-    """The CLI's `poe2 economy arbitrage KIND` and the MCP tool economy_arbitrage."""
-    if min_spread < 0 or min_volume < 0 or max_items < 1:
-        raise ValueError("min_spread and min_volume must not be negative, and max_items must be at least 1.")
+              min_volume: float | None = None, max_items: int = MAX_ITEMS,
+              min_volume_exalted: float = MIN_VOLUME_EXALTED, min_loop_gain: float = MIN_LOOP_GAIN) -> dict[str, Any]:
+    """The CLI's `poe2 economy arbitrage KIND` and the MCP tool economy_arbitrage.
+
+    min_volume (Divine Orbs a day), when given, overrides the spot scan's min_volume_exalted; the
+    temporal scan uses it as its liquidity bar, MIN_VOLUME Divine Orbs when it is not given.
+    """
+    if (min_spread < 0 or min_loop_gain < 0 or min_volume_exalted < 0 or (min_volume is not None and min_volume < 0)
+            or max_items < 1):
+        raise ValueError("Spreads, gains and volumes must not be negative, and max_items must be at least 1.")
     if kind == "spot":
-        return spot(league, min_spread, min_volume, max_items)
+        return spot(league, min_spread, min_volume, max_items, min_volume_exalted=min_volume_exalted,
+                    min_loop_gain=min_loop_gain)
     if kind == "temporal":
-        return temporal(league, min_spread, min_volume, max_items)
+        return temporal(league, min_spread, MIN_VOLUME if min_volume is None else min_volume, max_items)
     raise ValueError("kind must be 'spot' or 'temporal'.")

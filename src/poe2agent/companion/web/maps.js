@@ -394,13 +394,21 @@ function arbRow(kind, what, value, sub, cls = "", mark = "") {
   return `<div class="arow${cls ? " " + cls : ""}"><span class="ak">${esc(kind)}</span><span class="aw">${esc(what)}${mark}</span><b>${esc(value)}</b><small>${esc(sub)}</small></div>`;
 }
 
-// The last arbitrage scan (trade.py arbitrage_panel), compact: momentum in a league's first week,
-// seasonal picks from the archived leagues, spot routes (a dot when the previous scan had the route
-// too; dimmed when it starts in a currency inflating against the Divine Orb), then hourly moves. One
-// fine line says how old the scan is and that these are poe.ninja averages.
+// The last arbitrage scan (trade.py arbitrage_panel), compact. In a league's first week the Exalted
+// loops lead ("+33 ex per Omen of Light", "~9/day"), then momentum, seasonal picks from the archived
+// leagues, spot routes (a dot when the previous scan had the route too) and hourly moves; later the
+// loops follow the spot routes. A route or loop starting in a falling currency says "stale listings,
+// act fast". One fine line says how old the scan is, how many suspect spreads were left out, and that
+// these are poe.ninja averages.
 function arbitrageHtml(arb) {
   if (!arb) return "";
   const rows = [];
+  const loopRows = () => {
+    for (const l of (arb.loops || []).slice(0, ARB_ROWS)) {
+      rows.push(arbRow("Loop", l.label, l.capacityWords || "", `${l.loop} · ${num(l.costExalted)} ex in${l.withInflation ? " · stale listings, act fast" : ""}`));
+    }
+  };
+  if (arb.loopsFirst) loopRows();
   for (const m of (arb.momentum || []).slice(0, ARB_ROWS)) {
     rows.push(arbRow("Rising", m.item, `+${pctWords(m.risePct)} 48 h`, `${num(m.volumeDivine)} div/day · day ${m.leagueDay}`));
   }
@@ -409,8 +417,9 @@ function arbitrageHtml(arb) {
   }
   for (const r of (arb.routes || []).slice(0, ARB_ROWS)) {
     const seen = r.seenBefore ? `<i class="aseen" title="also in the previous scan">●</i>` : "";
-    rows.push(arbRow("Spot", r.route, `+${pctWords(r.spreadPct)}`, `${num(r.buyVolumeDivine)} / ${num(r.sellVolumeDivine)} div/day${r.withInflation ? " · inflation lag" : ""}`, r.withInflation ? "lag" : "", seen));
+    rows.push(arbRow("Spot", r.route, `+${pctWords(r.spreadPct)}`, `${num(r.buyVolumeDivine)} / ${num(r.sellVolumeDivine)} div/day${r.withInflation ? " · stale listings, act fast" : ""}`, "", seen));
   }
+  if (!arb.loopsFirst) loopRows();
   for (const t of (arb.temporal || []).slice(0, ARB_ROWS)) {
     const hours = t.cheapest && t.dearest ? `low ${t.cheapest.slice(0, 5)} · high ${t.dearest.slice(0, 5)} UTC` : `moves ${pctWords(t.move3hPct)} in 3 h`;
     const median = t.vsDayMedianPct == null ? "" : `${t.vsDayMedianPct < 0 ? "−" : "+"}${pctWords(t.vsDayMedianPct)} vs 24 h median`;
@@ -418,7 +427,8 @@ function arbitrageHtml(arb) {
   }
   const age = arb.ageHours == null ? "" : arb.ageHours < 1 ? "this hour" : `${Math.round(arb.ageHours)} h ago`;
   const body = rows.length ? rows.join("") : `<div class="arow none"><span class="aw">${esc(arb.reason || "Nothing above the threshold")}</span></div>`;
-  const fine = [age ? `scanned ${age}` : "", arb.caveat || "poe.ninja averages, check the exchange"].filter(Boolean).join(" · ");
+  const suspect = arb.suspectCount ? `${arb.suspectCount} suspect spread${arb.suspectCount === 1 ? "" : "s"} left out` : "";
+  const fine = [age ? `scanned ${age}` : "", suspect, arb.caveat || "poe.ninja averages, check the exchange"].filter(Boolean).join(" · ");
   return `<section class="arb" aria-label="Arbitrage"><div class="lab hlab">Arbitrage</div>${body}<div class="afine">${esc(fine)}</div></section>`;
 }
 

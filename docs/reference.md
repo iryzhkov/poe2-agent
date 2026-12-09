@@ -1707,8 +1707,12 @@ swing between the cheapest and dearest slot exceeds three times its standard err
 rate. Small swings are eaten by trading costs.
 
 **Arbitrage** (`economy arbitrage [spot|temporal]`, MCP `economy_arbitrage`) looks for trades that
-poe.ninja's averages say should pay. Both kinds take `--min-spread` (default 0.15, that is 15%),
-`--min-volume` (default 20 Divine Orbs traded a day) and `--league`, and print JSON.
+poe.ninja's averages say should pay. Both kinds take `--min-spread` (default 0.15, that is 15%)
+and `--league`, and print JSON. Spot also takes `--min-loop-gain` (default 0.05) and
+`--min-volume-exalted` (default 150: every leg must trade 150 Exalted Orbs' worth a day, converted
+to Divine Orbs at the scan's own rate, so the bar stays low on a league's first days, when a Divine
+Orb is worth 47 Exalted Orbs rather than 400). `--min-volume` sets a fixed minimum in Divine Orbs a
+day instead; for temporal it is the liquidity bar (default 20).
 
 ```sh
 poe2 economy arbitrage                    # spot routes in the current league
@@ -1721,7 +1725,9 @@ poe2 economy arbitrage --min-spread 0.25 --max-items 30
   another returns `rate_B / rate_A` of the second currency per unit of the first; the spread is that
   over the direct rate, minus one. The base currencies' own pairs give the Divine, Exalted and Chaos
   loop the same way. Every leg must trade at least the minimum volume, because thin pairs show
-  capped fake rates (2000 Exalted Orbs on under one Divine Orb of volume). The scan reads every
+  capped fake rates (2000 Exalted Orbs on under one Divine Orb of volume), and a route or loop
+  gaining over 300% goes to `suspect` instead of the main lists: almost always a thin or mispriced
+  pair (the companion shows only how many). The scan reads every
   category's overview, keeps the `--max-items` (default 60) most traded items and fetches their
   details one at a time, a second apart, from the hour-long cache when it can. Each route has its
   two rates, the market rate, the spread, both leg volumes, `drift` (the start currency's change
@@ -1729,8 +1735,18 @@ poe2 economy arbitrage --min-spread 0.25 --max-items 30
   `withInflation` (that currency lost more than 10%) and `seenBefore` (the previous stored scan had
   the route too). Replayed over the first week of Forbidden Rites, most routes ran from the
   inflating Exalted or Chaos Orb into a stronger currency: an item's price in a falling currency
-  trails the market, so such routes are usually stale listings. They are listed after the others.
-  A route seen in two scans in a row is more likely real.
+  trails the market, so such a route starts in stale listings. Act fast and check the order book;
+  early in a league those listings are the opportunity, so the flag does not demote anything.
+  Routes are sorted by spread. A route seen in two scans in a row is more likely real.
+- **Loops** (part of spot) are round trips that start and end in Exalted Orbs: Exalted -> item ->
+  Divine (or Chaos) -> Exalted, or Exalted -> Divine (or Chaos) -> item -> Exalted, gaining at least
+  `--min-loop-gain`. Each has the Exalted Orbs paid and got back per item, `profitExalted`, the
+  gain, the items the thinner leg trades a day (its Divine volume over the item's Divine value) and
+  `exaltedPerDay`: profit per item times a rough capacity of a quarter of those items, at most 50 a
+  day. The capacity is a guess; the order book decides. On the first day of Forbidden Rites (47
+  Exalted per Divine), Exalted -> Omen of Light -> Divine -> Exalted made about 33 Exalted Orbs per
+  omen bought for 35, and Greater Jeweller's Orbs about 16 per orb bought for 11. Loops are sorted
+  by `exaltedPerDay`.
 - **Temporal** reads the hourly store over the last 3 days (at least 48 hourly readings per item,
   otherwise it says why there is nothing): each liquid item's typical three-hour move (the 90th
   percentile of the change between a reading and the one three hours later), its hour-of-day cycle
@@ -1752,9 +1768,10 @@ These are leads, not trades: poe.ninja publishes averages, not a live order book
 exchange charges a gold fee per trade, and its order book decides whether a spread can be filled,
 so check it in game first. While the companion runs, the same scan runs in the background after
 each hourly snapshot (setting `economy.arbitrage_scan`, default `true`; one scan per snapshot,
-never two at once), and the hideout's Trade panel and the town view show its top lines: momentum
-in a league's first week, seasonal picks, spot routes (a dot for `seenBefore`, dimmed for
-`withInflation`) and hourly moves. The last result is kept in `<home>/economy/arbitrage.json`, so
+never two at once), and the hideout's Trade panel and the town view show its top lines: on league
+days 0 to 7 the loops first ("+33 ex per Omen of Light, ~9/day"), then momentum, seasonal picks,
+the spot routes that are not already a listed loop (a dot for `seenBefore`) and hourly moves;
+later in a league the loops follow the spot routes. A fine line counts the suspect spreads left out. The last result is kept in `<home>/economy/arbitrage.json`, so
 a restart shows it with its age; a failed scan keeps the previous one.
 
 **Crafting log** (`economy craftlog`, MCP `craft_log`) records each craft attempt and what became

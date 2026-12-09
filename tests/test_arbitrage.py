@@ -43,30 +43,32 @@ MARKET = {
     ]),
     "omen-light": ("Ritual", "Omen of Light", 300.0, [pair("divine", 1.0, 50), pair("exalted", 480.0, 40)]),
     "inflated-rune": ("Runes", "Inflated Rune", 200.0, [pair("divine", 1.0, 50), pair("exalted", 300.0, 50)]),
-    "thin-orb": ("Currency", "Thin Orb", 150.0, [pair("divine", 2.0, 100), pair("exalted", 2000.0, 0.78)]),
+    "thin-orb": ("Currency", "Thin Orb", 150.0, [pair("divine", 2.0, 100), pair("exalted", 1000.0, 0.2)]),
     "close-orb": ("Currency", "Close Orb", 120.0, [pair("divine", 1.0, 100), pair("exalted", 440.0, 100)]),
     "broken-orb": ("Currency", "Broken Orb", 110.0, [pair("divine", 1.0, 100), pair("chaos", 0, 100)]),
-    "quiet-orb": ("Currency", "Quiet Orb", 5.0, [pair("divine", 1.0, 5), pair("exalted", 900.0, 5)]),
+    "quiet-orb": ("Currency", "Quiet Orb", 0.1, [pair("divine", 1.0, 0.1), pair("exalted", 900.0, 0.1)]),
 }
 
 
 class FakeNinja:
-    def __init__(self):
+    def __init__(self, market=None, rates=None):
+        self.market = market or MARKET
+        self.rates = rates or RATES
         self.overviews = []
         self.details = []
 
     def overview(self, league, kind):
         self.overviews.append(kind)
-        members = {key: value for key, value in MARKET.items() if value[0] == kind}
+        members = {key: value for key, value in self.market.items() if value[0] == kind}
         return {
-            "core": {"rates": RATES},
+            "core": {"rates": self.rates},
             "items": [{"id": key, "name": name, "category": kind, "detailsId": key + "-d"} for key, (_, name, _, _) in members.items()],
             "lines": [{"id": key, "primaryValue": 1.0, "volumePrimaryValue": volume} for key, (_, _, volume, _) in members.items()],
         }
 
     def detail(self, league, kind, details_id):
         self.details.append(details_id)
-        return {"core": {"rates": RATES}, "pairs": MARKET[details_id[:-2]][3]}
+        return {"core": {"rates": self.rates}, "pairs": self.market[details_id[:-2]][3]}
 
 
 def _spot(ninja, **options):
@@ -88,7 +90,8 @@ def test_spot_reports_real_routes_and_drops_thin_and_small_ones(home):
     assert omen["buyVolumeDivine"] == 50.0 and omen["sellVolumeDivine"] == 40.0
     assert "order-book" in omen["note"] and omen["category"] == "Ritual"
     names = {route["item"] for route in result["routes"]}
-    assert "Thin Orb" not in names, "a 2000-Exalted rate on 0.78 Divine of volume is not a route"
+    assert "Thin Orb" not in names, "a leg of 0.2 Divine (80 Exalted) a day is under the 150-Exalted bar"
+    assert result["minVolumeExalted"] == 150 and result["minVolumeDivine"] == 0.375 and result["exaltedPerDivine"] == 400
     assert "Close Orb" not in names, "10% is under the minimum spread"
     assert "Quiet Orb" not in names and "Quiet Orb" not in str(ninja.details), "too little volume to fetch"
     assert result["skippedRates"] == 1, "Broken Orb's chaos rate of 0"
@@ -99,14 +102,76 @@ def test_spot_reports_real_routes_and_drops_thin_and_small_ones(home):
     assert any("order book" in note for note in result["notes"])
 
 
-def test_spot_marks_inflation_lag_and_sorts_it_last(home):
+def test_spot_flags_inflation_without_demoting_it(home):
     result, _ = _spot(FakeNinja(), previous={})
     assert result["drift"]["exalted"] == {"pct": pytest.approx(-24.24, abs=0.01), "source": "poe.ninja daily history"}
     first, last = result["routes"][0], result["routes"][-1]
-    assert first["route"] == "Divine -> Omen of Light -> Exalted" and first["withInflation"] is False and first["drift"] == 0.0
-    # 400 / 300 - 1 = 33%, a bigger spread, but it starts in the inflating Exalted Orb.
-    assert last["route"] == "Exalted -> Inflated Rune -> Divine" and last["spreadPct"] == pytest.approx(33.33, abs=0.01)
-    assert last["withInflation"] is True and last["drift"] < -10
+    # 400 / 300 - 1 = 33%: it starts in the inflating Exalted Orb, is flagged, and still leads by spread.
+    assert first["route"] == "Exalted -> Inflated Rune -> Divine" and first["spreadPct"] == pytest.approx(33.33, abs=0.01)
+    assert first["withInflation"] is True and first["drift"] < -10
+    assert last["route"] == "Divine -> Omen of Light -> Exalted" and last["withInflation"] is False and last["drift"] == 0.0
+    assert all(loop["withInflation"] for loop in result["loops"]), "every loop starts in the falling Exalted Orb"
+    assert any("act fast" in note for note in result["notes"])
+
+
+UNITS = {"divine": 1.0, "exalted": 47.0, "chaos": 10.0}  # the first day of Forbidden Rites
+
+
+def test_loops_through_both_bridges_in_both_directions():
+    omen = [pair("divine", 1.45, 30), pair("exalted", 35.0, 30), pair("chaos", 5.0, 30)]
+    loops = {(loop["bridge"], loop["direction"]): loop for loop in arbitrage.item_loops("Omen of Light", "Ritual", "omen", omen, UNITS, 0.05, 3.0)}
+    assert set(loops) == {("divine", "item first"), ("chaos", "currency first")}, "the other two lose"
+    divine = loops[("divine", "item first")]
+    # 35 Exalted buy an omen, sold for 1.45 Divine, which is 1.45 * 47 = 68.15 Exalted.
+    assert divine["loop"] == "Exalted -> Omen of Light -> Divine -> Exalted"
+    assert (divine["costExalted"], divine["backExalted"]) == (35.0, 68.15)
+    assert divine["profitExalted"] == pytest.approx(33.15) and divine["gainPct"] == pytest.approx(94.71, abs=0.01)
+    # 30 Divine a day at 1.45 Divine an omen is 20.7 omens; a quarter of them is the capacity.
+    assert divine["itemsPerDay"] == pytest.approx(20.7, abs=0.05) and divine["capacityPerDay"] == pytest.approx(5.17, abs=0.01)
+    assert divine["exaltedPerDay"] == pytest.approx(33.15 * 30 / 1.45 * 0.25, rel=1e-3)
+    chaos = loops[("chaos", "currency first")]
+    # 5 Chaos an omen is 5 * 47 / 10 = 23.5 Exalted; the omen sells for 35.
+    assert chaos["loop"] == "Exalted -> Chaos -> Omen of Light -> Exalted"
+    assert (chaos["costExalted"], chaos["backExalted"], chaos["profitExalted"]) == (23.5, 35.0, 11.5)
+    assert chaos["gainPct"] == pytest.approx(48.94, abs=0.01)
+    cheap = [pair("divine", 0.001, 1000), pair("exalted", 0.02, 1000)]
+    assert arbitrage.item_loops("Cheap Shard", "Currency", "shard", cheap, UNITS, 0.05, 3.0)[0]["capacityPerDay"] == 50, "capped"
+    assert arbitrage.item_loops("Omen of Light", "Ritual", "omen", omen, UNITS, 0.05, 31.0) == [], "legs too thin"
+    assert len(arbitrage.item_loops("Omen of Light", "Ritual", "omen", omen, UNITS, 0.5, 3.0)) == 1, "48.9% is under 50%"
+
+
+def test_leg_minimum_is_in_exalted_at_the_scans_own_rate(home):
+    def market(exalted_per_divine):
+        return {"edge": ("Runes", "Edge Rune", 5.0, [pair("divine", 1.0, 3), pair("exalted", 1.5 * exalted_per_divine, 3)])}
+
+    rich, _ = _spot(FakeNinja(market(400.0)), previous={})
+    assert [route["route"] for route in rich["routes"]] == ["Divine -> Edge Rune -> Exalted"], "3 Divine is 1200 Exalted"
+    assert [loop["loop"] for loop in rich["loops"]] == ["Exalted -> Divine -> Edge Rune -> Exalted"]
+    scarce = {"exalted": 47.0, "chaos": 10.0}
+    day_zero, _ = _spot(FakeNinja(market(47.0), scarce), previous={})
+    assert day_zero["routes"] == [] and day_zero["loops"] == [], "3 Divine is 141 Exalted, under 150"
+    assert day_zero["minVolumeDivine"] == pytest.approx(150 / 47, abs=0.001)
+    lowered, _ = _spot(FakeNinja(market(47.0), scarce), previous={}, min_volume_exalted=100)
+    assert len(lowered["routes"]) == 1
+    fixed, _ = _spot(FakeNinja(market(47.0), scarce), previous={}, min_volume=1.0)
+    assert len(fixed["routes"]) == 1 and fixed["minVolumeExalted"] is None and fixed["minVolumeDivine"] == 1.0
+
+
+def test_outliers_go_to_suspect_and_lists_sort_by_profit(home):
+    market = {
+        "wild": ("Currency", "Wild Orb", 500.0, [pair("divine", 1.0, 100), pair("exalted", 2000.0, 100)]),
+        "small": ("Currency", "Small Orb", 400.0, [pair("divine", 0.1, 100), pair("exalted", 46.4, 100)]),
+        "big": ("Currency", "Big Orb", 300.0, [pair("divine", 2.0, 100), pair("exalted", 880.0, 100)]),
+    }
+    result, _ = _spot(FakeNinja(market), previous={})
+    assert {(entry["kind"], entry["item"]) for entry in result["suspect"]} == {("route", "Wild Orb"), ("loop", "Wild Orb")}
+    assert "Wild Orb" not in {route["item"] for route in result["routes"] + result["loops"]}
+    # Small Orb gains 16% (6.4 Exalted an orb, capped at 50 a day), Big Orb 10% (80 Exalted an orb,
+    # 12.5 a day): Big earns more a day.
+    assert [loop["item"] for loop in result["loops"]] == ["Big Orb", "Small Orb"]
+    assert result["loops"][0]["exaltedPerDay"] > result["loops"][1]["exaltedPerDay"]
+    assert [route["item"] for route in result["routes"]] == ["Small Orb"], "routes need 15%; Big Orb's 10% is a loop only"
+    assert any("300%" in note for note in result["notes"])
 
 
 def test_spot_respects_max_items_and_thresholds(home):
@@ -117,7 +182,7 @@ def test_spot_respects_max_items_and_thresholds(home):
     assert [route["item"] for route in result["routes"]] == ["Omen of Light"]
     higher, _ = _spot(FakeNinja(), min_spread=0.25, previous={})
     assert [route["item"] for route in higher["routes"]] == ["Inflated Rune"]
-    thin_ok, _ = _spot(FakeNinja(), min_volume=0.5, previous={})
+    thin_ok, _ = _spot(FakeNinja(), min_volume=0.1, previous={})
     assert "Thin Orb" in {route["item"] for route in thin_ok["routes"]}, "with the bar lowered the fake spread shows"
 
 
@@ -377,6 +442,29 @@ def test_trade_panel_shows_momentum_only_in_week_one(home, monkeypatch):
     monkeypatch.setattr(arbitrage, "_latest", scan_with(False))
     later = trade.arbitrage_panel(now=T)
     assert later["momentum"] == [] and later["seasonal"][0]["item"] == "Season Rune"
+
+
+def test_trade_panel_puts_loops_first_in_week_one(home, monkeypatch):
+    loop = {"item": "Omen of Light", "bridge": "divine", "direction": "item first",
+            "loop": "Exalted -> Omen of Light -> Divine -> Exalted", "costExalted": 35.0, "profitExalted": 33.15,
+            "gainPct": 94.7, "capacityPerDay": 9.2, "exaltedPerDay": 305.0, "withInflation": True}
+    covered = {"item": "Omen of Light", "from": "exalted", "to": "divine", "route": "Exalted -> Omen of Light -> Divine",
+               "spreadPct": 94.7}
+    other = {"item": "Edge Rune", "from": "divine", "to": "exalted", "route": "Divine -> Edge Rune -> Exalted", "spreadPct": 50.0}
+
+    def scan_on(day):
+        return {"scannedAt": economy.utc_stamp(T), "league": LEAGUE,
+                "spot": {"routes": [covered, other], "loops": [loop], "suspect": [{"kind": "route"}, {"kind": "loop"}]},
+                "temporal": {"items": [], "leagueDay": day}}
+
+    monkeypatch.setattr(arbitrage, "_latest", scan_on(0))
+    panel = trade.arbitrage_panel(now=T)
+    assert panel["loopsFirst"] is True and panel["suspectCount"] == 2
+    shown = panel["loops"][0]
+    assert shown["label"] == "+33 ex per Omen of Light" and shown["capacityWords"] == "~9/day" and shown["withInflation"]
+    assert [route["item"] for route in panel["routes"]] == ["Edge Rune"], "the omen route is the loop's first half"
+    monkeypatch.setattr(arbitrage, "_latest", scan_on(12))
+    assert trade.arbitrage_panel(now=T)["loopsFirst"] is False
 
 
 # Entry points -------------------------------------------------------------------------

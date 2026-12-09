@@ -128,6 +128,29 @@ def _temporal_row(line: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _loop_row(loop: dict[str, Any]) -> dict[str, Any]:
+    capacity = loop.get("capacityPerDay") or 0
+    return {
+        "label": f"+{loop.get('profitExalted', 0):.0f} ex per {loop.get('item')}",
+        "loop": loop.get("loop"),
+        "item": loop.get("item"),
+        "bridge": loop.get("bridge"),
+        "costExalted": loop.get("costExalted"),
+        "profitExalted": loop.get("profitExalted"),
+        "gainPct": loop.get("gainPct"),
+        "capacityPerDay": capacity,
+        "capacityWords": f"~{capacity:.0f}/day" if capacity >= 1 else "under 1/day",
+        "exaltedPerDay": loop.get("exaltedPerDay"),
+        "withInflation": bool(loop.get("withInflation")),
+    }
+
+
+def _covered_by_loop(route: dict[str, Any], loops: list[dict[str, Any]]) -> bool:
+    """Whether a spot route is the first two trades of a loop already listed."""
+    return any(route.get("item") == loop.get("item") and {route.get("from"), route.get("to")} == {"exalted", loop.get("bridge")}
+               for loop in loops)
+
+
 def _momentum_row(line: dict[str, Any]) -> dict[str, Any]:
     return {key: line.get(key) for key in ("item", "category", "risePct", "volumeDivine", "leagueDay", "weekOne")}
 
@@ -139,17 +162,21 @@ def _seasonal_row(line: dict[str, Any]) -> dict[str, Any]:
 def arbitrage_panel(now: float | None = None) -> dict[str, Any]:
     """The last arbitrage scan for the Trade panel and the town view.
 
-    Lists in the order the page shows them, each the top ARBITRAGE_LIMIT: momentum (only in the
-    league's first week, the one time it paid: item, risePct over 48 hours, volume, leagueDay);
-    seasonal (item, the smallest gain over the next three league days across archived leagues and
-    each league's gain); routes (spot: label such as "Exalted -> Omen of Light -> Divine +22%",
-    leg volumes in Divine Orbs a day, seenBefore, withInflation); temporal (the hourly scan: the
+    Lists, each the top ARBITRAGE_LIMIT: loops (Exalted round trips: label such as "+33 ex per Omen
+    of Light", capacityWords such as "~9/day"), shown first while loopsFirst (league days 0 to 7),
+    else after the spot routes; then momentum (only in the league's first week, the one time it
+    paid: item, risePct over 48 hours, volume, leagueDay); seasonal (item, the smallest gain over
+    the next three league days across archived leagues and each league's gain); routes (spot routes
+    that are not a listed loop: label such as "Exalted -> Omen of Light -> Divine +22%", leg volumes
+    in Divine Orbs a day, seenBefore, withInflation); suspectCount (gains over 300%, left out as
+    likely mispriced); temporal (the hourly scan: the
     current value against its 24-hour median, for information, and the cheapest and dearest UTC
     hour). scannedAt, ageHours and league say which scan; reason says why every list is empty.
     """
     now = now or time.time()
-    empty: dict[str, Any] = {"momentum": [], "seasonal": [], "routes": [], "temporal": [], "scannedAt": None,
-                             "ageHours": None, "league": None, "caveat": ARBITRAGE_CAVEAT}
+    empty: dict[str, Any] = {"loops": [], "momentum": [], "seasonal": [], "routes": [], "temporal": [],
+                             "loopsFirst": False, "suspectCount": 0, "scannedAt": None, "ageHours": None,
+                             "league": None, "caveat": ARBITRAGE_CAVEAT}
     if not arbitrage.scan_enabled():
         return {**empty, "enabled": False, "reason": "The arbitrage scan is off (setting economy.arbitrage_scan)."}
     try:
@@ -162,20 +189,26 @@ def arbitrage_panel(now: float | None = None) -> dict[str, Any]:
     spot = scan.get("spot") or {}
     temporal = scan.get("temporal") or {}
     hours = _age_hours(scan.get("scannedAt"), now)
+    loops = (spot.get("loops") or [])[:ARBITRAGE_LIMIT]
+    day = temporal.get("leagueDay")
     result: dict[str, Any] = {
         **empty,
         "enabled": True,
+        "loops": [_loop_row(loop) for loop in loops],
+        "loopsFirst": day is not None and day <= arbitrage.WEEK_ONE,
+        "suspectCount": len(spot.get("suspect") or []),
         "momentum": [_momentum_row(line) for line in ((temporal.get("momentum") or {}).get("items") or [])
                      if line.get("weekOne")][:ARBITRAGE_LIMIT],
         "seasonal": [_seasonal_row(line) for line in ((temporal.get("seasonal") or {}).get("items") or [])][:ARBITRAGE_LIMIT],
-        "routes": [_spot_row(route) for route in (spot.get("routes") or [])[:ARBITRAGE_LIMIT]],
+        "routes": [_spot_row(route) for route in (spot.get("routes") or [])
+                   if not _covered_by_loop(route, loops)][:ARBITRAGE_LIMIT],
         "temporal": [_temporal_row(line) for line in (temporal.get("items") or [])[:ARBITRAGE_LIMIT]],
         "scannedAt": scan.get("scannedAt"),
         "ageHours": round(hours, 1) if hours is not None else None,
         "league": scan.get("league"),
         "minSpreadPct": spot.get("minSpreadPct"),
     }
-    if not any(result[key] for key in ("momentum", "seasonal", "routes", "temporal")):
+    if not any(result[key] for key in ("loops", "momentum", "seasonal", "routes", "temporal")):
         reasons = [text for text in (spot.get("reason"), temporal.get("reason")) if text]
         result["reason"] = " ".join(reasons) or (
             f"Nothing above {spot.get('minSpreadPct', 15):g}% in the last scan.")

@@ -131,7 +131,6 @@
 .arow > b { font: 800 1.6em/1 "Inter Tight", Inter, sans-serif; font-variant-numeric: tabular-nums; color: var(--good); white-space: nowrap; }
 .arow > small { grid-column: 2 / -1; font: 600 1.25em/1.2 Inter, system-ui, sans-serif; color: var(--dim); }
 .arow > small:empty { display: none; }
-.arow.lag > .aw, .arow.lag > b { color: var(--dim); }
 .arow.none > .aw { grid-column: 1 / -1; color: var(--dim); white-space: normal; }
 .aseen { margin-left: .4em; font-style: normal; font-size: .7em; color: var(--good); }
 .afine { padding-top: .5em; font: 600 1.2em/1.3 Inter, system-ui, sans-serif; color: var(--dim); }

@@ -268,7 +268,12 @@ def _add_filter_parser(sub: Any) -> None:
     arb.add_argument("kind", nargs="?", default="spot", choices=["spot", "temporal"])
     arb.add_argument("--league", help="default: the current softcore challenge league (Standard between leagues)")
     arb.add_argument("--min-spread", type=float, default=0.15, help="smallest spread or move to report, as a fraction (default 0.15)")
-    arb.add_argument("--min-volume", type=float, default=20.0, help="Divine Orbs traded a day on every leg (default 20)")
+    arb.add_argument("--min-volume-exalted", type=float, default=150.0,
+                     help="spot: Exalted Orbs' worth traded a day on every leg, at the scan's rate (default 150)")
+    arb.add_argument("--min-volume", type=float, default=None,
+                     help="a fixed minimum in Divine Orbs a day instead (spot); temporal's liquidity bar (default 20)")
+    arb.add_argument("--min-loop-gain", type=float, default=0.05,
+                     help="spot: smallest gain of an Exalted round trip, as a fraction (default 0.05)")
     arb.add_argument("--max-items", type=int, default=60, help="spot: most traded items to fetch details for; temporal: items listed (default 60)")
     clog = esub.add_parser("craftlog", help="crafting log: record crafts and sales; report profit, markups and a Mirror projection")
     clog.add_argument("action", choices=["add", "list", "sell", "delete", "show", "report"])
@@ -914,7 +919,8 @@ def _run_economy(args: argparse.Namespace) -> Any:
     if sub == "arbitrage":
         from . import arbitrage
 
-        return arbitrage.arbitrage(args.kind, args.league, args.min_spread, args.min_volume, args.max_items)
+        return arbitrage.arbitrage(args.kind, args.league, args.min_spread, args.min_volume, args.max_items,
+                                   args.min_volume_exalted, args.min_loop_gain)
     if sub == "craftlog":
         from . import crafting_log
 

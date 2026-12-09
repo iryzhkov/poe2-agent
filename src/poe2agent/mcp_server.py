@@ -1628,16 +1628,20 @@ def economy_cycles(item: str | None = None, by: str = "hour", unit: str = "divin
 
 
 @tool()
-def economy_arbitrage(kind: str = "spot", min_spread: float = 0.15, min_volume: float = 20, max_items: int = 60,
-                      league: str | None = None) -> dict[str, Any]:
+def economy_arbitrage(kind: str = "spot", min_spread: float = 0.15, min_volume: float | None = None, max_items: int = 60,
+                      league: str | None = None, min_volume_exalted: float = 150, min_loop_gain: float = 0.05) -> dict[str, Any]:
     """Arbitrage leads on poe.ninja's exchange: spreads between currencies now, or moves over hours.
 
     kind="spot": routes of two trades (buy an item with one of Divine, Exalted or Chaos Orbs, sell it
-    for another) that beat converting directly by min_spread (0.15 is 15%), every leg trading at
-    least min_volume Divine a day, over the max_items most traded items. Each route has its two
-    rates, the market rate, spreadPct, leg volumes, drift (the start currency's 24-hour change
-    against the Divine Orb), withInflation (it lost over 10%: such routes are usually stale listings
-    and are listed last) and seenBefore (also in the previous stored scan, so more likely real).
+    for another) that beat converting directly by min_spread (0.15 is 15%), and loops: round trips
+    from Exalted back to Exalted through an item and the Divine or Chaos Orb, either order, gaining
+    min_loop_gain (default 5%), with cost and profit in Exalted per item and exaltedPerDay (profit
+    times a rough capacity, a quarter of the thinner leg's daily items, at most 50). Every leg must
+    trade min_volume_exalted Exalted' worth a day (default 150, at the scan's rate; min_volume in
+    Divine overrides it), over the max_items most traded items. Routes carry rates, market rate,
+    spreadPct, leg volumes, drift, withInflation (starts in a falling currency: often stale listings,
+    act fast and check the order book; not demoted) and seenBefore (also in the previous stored scan).
+    Gains over 300% are listed under suspect: likely a thin or mispriced pair.
     kind="temporal": items in the hourly store whose typical three-hour move or hour-of-day swing
     reaches min_spread over the last 3 days, each with its cheapest and dearest UTC hour and where it
     stands against its 24-hour median (information only, not a buy signal), plus a Chaos-in-Exalted
@@ -1650,7 +1654,7 @@ def economy_arbitrage(kind: str = "spot", min_spread: float = 0.15, min_volume: 
     """
     from . import arbitrage
 
-    return arbitrage.arbitrage(kind, league, min_spread, min_volume, max_items)
+    return arbitrage.arbitrage(kind, league, min_spread, min_volume, max_items, min_volume_exalted, min_loop_gain)
 
 
 @tool(read_only=False)
