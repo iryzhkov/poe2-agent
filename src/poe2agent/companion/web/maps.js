@@ -336,6 +336,13 @@ function sellRowsHtml(sell) {
   }).join("") + `<div class="smore" hidden></div>`; // app.js fit() says how many bands found no room
 }
 
+// Between leagues the pulse is the last one stored (pulse.stale), so it says whose prices and when.
+function staleHtml(pulse) {
+  if (!pulse || !pulse.stale) return "";
+  const when = pulse.lastFetch ? new Date(pulse.lastFetch).toLocaleString("en", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
+  return `<div class="study">Last prices: ${esc([pulse.league, when].filter(Boolean).join(", "))}</div>`;
+}
+
 function studyHtml(study) {
   if (!study) return "";
   return `<div class="study${study.attention ? " attn" : ""}">${esc(study.words || "")}</div>`;
@@ -353,7 +360,7 @@ function tradeLineHtml(data, lead) {
 function tradeHtml(lead) {
   const data = tradeData;
   if (!data) return `${tradeLineHtml(null, lead)}<div class="tbody"><div class="lab hlab">Trade</div><div class="empty">Reading prices…</div></div>`;
-  return `${tradeLineHtml(data, lead)}<div class="tbody"><div class="lab hlab">Trade</div><div class="epulse">${pulseRowsHtml(data.pulse)}</div><div class="lab hlab">Ready to sell <span class="fine">tap to copy the search</span></div><div class="sells">${sellRowsHtml(data.sell)}</div>${studyHtml(data.study)}</div>`;
+  return `${tradeLineHtml(data, lead)}<div class="tbody"><div class="lab hlab">Trade</div><div class="epulse">${pulseRowsHtml(data.pulse)}</div>${staleHtml(data.pulse)}<div class="lab hlab">Ready to sell <span class="fine">tap to copy the search</span></div><div class="sells">${sellRowsHtml(data.sell)}</div>${studyHtml(data.study)}</div>`;
 }
 
 async function copyBand(id, itemClass) {

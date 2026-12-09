@@ -85,7 +85,7 @@ def study_status(now: float | None = None, tiers: Any = None) -> dict[str, Any]:
 
 
 def pulse(now: float | None = None) -> dict[str, Any] | None:
-    """The four-row economy pulse from the hourly poe.ninja store, or None when it is not available."""
+    """The five-row economy pulse from the hourly poe.ninja store, or None when it is not available."""
     try:
         from .. import economy_snapshots
 

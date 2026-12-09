@@ -168,6 +168,25 @@ def test_scheduled_snapshot_keeps_the_current_league_only(home, monkeypatch):
     assert "pruned" not in again
 
 
+def test_scheduled_snapshot_between_leagues_stores_standard_and_prunes_nothing(home, monkeypatch):
+    data = {"Currency": overview(400.0, {"Fracturing Orb": 4000.0})}
+    fetch = lambda league, kind, etag: (data[kind], {})  # noqa: E731
+    snaps.snapshot_once(LEAGUE, T, categories=["Currency"], fetch=fetch, sleep=lambda s: None)
+
+    def no_league(*args, **kwargs):
+        raise RuntimeError("poe.ninja lists no league with prices.")
+
+    monkeypatch.setattr(economy, "default_league", no_league)
+    asked = []
+    scheduled = snaps.snapshot_once(None, T + 3600, categories=["Currency"], sleep=lambda s: None,
+                                    fetch=lambda league, kind, etag: (asked.append(league), fetch(league, kind, etag))[1])
+    assert asked == ["Standard"] and scheduled["league"] == "Standard" and "pruned" not in scheduled
+    assert {row["league"] for row in snaps.status()["leagues"]} == {LEAGUE, "Standard"}
+    result = snaps.pulse(now=T + 3600)
+    assert result["league"] == "Standard" and result["stale"] is False
+    assert result["rows"][2]["value"] == pytest.approx(10.0)
+
+
 def _raw_history():
     days = ["2026-01-01", "2026-01-02", "2026-01-03"]
     return {
@@ -333,7 +352,8 @@ def _fill_store(hours=26, categories=("Currency", "Ritual")):
     def data(step):
         rate = 500.0 - 4 * (hours - 1 - step)
         return {
-            "Currency": overview(rate, {"Exalted Orb": 1.0, "Mirror of Kalandra": 2000 * rate}),
+            "Currency": overview(rate, {"Exalted Orb": 1.0, "Mirror of Kalandra": 2000 * rate,
+                                        "Fracturing Orb": (8.0 if step >= 2 else 10.0) * rate}),
             "Ritual": overview(rate, {
                 "Omen of Alpha": 10.0,
                 "Omen of Beta": 40.0 if step >= 13 else 20.0,
@@ -352,8 +372,11 @@ def test_pulse_rows(home):
     _fill_store()
     result = snaps.pulse(LEAGUE, now=T)
     assert result["league"] == LEAGUE and result["lastFetch"] == economy.utc_stamp(T)
-    mirror_lock, divine, omens, desecration = result["rows"]
-    assert [row["key"] for row in result["rows"]] == ["mirror_lock", "divine", "omens", "desecration"]
+    mirror_lock, divine, fracturing, omens, desecration = result["rows"]
+    assert [row["key"] for row in result["rows"]] == ["mirror_lock", "divine", "fracturing", "omens", "desecration"]
+    assert result["stale"] is False
+    assert fracturing["unit"] == "divine" and fracturing["value"] == pytest.approx(8.0)
+    assert fracturing["changePct"] == -20.0, "10 divines a day ago, 8 now"
     assert mirror_lock["label"] == "Mirror · Lock" and mirror_lock["unit"] == "divine"
     assert mirror_lock["value"] == pytest.approx(2000) and mirror_lock["changePct"] == 0.0
     mirror, lock = mirror_lock["parts"]
@@ -378,11 +401,23 @@ def test_pulse_rows(home):
     assert desecration["sparkline"] == [None] * 24 and desecration["movers"] == {"up": [], "down": []}
 
 
-def test_pulse_without_a_store_has_four_rows_without_data(home):
-    rows = snaps.pulse(LEAGUE, now=T)["rows"]
-    assert len(rows) == 4
-    assert all(row["value"] is None and row["note"] == "no data" for row in rows)
+def test_pulse_without_a_store_has_five_rows_without_data(home):
+    result = snaps.pulse(LEAGUE, now=T)
+    assert len(result["rows"]) == 5 and result["stale"] is False
+    assert all(row["value"] is None and row["note"] == "no data" for row in result["rows"])
     assert not snaps.db_path().exists(), "reading never creates the store"
+
+
+@pytest.mark.parametrize("asked", [LEAGUE, "Next League"])
+def test_pulse_between_leagues_shows_the_last_stored_prices(home, asked):
+    """Two days after the last fetch, or for a new league poe.ninja does not price yet, the
+    pulse is the one at the last fetch, marked stale, instead of five empty rows."""
+    _fill_store()
+    later = T + 48 * 3600
+    result = snaps.pulse(asked, now=later)
+    assert result["stale"] is True and result["league"] == LEAGUE
+    assert result["lastFetch"] == economy.utc_stamp(T) and result["generatedAt"] == economy.utc_stamp(later)
+    assert result["rows"] == snaps.pulse(LEAGUE, now=T)["rows"]
 
 
 def test_pulse_falls_back_to_daily_rows_for_the_day_before(home):

@@ -1764,7 +1764,7 @@ poe2 economy snapshots                    # rows, first and last fetch, file siz
 poe2 economy snapshots run                # one snapshot now
 poe2 economy snapshots backfill           # daily archive points into the store (safe to repeat)
 poe2 economy snapshots backfill --refresh # fetch full daily history first (~400 paced requests)
-poe2 economy snapshots pulse              # the four pulse rows as JSON
+poe2 economy snapshots pulse              # the five pulse rows as JSON
 poe2 economy snapshots export --name "Divine Orb" --resolution hourly --out divine.csv
 ```
 
@@ -1792,17 +1792,22 @@ poe2 economy snapshots export --name "Divine Orb" --resolution hourly --out divi
   page view an hour, and a missed hour cannot be fetched later, so it is on by default.
   `snapshots run` and `backfill` work regardless of the setting.
 
-The **economy pulse** has four rows, each with its current value, change against the value about
+The **economy pulse** has five rows, each with its current value, change against the value about
 24 hours earlier, and a 24-point hourly sparkline:
 
 - **Mirror · Lock**: the Mirror of Kalandra and Hinekora's Lock in Divine Orbs.
 - **Divine**: Exalted Orbs per Divine Orb.
+- **Fracturing**: the Fracturing Orb in Divine Orbs.
 - **Omens**: the median and mean price of every `Omen of ...` in poe.ninja's Ritual category, in
   Exalted and Divine Orbs, with the three biggest rises and falls over 24 hours.
 - **Desecration**: the same index over the Abyss category (the desecration bones and the Abyssal
   Gazes).
 
-An item or category without stored data shows `no data`.
+An item or category without stored data shows `no data`. Between challenge leagues, when
+poe.ninja indexes none, the hourly snapshots store Standard (which poe.ninja still prices) and
+prune nothing, so the pulse shows Standard. When no row has a current value at all, the pulse is
+the one at the store's last fetch, marked `stale`, and the hideout shows "Last prices:" with that
+league and time.
 
 ## Campaign companion
 
@@ -2397,7 +2402,7 @@ endgame's own history) and every level-up in the `levels` table.
   poe2db) over the active time it took, AFK and unknown gaps left out, over the level-ups of the
   last two hours (else the last three), and "next level in ~X min" at that pace. The log does not
   show experience lost on death, so the rate is net of it and says so.
-- **Trade panel** (`GET /api/trade`, `companion/trade.py`): the four-row economy pulse from the
+- **Trade panel** (`GET /api/trade`, `companion/trade.py`): the five-row economy pulse from the
   hourly poe.ninja store (see Hourly price store), the sell bands with a saved price from the Stash tab's bands
   (`stash_bands.bands`; a tap copies that band's search through `/api/stash/copy`, stale bands show
   their age in grey) and what the background price study is doing, in amber only when it looks

@@ -6,7 +6,9 @@ every hourly overview in a SQLite file, <poe2-agent home>/economy/hourly.db, so 
 (the last 24 hours) can be shown and studied later. The store keeps the current league only: when
 a scheduled snapshot of the default league succeeds, rows of every other league are deleted
 (prune_other_leagues), so the file stays the size of one league. A snapshot of a league named
-explicitly (`poe2 economy snapshots run --league X`) prunes nothing.
+explicitly (`poe2 economy snapshots run --league X`) prunes nothing. Between challenge leagues,
+when poe.ninja indexes none, scheduled snapshots store Standard and prune nothing, so the ended
+league's rows stay until the next challenge league is priced.
 
 Tables:
 
@@ -71,6 +73,9 @@ RATE_LIMITED_MIN = 15 * 60  # a 429 without Retry-After waits at least this long
 # Pulse.
 DIVINE = "Divine Orb"
 MIRROR = "Mirror of Kalandra"
+FRACTURING = "Fracturing Orb"
+# Between challenge leagues poe.ninja indexes no league, but it still prices Standard.
+STANDARD = "Standard"
 LOCK = "Hinekora's Lock"
 OMEN_CATEGORY = "Ritual"
 DESECRATION_CATEGORY = "Abyss"
@@ -319,7 +324,14 @@ def snapshot_once(
     now = time.time() if now is None else now
     at = int(now)
     automatic = league is None
-    league = league or economy.default_league()
+    between_leagues = False
+    if league is None:
+        try:
+            league = economy.default_league()
+        except RuntimeError:
+            # No challenge league runs: keep the pulse alive with Standard, and keep the ended
+            # league's rows until the next challenge league replaces them.
+            league, between_leagues = STANDARD, True
     get = fetch or economy.overview_fresh
     kinds = list(categories or economy.ARCHIVE_TYPES)
     changed: list[str] = []
@@ -381,7 +393,7 @@ def snapshot_once(
         "unchanged": unchanged,
         "errors": errors,
     }
-    if automatic and answered:
+    if automatic and answered and not between_leagues:
         pruned = prune_other_leagues(league)
         if pruned["leagues"]:
             result["pruned"] = pruned
@@ -871,7 +883,7 @@ def is_omen(name: str) -> bool:
 
 
 def compute_pulse(rows: list[dict[str, Any]], checks: list[dict[str, Any]], now: float) -> list[dict[str, Any]]:
-    """The four pulse rows from stored price rows and check rows (see pulse())."""
+    """The five pulse rows from stored price rows and check rows (see pulse())."""
     series = _Series(rows, checks)
     divine = _item_row(series, DIVINE, "Currency", "exalted", now)
     rate = series.stats(DIVINE, "Currency", "exalted", now)["current"]
@@ -893,9 +905,15 @@ def compute_pulse(rows: list[dict[str, Any]], checks: list[dict[str, Any]], now:
                   **{field: divine[field] for field in ("value", "changePct", "sparkline", "asOf")}}
     if divine["value"] is None:
         divine_row["note"] = NO_DATA
+    fracturing = _item_row(series, FRACTURING, "Currency", "divine", now)
+    fracturing_row = {"key": "fracturing", "label": "Fracturing", "unit": "divine",
+                      **{field: fracturing[field] for field in ("value", "changePct", "sparkline", "asOf")}}
+    if fracturing["value"] is None:
+        fracturing_row["note"] = NO_DATA
     return [
         mirror_lock,
         divine_row,
+        fracturing_row,
         _index_row(series, "omens", "Omens", OMEN_CATEGORY, is_omen, rate, now),
         _index_row(series, "desecration", "Desecration", DESECRATION_CATEGORY, lambda name: True, rate, now),
     ]
@@ -916,13 +934,14 @@ def _pulse_league(league: str | None) -> str | None:
 
 
 def pulse(league: str | None = None, now: float | None = None) -> dict[str, Any]:
-    """The economy pulse for the companion's Trade panel: exactly four rows, read from the store.
+    """The economy pulse for the companion's Trade panel: exactly five rows, read from the store.
 
     Rows, in order (key, label, unit):
     - mirror_lock, "Mirror · Lock", divine: value/changePct/sparkline are the Mirror of
       Kalandra's; parts holds the Mirror and Hinekora's Lock, each with name, value, changePct,
       sparkline, asOf and, without data, note "no data" and a reason.
     - divine, "Divine", exalted: Exalted Orbs per Divine Orb.
+    - fracturing, "Fracturing", divine: the Fracturing Orb, the dearest everyday crafting orb.
     - omens, "Omens", exalted: median of every "Omen of ..." price in poe.ninja's Ritual category,
       with mean, valueDivine, meanDivine, items (how many priced) and movers {up, down}: three
       each by percent change over 24 hours ({name, value, earlier, changePct}).
@@ -931,29 +950,50 @@ def pulse(league: str | None = None, now: float | None = None) -> dict[str, Any]
     Every row has changePct against the value about 24 hours earlier (None without one), a
     24-point hourly sparkline (oldest first, None for hours without data) and asOf. A row without
     a current value has value None and note "no data". Never fetches from poe.ninja.
+
+    When no row has a current value (between leagues, or before poe.ninja prices a new one), the
+    pulse is the one at the store's last fetch, of whichever league that was, with stale true: the
+    hideout then shows the last known prices and their date rather than an empty panel.
     """
     now = time.time() if now is None else now
     league = _pulse_league(league)
     rows: list[dict[str, Any]] = []
     checks: list[dict[str, Any]] = []
-    since = int(now - LOOKBACK)
+    stale = False
     with _connect(create=False) as connection:
         if connection is not None and league:
-            rows = [dict(row) for row in connection.execute(
-                "SELECT fetched_at, category, name, value_exalted, divine_rate, resolution FROM prices "
-                "WHERE league = ? AND fetched_at BETWEEN ? AND ? AND (category IN (?, ?) OR name IN (?, ?, ?))",
-                (league, since, int(now), OMEN_CATEGORY, DESECRATION_CATEGORY, DIVINE, MIRROR, LOCK),
-            )]
-            checks = [dict(row) for row in connection.execute(
-                "SELECT category, checked_at, changed FROM checks WHERE league = ? AND checked_at BETWEEN ? AND ?",
-                (league, since, int(now)),
-            )]
+            rows, checks = _pulse_inputs(connection, league, now)
+        computed = compute_pulse(rows, checks, now)
+        if connection is not None and all(row["value"] is None for row in computed):
+            last = connection.execute(
+                "SELECT league, MAX(checked_at) AS at FROM checks GROUP BY league ORDER BY at DESC LIMIT 1").fetchone()
+            if last is not None and last["at"] is not None:
+                old_rows, old_checks = _pulse_inputs(connection, last["league"], last["at"])
+                old = compute_pulse(old_rows, old_checks, last["at"])
+                if any(row["value"] is not None for row in old):
+                    league, rows, checks, computed, stale = last["league"], old_rows, old_checks, old, True
     return {
         "league": league,
         "generatedAt": _utc(now),
         "lastFetch": _utc(max((check["checked_at"] for check in checks), default=None)),
-        "rows": compute_pulse(rows, checks, now),
+        "stale": stale,
+        "rows": computed,
     }
+
+
+def _pulse_inputs(connection: sqlite3.Connection, league: str, now: float) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """The price and check rows a pulse at now reads: LOOKBACK of the league's history."""
+    since = int(now - LOOKBACK)
+    rows = [dict(row) for row in connection.execute(
+        "SELECT fetched_at, category, name, value_exalted, divine_rate, resolution FROM prices "
+        "WHERE league = ? AND fetched_at BETWEEN ? AND ? AND (category IN (?, ?) OR name IN (?, ?, ?, ?))",
+        (league, since, int(now), OMEN_CATEGORY, DESECRATION_CATEGORY, DIVINE, MIRROR, LOCK, FRACTURING),
+    )]
+    checks = [dict(row) for row in connection.execute(
+        "SELECT category, checked_at, changed FROM checks WHERE league = ? AND checked_at BETWEEN ? AND ?",
+        (league, since, int(now)),
+    )]
+    return rows, checks
 
 
 def run_action(action: str, league: str | None = None, **options: Any) -> dict[str, Any]:
