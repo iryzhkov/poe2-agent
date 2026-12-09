@@ -1962,6 +1962,10 @@ function itemsHtml() {
   } else {
     summary += `<div class="empty">No run active. A run starts by itself when a new character enters the first zone.</div>`;
   }
+  // In a town or the hideout the last arbitrage scan sits under the run, the same compact list as
+  // the hideout's Trade panel (maps.js arbitrageHtml, read through loadTrade).
+  loadTrade();
+  summary += tradeData && tradeData.arbitrage ? arbitrageHtml(tradeData.arbitrage) : "";
   summary += `<div class="sp"></div><div class="btns"><button class="btn" data-action="start">Start a new run</button>${run ? `<button class="btn bad hold" data-hold="stop" title="Press and hold to stop the run"><i></i><span>Hold to stop run</span></button>` : ""}</div>`;
 
   // In a hub town the islands still to do come as one group, any order, lowest level first.

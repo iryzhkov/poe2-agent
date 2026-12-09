@@ -32,7 +32,7 @@ from starlette.responses import FileResponse, JSONResponse, Response, StreamingR
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from .. import economy_snapshots, loot_policy
+from .. import arbitrage, economy_snapshots, loot_policy
 from ..library import MAX_WAYSTONE_TIER
 from ..filter_store import PlanStore, recover_filter_writes
 from .. import (bulk_items, item_check, mapping_mods, paths, search_goals, search_plan, settings,
@@ -692,9 +692,18 @@ def create_app(companion: Companion | None = None) -> Starlette:
         snapshots_stop = threading.Event()
         loop = asyncio.get_running_loop()
 
+        def refresh_page():
+            if not snapshots_stop.is_set():
+                loop.call_soon_threadsafe(companion.broadcast)
+
+        # After each successful snapshot, the arbitrage scan (arbitrage.py; economy.arbitrage_scan)
+        # runs on a thread of its own: one per snapshot, never two at once, never on the event loop.
+        arbitrage_scan = arbitrage.BackgroundScan(on_done=refresh_page)
+
         def refresh_snapshot_prices(result):
             if not snapshots_stop.is_set():
                 loop.call_soon_threadsafe(companion.broadcast)
+                arbitrage_scan.trigger(result)
 
         economy_snapshots.start_thread(snapshots_stop, companion.economy_snapshotter, on_snapshot=refresh_snapshot_prices)
         yield
@@ -1234,7 +1243,8 @@ def create_app(companion: Companion | None = None) -> Starlette:
 
     async def trade(request: Request) -> Response:
         """The hideout's Trade panel (companion.trade.panel): the economy pulse, sell bands ready to
-        list and the study status. Read from saved data only; nothing asks a market."""
+        list, the study status and the last arbitrage scan. Read from saved data only; nothing asks a
+        market."""
         return JSONResponse(await asyncio.to_thread(trade_panel.panel))
 
     routes = [

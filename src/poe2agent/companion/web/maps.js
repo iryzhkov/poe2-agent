@@ -377,7 +377,49 @@ function tradeLineHtml(data, lead) {
 function tradeHtml(lead) {
   const data = tradeData;
   if (!data) return `${tradeLineHtml(null, lead)}<div class="tbody"><div class="lab hlab">Trade</div><div class="empty">Reading prices…</div></div>`;
-  return `${tradeLineHtml(data, lead)}<div class="tbody"><div class="lab hlab">Trade</div><div class="epulse">${pulseRowsHtml(data.pulse)}</div>${staleHtml(data.pulse)}<div class="lab hlab">Ready to sell <span class="fine">tap to copy the search</span></div><div class="sells">${sellRowsHtml(data.sell)}</div>${studyHtml(data.study)}</div>`;
+  return `${tradeLineHtml(data, lead)}<div class="tbody"><div class="lab hlab">Trade</div><div class="epulse">${pulseRowsHtml(data.pulse)}</div>${staleHtml(data.pulse)}${arbitrageHtml(data.arbitrage)}<div class="lab hlab">Ready to sell <span class="fine">tap to copy the search</span></div><div class="sells">${sellRowsHtml(data.sell)}</div>${studyHtml(data.study)}</div>`;
+}
+
+// ---------- arbitrage (the Trade panel and the town view) ----------
+
+const ARB_ROWS = 3; // rows shown per list; the server sends up to five
+
+function pctWords(value) {
+  if (value == null) return "–";
+  const v = Math.abs(Number(value));
+  return `${v.toFixed(v < 10 ? 1 : 0)}%`;
+}
+
+function arbRow(kind, what, value, sub, cls = "", mark = "") {
+  return `<div class="arow${cls ? " " + cls : ""}"><span class="ak">${esc(kind)}</span><span class="aw">${esc(what)}${mark}</span><b>${esc(value)}</b><small>${esc(sub)}</small></div>`;
+}
+
+// The last arbitrage scan (trade.py arbitrage_panel), compact: momentum in a league's first week,
+// seasonal picks from the archived leagues, spot routes (a dot when the previous scan had the route
+// too; dimmed when it starts in a currency inflating against the Divine Orb), then hourly moves. One
+// fine line says how old the scan is and that these are poe.ninja averages.
+function arbitrageHtml(arb) {
+  if (!arb) return "";
+  const rows = [];
+  for (const m of (arb.momentum || []).slice(0, ARB_ROWS)) {
+    rows.push(arbRow("Rising", m.item, `+${pctWords(m.risePct)} 48 h`, `${num(m.volumeDivine)} div/day · day ${m.leagueDay}`));
+  }
+  for (const s of (arb.seasonal || []).slice(0, ARB_ROWS)) {
+    rows.push(arbRow("Season", s.item, `+${pctWords(s.minGainPct)} 3 d`, `in ${s.leagues} league${s.leagues === 1 ? "" : "s"}`));
+  }
+  for (const r of (arb.routes || []).slice(0, ARB_ROWS)) {
+    const seen = r.seenBefore ? `<i class="aseen" title="also in the previous scan">●</i>` : "";
+    rows.push(arbRow("Spot", r.route, `+${pctWords(r.spreadPct)}`, `${num(r.buyVolumeDivine)} / ${num(r.sellVolumeDivine)} div/day${r.withInflation ? " · inflation lag" : ""}`, r.withInflation ? "lag" : "", seen));
+  }
+  for (const t of (arb.temporal || []).slice(0, ARB_ROWS)) {
+    const hours = t.cheapest && t.dearest ? `low ${t.cheapest.slice(0, 5)} · high ${t.dearest.slice(0, 5)} UTC` : `moves ${pctWords(t.move3hPct)} in 3 h`;
+    const median = t.vsDayMedianPct == null ? "" : `${t.vsDayMedianPct < 0 ? "−" : "+"}${pctWords(t.vsDayMedianPct)} vs 24 h median`;
+    rows.push(arbRow("Hourly", t.item, hours, median));
+  }
+  const age = arb.ageHours == null ? "" : arb.ageHours < 1 ? "this hour" : `${Math.round(arb.ageHours)} h ago`;
+  const body = rows.length ? rows.join("") : `<div class="arow none"><span class="aw">${esc(arb.reason || "Nothing above the threshold")}</span></div>`;
+  const fine = [age ? `scanned ${age}` : "", arb.caveat || "poe.ninja averages, check the exchange"].filter(Boolean).join(" · ");
+  return `<section class="arb" aria-label="Arbitrage"><div class="lab hlab">Arbitrage</div>${body}<div class="afine">${esc(fine)}</div></section>`;
 }
 
 async function copyBand(id, itemClass) {

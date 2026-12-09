@@ -123,6 +123,18 @@
 .study { margin-top: auto; padding-top: .8em; font: 600 1.4em/1.3 Inter, system-ui, sans-serif; color: var(--dim); }
 .study.attn { color: var(--here); }
 .tline { display: none; }
+/* Arbitrage (maps.js arbitrageHtml): rows like the sell bands, a kind tag, the route, the figure. */
+.arb { display: flex; flex-direction: column; margin-bottom: 1em; min-width: 0; }
+.arow { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto auto; column-gap: 1em; align-items: baseline; padding: .5em 0; border-bottom: 2px solid var(--rule); }
+.arow > .ak { font: 700 1.2em/1 Inter, system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); }
+.arow > .aw { font: 700 1.5em/1.2 Inter, system-ui, sans-serif; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.arow > b { font: 800 1.6em/1 "Inter Tight", Inter, sans-serif; font-variant-numeric: tabular-nums; color: var(--good); white-space: nowrap; }
+.arow > small { grid-column: 2 / -1; font: 600 1.25em/1.2 Inter, system-ui, sans-serif; color: var(--dim); }
+.arow > small:empty { display: none; }
+.arow.lag > .aw, .arow.lag > b { color: var(--dim); }
+.arow.none > .aw { grid-column: 1 / -1; color: var(--dim); white-space: normal; }
+.aseen { margin-left: .4em; font-style: normal; font-size: .7em; color: var(--good); }
+.afine { padding-top: .5em; font: 600 1.2em/1.3 Inter, system-ui, sans-serif; color: var(--dim); }
 .mrun { display: flex; align-items: baseline; gap: 1.2em; margin-bottom: 1.2em; padding: .8em 1.2em; border-radius: .6em; background: #111; box-shadow: inset 0 0 0 2px #262626; font: 600 1.5em/1.3 Inter, system-ui, sans-serif; color: var(--soft); }
 .mrun .lab { flex: none; font-size: .75em; }
 
@@ -174,6 +186,8 @@
 
 /* A floor for small type, as in style.css: never under 9 px on a phone. */
 .mtile > span, .mtx > span, .hsub, .msub, .mstrip, .elab, .srow > span, .study, .mrun, .emov { font-size: max(1.5em, 10px); }
+.arow > .aw { font-size: max(1.5em, 10px); }
+.arow > .ak, .arow > small, .afine { font-size: max(1.2em, 9px); }
 .mtag, .hstat span, .srow > small, .mschem figcaption, .mtrace figcaption, .mstrip .lab, .mrun .lab, .hhead .mstat .lab { font-size: max(1.2em, 9px); }
 .hlast .hrow small { font-size: max(1.6em, 9px); }
 .chg, .hxp, .srow > b { font-size: max(1.6em, 11px); }

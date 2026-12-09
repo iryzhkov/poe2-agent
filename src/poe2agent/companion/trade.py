@@ -1,7 +1,9 @@
-"""The hideout's Trade panel while mapping: the economy pulse, the sell bands ready to list, and what
-the background price study is doing. Nothing here asks a market: the pulse reads the hourly
-poe.ninja store (economy_snapshots), the bands the saved studies (stash_bands, the Stash tab's own
-bands, copied through /api/stash/copy), and the study status the study files."""
+"""The hideout's Trade panel while mapping: the economy pulse, the sell bands ready to list, what
+the background price study is doing, and the last arbitrage scan. Nothing here asks a market: the
+pulse reads the hourly poe.ninja store (economy_snapshots), the bands the saved studies
+(stash_bands, the Stash tab's own bands, copied through /api/stash/copy), the study status the
+study files, and the arbitrage list the scan the companion runs after each hourly snapshot
+(arbitrage.BackgroundScan). The town view shows the same arbitrage list."""
 
 from __future__ import annotations
 
@@ -9,9 +11,11 @@ import time
 from datetime import datetime, timezone
 from typing import Any
 
-from .. import stash_bands, trade_study
+from .. import arbitrage, stash_bands, trade_study
 
 SELL_LIMIT = 6  # band rows shown at once, fresh first
+ARBITRAGE_LIMIT = 5  # spot routes and temporal items shown, each
+ARBITRAGE_CAVEAT = "poe.ninja averages, check the exchange"
 STUDY_STUCK_HOURS = 3  # a running study with no progress this long, or no study this long, wants attention
 
 
@@ -94,5 +98,89 @@ def pulse(now: float | None = None) -> dict[str, Any] | None:
         return None
 
 
+def _spot_row(route: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "label": f"{route.get('route')} +{route.get('spreadPct', 0):g}%",
+        "route": route.get("route"),
+        "item": route.get("item"),
+        "spreadPct": route.get("spreadPct"),
+        "buyVolumeDivine": route.get("buyVolumeDivine"),
+        "sellVolumeDivine": route.get("sellVolumeDivine"),
+        "minLegVolumeDivine": route.get("minLegVolumeDivine"),
+        "drift": route.get("drift"),
+        "withInflation": bool(route.get("withInflation")),
+        "seenBefore": bool(route.get("seenBefore")),
+    }
+
+
+def _temporal_row(line: dict[str, Any]) -> dict[str, Any]:
+    cycle = line.get("cycle") or {}
+    return {
+        "item": line.get("item"),
+        "unit": line.get("unit"),
+        "current": line.get("current"),
+        "dayMedian": line.get("dayMedian"),
+        "vsDayMedianPct": line.get("vsDayMedianPct"),
+        "move3hPct": line.get("move3hPct"),
+        "cheapest": cycle.get("cheapest"),
+        "dearest": cycle.get("dearest"),
+        "swingPct": cycle.get("swingPct"),
+    }
+
+
+def _momentum_row(line: dict[str, Any]) -> dict[str, Any]:
+    return {key: line.get(key) for key in ("item", "category", "risePct", "volumeDivine", "leagueDay", "weekOne")}
+
+
+def _seasonal_row(line: dict[str, Any]) -> dict[str, Any]:
+    return {key: line.get(key) for key in ("item", "category", "minGainPct", "gainPct", "leagues")}
+
+
+def arbitrage_panel(now: float | None = None) -> dict[str, Any]:
+    """The last arbitrage scan for the Trade panel and the town view.
+
+    Lists in the order the page shows them, each the top ARBITRAGE_LIMIT: momentum (only in the
+    league's first week, the one time it paid: item, risePct over 48 hours, volume, leagueDay);
+    seasonal (item, the smallest gain over the next three league days across archived leagues and
+    each league's gain); routes (spot: label such as "Exalted -> Omen of Light -> Divine +22%",
+    leg volumes in Divine Orbs a day, seenBefore, withInflation); temporal (the hourly scan: the
+    current value against its 24-hour median, for information, and the cheapest and dearest UTC
+    hour). scannedAt, ageHours and league say which scan; reason says why every list is empty.
+    """
+    now = now or time.time()
+    empty: dict[str, Any] = {"momentum": [], "seasonal": [], "routes": [], "temporal": [], "scannedAt": None,
+                             "ageHours": None, "league": None, "caveat": ARBITRAGE_CAVEAT}
+    if not arbitrage.scan_enabled():
+        return {**empty, "enabled": False, "reason": "The arbitrage scan is off (setting economy.arbitrage_scan)."}
+    try:
+        scan = arbitrage.latest_scan()
+    except Exception:  # noqa: BLE001 - an unreadable scan file never breaks the panel
+        scan = None
+    if not scan:
+        return {**empty, "enabled": True,
+                "reason": "No arbitrage scan yet: the first one runs after the next hourly price snapshot."}
+    spot = scan.get("spot") or {}
+    temporal = scan.get("temporal") or {}
+    hours = _age_hours(scan.get("scannedAt"), now)
+    result: dict[str, Any] = {
+        **empty,
+        "enabled": True,
+        "momentum": [_momentum_row(line) for line in ((temporal.get("momentum") or {}).get("items") or [])
+                     if line.get("weekOne")][:ARBITRAGE_LIMIT],
+        "seasonal": [_seasonal_row(line) for line in ((temporal.get("seasonal") or {}).get("items") or [])][:ARBITRAGE_LIMIT],
+        "routes": [_spot_row(route) for route in (spot.get("routes") or [])[:ARBITRAGE_LIMIT]],
+        "temporal": [_temporal_row(line) for line in (temporal.get("items") or [])[:ARBITRAGE_LIMIT]],
+        "scannedAt": scan.get("scannedAt"),
+        "ageHours": round(hours, 1) if hours is not None else None,
+        "league": scan.get("league"),
+        "minSpreadPct": spot.get("minSpreadPct"),
+    }
+    if not any(result[key] for key in ("momentum", "seasonal", "routes", "temporal")):
+        reasons = [text for text in (spot.get("reason"), temporal.get("reason")) if text]
+        result["reason"] = " ".join(reasons) or (
+            f"Nothing above {spot.get('minSpreadPct', 15):g}% in the last scan.")
+    return result
+
+
 def panel(now: float | None = None) -> dict[str, Any]:
-    return {"pulse": pulse(now), "sell": ready_to_sell(), "study": study_status(now)}
+    return {"pulse": pulse(now), "sell": ready_to_sell(), "study": study_status(now), "arbitrage": arbitrage_panel(now)}

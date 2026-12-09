@@ -372,6 +372,27 @@
    "running": true,
    "words": "Pricing waystones \u00b7 12 of 40 \u00b7 prices from 1 h ago",
    "attention": false
+  },
+  "arbitrage": {
+   "enabled": true,
+   "league": "Example League",
+   "scannedAt": "2026-11-28T11:07:00Z",
+   "ageHours": 0.4,
+   "minSpreadPct": 15.0,
+   "caveat": "poe.ninja averages, check the exchange",
+   "momentum": [
+    {"item": "Omen of Whittling", "category": "Ritual", "risePct": 31.5, "volumeDivine": 64.0, "leagueDay": 3, "weekOne": true}
+   ],
+   "seasonal": [
+    {"item": "Essence of Horror", "category": "Essences", "minGainPct": 42.0, "gainPct": {"Runes of Aldur": 42.0, "Forbidden Rites": 77.0}, "leagues": 2}
+   ],
+   "routes": [
+    {"label": "Divine -> Omen of Light -> Exalted +22%", "route": "Divine -> Omen of Light -> Exalted", "item": "Omen of Light", "spreadPct": 22.0, "buyVolumeDivine": 48.0, "sellVolumeDivine": 35.0, "minLegVolumeDivine": 35.0, "drift": 0.0, "withInflation": false, "seenBefore": true},
+    {"label": "Exalted -> Fracturing Orb -> Divine +18%", "route": "Exalted -> Fracturing Orb -> Divine", "item": "Fracturing Orb", "spreadPct": 18.0, "buyVolumeDivine": 26.0, "sellVolumeDivine": 410.0, "minLegVolumeDivine": 26.0, "drift": -14.0, "withInflation": true, "seenBefore": false}
+   ],
+   "temporal": [
+    {"item": "Chaos Orb", "unit": "divine", "current": 0.0091, "dayMedian": 0.0095, "vsDayMedianPct": -4.2, "move3hPct": 16.0, "cheapest": "03:00 UTC", "dearest": "19:00 UTC", "swingPct": 17.5}
+   ]
   }
  }
 }

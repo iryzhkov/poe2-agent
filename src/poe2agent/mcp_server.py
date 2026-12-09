@@ -35,7 +35,7 @@ Path of Exile 2 tool map
 - Progression: build_plan, plan_check and availability_ladder. Follow campaign progress with companion_state, companion_runs and companion_run_report.
 - Patch day: data_versions, data_update, patch_diff and refs_check.
 - What to craft for profit: gear_demand shows what a build's players wear, craft_profit compares cost and sale price, craft_compare ranks.
-- Prices and selling: economy_prices, economy_outlook, economy_advice and sell_tiers. Find items in stash or vendors with stash_search, search_goal_regex and vendor_regex.
+- Prices and selling: economy_prices, economy_outlook, economy_advice, economy_arbitrage and sell_tiers. Find items in stash or vendors with stash_search, search_goal_regex and vendor_regex.
 - Filters: filter_blocks, filter_edit and filter_simulate. Use filter_plan_new, filter_plan_edit and filter_plan_compile to build campaign stages.
 
 Build recovery. If another session saved a build, export_build still exports this session's last
@@ -130,6 +130,9 @@ and patch 1.0 (2026-12-11, the first free-to-play league) will likely make farma
 value faster and chase items rise faster than the archive shows. craft_log records crafts and
 sales and reports expected profit per attempt and per hour, day and night markups that weigh
 profit against how long currency waits in listings, and progress toward a Mirror.
+economy_arbitrage finds spreads between an item's Divine, Exalted and Chaos prices (spot) and
+items whose hourly price moves or cycles enough to trade on (temporal); always say they are
+poe.ninja averages to check on the in-game exchange, and that withInflation routes are usually lag.
 
 Campaign runs. The companion (`poe2 companion`, a tablet page) records campaign runs from the game
 log. companion_state shows what the player sees now; companion_runs and companion_run_report say
@@ -1622,6 +1625,32 @@ def economy_cycles(item: str | None = None, by: str = "hour", unit: str = "divin
     from . import economy_cycles
 
     return economy_cycles.cycles(item, by, unit, limit=limit)
+
+
+@tool()
+def economy_arbitrage(kind: str = "spot", min_spread: float = 0.15, min_volume: float = 20, max_items: int = 60,
+                      league: str | None = None) -> dict[str, Any]:
+    """Arbitrage leads on poe.ninja's exchange: spreads between currencies now, or moves over hours.
+
+    kind="spot": routes of two trades (buy an item with one of Divine, Exalted or Chaos Orbs, sell it
+    for another) that beat converting directly by min_spread (0.15 is 15%), every leg trading at
+    least min_volume Divine a day, over the max_items most traded items. Each route has its two
+    rates, the market rate, spreadPct, leg volumes, drift (the start currency's 24-hour change
+    against the Divine Orb), withInflation (it lost over 10%: such routes are usually stale listings
+    and are listed last) and seenBefore (also in the previous stored scan, so more likely real).
+    kind="temporal": items in the hourly store whose typical three-hour move or hour-of-day swing
+    reaches min_spread over the last 3 days, each with its cheapest and dearest UTC hour and where it
+    stands against its 24-hour median (information only, not a buy signal), plus a Chaos-in-Exalted
+    line; a reason when data is short. Temporal also returns momentum (items up 15% or more over 48
+    hours, with leagueDay and weekOne: momentum paid only in a league's first week) and seasonal
+    (items that gained 30% or more over the next three league days in every archived league).
+    Pass on the caveats: these are poe.ninja averages, not a live order book; the in-game exchange's
+    gold fee and order-book depth decide whether a lead is real, so check it in game first; in a
+    league's first week prices trend fast and most spreads are lag, not profit.
+    """
+    from . import arbitrage
+
+    return arbitrage.arbitrage(kind, league, min_spread, min_volume, max_items)
 
 
 @tool(read_only=False)

@@ -299,6 +299,7 @@ a suggestion for a likely typo.
 | `companion.sound.volume` | `0.5` | | Volume (0 to 1) for a device that has not chosen yet |
 | `filters.watchdog` | `true` | `POE2AGENT_FILTER_WATCHDOG` | No longer used; kept so older settings files load |
 | `economy.hourly_snapshots` | `true` | `POE2AGENT_ECONOMY_HOURLY_SNAPSHOTS` | While the companion runs, store poe.ninja prices hourly for the economy pulse (see Hourly price store) |
+| `economy.arbitrage_scan` | `true` | `POE2AGENT_ECONOMY_ARBITRAGE_SCAN` | After each hourly snapshot, run the arbitrage scan in the background for the Trade panel and the town view (see Arbitrage) |
 | `trade.studies` | `"auto"` | `POE2AGENT_TRADE_STUDIES` | Bulk trade studies (see below) |
 | `trade.contact` | `""` | | An email or URL sent in the trade User-Agent; needed with `studies = true` |
 | `stash.league_stage` | `"early"` | | `early` or `late`: how strict the stash searches are (top two tiers or the top tier; see Stash rules) |
@@ -1704,6 +1705,57 @@ days (weekdays) either side, so the league's own trend drops out. A cycle is rep
 swing between the cheapest and dearest slot exceeds three times its standard error. Without
 `--item`, it scans every item that trades at least 20 Divine Orbs a day, and the Divine-to-Exalted
 rate. Small swings are eaten by trading costs.
+
+**Arbitrage** (`economy arbitrage [spot|temporal]`, MCP `economy_arbitrage`) looks for trades that
+poe.ninja's averages say should pay. Both kinds take `--min-spread` (default 0.15, that is 15%),
+`--min-volume` (default 20 Divine Orbs traded a day) and `--league`, and print JSON.
+
+```sh
+poe2 economy arbitrage                    # spot routes in the current league
+poe2 economy arbitrage temporal           # hourly moves, momentum and seasonal picks
+poe2 economy arbitrage --min-spread 0.25 --max-items 30
+```
+
+- **Spot** compares an item's price in Divine, Exalted and Chaos Orbs (poe.ninja's per-pair
+  rates) with the market's own exchange rate. Buying the item with one currency and selling it for
+  another returns `rate_B / rate_A` of the second currency per unit of the first; the spread is that
+  over the direct rate, minus one. The base currencies' own pairs give the Divine, Exalted and Chaos
+  loop the same way. Every leg must trade at least the minimum volume, because thin pairs show
+  capped fake rates (2000 Exalted Orbs on under one Divine Orb of volume). The scan reads every
+  category's overview, keeps the `--max-items` (default 60) most traded items and fetches their
+  details one at a time, a second apart, from the hour-long cache when it can. Each route has its
+  two rates, the market rate, the spread, both leg volumes, `drift` (the start currency's change
+  against the Divine Orb over 24 hours, from the hourly store or else poe.ninja's daily history),
+  `withInflation` (that currency lost more than 10%) and `seenBefore` (the previous stored scan had
+  the route too). Replayed over the first week of Forbidden Rites, most routes ran from the
+  inflating Exalted or Chaos Orb into a stronger currency: an item's price in a falling currency
+  trails the market, so such routes are usually stale listings. They are listed after the others.
+  A route seen in two scans in a row is more likely real.
+- **Temporal** reads the hourly store over the last 3 days (at least 48 hourly readings per item,
+  otherwise it says why there is nothing): each liquid item's typical three-hour move (the 90th
+  percentile of the change between a reading and the one three hours later), its hour-of-day cycle
+  (as in Cycles: cheapest and dearest UTC hour and the swing) and its current value against its
+  24-hour median. Items whose move or swing reaches the minimum are listed, and the Chaos Orb's
+  price in Exalted Orbs always gets a line of its own. The value against the median is information
+  only: buying items below their recent median lost money in the first week of Forbidden Rites
+  (median -3.7% a trade, 44% wins).
+- **Momentum** (part of temporal): items whose Divine value rose 15% or more over the last 48 hours,
+  liquid at both ends, from the hourly store or, while that is short, the league's daily archive,
+  each with its `leagueDay` and `weekOne` (league day 7 or earlier). Held three days, such items
+  returned a median +38% (90% wins) on days 2 to 7 of Forbidden Rites, and about nothing from day 8.
+- **Seasonal** (part of temporal): items that gained 30% or more against the Divine Orb from
+  today's league day to three days later in every archived league with data for them, with each
+  league's gain. Picks made this way from Runes of Aldur gained a median +77% to +141% over the same
+  days of Forbidden Rites, against +6% to +87% for all liquid items. Two leagues are a small sample.
+
+These are leads, not trades: poe.ninja publishes averages, not a live order book. The in-game
+exchange charges a gold fee per trade, and its order book decides whether a spread can be filled,
+so check it in game first. While the companion runs, the same scan runs in the background after
+each hourly snapshot (setting `economy.arbitrage_scan`, default `true`; one scan per snapshot,
+never two at once), and the hideout's Trade panel and the town view show its top lines: momentum
+in a league's first week, seasonal picks, spot routes (a dot for `seenBefore`, dimmed for
+`withInflation`) and hourly moves. The last result is kept in `<home>/economy/arbitrage.json`, so
+a restart shows it with its age; a failed scan keeps the previous one.
 
 **Crafting log** (`economy craftlog`, MCP `craft_log`) records each craft attempt and what became
 of it, in `<home>/economy/crafting.db`. Amounts are Exalted Orbs (`40` or `40ex`) or Divine Orbs

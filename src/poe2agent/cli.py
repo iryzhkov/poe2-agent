@@ -264,6 +264,12 @@ def _add_filter_parser(sub: Any) -> None:
     cyc.add_argument("--by", choices=["hour", "weekday"], default="hour")
     cyc.add_argument("--unit", choices=["divine", "exalted"], default="divine")
     cyc.add_argument("--limit", type=int, default=10)
+    arb = esub.add_parser("arbitrage", help="spreads between an item's Divine, Exalted and Chaos prices (spot), or hourly moves (temporal)")
+    arb.add_argument("kind", nargs="?", default="spot", choices=["spot", "temporal"])
+    arb.add_argument("--league", help="default: the current softcore challenge league (Standard between leagues)")
+    arb.add_argument("--min-spread", type=float, default=0.15, help="smallest spread or move to report, as a fraction (default 0.15)")
+    arb.add_argument("--min-volume", type=float, default=20.0, help="Divine Orbs traded a day on every leg (default 20)")
+    arb.add_argument("--max-items", type=int, default=60, help="spot: most traded items to fetch details for; temporal: items listed (default 60)")
     clog = esub.add_parser("craftlog", help="crafting log: record crafts and sales; report profit, markups and a Mirror projection")
     clog.add_argument("action", choices=["add", "list", "sell", "delete", "show", "report"])
     clog.add_argument("--recipe", help="a name for the craft, such as 'dagger flat'")
@@ -905,6 +911,10 @@ def _run_economy(args: argparse.Namespace) -> Any:
         from . import economy_cycles
 
         return economy_cycles.cycles(args.item, args.by, args.unit, limit=args.limit)
+    if sub == "arbitrage":
+        from . import arbitrage
+
+        return arbitrage.arbitrage(args.kind, args.league, args.min_spread, args.min_volume, args.max_items)
     if sub == "craftlog":
         from . import crafting_log
 

@@ -108,6 +108,10 @@ KEYS: tuple[Key, ...] = (
         "once an hour (one request per category, about 13 an hour, conditional and paced) for the Trade panel's "
         "economy pulse. On by default because the companion itself is opt-in, the load matches one page view an "
         "hour, and a missed hour cannot be fetched later.", env="POE2AGENT_ECONOMY_HOURLY_SNAPSHOTS"),
+    Key("economy.arbitrage_scan", True, "bool", "After each hourly snapshot, scan poe.ninja's exchange for "
+        "arbitrage (spreads between the Divine, Exalted and Chaos price of an item, and hourly moves) on a "
+        "background thread, for the Trade panel and the town view. Mostly cached: about one paced request per "
+        "scanned item an hour.", env="POE2AGENT_ECONOMY_ARBITRAGE_SCAN"),
     Key("trade.studies", AUTO, "bool", "Bulk price studies on the official trade site. They send many "
         "requests, so they are opt-in: auto keeps them on only where studies were run before.",
         env="POE2AGENT_TRADE_STUDIES", auto=True),
