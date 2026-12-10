@@ -31,7 +31,7 @@ chains:
 - id: blood-sacrifice
   quest: Blood Sacrifice
   links:
-  - {at: G3_14, do: Kill Vaal Goliaths until a Sacrificial Heart drops}
+  - {at: G3_16, do: Kill Vaal Goliaths and Overseers until a Sacrificial Heart drops}
   - {at: G3_16, do: Place the heart on the Sacrificial Dais, detect: {upgrade: Sacrificial Dais (Aggorat)}}
 # The act's last boss and his words on losing (from a 0.5.5 Client.txt).
 actBoss:
@@ -107,7 +107,7 @@ sideBosses:
   upgrade: +2 passives
   passives: 2
   verdict: must
-  reason: 'Not a boss: place a Sacrificial Heart (from Vaal Goliaths) and stab it with the dagger.'
+  reason: 'Not a boss: place a Sacrificial Heart (it drops in Aggorat) and stab it with the dagger.'
   confidence: high
 # The trial itself: the log shows the ascendancy nodes allocated after it, which counts it done.
 - id: trial-of-chaos
@@ -877,10 +877,6 @@ zones:
       at: NW
       atConfidence: low
       zone: G3_16
-    - text: Kill Vaal Goliaths until a Sacrificial Heart drops
-      kind: drop
-      drop: {item: Sacrificial Heart, from: Vaal Goliaths with a shoulder canister, neededFor: Sacrificial Dais (+2 passives),
-        count: 1, doneWhen: {upgrade: Sacrificial Dais (Aggorat)}}
     waypoint: true
     bosses:
     - Viper Napuatzi
@@ -902,8 +898,6 @@ zones:
       confidence: high
       note: 'Same layout as the Drowned City, in the past. Sketch frame: entrance drawn at S; the real zone rotates or mirrors
         by seed, so read compass points relative to where you enter.'
-    tips:
-    - Goliaths with a shoulder canister drop the Sacrificial Heart.
     sources:
     - https://mobalytics.gg/poe-2/guides/campaign-layout-act-3
     - https://domistae.github.io/poe2-leveling/poe2_act3_guide.html
@@ -928,11 +922,16 @@ zones:
     name: Aggorat
     aliases: []
     route: required
-    objective: Sacrifice the heart for points, then enter the Black Chambers.
+    objective: Get a Sacrificial Heart here and sacrifice it for points, then enter the Black Chambers.
     steps:
     - text: Head up to the worship platform (Atziri chanting)
       at: C
       atConfidence: high
+    # The heart drops in Aggorat itself (seen in a 0.5.5 run, 2026-12-09); older guides place it in Utzaal.
+    - text: Kill Vaal Goliaths and Overseers until a Sacrificial Heart drops
+      kind: drop
+      drop: {item: Sacrificial Heart, from: Vaal Goliaths and Overseers in Aggorat, neededFor: Sacrificial Dais (+2 passives),
+        count: 1, doneWhen: {upgrade: Sacrificial Dais (Aggorat)}}
     - text: Cross it to the arch and checkpoint
       at: N
       atConfidence: high

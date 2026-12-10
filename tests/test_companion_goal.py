@@ -69,7 +69,8 @@ def test_a_reward_moves_the_goal_on(tmp_path):
     chapel.got("30% increased Life Recovery from [Flask|Flasks]")
     assert goal_of(tmp_path / "b", chapel) == "Find the Solitary Confinement entrance"
     altar = begun().zone("G3_town", 44).zone("G3_16", 44)
-    assert goal_of(tmp_path / "c", altar) == "Place the heart on the Sacrificial Altar and stab it"
+    # The heart drops in Aggorat itself, so finding it is the first goal there.
+    assert goal_of(tmp_path / "c", altar) == "Kill Vaal Goliaths and Overseers until a Sacrificial Heart drops"
     altar.points()
     assert goal_of(tmp_path / "d", altar) == "Find the long stairs to The Black Chambers"
 
