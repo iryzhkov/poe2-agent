@@ -27,6 +27,7 @@ from typing import Any, AsyncIterator
 from starlette.applications import Starlette
 from starlette.exceptions import HTTPException
 from starlette.middleware import Middleware
+from starlette.middleware.gzip import GZipMiddleware
 from starlette.requests import Request
 from starlette.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from starlette.routing import Mount, Route
@@ -1281,7 +1282,23 @@ def create_app(companion: Companion | None = None) -> Starlette:
         Route("/api/runs/{run_id:int}/label", label, methods=["POST"]),
         Mount("/static", RevalidatedStaticFiles(directory=WEB_DIR), name="static"),
     ]
-    return Starlette(routes=routes, lifespan=lifespan, middleware=[Middleware(TrustedHosts)])
+    return Starlette(routes=routes, lifespan=lifespan, middleware=[Middleware(TrustedHosts), Middleware(FilterApiGzip)])
+
+
+class FilterApiGzip:
+    """Gzip for the filter API's JSON answers, which reach several hundred KB for a setup
+    preview. Only /api/filter/ is compressed: the event streams and every other route pass
+    through unchanged."""
+
+    def __init__(self, app) -> None:
+        self.app = app
+        self.gzip = GZipMiddleware(app, minimum_size=1024)
+
+    async def __call__(self, scope, receive, send) -> None:
+        if scope["type"] == "http" and scope["path"].startswith("/api/filter/"):
+            await self.gzip(scope, receive, send)
+        else:
+            await self.app(scope, receive, send)
 
 
 class RevalidatedStaticFiles(StaticFiles):

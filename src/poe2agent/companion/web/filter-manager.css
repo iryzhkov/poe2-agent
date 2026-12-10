@@ -100,6 +100,24 @@
 @media (max-width: 450px) {
   .fm-diff-pair { grid-template-columns: minmax(0, 1fr); }
 }
+/* The start of setup: one tile per flow, in the shape of the tiles inside the steps. */
+.fm-setup-start { display: grid; gap: 10px; }
+.fm-stack button.fm-setup-entry {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+  width: 100%;
+  min-height: 64px;
+  padding: 12px;
+  border-radius: 8px;
+}
+.fm-setup-entry > .desk-icon { width: 28px; height: 28px; }
+.fm-setup-entry strong { display: block; color: var(--ink); font-size: 16px; line-height: 1.3; }
+.fm-setup-entry small { display: block; margin-top: 2px; color: var(--soft); font-size: 13px; line-height: 1.35; }
+.fm-stack button.fm-setup-entry:not(:disabled):is(:hover, :focus-visible),
+.fm-stack button.fm-setup-entry.fm-setup-resume { border-color: color-mix(in srgb, var(--rule), var(--way) 55%); }
+.fm-setup-entry:disabled :is(strong, small, .desk-icon) { color: var(--dim); }
 .desk-grid:has(#desk-setup[data-setup-open="yes"]) > .desk-card:not(:has(#desk-setup)) { display: none; }
 .desk-card:has(#desk-setup[data-setup-open="yes"]) { grid-column: 1 / -1; }
 .desk-page:has(#desk-setup[data-setup-open="yes"]) > h1,
@@ -359,7 +377,8 @@
   border: 1px solid var(--rule);
   border-radius: 8px;
 }
-.fm-category:has(.fm-category-head .fm-switch[aria-checked="true"]) { border-color: color-mix(in srgb, var(--rule), var(--way) 45%); }
+/* Every card that is in effect gets the accent edge, with or without a switch; only switched-off cards stay grey. */
+.fm-category:not(.fm-category-off) { border-color: color-mix(in srgb, var(--rule), var(--way) 45%); }
 .fm-category-head { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; gap: 10px; align-items: center; }
 .fm-category-head > .desk-icon { width: 30px; height: 30px; color: var(--way); }
 .fm-category-off .fm-category-head > .desk-icon { color: var(--dim); }
@@ -444,7 +463,10 @@
 .fm-stack .fm-chance-row > p { grid-column: 1 / -1; margin: 0; }
 .fm-stack .fm-chance-title { font-weight: 600; color: var(--ink); font-size: 14px; }
 .fm-chance-row { padding-block: 6px; border-top: 1px solid var(--rule); }
-.fm-stack .fm-link-button { justify-self: start; min-height: 32px; border: 0; padding: 0; background: none; color: var(--way); text-decoration: underline; }
+/* Looks like the Settings disclosure of the other cards: accent text, no underline. */
+.fm-stack .fm-link-button { justify-self: start; min-height: 36px; border: 0; padding: 6px 0; background: none; color: var(--way); font-size: 14px; text-decoration: none; }
+.fm-stack .fm-link-button::before { content: "← "; }
+.fm-stack .fm-link-button:hover { text-decoration: underline; }
 @media (max-width: 520px) {
   .fm-tier-picker { grid-template-columns: minmax(0, 1fr); }
   .fm-mod-row { grid-template-columns: 3.5rem minmax(0, 1fr) 36px; padding-block: 4px; border-top: 1px solid var(--rule); }

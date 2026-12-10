@@ -28,6 +28,7 @@ import re
 import shutil
 import threading
 import time
+from collections import OrderedDict
 from uuid import uuid4
 from contextlib import contextmanager
 from functools import cached_property, lru_cache, wraps
@@ -232,8 +233,23 @@ class GameItems:
                 best[mix] = base
         return [best[mix] for mix in sorted(best)]
 
+    @cached_property
+    def _bases_by_name(self) -> dict[str, dict[str, Any]]:
+        index: dict[str, dict[str, Any]] = {}
+        for base in self.bases:
+            index.setdefault(base["name"].lower(), base)
+        return index
+
+    @cached_property
+    def lower_any_base_names(self) -> frozenset[str]:
+        return frozenset(name.lower() for name in self.any_base_names)
+
+    @cached_property
+    def lower_class_names(self) -> frozenset[str]:
+        return frozenset(name.lower() for name in self.class_names)
+
     def base(self, name: str) -> dict[str, Any] | None:
-        return next((base for base in self.bases if base["name"].lower() == name.lower()), None)
+        return self._bases_by_name.get(name.lower())
 
 
 def defence_mix(base: dict[str, Any]) -> str:
@@ -1727,12 +1743,37 @@ def _hides_uniques(block: Block) -> bool:
         condition_holds(line, unique) for line in block.lines if line.keyword == "Rarity")
 
 
+# The last few answers of _unknown_items, keyed by the identity of the parsed base filter's block
+# list and of the game data. Parsed base filters are cached and never changed in place (see
+# _parsed_base), so the same list means the same blocks. The entry keeps both objects alive, so
+# their ids cannot be reused while the entry exists.
+_UNKNOWN_ITEMS: "OrderedDict[tuple[int, int], tuple[list[Block], Any, list[str]]]" = OrderedDict()
+_UNKNOWN_ITEMS_LIMIT = 4
+_UNKNOWN_ITEMS_LOCK = threading.Lock()
+
+
 def _unknown_items(blocks: list[Block], game) -> list[str]:
     """Game items that land in NeverSink's blocks for items it does not know (tier restex).
 
     Those blocks list patterns such as "Essence", so the items come from evaluating the base
-    filter. Placeholder entries of the game data are left out.
+    filter. Placeholder entries of the game data are left out. The answer depends only on the
+    base filter and the game data, not on the policy, so it is computed once per parsed base.
     """
+    key = (id(blocks), id(game))
+    with _UNKNOWN_ITEMS_LOCK:
+        entry = _UNKNOWN_ITEMS.get(key)
+        if entry is not None and entry[0] is blocks and entry[1] is game:
+            _UNKNOWN_ITEMS.move_to_end(key)
+            return list(entry[2])
+    found = _find_unknown_items(blocks, game)
+    with _UNKNOWN_ITEMS_LOCK:
+        _UNKNOWN_ITEMS[key] = (blocks, game, found)
+        while len(_UNKNOWN_ITEMS) > _UNKNOWN_ITEMS_LIMIT:
+            _UNKNOWN_ITEMS.popitem(last=False)
+    return list(found)
+
+
+def _find_unknown_items(blocks: list[Block], game) -> list[str]:
     catch_all = [block for block in blocks if (tag := NEVERSINK_TAG.search(block.comment or ""))
                  and tag.group(2) == UNKNOWN_TIER and tag.group(1) in loot_policy_styles.NEVERSINK["types"]]
     if not catch_all or game is None:
@@ -1830,6 +1871,35 @@ def plan_rules(plan: dict, milestones: Milestones, shared: dict | None = None, *
                 for rarity in RARITIES
             ), loot_policy.make_rule("riverbank", {}, 1, 2, style={})]
     return rules
+
+
+# Parsed base filters by path, file revision and kind. Parsing a NeverSink filter takes a few
+# hundred milliseconds and every preview builds the filter twice (before and after), so the
+# parsed base is kept while its file is unchanged. Compiling treats the base as read-only:
+# restyle_base and the plan rules copy any block they change.
+_PARSED_BASES: "OrderedDict[tuple[str, Any, str], Filter]" = OrderedDict()
+_PARSED_BASES_LIMIT = 4
+_PARSED_BASES_LOCK = threading.Lock()
+
+
+def _parsed_base(path: Path, kind: str) -> Filter:
+    key = (str(path), paths.file_revision(path), kind)
+    with _PARSED_BASES_LOCK:
+        cached = _PARSED_BASES.get(key)
+        if cached is not None:
+            _PARSED_BASES.move_to_end(key)
+            return cached
+    text = path.read_text(encoding="utf-8", errors="replace")
+    if kind == "online":
+        text = _without_online_header(text)
+    parsed = Filter.parse(text)
+    # A file that changed while it was read gets a new revision, so it is not cached under the old one.
+    if key[1] is not None and paths.file_revision(path) == key[1]:
+        with _PARSED_BASES_LOCK:
+            _PARSED_BASES[key] = parsed
+            while len(_PARSED_BASES) > _PARSED_BASES_LIMIT:
+                _PARSED_BASES.popitem(last=False)
+    return parsed
 
 
 def _listed_names(filter_: Filter) -> dict[tuple[str, str], tuple[str, str | None]]:
@@ -1967,10 +2037,7 @@ class PlanCompiler:
         if base_name:
             if base_name not in bases:
                 base_path, kind = self.store.resolve(base_name)
-                base_text = base_path.read_text(encoding="utf-8", errors="replace")
-                if kind == "online":
-                    base_text = _without_online_header(base_text)
-                bases[base_name] = Filter.parse(base_text), kind
+                bases[base_name] = _parsed_base(base_path, kind), kind
             base, kind = bases[base_name]
             info = base.header_info()
             base_info = {"base": plan["base"], "kind": kind, "version": info.get("version") or info.get("filterVersion")}
@@ -2024,8 +2091,7 @@ class PlanCompiler:
         """
         if not self.store.game.complete:
             return block
-        known = {"BaseType": {name.lower() for name in self.store.game.any_base_names},
-                 "Class": {name.lower() for name in self.store.game.class_names}}
+        known = {"BaseType": self.store.game.lower_any_base_names, "Class": self.store.game.lower_class_names}
         lines = []
         for line in block.lines:
             names = known.get(line.keyword)
@@ -2046,8 +2112,7 @@ class PlanCompiler:
         the write. Names of the base filter stay warnings: the game accepts what NeverSink ships."""
         if not self.store.game.complete:
             return []
-        known = {"BaseType": {name.lower() for name in self.store.game.any_base_names},
-                 "Class": {name.lower() for name in self.store.game.class_names}}
+        known = {"BaseType": self.store.game.lower_any_base_names, "Class": self.store.game.lower_class_names}
         added = _listed_names(compiled)
         for key in _listed_names(self._validation_base):
             added.pop(key, None)

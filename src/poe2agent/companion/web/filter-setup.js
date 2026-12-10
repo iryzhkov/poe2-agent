@@ -7,6 +7,16 @@ const setupDraftKey = flow => "companion.filterSetup.v1." + flow;
 const setupTitle = flow => flow === "campaign" ? "Campaign setup" : "Mapping setup";
 const setupActStart = act => act.start || "act:" + (act.number ?? act);
 const setupActLabel = act => act.label || "Act " + (act.number ?? act);
+const setupEntryIcons = { campaign: "armour", mapping: "maps" };
+// What each setup does, for a new start and for a saved draft.
+const setupEntryHelp = {
+  campaign: ["A filter for one character: weapons and armour to show in each act.",
+    "Continue the campaign profile you started."],
+  mapping: ["Endgame settings every profile shares: hidden tiers, highlights and stash searches.",
+    "Continue the mapping changes you started."],
+};
+// Wait this long after the last change before asking for the keep search preview again.
+const SETUP_SEARCH_DELAY_MS = 350;
 
 function readSetupDraft(flow) {
   try {
@@ -570,12 +580,17 @@ function renderSetup(wizard, focus) {
     root.innerHTML = '<div class="fm-stack">' +
       (wizard.message ? '<p role="status" class="' + (wizard.failed ? "fm-error" : "fm-notice") + '">' +
         esc(wizard.message) + "</p>" : "") +
-      '<div class="fm-controls">' + Object.keys(setupSteps).map(flow =>
-        '<button type="button" data-setup="' + flow + '"' + (flow === "campaign" ? ' class="fm-primary"' : "") +
-        (wizard.busy ? " disabled" : "") + ">" +
-        esc(readSetupDraft(flow) ? "Resume " + setupTitle(flow).toLowerCase() :
-          flow === "campaign" ? "New campaign profile" : setupTitle(flow)) + "</button>").join("") +
-      "</div></div>";
+      '<div class="fm-setup-start">' + Object.keys(setupSteps).map(flow => {
+        const resume = Boolean(readSetupDraft(flow));
+        const label = resume ? "Resume " + setupTitle(flow).toLowerCase() :
+          flow === "campaign" ? "New campaign profile" : setupTitle(flow);
+        // The button is named by its label alone; the line under it describes the flow.
+        return '<button type="button" class="fm-setup-entry' + (resume ? " fm-setup-resume" : "") +
+          '" data-setup="' + flow + '" aria-label="' + esc(label) + '" aria-describedby="setup-entry-' + flow + '"' +
+          (wizard.busy ? " disabled" : "") + ">" + deskIcon(setupEntryIcons[flow]) + "<span><strong>" + esc(label) +
+          '</strong><small id="setup-entry-' + flow + '">' + esc(setupEntryHelp[flow][resume ? 1 : 0]) +
+          "</small></span></button>";
+      }).join("") + "</div></div>";
     return;
   }
   const open = [...root.querySelectorAll("details[open][data-fm-open]")].map(node => node.dataset.fmOpen);
@@ -909,7 +924,7 @@ function setupInput(wizard, event) {
   const floor = override ? editor.document.overrides?.mapping?.waystones : editor.document.mapping?.waystones;
   if (waystoneExample) waystoneExample.textContent = setupWaystoneExample(wizard, floor);
   saveSetupDraft(wizard);
-  if (wizard.draft.flow === "mapping" && wizard.draft.step === 1 && event.type === "change") updateSetupSearch(wizard);
+  if (wizard.draft.flow === "mapping" && wizard.draft.step === 1 && event.type === "change") scheduleSetupSearch(wizard);
 }
 
 function changeSetupChoice(wizard, key, value) {
@@ -962,16 +977,32 @@ function changeSetupChoice(wizard, key, value) {
   }
 }
 
+function scheduleSetupSearch(wizard) {
+  // Typing in a floor or switching several cards in a row asks once, after the last change.
+  clearTimeout(wizard.searchTimer);
+  wizard.searchTimer = setTimeout(() => { void updateSetupSearch(wizard); }, SETUP_SEARCH_DELAY_MS);
+}
+
 async function updateSetupSearch(wizard) {
   const { draft } = wizard;
+  clearTimeout(wizard.searchTimer);
+  if (!draft) return;
+  // The same settings give the same searches, so an unchanged draft keeps the answer it has.
+  const key = JSON.stringify(draft.document);
+  if (key === wizard.searchKey && wizard.search && !wizard.searchError) return;
   const revision = wizard.searchRevision = (wizard.searchRevision ?? 0) + 1;
   wizard.searchError = "";
+  wizard.root.querySelector("[data-setup-search]")?.setAttribute("aria-busy", "true");
   try {
     const result = await filterRequest("keep-preview", { document: draft.document }, "POST");
-    if (revision === wizard.searchRevision) wizard.search = result;
+    if (revision === wizard.searchRevision) {
+      wizard.search = result;
+      wizard.searchKey = key;
+    }
   } catch (error) {
     if (revision === wizard.searchRevision) wizard.searchError = error.message;
   }
+  if (revision === wizard.searchRevision) wizard.root.querySelector("[data-setup-search]")?.removeAttribute("aria-busy");
   const view = wizard.root.querySelector("[data-setup-search]");
   if (view && revision === wizard.searchRevision) view.innerHTML = setupSearchMarkup(wizard);
 }
@@ -1155,7 +1186,7 @@ async function setupClick(wizard, event) {
     drawSetup(wizard);
     root.querySelector(selector)?.focus({ preventScroll: true });
     if (path && ["atlas", "tablets"].includes(path[path.length === 3 && path[1] === "collectables" ? 2 : 1])) {
-      updateSetupSearch(wizard);
+      scheduleSetupSearch(wizard);
     }
     return;
   }

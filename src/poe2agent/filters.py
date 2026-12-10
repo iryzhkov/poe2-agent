@@ -446,6 +446,21 @@ def _numbers(line: Line) -> list[float]:
     return out
 
 
+def _lowered_values(line: Line) -> list[str]:
+    """The line's values in lower case, kept on the line while its values stay the same.
+
+    Previews evaluate every sample drop against thousands of base filter blocks, so lowering the
+    same BaseType lists again for each drop was a large share of a preview. The copy of the
+    values the cache was made from detects any later change to them, in place or not.
+    """
+    cached = line.__dict__.get("_lowered")
+    if cached is not None and cached[0] == line.values:
+        return cached[1]
+    lowered = [value.lower() for value in line.values]
+    line.__dict__["_lowered"] = (list(line.values), lowered)
+    return lowered
+
+
 def condition_holds(line: Line, item: FilterItem) -> bool | None:
     """Whether one condition holds for the item; None when the evaluator does not know it."""
     keyword = line.keyword
@@ -465,9 +480,10 @@ def condition_holds(line: Line, item: FilterItem) -> bool | None:
         return bool(ranks) and _compare(actual, line.op, ranks[0])
     if keyword in STRING_CONDITIONS:
         actual = getattr(item, STRING_CONDITIONS[keyword]).lower()
+        values = _lowered_values(line)
         if line.op == "==":
-            return any(actual == value.lower() for value in line.values)
-        hit = any(value.lower() in actual for value in line.values)
+            return actual in values
+        hit = any(value in actual for value in values)
         return not hit if line.op == "!=" else hit
     if keyword in MOD_CONDITIONS:
         mods = [mod.lower() for mod in getattr(item, MOD_CONDITIONS[keyword])]
@@ -495,7 +511,10 @@ def block_matches(block: Block, item: FilterItem) -> tuple[bool, list[str]]:
     condition is reported, so an unknown condition never makes a block swallow every item.
     """
     uncertain = []
-    for line in block.conditions:
+    # The lines directly rather than block.conditions, which builds a new list on every call.
+    for line in block.lines:
+        if line.keyword in ACTIONS:
+            continue
         result = condition_holds(line, item)
         if result is None:
             uncertain.append(line.summary())

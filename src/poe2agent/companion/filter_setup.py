@@ -185,6 +185,25 @@ def chance_uniques(rows, game):
     return sorted(found.values(), key=lambda entry: entry["name"].casefold())
 
 
+# Recent keep search previews by settings and game data revision. Proving the patterns against
+# RePoE takes most of a second, and setup asks again after every change on the mapping step, often
+# for settings it has already seen (a toggle switched off and on again, or an unrelated card).
+_KEEP_PREVIEWS: dict = {}
+_KEEP_PREVIEW_LIMIT = 16
+_KEEP_PREVIEW_LOCK = Lock()
+
+
 def keep_preview(shared):
+    key = (json.dumps(shared, sort_keys=True), game_data_revision(paths.repoe_dir()))
+    with _KEEP_PREVIEW_LOCK:
+        cached = _KEEP_PREVIEWS.pop(key, None)
+        if cached is not None:
+            _KEEP_PREVIEWS[key] = cached
+            return json.loads(cached)
     result = mapping_mods.compile_cards(GameData(), shared=shared)
-    return {key: result[key] for key in ("cards", "conditions", "roundedFloors", "waystoneTierMinimum")}
+    preview = {key: result[key] for key in ("cards", "conditions", "roundedFloors", "waystoneTierMinimum")}
+    with _KEEP_PREVIEW_LOCK:
+        _KEEP_PREVIEWS[key] = json.dumps(preview)
+        while len(_KEEP_PREVIEWS) > _KEEP_PREVIEW_LIMIT:
+            _KEEP_PREVIEWS.pop(next(iter(_KEEP_PREVIEWS)))
+    return preview

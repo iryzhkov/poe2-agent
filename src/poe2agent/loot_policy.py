@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import threading
 from collections.abc import Callable
 from typing import Any, Literal, NamedTuple
 
@@ -1333,6 +1334,30 @@ def unambiguous_affixes(accepted: set[str], candidates: set[str]) -> set[str]:
     )}
 
 
+# The modifier families of each jewellery base for the current game data. Every preview builds the
+# filter twice and each build asked for the same few hundred families; the game data object is
+# replaced when RePoE changes, which drops this cache. Callers only read the families.
+_MOD_FAMILIES: dict[str, Any] = {"data": None, "families": {}}
+_MOD_FAMILIES_LOCK = threading.Lock()
+
+
+def _mod_families(data, name: str) -> list:
+    with _MOD_FAMILIES_LOCK:
+        if _MOD_FAMILIES["data"] is not data:
+            _MOD_FAMILIES.update(data=data, families={})
+        cache = _MOD_FAMILIES["families"]
+        if name in cache:
+            return cache[name]
+    try:
+        families = data.mods_for_base(name)["families"]
+    except (FileNotFoundError, KeyError):
+        families = []
+    with _MOD_FAMILIES_LOCK:
+        if _MOD_FAMILIES["data"] is data:
+            _MOD_FAMILIES["families"][name] = families
+    return families
+
+
 def jewellery_rules(config: dict, game) -> list[dict]:
     if game is None or not game.bases:
         return []
@@ -1344,10 +1369,7 @@ def jewellery_rules(config: dict, game) -> list[dict]:
         name, item_class = base["name"], base["itemClass"]
         match = {"Class": exact([item_class]), "BaseType": exact([name])}
         selected = []
-        try:
-            families = data.mods_for_base(name)["families"] if config["wanted_mods"] else []
-        except (FileNotFoundError, KeyError):
-            families = []
+        families = _mod_families(data, name) if config["wanted_mods"] else []
         all_names = {tier["name"] for family in families for tier in family["tiers"] if tier["name"]}
         for entry_index, original in enumerate(config["wanted_mods"], 1):
             entry = {**original, "entry": entry_index}

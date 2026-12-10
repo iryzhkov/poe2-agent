@@ -15,7 +15,7 @@ const stored = new Map();
 const sandbox = vm.createContext({
   assert, structuredClone, example: fixture, mappingExample, fixture: true,
   esc: String, fetch: async () => sandbox.response, CSS: { escape: String },
-  setInterval, clearInterval, setTimeout, logged: [],
+  setInterval, clearInterval, setTimeout, clearTimeout, logged: [],
   $: () => ({ scrollTop: 0, getBoundingClientRect: () => ({ top: 0 }) }), getComputedStyle: () => ({ overflowY: "auto" }),
   console: { error: error => sandbox.logged.push(error) },
   localStorage: { getItem: key => stored.get(key) ?? null, setItem: (key, value) => stored.set(key, value),
