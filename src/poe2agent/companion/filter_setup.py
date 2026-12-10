@@ -85,12 +85,26 @@ def level_choices():
                             else f"Below {name(level)}"} for level in loot_policy.SHOW_LEVELS]}
 
 
+def crafting_breakpoints(shared, game):
+    """Each crafting base class's breakpoints and what they unlock, from the game data."""
+    from .. import loot_policy_bases
+
+    config = {**loot_policy.default_shared_policy()["crafting_bases"], **(shared.get("crafting_bases") or {})}
+    try:
+        table = loot_policy_bases.breakpoint_table(config, game)
+    except (FilterError, OSError, ValueError, KeyError):
+        logger.warning("Could not read the crafting base breakpoints for setup.", exc_info=True)
+        return {}
+    return {item_class: [{"level": point["level"], "unlocks": [row["text"] for row in point["unlocks"]]}
+                         for point in points] for item_class, points in table.items()}
+
+
 def setup_options(desk, flow, active, prefill):
     plan = active or {}
     shared = desk.plans.shared_policy()
     result = {"profile": plan.get("name"), "policy": plan.get("policy"), "shared": shared,
               "baseFilters": desk.base_options, "baseFilter": plan.get("base") or desk.choose_base({}),
-              **level_choices()}
+              **level_choices(), "craftingBreakpoints": crafting_breakpoints(shared, desk.store.game)}
     if flow == "campaign":
         weapons = set().union(*(classes for kind, classes in vendor_targets.KINDS if kind.endswith("weapons")))
         try:

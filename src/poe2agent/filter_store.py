@@ -2132,11 +2132,59 @@ class PlanCompiler:
                     for item_class, bases in computed.items()
                 }
                 report["craftingBaseAdded"] = sorted(set(config.get("add", [])) - excluded)
+                unknown = [name for name in (*config.get("add", []), *config.get("remove", []))
+                           if self.store.game.base(name) is None]
+                if unknown and self.store.game.complete:
+                    report["warnings"].append("Crafting base names the game data does not have were left out: " +
+                                              ", ".join(dict.fromkeys(unknown)) + ".")
+                report.update(self._crafting_breakpoints(plan, effective, report["warnings"]))
         if problems:
             raise FilterError(f"The compiled filter has {len(problems)} error(s), first: {problems[0]}")
         if write:
             report.update(self.write_output(plan, text, len(parsed.blocks)))
         return report
+
+    def _crafting_breakpoints(self, plan: dict, effective: dict, warnings: list[str]) -> dict[str, Any]:
+        """Per class: each breakpoint, what it unlocks, its Area Level window and the bases it shows,
+        and the top breakpoint below which hide_below_top hides Normal and Magic items late in maps."""
+        from . import loot_policy_bases as bases
+
+        config, game = effective["crafting_bases"], self.store.game
+        table = bases.breakpoint_table(config, game)
+        if not table:
+            return {}
+        milestones = Milestones(self.ladder, plan.get("milestones"))
+        windows = bases.breakpoint_windows(config, game, milestones.level, campaign="campaign" in effective,
+                                           mapping="mapping" in effective, table=table)
+        by_class: dict[str, dict] = {}
+        for item_class, points in table.items():
+            shown = [window for window in windows if window["class"] == item_class]
+            by_class[item_class] = {
+                "breakpoints": [{"level": point["level"], "unlocks": [row["text"] for row in point["unlocks"]],
+                                 "firstArea": describe_level(self.ladder, max(1, point["level"] - 2))}
+                                for point in points],
+                "windows": [{"level": window["level"], "minItemLevel": window["min_level"],
+                             "from": window["from"], "to": window["to"],
+                             "where": describe_level(self.ladder, window["from"]), "bases": window["picks"]}
+                            for window in shown],
+                "maxBases": max((len(window["bases"]) for window in shown), default=0),
+                "families": len({label.split(" ")[0] for window in shown for labels in window["picks"].values()
+                                 for label in labels}),
+            }
+        tops = bases.top_breakpoints(config, table)
+        hide = config.get("hide_below_top") or {}
+        missing = [name for name in hide.get("classes", []) if name not in tops]
+        if missing:
+            warnings.append("hide_below_top names classes without breakpoints, which are not hidden: " +
+                            ", ".join(missing) + ".")
+        _, unresolved = bases.runic_sources(game)
+        if unresolved:
+            warnings.append("Runeforged bases without a normal source base: " + ", ".join(unresolved) + ".")
+        start = bases.hide_below_top_start(config, milestones.level)
+        return {"craftingBreakpoints": by_class, "craftingHideBelowTop": [
+            {"class": item_class, "below": top["level"], "reason": [row["text"] for row in top["unlocks"]],
+             "from": start, "where": describe_level(self.ladder, start)}
+            for item_class, top in tops.items()] if "mapping" in effective and start is not None else []}
 
     @staticmethod
     def _resolved_entries(entries, matches, field, warnings, section):

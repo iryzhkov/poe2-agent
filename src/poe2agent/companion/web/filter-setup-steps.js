@@ -294,6 +294,7 @@ function setupCampaignMarkup(wizard, editor) {
       ${filterFieldErrors(["campaign", "crafting", "action"], editor.context)}
       ${filterFieldErrors(["campaign", "rares", "action"], editor.context)}
     </section>
+    ${setupCraftingMarkup(wizard, editor)}
     <details class="fm-group" data-quick-more${more ? " open" : ""}>
       <summary>More options</summary><div class="fm-section-body">
         ${target}
@@ -302,6 +303,36 @@ function setupCampaignMarkup(wizard, editor) {
           apply in the campaign. <button type="button" class="fm-link-button" data-setup="mapping">Edit them in Mapping setup</button></p>
       </div>
     </details></div>`;
+}
+
+const setupCraftingPrefix = ["overrides", "crafting_bases"];
+
+function setupCraftingFrom(wizard) {
+  const from = mappingValue(wizard, [...setupCraftingPrefix, "breakpoint_from"], "act:4");
+  return String(from).replace(/^act:(\d+)$/, "Act $1");
+}
+
+function setupCraftingSummary(wizard) {
+  return mappingValue(wizard, [...setupCraftingPrefix, "breakpoints_in_campaign"], true) === false ?
+    "Off in the campaign" : "Magic and white bases at item level breakpoints, from " + setupCraftingFrom(wizard);
+}
+
+function setupCraftingMarkup(wizard, editor) {
+  // Breakpoint crafting bases in the campaign are a profile override of the shared crafting base settings.
+  const on = mappingValue(wizard, [...setupCraftingPrefix, "breakpoints_in_campaign"], true) !== false;
+  const from = mappingValue(wizard, [...setupCraftingPrefix, "breakpoint_from"], "act:4");
+  return `<section class="fm-quick-section fm-crafting-section">
+    <h4>${deskIcon("craft")}Crafting bases</h4>
+    <div class="fm-switch-row">${deskIcon("craft")}<span><strong>Breakpoint bases in the campaign</strong>
+      <span data-crafting-summary>${esc(setupCraftingSummary(wizard))}</span></span>
+      ${mappingSwitch("Breakpoint bases in the campaign", on, [...setupCraftingPrefix, "breakpoints_in_campaign"])}</div>
+    <label class="fm-text-field">Start from<input type="text" value="${esc(from)}" required
+      data-mapping-set="${esc(JSON.stringify([...setupCraftingPrefix, "breakpoint_from"]))}"
+      aria-label="Breakpoint bases start from" placeholder="act:4"></label>
+    <p class="fm-help">Act 4 by default, where the crafting bench opens. Use act:N, a zone name or an area level.</p>
+    ${craftingBreakpointMarkup(wizard, setupCraftingPrefix, false)}
+    ${filterFieldErrors(setupCraftingPrefix, editor.context)}
+  </section>`;
 }
 
 function setupCampaignReview(wizard) {
@@ -329,6 +360,7 @@ function setupCampaignReview(wizard) {
         ". Magic weapons can highlight on the ground. Rare drops are unidentified. Check the shop search or identify the rare to see its affixes.") : ""}
       ${row("craft", "Salvage gear", campaign.crafting.action === "hide" ? "Salvage highlighting off" : "White, magic and rare gear with quality or sockets")}
       ${row("currency", "Other rares for gold", campaign.rares?.action === "hide" ? "Hidden" : "Barely shown")}
+      ${row("craft", "Crafting bases", setupCraftingSummary(wizard))}
       ${row("jewellery", "Jewellery", "Rings and amulets at every rarity")}
       ${row("currency", "Crafting materials", "Always shown · the base filter's tiers highlight valuable drops")}
       ${row("gems", "Uncut gems", "Prominent skill, support and spirit gems")}
@@ -787,7 +819,9 @@ function mappingCategorySummaries(wizard) {
     jewels: !on("jewels") ? "Off in maps" : "Magic: " + mappingLevelLabel(wizard, value(["jewels", "levels", "Magic"], "on_the_way")) +
       " · Rare: " + mappingLevelLabel(wizard, value(["jewels", "levels", "Rare"], "detour")),
     crafting: !on("crafting") ? "Off in maps" : "Item level " + value(["crafting_bases", "min_item_level"], 82) + "+ bases" +
-      (wizard.draft.document.mapping.exceptional ? " · Exceptional gear" : ""),
+      (wizard.draft.document.mapping.exceptional ? " · Quality above 20%" : "") + " · " + craftingBreakpointSummary(wizard, ["crafting_bases"]) +
+      (value(["crafting_bases", "hide_below_top", "classes"], []).length ?
+        " · below top breakpoint hidden for " + value(["crafting_bases", "hide_below_top", "classes"], []).length + " classes" : ""),
     reroll: !on("reroll") ? "Off in maps" : "Boots item level 65+, 82+ from T16",
   };
 }
@@ -840,9 +874,12 @@ function mappingCategories(wizard, editor) {
         mappingLevelSelect(wizard, ["jewels", "levels", "Rare"], "Rare jewels", "detour") },
     { key: "crafting", icon: "craft", title: "Crafting bases", toggle: collectable("crafting", "Crafting base highlights"),
       errors: [["crafting_bases"], ["mapping", "exceptional"]], bands: mapped("collectables.crafting", "exceptional"),
-      body: `<div class="fm-switch-rows"><div class="fm-switch-row">${deskIcon("armour")}<span>Exceptional gear</span>
-        ${mappingSwitch("Exceptional gear", Boolean(wizard.draft.document.mapping.exceptional), ["mapping", "exceptional"], false)}</div></div>
-        ${mappingNumber(wizard, ["crafting_bases", "min_item_level"], "Minimum item level", 1, 100, 82)}` },
+      body: `<div class="fm-switch-rows"><div class="fm-switch-row">${deskIcon("armour")}<span>Quality above 20%</span>
+        ${mappingSwitch("Quality above 20%", Boolean(wizard.draft.document.mapping.exceptional), ["mapping", "exceptional"], false)}</div></div>
+        <p class="fm-help">Gear with more sockets than its class normally takes always shows at the top level, in the
+          campaign and in maps, on any base and at any item level.</p>
+        ${mappingNumber(wizard, ["crafting_bases", "min_item_level"], "Minimum item level", 1, 100, 82)}
+        ${craftingBreakpointMarkup(wizard, ["crafting_bases"], true)}` },
     { key: "reroll", icon: "armour", title: "Boot reroll bases", toggle: collectable("reroll", "Boot reroll bases"),
       bands: mapped("collectables.reroll") },
   ];
@@ -965,7 +1002,68 @@ function mappingChanceMarkup(wizard) {
       <button type="button" data-setup="chance-reset">Restore defaults</button></div>`;
 }
 
+const craftingRanks = [["preferred", "Your classes"], ["other", "Other classes"]];
+const craftingDefaultLevels = { preferred: { Magic: "valuable", Normal: "detour" }, other: { Magic: "notable", Normal: "quiet" } };
+const craftingDefaultHide = ["Body Armours", "Helmets", "Gloves", "Boots", "Shields", "Bucklers", "Foci", "Rings", "Amulets"];
+const craftingHideClasses = ["Body Armours", "Boots", "Gloves", "Helmets", "Shields", "Bucklers", "Foci", "Rings", "Amulets", "Belts",
+  "Wands", "Staves", "Sceptres", "Bows", "Crossbows", "Quarterstaves", "Spears", "One Hand Maces", "Two Hand Maces", "Talismans"];
+
+function craftingBreakpointSummary(wizard, prefix) {
+  const classes = mappingValue(wizard, [...prefix, "breakpoints"], []).length;
+  if (!classes) return "No breakpoint bases";
+  const levels = mappingValue(wizard, [...prefix, "breakpoint_levels"], craftingDefaultLevels);
+  const magic = levels.preferred?.Magic ?? craftingDefaultLevels.preferred.Magic;
+  return "Breakpoint bases for " + classes + " classes, magic " + mappingLevelLabel(wizard, magic) +
+    ", keeping " + mappingValue(wizard, [...prefix, "keep_per_family"], 2) + " per family";
+}
+
+function craftingBreakpointList(wizard, hideClasses) {
+  // The breakpoints come from the game data: each one is an item level where a key modifier gains a tier.
+  const table = wizard.info?.craftingBreakpoints ?? {};
+  const names = Object.keys(table);
+  if (!names.length) return '<p class="fm-help">Breakpoints appear once the game data is installed.</p>';
+  return names.map(name => {
+    const points = table[name];
+    const top = points.at(-1);
+    const id = "breakpoints-" + name;
+    return `<details class="fm-group fm-mod-group" data-setup-group="${esc(id)}"${wizard.openSetupGroups?.has(id) ? " open" : ""}>
+      <summary>${esc(name)} · ${points.map(point => point.level).join(", ")}${hideClasses.includes(name) ? " · hides below " + top.level : ""}</summary>
+      <ul class="fm-breakpoint-list">${points.map(point => `<li><strong>${point.level}</strong> (from area ${Math.max(1, point.level - 2)}):
+        ${esc(point.unlocks.join("; "))}</li>`).join("")}</ul></details>`;
+  }).join("");
+}
+
+function craftingBreakpointMarkup(wizard, prefix, mapping) {
+  const levels = craftingRanks.map(([group, label]) => ["Magic", "Normal"].map(rarity =>
+    mappingLevelSelect(wizard, [...prefix, "breakpoint_levels", group, rarity], label + ": " + rarity.toLowerCase(),
+      craftingDefaultLevels[group][rarity])).join("")).join("");
+  const hidePath = [...prefix, "hide_below_top", "classes"];
+  const hideClasses = mappingValue(wizard, hidePath, []);
+  const table = wizard.info?.craftingBreakpoints ?? {};
+  const tops = Object.fromEntries(Object.entries(table).map(([name, points]) => [name, points.at(-1)]));
+  const names = (path, label) => `<label class="fm-text-field">${esc(label)}<input type="text" data-mapping-names="${esc(JSON.stringify(path))}"
+    value="${esc(mappingValue(wizard, path, []).join(", "))}" placeholder="Base names, separated by commas"></label>`;
+  return `<h6>Breakpoint bases</h6>
+    <p class="fm-help">Normal and Magic bases at or above an item level where a key modifier gains a tier. Magic ranks
+      above Normal: a magic base at a breakpoint is better crafting stock than a rare. Rares are left to gold selling.</p>
+    <div class="fm-level-grid">${levels}</div>
+    ${mappingNumber(wizard, [...prefix, "slack_breakpoints"], "Breakpoints of slack", 0, 3, 1)}
+    <p class="fm-help">With 1, once a new breakpoint can drop, bases at the previous breakpoint still show. 0 shows only the newest.</p>
+    ${mapping ? `<div class="fm-count-grid">${mappingNumber(wizard, [...prefix, "keep_per_family"], "Bases kept per family", 1, 5, 2)}
+      <label class="fm-number-field">Runner-up within (share of best)<input type="number" min="0.5" max="1" step="0.05" required
+        value="${esc(mappingValue(wizard, [...prefix, "near_best"], 0.9))}" data-mapping-set="${esc(JSON.stringify([...prefix, "near_best"]))}"></label></div>
+    ${names([...prefix, "add"], "Always add bases")}${names([...prefix, "remove"], "Never show bases")}` : ""}
+    ${mapping ? `<h6>Hide below the top breakpoint, from Waystone Tier 15</h6>
+      <p class="fm-help">Normal and Magic items of a chosen class below its highest breakpoint are hidden. Exceptional,
+        Orb of Chance, wanted and unidentified tier highlights still show.</p>
+      ${mappingChoiceTiles(wizard, hidePath, "Hide below top breakpoint", craftingHideClasses,
+        Object.fromEntries(craftingHideClasses.map(name => [name, tops[name] ?
+          name + " < " + tops[name].level + ": " + tops[name].unlocks.at(-1) : name])))}` : ""}
+    <h6>Breakpoints by class</h6>${craftingBreakpointList(wizard, mapping ? hideClasses : [])}`;
+}
+
 function mappingRefreshSummaries(wizard) {
+  if (wizard.draft?.flow !== "mapping") return;
   const summaries = mappingCategorySummaries(wizard);
   const cards = Object.fromEntries(mappingCategories(wizard, wizard.editor).map(card => [card.key, card]));
   for (const node of wizard.root.querySelectorAll("[data-category-summary]")) {
@@ -1073,9 +1171,18 @@ function setupMappingReview(wizard) {
     ["Magic unidentified tiers", ["mapping", "magic_tiers"], []], ["Magic tier highlight", ["mapping", "magic_level"], "detour"],
     ["Rare unidentified tiers", ["mapping", "rare_tiers"], []], ["Rare tier highlight", ["mapping", "rare_level"], "detour"],
     ["Relic rarities", ["relics", "rarities"], []], ["Hidden non-unique relic sizes", ["relics", "hide_non_unique_sizes"], []],
-    ["Tablet rarities", ["mapping", "tablets", "rarities"], []], ["Exceptional gear", ["mapping", "exceptional"], false],
+    ["Tablet rarities", ["mapping", "tablets", "rarities"], []], ["Quality above 20%", ["mapping", "exceptional"], false],
     ["Magic jewels", ["jewels", "levels", "Magic"], "on_the_way"], ["Rare jewels", ["jewels", "levels", "Rare"], "detour"],
     ["Crafting base item level", ["crafting_bases", "min_item_level"], 82],
+    ["Breakpoints of slack", ["crafting_bases", "slack_breakpoints"], 1],
+    ["Crafting bases kept per family", ["crafting_bases", "keep_per_family"], 2],
+    ["Crafting base runner-up share", ["crafting_bases", "near_best"], 0.9],
+    ["Always added crafting bases", ["crafting_bases", "add"], ["Chiming Staff"]],
+    ["Never shown crafting bases", ["crafting_bases", "remove"], []],
+    ["Hidden below top breakpoint", ["crafting_bases", "hide_below_top", "classes"], craftingDefaultHide],
+    ...craftingRanks.flatMap(([group, label]) => ["Magic", "Normal"].map(rarity => [
+      "Breakpoint bases, " + label.toLowerCase() + ", " + rarity.toLowerCase(),
+      ["crafting_bases", "breakpoint_levels", group, rarity], craftingDefaultLevels[group][rarity]])),
     ...mappingAlwaysShow.map(([key, name]) => [name + " always visible", ["mapping", "always_show", key], true]),
     ...Object.keys(current.jewellery?.bases ?? {}).map(name => [name, ["jewellery", "bases", name], "wanted"]),
     ...["on_the_way", "detour", "wanted"].map(level => ["Modifiers for " + mappingLevelLabel(wizard, level),

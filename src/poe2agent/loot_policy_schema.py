@@ -103,8 +103,17 @@ SHARED_FIELDS = {
     "chance_bases": obj({
         "always_include": array(obj({"base": TEXT, "unique": TEXT, "note": {"type": "string"}}, "base", "unique")),
     }),
-    "crafting_bases": obj({"min_item_level": ITEM_LEVEL, "add": NAMES, "remove": NAMES,
-                           "armour_implicits": NAMES, **WINDOW}),
+    "crafting_bases": obj({
+        "min_item_level": ITEM_LEVEL, "add": NAMES, "remove": NAMES, "armour_implicits": NAMES, **WINDOW,
+        "breakpoints": array(obj({"class": TEXT, "mods": {**NAMES, "minItems": 1}}, "class", "mods")),
+        "currency_breakpoints": array(obj({"item_level": ITEM_LEVEL, "label": TEXT}, "item_level", "label")),
+        "breakpoint_levels": obj({group: obj({"Magic": LEVEL, "Normal": LEVEL}) for group in ("preferred", "other")}),
+        "breakpoint_from": MILESTONE, "breakpoints_in_campaign": BOOL,
+        "keep_per_family": integer(1, 5),
+        "near_best": {"type": "number", "exclusiveMinimum": 0, "maximum": 1},
+        "slack_breakpoints": integer(0, 3),
+        "hide_below_top": obj({"from": MILESTONE, "classes": NAMES}),
+    }),
     "reroll_bases": array(obj({"class": TEXT, "target_mod": TEXT, "bands": array(obj({
         **WINDOW, "min_item_level": ITEM_LEVEL, "level": LEVEL, "rare_level": LEVEL, "hide_lower_item_levels": BOOL,
     }, "min_item_level"))}, "class", "target_mod", "bands")),

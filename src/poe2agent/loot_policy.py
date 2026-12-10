@@ -68,6 +68,16 @@ CHANCE_BASES = (
     {"base": "Gold Ring", "unique": "Andvarius"},
 )
 GEAR_CLASSES = SALVAGE_CLASSES | {"Amulets", "Rings", "Belts", "Jewels"}
+# Classes whose bases take two sockets before corruption; other socketed gear takes one. Path of
+# Building's base data gives these classes a socket limit of 4 and the others 3: one more from
+# corruption and one from the rare socket-adding sources. A drop with more sockets than its class
+# normally takes is exceptional.
+TWO_SOCKET_CLASSES = ("Body Armours", "Two Hand", "Bows", "Crossbows", "Staves", "Quarterstaves", "Talismans")
+
+
+def normal_sockets(item_class: str) -> int:
+    """How many sockets an uncorrupted base of a socketed gear class normally takes."""
+    return 2 if item_class.startswith(TWO_SOCKET_CLASSES) else 1
 SHOW_LEVELS = tuple(level for level in styles.LEVELS if level != "hidden")
 SETUP_PROFILE_WAYSTONE_OVERRIDES = False
 # The only classes the campaign's catch-all rules quiet or hide. Anything else, and above all an
@@ -100,6 +110,56 @@ DEFAULT_GROUP_LEVELS = {
     "weapons": "detour", "offhand": "detour", "defence": "detour", "rares": "on_the_way",
     "crafting": "on_the_way", "unique": "on_the_way", "gems": "on_the_way", "quest": "on_the_way",
 }
+# Crafting base breakpoints: the item levels where a class unlocks a new tier of a key modifier.
+# Each class lists modifier id prefixes from the game data; see loot_policy_bases.class_breakpoints.
+_RESISTANCES = ("FireResist", "ColdResist", "LightningResist", "ChaosResist")
+_DEFENCE_PERCENT = ("LocalIncreasedEnergyShieldPercent", "LocalIncreasedEvasionRatingPercent",
+                    "LocalIncreasedPhysicalDamageReductionRatingPercent", "LocalIncreasedArmourAndEnergyShield",
+                    "LocalIncreasedArmourAndEvasion", "LocalIncreasedEvasionAndEnergyShield",
+                    "LocalIncreasedArmourAndEvasionAndEnergyShield")
+_DEFENCE_MIXES = ("EnergyShield", "Evasion", "Armour", "ArmourAndEnergyShield", "ArmourAndEvasion",
+                  "EvasionAndEnergyShield")
+_DEFENCE_AND_BASE = tuple(f"LocalIncreased{mix}AndBase" for mix in _DEFENCE_MIXES)
+_DEFENCE_AND_LIFE = tuple(f"LocalIncreased{mix}AndLife" for mix in _DEFENCE_MIXES)
+_PHYSICAL = ("LocalIncreasedPhysicalDamagePercent", "LocalIncreasedPhysicalDamagePercentAndAccuracyRating")
+_SPELL_LEVELS = tuple(f"Global{element}SpellGemsLevel" for element in ("", "Fire", "Cold", "Lightning", "Chaos", "Physical"))
+DEFAULT_BREAKPOINT_MODS = {
+    "Body Armours": (*_DEFENCE_PERCENT, *_DEFENCE_AND_BASE, *_DEFENCE_AND_LIFE, *_RESISTANCES, "IncreasedLife"),
+    "Helmets": (*_DEFENCE_PERCENT, *_DEFENCE_AND_LIFE, *_RESISTANCES, "IncreasedLife"),
+    "Gloves": (*_DEFENCE_PERCENT, *_DEFENCE_AND_LIFE, *_RESISTANCES, "IncreasedLife"),
+    "Boots": (*_DEFENCE_PERCENT, *_RESISTANCES, "IncreasedLife", "MovementVelocity"),
+    "Shields": (*_DEFENCE_PERCENT[:-1], *_RESISTANCES, "AllResistances", "IncreasedLife"),
+    "Bucklers": ("LocalIncreasedEvasionRatingPercent", "LocalIncreasedArmourAndEvasion", *_RESISTANCES, "IncreasedLife"),
+    "Foci": ("LocalIncreasedEnergyShieldPercent", *_RESISTANCES, "GlobalSpellGemsLevel"),
+    "Rings": (*_RESISTANCES, "AllResistances", "IncreasedLife"),
+    "Amulets": (*_RESISTANCES, "AllResistances", "IncreasedLife"),
+    "Wands": tuple(f"{family}Weapon" for family in _SPELL_LEVELS),
+    "Staves": tuple(f"{family}TwoHandWeapon" for family in _SPELL_LEVELS),
+    "Sceptres": ("GlobalMinionSpellSkillGemLevelWeapon",),
+    "Bows": (*_PHYSICAL, "LocalAddedPhysicalDamage", "GlobalProjectileSkillGemLevelWeapon"),
+    "Crossbows": (*_PHYSICAL, "LocalAddedPhysicalDamageTwoHand", "GlobalProjectileSkillGemLevelTwoHandWeapon"),
+    "Spears": (*_PHYSICAL, "LocalAddedPhysicalDamage", "GlobalMeleeSkillGemLevelWeapon",
+               "GlobalProjectileSkillGemLevelWeapon"),
+    "One Hand Maces": (*_PHYSICAL, "LocalAddedPhysicalDamage", "GlobalMeleeSkillGemLevelWeapon"),
+    **{name: (*_PHYSICAL, "LocalAddedPhysicalDamageTwoHand", "GlobalMeleeSkillGemLevelTwoHandWeapon")
+       for name in ("Two Hand Maces", "Quarterstaves", "Talismans")},
+}
+# Greater and Perfect Orbs of Transmutation and Augmentation roll only modifiers of at least this level.
+DEFAULT_CURRENCY_BREAKPOINTS = (
+    {"item_level": 55, "label": "Greater Transmutation/Augmentation: modifiers of level 55+"},
+    {"item_level": 70, "label": "Perfect Transmutation/Augmentation: modifiers of level 70+"},
+)
+# The crafting bench opens in Act 4, so campaign breakpoint bases start there.
+DEFAULT_BREAKPOINT_FROM = "act:4"
+# Magic bases rank above Normal ones: a magic base at a breakpoint is better crafting stock than a rare.
+DEFAULT_BREAKPOINT_LEVELS = {"preferred": {"Magic": "valuable", "Normal": "detour"},
+                             "other": {"Magic": "notable", "Normal": "quiet"}}
+DEFAULT_KEEP_PER_FAMILY = 2
+DEFAULT_NEAR_BEST = 0.9
+# A breakpoint window shows bases from the item level of the breakpoint before its own.
+DEFAULT_SLACK_BREAKPOINTS = 1
+# Late in maps, Normal and Magic items of these classes below their top breakpoint are hidden.
+DEFAULT_HIDE_BELOW_TOP = (*ARMOUR, "Shields", "Bucklers", "Foci", "Rings", "Amulets")
 
 
 def storm_caster_policy(classes: list[str] | None = None) -> dict:
@@ -355,6 +415,15 @@ def default_shared_policy() -> dict:
             "min_item_level": 82,
             "armour_implicits": ["movement speed", "spirit", "regenerate", "resistance", "maximum life",
                                  "attack speed", "cast speed", "critical", "level of"],
+            # Unrestricted caster bases roll every element's spell levels; Chiming Staff is the user's pick.
+            "add": ["Chiming Staff"],
+            "breakpoints": [{"class": name, "mods": list(mods)} for name, mods in DEFAULT_BREAKPOINT_MODS.items()],
+            "currency_breakpoints": [dict(row) for row in DEFAULT_CURRENCY_BREAKPOINTS],
+            "breakpoint_levels": {group: dict(levels) for group, levels in DEFAULT_BREAKPOINT_LEVELS.items()},
+            "keep_per_family": DEFAULT_KEEP_PER_FAMILY,
+            "near_best": DEFAULT_NEAR_BEST,
+            "slack_breakpoints": DEFAULT_SLACK_BREAKPOINTS,
+            "hide_below_top": {"classes": list(DEFAULT_HIDE_BELOW_TOP)},
         },
         "reroll_bases": [{"class": "Boots", "target_mod": "MovementVelocity", "bands": [
             {"min_item_level": 65, "level": "on_the_way", "rare_level": "detour"},
@@ -438,16 +507,51 @@ def _jewellery(value: Any) -> None:
 
 def _validate_extras(policy: dict) -> None:
     if "crafting_bases" in policy:
-        config = _object(policy["crafting_bases"], "policy.crafting_bases",
-                         {"min_item_level", "add", "remove", "armour_implicits", "from", "to"})
+        path = "policy.crafting_bases"
+        config = _object(policy["crafting_bases"], path, {
+            "min_item_level", "add", "remove", "armour_implicits", "from", "to", "breakpoints",
+            "currency_breakpoints", "breakpoint_levels", "breakpoint_from", "breakpoints_in_campaign",
+            "keep_per_family", "near_best", "hide_below_top", "slack_breakpoints",
+        })
+        if "slack_breakpoints" in config:
+            _integer(config["slack_breakpoints"], f"{path}.slack_breakpoints", 0, 3)
         if "min_item_level" in config:
-            _integer(config["min_item_level"], "policy.crafting_bases.min_item_level", 1, 100)
-        for endpoint in ("from", "to"):
+            _integer(config["min_item_level"], f"{path}.min_item_level", 1, 100)
+        for endpoint in ("from", "to", "breakpoint_from"):
             if endpoint in config:
-                _milestone(config[endpoint], f"policy.crafting_bases.{endpoint}")
+                _milestone(config[endpoint], f"{path}.{endpoint}")
         for field in ("add", "remove", "armour_implicits"):
             if field in config:
-                _names(config[field], f"policy.crafting_bases.{field}")
+                _names(config[field], f"{path}.{field}")
+        if "breakpoints_in_campaign" in config and type(config["breakpoints_in_campaign"]) is not bool:
+            raise FilterError(f"{path}.breakpoints_in_campaign must be true or false.")
+        if "keep_per_family" in config:
+            _integer(config["keep_per_family"], f"{path}.keep_per_family", 1, 5)
+        if "near_best" in config and (type(config["near_best"]) not in (int, float)
+                                      or not 0 < config["near_best"] <= 1):
+            raise FilterError(f"{path}.near_best must be a number above 0 and at most 1.")
+        classes = []
+        for index, row in enumerate(_list(config.get("breakpoints", []), f"{path}.breakpoints")):
+            entry = _object(row, f"{path}.breakpoints[{index}]", {"class", "mods"})
+            _names([entry.get("class")], f"{path}.breakpoints[{index}].class")
+            if not _names(entry.get("mods"), f"{path}.breakpoints[{index}].mods"):
+                raise FilterError(f"{path}.breakpoints[{index}].mods needs a modifier id prefix.")
+            classes.append(entry["class"])
+        if len(set(classes)) != len(classes):
+            raise FilterError(f"{path}.breakpoints lists a class more than once.")
+        for index, row in enumerate(_list(config.get("currency_breakpoints", []), f"{path}.currency_breakpoints")):
+            entry = _object(row, f"{path}.currency_breakpoints[{index}]", {"item_level", "label"})
+            _integer(entry.get("item_level"), f"{path}.currency_breakpoints[{index}].item_level", 1, 100)
+            _names([entry.get("label")], f"{path}.currency_breakpoints[{index}].label")
+        levels = _object(config.get("breakpoint_levels", {}), f"{path}.breakpoint_levels", {"preferred", "other"})
+        for group, choices in levels.items():
+            for rarity, level in _object(choices, f"{path}.breakpoint_levels.{group}", {"Magic", "Normal"}).items():
+                _choice(level, f"{path}.breakpoint_levels.{group}.{rarity}", SHOW_LEVELS)
+        if "hide_below_top" in config:
+            hide = _object(config["hide_below_top"], f"{path}.hide_below_top", {"from", "classes"})
+            if "from" in hide:
+                _milestone(hide["from"], f"{path}.hide_below_top.from")
+            _names(hide.get("classes", []), f"{path}.hide_below_top.classes")
     if "reroll_bases" in policy:
         for i, item in enumerate(_list(policy["reroll_bases"], "policy.reroll_bases")):
             path = f"policy.reroll_bases[{i}]"
@@ -721,6 +825,15 @@ def effective_policy(profile: dict, shared: dict) -> dict:
             extra = [*shared.get("crafting_bases", {}).get(key, []), *profile.get("crafting_bases", {}).get(key, [])]
             if extra:
                 effective["crafting_bases"][key] = list(dict.fromkeys(extra))
+        shared_bases, profile_bases = shared.get("crafting_bases", {}), profile.get("crafting_bases", {})
+        if "hide_below_top" in profile_bases:
+            effective["crafting_bases"]["hide_below_top"] = {**shared_bases.get("hide_below_top", {}),
+                                                             **profile_bases["hide_below_top"]}
+        if "breakpoint_levels" in profile_bases:
+            effective["crafting_bases"]["breakpoint_levels"] = {
+                group: {**shared_bases.get("breakpoint_levels", {}).get(group, {}),
+                        **profile_bases["breakpoint_levels"].get(group, {})}
+                for group in DEFAULT_BREAKPOINT_LEVELS}
     effective["reroll_bases"] = profile.get("reroll_bases", shared.get("reroll_bases", []))
     if "campaign" in profile:
         effective["campaign"] = _overlay(shared.get("campaign", {}), profile["campaign"])
@@ -929,8 +1042,6 @@ def hide_exempt(mapping: dict, tier: int) -> HideExempt:
 def mapping_rules(mapping: dict) -> list[dict]:
     if not mapping:
         return []
-    from .loot_policy_bases import TWO_HAND
-
     slots = {}
     for tier in range(1, MAX_WAYSTONE_TIER + 1):
         settings = mapping_settings_at(mapping, tier)
@@ -961,15 +1072,12 @@ def mapping_rules(mapping: dict) -> list[dict]:
                 add(2, f"tablets-{rarity.lower()}", {"Class": ["Tablet"], "Rarity": rarity}, "tablets",
                     action="show" if rarity in ranked else "hide",
                     level="detour" if atlas else "quiet", rarity=rarity)
+        # Extra sockets always show (loot_policy_bases.exceptional_rules); this switch adds quality.
         if collectables.get("crafting", True) and settings.get("exceptional"):
-            heavy = {name for name in SALVAGE_CLASSES if name == "Body Armours" or name.startswith(TWO_HAND)}
             for rarity in RARITIES[:-1]:
-                match = {"Corrupted": False, "Rarity": rarity}
-                add(5, f"exceptional-quality-{rarity.lower()}", {**match, "Class": exact(sorted(SALVAGE_CLASSES)), "Quality": "> 20"},
+                add(5, f"exceptional-quality-{rarity.lower()}",
+                    {"Corrupted": False, "Rarity": rarity, "Class": exact(sorted(SALVAGE_CLASSES)), "Quality": "> 20"},
                     "high_tier_or_exceptional", rarity=rarity, kind="exceptional")
-                for label, group, sockets in (("light", SALVAGE_CLASSES - heavy, 2), ("heavy", heavy, 3)):
-                    add(6, f"exceptional-{label}-{rarity.lower()}", {**match, "Class": exact(sorted(group)), "Sockets": f">= {sockets}"},
-                        "high_tier_or_exceptional", rarity=rarity, kind="exceptional")
         for rarity, label, classes in (("Magic", "lucky-magic", settings.get("magic_classes", sorted(GEAR_CLASSES))),
                                        ("Rare", "high-tier-rare", sorted(GEAR_CLASSES))):
             key = rarity.lower()
@@ -1606,7 +1714,8 @@ def exotic_rules(exotic: dict[str, list[str]], effective: dict, disabled: set[in
 
 def rules_for(effective: dict, resolve: Callable, catalogue=None, game=None,
               exotic: dict[str, list[str]] | None = None) -> list[dict]:
-    from .loot_policy_bases import crafting_rules, reroll_rules
+    from .loot_policy_bases import (breakpoint_rules, breakpoint_table, breakpoint_windows, crafting_rules,
+                                    exceptional_rules, hide_below_top_rules, reroll_rules)
 
     slots: dict = {}
     for config, start, end in currency_windows(effective):
@@ -1652,6 +1761,16 @@ def rules_for(effective: dict, resolve: Callable, catalogue=None, game=None,
         if set(rule["match"]["BaseType"]["values"]).intersection(BREACH_JEWELLERY) else [rule]
     )]
     crafts = mapping_collectable_rules(crafts, disabled["crafting"])
+    # Breakpoint crafting bases come after every rule that shows such an item for a better reason,
+    # and before the campaign's own gear rules, which they may raise but never lower.
+    bases_config = effective["crafting_bases"]
+    table = breakpoint_table(bases_config, game)
+    windows = breakpoint_windows(bases_config, game, resolve, campaign=campaign_settings is not None,
+                                 mapping=bool(mapping), table=table)
+    breakpoints = mapping_collectable_rules(
+        breakpoint_rules(windows, bases_config, campaign_settings or {}, game), disabled["crafting"])
+    crafting_hides = mapping_collectable_rules(
+        hide_below_top_rules(bases_config, table, resolve) if mapping else [], disabled["crafting"])
     rerolls = mapping_collectable_rules(rerolls, disabled["reroll"])
     reroll_hides = mapping_collectable_rules(reroll_hides, disabled["reroll"])
     extras = [piece for rule in extras for piece in (
@@ -1663,12 +1782,18 @@ def rules_for(effective: dict, resolve: Callable, catalogue=None, game=None,
     jewellery = [rule for rule in jewellery if rule["tier"] != "top"]
     early_gear = (early_maps_rules(campaign_settings, resolve)
                   if campaign_settings is not None and mapping and effective.get("early_league") else [])
+    # Extra-socket gear shows ahead of every rule that could hide or quiet it, behind only the
+    # rules that also give it the top level.
+    exceptional_sockets = exceptional_rules()
+    top_items = [rule for rule in items if rule["action"] == "show" and rule["tier"] == "top"]
+    items = [rule for rule in items if rule not in top_items]
     # Drops nothing here decides fall through to the base filter, whose tiers set their level.
-    rules = [*quests, *essentials, *items, *top_jewellery, *wanted, *relic_uniques, *relics,
+    rules = [*quests, *essentials, *top_items, *exceptional_sockets, *items, *top_jewellery, *wanted,
+             *relic_uniques, *relics,
              *mapping_spell_rules(mapping, game), *jewellery, *currency_overrides,
              *exotic_rules(exotic or {}, effective, disabled["high_tier"]),
              *crafts, *chances, *rerolls, *weapon_highlights, *mapping_rules(mapping),
-             *extras, *campaign, *reroll_hides, *early_gear, *(
+             *extras, *breakpoints, *campaign, *reroll_hides, *crafting_hides, *early_gear, *(
         make_rule(f"mapping-other-gear-{rarity.lower()}", {"Class": exact(sorted(GEAR_CLASSES)), "Rarity": rarity},
                   MAPS_AREA_LEVEL, None, kind="mapping_fallback", category="wanted_gear", rarity=rarity,
                   action="hide" if mapping.get("other_gear", "hide") == "hide" else "minimal")

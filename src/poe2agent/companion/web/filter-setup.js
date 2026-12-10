@@ -796,12 +796,16 @@ function changeMappingCard(wizard, action, button, path) {
 }
 
 function setupMappingCardInput(wizard, input, event) {
-  const { modIndex, modField, chanceIndex, chanceField, mappingSet } = input.dataset;
+  const { modIndex, modField, chanceIndex, chanceField, mappingSet, mappingNames } = input.dataset;
   const number = input.type === "number";
   if (number && (!input.value || !input.validity.valid)) return;
   // Modifier text wraps in a textarea, but a modifier is one line.
   const value = number ? input.valueAsNumber : input.value.replace(/[\r\n]+/g, " ");
-  if (mappingSet) {
+  if (mappingNames) {
+    // A comma-separated list of base names, saved once the field is left.
+    if (event.type !== "change") return;
+    mappingSetValue(wizard, JSON.parse(mappingNames), [...new Set(value.split(",").map(name => name.trim()).filter(Boolean))]);
+  } else if (mappingSet) {
     mappingSetValue(wizard, JSON.parse(mappingSet), value);
   } else if (modField) {
     const mod = mappingEditableList(wizard, ["jewellery", "wanted_mods"])[Number(modIndex)];
@@ -846,7 +850,7 @@ function setupMappingCardInput(wizard, input, event) {
 function setupInput(wizard, event) {
   const input = event.target;
   if (!wizard.draft || wizard.busy || wizard.rebase) return;
-  if (input.dataset.mappingSet || input.dataset.modField || input.dataset.chanceField) {
+  if (input.dataset.mappingSet || input.dataset.mappingNames || input.dataset.modField || input.dataset.chanceField) {
     setupMappingCardInput(wizard, input, event);
     return;
   }

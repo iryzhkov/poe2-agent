@@ -114,6 +114,10 @@ def _special_possible(special, item: FilterItem, base_classes: dict[str, set[str
             continue
         if not all(condition_holds(line, item) for line in block.conditions if line.keyword in {"Class", "Rarity"}):
             continue
+        # The search grid only tells whether an item has sockets or quality at all.
+        if any(line.keyword == key and not flag for key, flag in (("Sockets", item.sockets), ("Quality", item.quality))
+               for line in block.conditions):
+            continue
         names = next((line.values for line in block.conditions if line.keyword == "BaseType"), [])
         if not names or any(item.item_class.lower() in base_classes.get(name.lower(), {item.item_class.lower()}) for name in names):
             return True
@@ -275,9 +279,9 @@ def _compile_searches(compiled: Filter | None, ranges: list[dict], game: GameIte
                 for name in line.values:
                     known.setdefault(name.lower(), name)
     classes = sorted(known.values())
-    # Low reroll bases need an item-level decision absent from the generic class cards.
+    # Low reroll and crafting bases need an item-level decision absent from the generic class cards.
     for rule, block in special:
-        if rule.get("kind") == "reroll" and rule["action"] == "hide":
+        if rule.get("kind") in ("reroll", "crafting") and rule["action"] == "hide":
             names = [name for name in classes if all(condition_holds(line, FilterItem(name, "", rarity="Magic"))
                      for line in block.conditions if line.keyword == "Class")]
             level = block.get("ItemLevel")
