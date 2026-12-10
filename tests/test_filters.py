@@ -435,6 +435,17 @@ def test_hide_rule_above_currency_is_warned(store, ladder):
     assert not (store.dir / "Strict.filter").exists()
 
 
+def test_hide_warning_names_only_the_rule_that_hides_by_accident(store, ladder):
+    # Gold is hidden on purpose by a rule that names it; a later rule for wands must not be
+    # blamed for that, because the probe never reaches it.
+    plan = {"name": "Gold", "rules": [
+        {"name": "hide-gold", "action": "hide", "match": {"BaseType": ["Gold"]}},
+        {"name": "hide-wands", "action": "hide", "match": {"Class": ["Wands"]}},
+    ]}
+    report = PlanCompiler(store, ladder).compile(plan, write=False)
+    assert not [warning for warning in report["warnings"] if "hides" in warning]
+
+
 def test_plan_rules_leave_out_names_the_game_does_not_know(store, ladder, monkeypatch):
     # The game refuses a whole filter over one unknown exact BaseType or Class, so with a full
     # game export the compiler leaves such names out and says so.

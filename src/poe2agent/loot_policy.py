@@ -45,6 +45,10 @@ CRAFTING_CURRENCY = (
     "Blacksmith's Whetstone", "Armourer's Scrap", "Exalted Orb",
     "Greater Exalted Orb", "Perfect Exalted Orb", "Vaal Orb",
 )
+# Shards of the cheap orbs. They are worth picking up in the campaign, but in maps a whole orb
+# of the same kind drops often enough, so they are hidden from the first map on. Valuable shards
+# such as Mirror Shard are not listed.
+CHEAP_SHARDS = ("Transmutation Shard", "Alchemy Shard", "Regal Shard", "Artificer's Shard", "Chance Shard")
 # RePoE's SoulCore class, shown as Augment, holds Runes, Soul Cores, Talismans and Idols.
 SOCKETABLE_CLASSES = ("Augment",)
 # Mapping categories that hide levels and fallbacks never hide or quiet: (item classes, style).
@@ -86,6 +90,9 @@ SETUP_PROFILE_WAYSTONE_OVERRIDES = False
 CAMPAIGN_GEAR_CLASSES = (*sorted(GEAR_CLASSES), "Life Flasks", "Mana Flasks", "Charms")
 # The keys of the two ascension trials. NeverSink hides the low ones, which a campaign character needs.
 TRIAL_KEYS = ("Djinn Barya", "Inscribed Ultimatum")
+# The keys that open the chests at the end of a Trial of the Sekhemas. They drop inside the trial
+# and are spent there, so they look like quest items and never like a top drop.
+SANCTUM_KEYS = ("Bronze Key", "Silver Key", "Gold Key")
 # While early_league is on, Rare gear of the kinds the campaign was still looking for at its end
 # stays visible up to this Waystone Tier: the first maps are run in campaign gear.
 EARLY_GEAR_MAX_TIER = 5
@@ -1745,6 +1752,9 @@ def rules_for(effective: dict, resolve: Callable, catalogue=None, game=None,
     for config, start, end in currency_windows(effective):
         currency_rules(config, start, end, slots)
     currency_overrides = [rule for key in sorted(slots) for rule in slots[key]]
+    # After the account's own currency choices, so a shard given a level there still shows.
+    shard_hides = [make_rule("maps-cheap-shards", {"BaseType": exact(list(CHEAP_SHARDS))}, MAPS_AREA_LEVEL, None,
+                             action="hide", kind="currency_hide")]
     wanted = wanted_rules(effective["wanted"], resolve, catalogue or _unique_catalogue, game)
     campaign_settings = effective.get("campaign")
     campaign = campaign_rules(campaign_settings, resolve) if campaign_settings is not None else []
@@ -1757,12 +1767,16 @@ def rules_for(effective: dict, resolve: Callable, catalogue=None, game=None,
             "quest" if start == 1 else f"quest-mapping-{start}", {"Class": exact(QUEST_CLASSES)}, start, end,
             category="quest", level="detour"))
     quests = quest_slots.get(("quest",), [])
-    essentials = [] if campaign_settings is None else [
+    sanctum_keys = [make_rule("sanctum-keys", {"BaseType": exact(SANCTUM_KEYS)}, 1, None,
+                              category="quest", level="detour")]
+    essentials = sanctum_keys if campaign_settings is None else [
         # Every uncut gem is a pickup in the campaign, so it is wanted.
         make_rule("campaign-uncut-gems", {"Class": exact(UNCUT_GEM_CLASSES)}, 1, MAPS_AREA_LEVEL,
                   category="gems", level="wanted"),
+        # The ascension trial entries are errands, like quest items, not loot.
         make_rule("campaign-trial-keys", {"BaseType": exact(TRIAL_KEYS)}, 1, MAPS_AREA_LEVEL,
-                  category="fragments", level="wanted"),
+                  category="quest", level="detour"),
+        *sanctum_keys,
     ]
     items = item_rules(effective.get("items", {}), game)
     weapon_highlights = campaign_weapon_rules(campaign_settings, game) if campaign_settings is not None else []
@@ -1814,7 +1828,7 @@ def rules_for(effective: dict, resolve: Callable, catalogue=None, game=None,
     # Drops nothing here decides fall through to the base filter, whose tiers set their level.
     rules = [*quests, *essentials, *top_items, *exceptional_sockets, *items, *top_jewellery, *wanted,
              *relic_uniques, *relics,
-             *mapping_spell_rules(mapping, game), *jewellery, *currency_overrides,
+             *mapping_spell_rules(mapping, game), *jewellery, *currency_overrides, *shard_hides,
              *exotic_rules(exotic or {}, effective, disabled["high_tier"]),
              *crafts, *chances, *rerolls, *weapon_highlights, *mapping_rules(mapping),
              *extras, *breakpoints, *campaign, *reroll_hides, *crafting_hides, *early_gear, *(

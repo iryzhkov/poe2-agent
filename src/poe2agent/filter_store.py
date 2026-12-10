@@ -2372,12 +2372,22 @@ class PlanCompiler:
         if uncut:
             probes.append(FilterItem(uncut["itemClass"], "Uncut Skill Gem", label="Uncut Skill Gem"))
         for entry in ranges:
-            if entry["rule"].get("action", "show") != "hide":
+            rule = entry["rule"]
+            if rule.get("action", "show") != "hide":
                 continue
             level = entry["from"] or 1
+            marker = f"# Rule {rule['name']}: "
+            spec = (rule.get("match") or {}).get("BaseType")
+            named = set(spec if isinstance(spec, list) else (spec or {}).get("values", []) if isinstance(spec, dict) else ())
             for probe in probes + [FilterItem("Rings", "Iron Ring", rarity="Unique", label="a unique")]:
                 probe.area_level = probe.item_level = level
-                if not evaluate(compiled, probe)["shown"]:
+                result = evaluate(compiled, probe)
+                if result["shown"] or result["block"] is None:
+                    continue
+                # Only the rule whose own block hides the probe is named, and a rule that lists the
+                # item by name hides it on purpose (Gold below the small-stack setting, for example).
+                hidden_here = any(line.startswith(marker) for line in compiled.blocks[result["block"]].leading)
+                if hidden_here and probe.name not in named:
                     warnings.append(
                         f"Rule {entry['rule']['name']!r} hides {probe.name} at area level {level}; add a show rule above it if that is not intended."
                     )

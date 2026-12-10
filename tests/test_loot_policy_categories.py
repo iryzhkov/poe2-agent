@@ -75,9 +75,30 @@ def test_the_campaign_never_hides_what_it_does_not_know(game):
             # A class of a new patch, and drops of a campaign's end, are the base filter's to decide.
             for item_class in ("Some New Class", "Waystones", "Tablet", "Pinnacle Keys"):
                 assert decide(shared(), game, FilterItem(item_class, "New Item", rarity=rarity, area_level=area)) is None
-        assert tier(decide(shared(), game, FilterItem("Trial Coins", "Djinn Barya", area_level=area))) == "wanted"
-        assert tier(decide(shared(), game, FilterItem("Inscribed Ultimatum", "Inscribed Ultimatum", area_level=area))) == "wanted"
+        assert tier(decide(shared(), game, FilterItem("Trial Coins", "Djinn Barya", area_level=area))) == "detour"
+        assert tier(decide(shared(), game, FilterItem("Inscribed Ultimatum", "Inscribed Ultimatum", area_level=area))) == "detour"
     assert tier(decide(shared(), game, FilterItem("Bows", "New Bow", area_level=25))) == "hidden"
+
+
+def test_trial_items_look_like_quest_items_and_never_top(game):
+    for campaign, areas in ((True, (22, 45, T1)), (False, (T1, T16))):
+        for area in areas:
+            for key in loot_policy.SANCTUM_KEYS:
+                decision = decide(shared(), game, FilterItem("Sanctum Keys", key, area_level=area), campaign)
+                assert (tier(decision), decision["category"]) == ("detour", "quest"), (key, area)
+    decision = decide(shared(), game, FilterItem("Trial Coins", "Djinn Barya", area_level=22))
+    assert (tier(decision), decision["category"]) == ("detour", "quest")
+
+
+def test_cheap_shards_show_in_the_campaign_and_hide_in_maps(game):
+    for name in ("Transmutation Shard", "Regal Shard", "Chance Shard"):
+        item = FilterItem("Stackable Currency", name, area_level=40)
+        assert tier(decide(shared(), game, item)) != "hidden", name
+        for area, campaign in ((T1, True), (T16, True), (T1, False)):
+            item = FilterItem("Stackable Currency", name, area_level=area)
+            assert tier(decide(shared(), game, item, campaign)) == "hidden", (name, area)
+    # A valuable shard is not one of them.
+    assert tier(decide(shared(), game, FilterItem("Stackable Currency", "Mirror Shard", area_level=T16))) != "hidden"
 
 
 def test_first_acts_show_any_jewellery(game):
