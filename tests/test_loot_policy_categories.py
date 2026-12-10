@@ -6,10 +6,13 @@ from pathlib import Path
 import pytest
 
 from poe2agent import loot_policy
-from poe2agent.filter_store import GameItems, Milestones, PlanStore, plan_rules
-from poe2agent.filters import FilterError, FilterItem
+from poe2agent.filter_store import FilterStore, GameItems, Milestones, PlanCompiler, PlanStore, new_plan, plan_rules
+from poe2agent.filters import FilterError, FilterItem, evaluate
+from poe2agent.library import Area, AreaLadder
 from poe2agent.loot_policy_schema import validate_document
 from test_filters import ladder  # noqa: F401
+from test_loot_real_data import real_game
+from test_loot_styles import BASE
 
 MAPS = loot_policy.MAPS_AREA_LEVEL
 T1 = loot_policy.WAYSTONE_TIER_OFFSET + 1
@@ -78,6 +81,82 @@ def test_the_campaign_never_hides_what_it_does_not_know(game):
         assert tier(decide(shared(), game, FilterItem("Trial Coins", "Djinn Barya", area_level=area))) == "detour"
         assert tier(decide(shared(), game, FilterItem("Inscribed Ultimatum", "Inscribed Ultimatum", area_level=area))) == "detour"
     assert tier(decide(shared(), game, FilterItem("Bows", "New Bow", area_level=25))) == "hidden"
+    # Nor do the maps, with or without the campaign, for a class or currency the data does not know.
+    for campaign, areas in ((True, (2, 25, 60, T1, T1 + 10, T16)), (False, (T1, T1 + 10, T16, T16 + 3))):
+        for area in areas:
+            for rarity in ("Normal", "Magic", "Rare"):
+                for item_class, name in (("Some New Class", "New Item"), *NEW_CLASSES, *NEW_CURRENCY):
+                    item = FilterItem(item_class, name, rarity=rarity, area_level=area, item_level=area)
+                    decision = decide(shared(), game, item, campaign)
+                    assert tier(decision) != "hidden", (item_class, name, rarity, area, decision["name"])
+
+
+# What a new league adds that today's data does not know: whole item classes (one of them with a
+# name that contains "Flask", which some rules match by part of the name), currencies, a splinter,
+# a rune, an omen, and a new base in a known gear class. Tablets are matched by part of the class
+# name on purpose, so a new tablet class takes the tablet rarity choices.
+NEW_CLASSES = (("Abyssal Lures", "Lure of the Deep"), ("Flask Infusions", "Gloom Infusion"))
+NEW_CURRENCY = (("Stackable Currency", "Orb of Unmaking"), ("Stackable Currency", "Void Splinter"),
+                ("Augment", "Abyssal Rune"), ("Omen", "Omen of Unmaking"))
+NEW_GEAR = ("Rings", "Gloom Ring")
+NEW_LEAGUE_LADDER = AreaLadder([Area("G1_1", "The Riverbank (Act 1)", 1, 1), Area("G1_4", "The Grelwood (Act 1)", 1, 4),
+                                Area("G2_1", "Vastiri Outskirts (Act 2)", 2, 16), Area("G3_1", "Sandswept Marsh (Act 3)", 3, 33),
+                                Area("G4_1", "Kingsmarch (Act 4)", 4, 45)])
+
+
+def new_league_game(stash_repoe, tmp_path: Path, known: bool) -> GameItems:
+    """The real data excerpt, with the new league's items in it when the game data already knows them."""
+    game = real_game(stash_repoe, tmp_path)
+    if not known:
+        return game
+    bases = json.loads((game.dir / "base_items.json").read_text())
+    classes = json.loads((game.dir / "item_classes.json").read_text())
+    ids = {info["name"]: key for key, info in classes.items() if info.get("name")}
+    for item_class, name in (*NEW_CLASSES, *NEW_CURRENCY, NEW_GEAR):
+        key = ids.setdefault(item_class, item_class.replace(" ", ""))
+        classes.setdefault(key, {"name": item_class})
+        bases[f"Metadata/Items/NewLeague/{name}"] = {"name": name, "item_class": key, "drop_level": 1,
+                                                    "release_state": "released", "inventory_width": 1,
+                                                    "inventory_height": 1}
+    (game.dir / "base_items.json").write_text(json.dumps(bases))
+    (game.dir / "item_classes.json").write_text(json.dumps(classes))
+    return GameItems(game.dir)
+
+
+@pytest.mark.parametrize("early_league", [True, False], ids=["early-league", "settled-league"])
+@pytest.mark.parametrize("known", [True, False], ids=["in-game-data", "not-in-game-data"])
+def test_compiled_rules_never_hide_a_new_class_or_currency(stash_repoe, tmp_path, known, early_league):
+    """No rule of ours hides a class or currency of a new league, in the campaign or in maps.
+
+    The compiled filter has every kind of hide: the campaign's ignore rule, the map fallback for
+    other gear, the quieter late maps, the crafting hide-below-top rules, the flask and tablet
+    hides and the restyled base filter's band hides. A new base of a known gear class may be
+    hidden with its class, but only by the class, never by a list of names.
+    """
+    game = new_league_game(stash_repoe, tmp_path, known)
+    folder = tmp_path / "filters"
+    folder.mkdir()
+    (folder / "NS Test.filter").write_text(BASE, encoding="utf-8")
+    settings = {**loot_policy.default_shared_policy(), "early_league": early_league}
+    compiler = PlanCompiler(FilterStore(folder, game), NEW_LEAGUE_LADDER, shared_policy=settings, unique_source=lambda: [])
+    compiled = compiler.build({**new_plan("New league", "storm-caster"), "base": "NS Test"})[0]
+    comments = [block.comment or "" for block in compiled.blocks]
+    for rule in ("ignore", "mapping-other-gear-normal", "maps-cheap-shards", "maps-small-orbs", "maps-small-splinters",
+                 "flasks-hide", "mapping-tablets-normal", "crafting-hide-rings"):
+        assert any(comment.startswith(f"poe2-agent rule: policy-{rule}") for comment in comments), rule
+    assert any("poe2-agent: hidden below" in comment for comment in comments)
+    gear_hidden = False
+    for area in (2, 12, 40, MAPS - 1, MAPS, T1 + 5, T1 + 10, T1 + 14, T16, T16 + 2):
+        for rarity in ("Normal", "Magic", "Rare"):
+            for item_class, name in (*NEW_CLASSES, *NEW_CURRENCY, NEW_GEAR):
+                result = evaluate(compiled, FilterItem(item_class, name, rarity=rarity, area_level=area, item_level=area))
+                block = compiled.blocks[result["block"]] if result["block"] is not None else None
+                if result["shown"] or block is None or "poe2-agent" not in (block.comment or ""):
+                    continue
+                assert (item_class, name) == NEW_GEAR, (item_class, name, rarity, area, block.comment)
+                assert block.get("BaseType") is None and item_class in block.get("Class").values, block.comment
+                gear_hidden = True
+    assert gear_hidden, "the test must reach the hides of a known gear class"
 
 
 def test_trial_items_look_like_quest_items_and_never_top(game):

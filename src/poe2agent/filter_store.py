@@ -1929,6 +1929,35 @@ def _parsed_base(path: Path, kind: str) -> Filter:
     return parsed
 
 
+WAYSTONE_BASE = re.compile(r"Waystone \(Tier (\d+)\)")
+
+
+def map_level_warnings(game, ladder: AreaLadder) -> list[str]:
+    """Signs in the data that maps no longer start at MAPS_AREA_LEVEL.
+
+    Every campaign and mapping window of the loot policy is cut at MAPS_AREA_LEVEL, and Waystone
+    Tier N is taken to be Area Level WAYSTONE_TIER_OFFSET + N. The game data gives each Waystone
+    base the Area Level it drops from, which is that Area Level from Tier 2 on (Tier 1 also drops
+    late in the campaign), and the area data gives the highest campaign zone. If either disagrees,
+    a new game version has moved the first map, and the constants need a change.
+    """
+    warnings = []
+    offsets = sorted({base["dropLevel"] - int(found.group(1)) for base in (game.bases if game is not None else ())
+                      if (found := WAYSTONE_BASE.fullmatch(base["name"])) and int(found.group(1)) > 1})
+    if offsets and offsets != [WAYSTONE_TIER_OFFSET]:
+        warnings.append(f"The game data puts Waystone Tier N at Area Level {' or '.join(map(str, offsets))} + N, but the "
+                        f"filter assumes {WAYSTONE_TIER_OFFSET} + N: its map rules start at the wrong Area Level.")
+    if ladder.campaign_max >= MAPS_AREA_LEVEL:
+        warnings.append(f"The campaign reaches Area Level {ladder.campaign_max}, but the filter starts its map rules at "
+                        f"{MAPS_AREA_LEVEL}: the last campaign zones get the map rules.")
+    return warnings
+
+
+def _name_known(lowered: str, op: str | None, names: frozenset[str]) -> bool:
+    """Whether a lower-case Class or BaseType value matches a known name: exactly for ==, else by part."""
+    return lowered in names or (op != "==" and any(lowered in name for name in names))
+
+
 def _listed_names(filter_: Filter) -> dict[tuple[str, str], tuple[str, str | None]]:
     """The item classes and exact base types a filter names: value and operator by keyword and lower-case name."""
     return {(line.keyword, value.lower()): (value, line.op) for block in filter_.blocks for line in block.lines
@@ -2085,7 +2114,8 @@ class PlanCompiler:
                 # Rules that selected items by price are not compiled: filters no longer use prices.
                 self.skipped_rules.append(rule["name"])
                 continue
-            block = self._known_names_only(rule["name"], rule_block(rule, entry["from"], entry["to"]), base_names)
+            block = self._known_names_only(rule["name"], rule_block(rule, entry["from"], entry["to"]), base_names,
+                                           generated=bool(rule.get("generated")))
             if block is None:
                 continue
             span = f"area level {entry['from'] or 1} to {entry['to'] - 1 if entry['to'] else 'end'}"
@@ -2109,13 +2139,21 @@ class PlanCompiler:
         return compiled, ranges, base_info
 
 
-    def _known_names_only(self, rule: str, block: Block, base_names: set[tuple[str, str]]) -> Block | None:
+    def _known_names_only(self, rule: str, block: Block, base_names: set[tuple[str, str]], *,
+                          generated: bool = False) -> Block | None:
         """Drop exact BaseType and Class values neither the game data nor the base filter knows.
 
         The game refuses to load a filter that names an item base or class that does not exist,
         for example "Lesser Exalted Orb" or "Sanctum Relics", so a plan rule must not write one.
         A block left with an empty list would match everything, so it is dropped instead.
         Base filter blocks are left alone. Without a full game export nothing is checked.
+
+        Generated rules also name classes by part of their name (Class "Jewel") or exclude them
+        (Class != ...). A new game version can rename or remove such a class, and the compile would
+        then stop (see _refused_names), so in a generated rule a value that no known name contains
+        is left out too. An exclusion left without values excludes nothing, so only that line goes.
+        Rules the user wrote keep such values and stop the compile, because they are more likely
+        a typo the user should see.
         """
         if not self.store.game.complete:
             return block
@@ -2123,12 +2161,14 @@ class PlanCompiler:
         lines = []
         for line in block.lines:
             names = known.get(line.keyword)
-            if names and line.op == "==":
+            if names and (line.op == "==" or generated):
                 kept = [value for value in line.values
-                        if value.lower() in names or (line.keyword, value.lower()) in base_names]
+                        if _name_known(value.lower(), line.op, names) or (line.keyword, value.lower()) in base_names]
                 if dropped := [value for value in line.values if value not in kept]:
                     self.dropped_names.setdefault(rule, []).extend(dropped)
                 if not kept:
+                    if (line.op or "").startswith("!"):
+                        continue
                     return None
                 line = dataclasses.replace(line, values=kept)
             lines.append(line)
@@ -2145,8 +2185,28 @@ class PlanCompiler:
         for key in _listed_names(self._validation_base):
             added.pop(key, None)
         return [f"{keyword} {value!r} is neither in the game data nor in the base filter; the game would refuse the filter."
-                for (keyword, lowered), (value, op) in added.items()
-                if not (lowered in known[keyword] or (op != "==" and any(lowered in name for name in known[keyword])))]
+                for (keyword, lowered), (value, op) in added.items() if not _name_known(lowered, op, known[keyword])]
+
+    def _unknown_names(self) -> dict[str, Any]:
+        """Names the base filter and the game data disagree on, for the compile report.
+
+        notInGameData lists the item classes and exact base types the base filter names that the
+        game data does not have: the game data is older than the base filter, or the base filter
+        names items a new game version removed, which makes the game refuse the whole filter.
+        It needs a full game export. notInBaseFilter lists game items that only reach NeverSink's
+        blocks for items it does not know (tier restex): the base filter is older than the game
+        data, or it shows these items only through its catch-all.
+        """
+        game, base = self.store.game, self._validation_base
+        missing: dict[str, list[str]] = {"Class": [], "BaseType": []}
+        if game.complete:
+            known = {"BaseType": game.lower_any_base_names, "Class": game.lower_class_names}
+            for (keyword, lowered), (value, op) in _listed_names(base).items():
+                if not _name_known(lowered, op, known[keyword]):
+                    missing[keyword].append(value)
+        found = (self.neversink.get("unknownItems") if self.neversink else _unknown_items(base.blocks, game)) or []
+        return {"notInGameData": {keyword: sorted(values) for keyword, values in missing.items()},
+                "notInBaseFilter": list(found)}
 
     def compile(self, plan: dict[str, Any], write: bool = True) -> dict[str, Any]:
         return self.compile_built(plan, self.build(plan, write=write), write=write)
@@ -2197,6 +2257,14 @@ class PlanCompiler:
         for rule, names in self.dropped_names.items():
             report["warnings"].append(f"Rule {rule!r} left out names neither the game data nor the base filter knows: " +
                                       ", ".join(dict.fromkeys(names)) + ".")
+        if base_info:
+            report["unknownItems"] = self._unknown_names()
+            missing = report["unknownItems"]["notInGameData"]
+            if names := [*missing["Class"], *missing["BaseType"]]:
+                report["warnings"].append(
+                    f"The base filter names {len(names)} item classes or bases the game data does not have "
+                    f"(first: {', '.join(names[:5])}). Update the game data; if they stay unknown, the game "
+                    "removed them and refuses the filter until the base filter is updated too.")
         if self.neversink:
             report["neversink"] = self.neversink
             if self.neversink["unmapped"]:
@@ -2206,6 +2274,7 @@ class PlanCompiler:
             from .loot_policy_bases import computed_bases
 
             effective = loot_policy.effective_policy(plan["policy"], self._compiled_shared or {})
+            report["warnings"].extend(map_level_warnings(self.store.game, self.ladder))
             report["generatedRuleCount"] = sum(bool(entry["rule"].get("generated")) for entry in ranges)
             report["styleLadder"] = loot_policy_styles.style_ladder(effective["signals_from"])
             report["wantedEntries"] = self._resolved_entries(

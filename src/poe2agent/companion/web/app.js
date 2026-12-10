@@ -1161,12 +1161,16 @@ function twinHtml(st, line = "") {
   // A zone the notes do not know: one grey line with its level (the header has its name), and the room goes to the act's
   // upgrades (fieldHtml).
   if (unknownZone(st)) {
-    return `<div class="twin unk${band ? " banded" : ""}${line ? " lined" : ""}">${band}${line}<section class="unkline" data-news="here">${icon("unknown")}<b>${esc(levelWords(st))}</b></section></div>`;
+    const words = levelWords(st);
+    return `<div class="twin unk${band ? " banded" : ""}${line ? " lined" : ""}">${band}${line}<section class="unkline" data-news="here">${icon("unknown")}${words ? `<b>${esc(words)}</b>` : ""}<span>${NO_GUIDE}</span></section></div>`;
   }
   // A zone with no exits recorded gives the upgrade tile the whole width and says so in one line.
   const noExits = !st.noNotes && !(st.exits && st.exits.items && st.exits.items.length);
   return `<div class="twin${band ? " banded" : ""}${noExits ? " noexit" : ""}${line ? " lined" : ""}">${band}${line}${zoneTileHtml(st)}${exitTileHtml(st)}</div>`;
 }
+
+// Said for a zone the notes do not have yet, such as one a new league adds.
+const NO_GUIDE = "No guide for this zone yet";
 
 // The zone's level against the character's ("Level 46 · you 44").
 function levelWords(st) {
@@ -1252,7 +1256,9 @@ function zoneTileHtml(st) {
     return `<section class="tile tzone clear campaign" data-news="here">${icon("onlevel")}<div class="tbx"><strong>${esc(camp.acts)}</strong><b class="say">Known campaign done</b><span>${esc(camp.later)}</span></div></section>`;
   }
   if (st.noNotes && !ups.length) {
-    return `<section class="tile tzone none unknown" data-news="here">${icon("unknown")}<div class="tbx"><b class="say">${esc(levelWords(st))}</b></div></section>`;
+    // The zone's level when the log gave it, and always the plain word that no guide covers it yet.
+    const words = levelWords(st);
+    return `<section class="tile tzone none unknown" data-news="here">${icon("unknown")}<div class="tbx"><b class="say">${esc(words || NO_GUIDE)}</b>${words ? `<span>${NO_GUIDE}</span>` : ""}</div></section>`;
   }
   // Several upgrades in this zone (the Halls of the Dead's three totem tests and Yama): how many are
   // left as the figure, and a row of their glyphs, one per upgrade, each tapped on its own.

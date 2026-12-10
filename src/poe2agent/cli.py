@@ -424,6 +424,12 @@ def _add_version_parsers(sub: Any) -> None:
     check.add_argument("--against", help="default: the most recent other version measured")
     check.add_argument("--threshold", type=float, default=0.5, help="smallest change reported, in percent")
 
+    patch = sub.add_parser("patch-day", help="update the game data and base filters, compile every plan and validate it, with a summary")
+    patch.add_argument("--ref", help="PoB branch, tag or commit for the data update (default: the default branch)")
+    patch.add_argument("--dry-run", action="store_true", help="install and write nothing: preview the bases and compile in memory")
+    patch.add_argument("--no-data", action="store_true", help="skip the game data update")
+    patch.add_argument("--no-base", action="store_true", help="skip the base filter update")
+
     diff = sub.add_parser("diff", help="what changed between two data versions, for a build and the game data")
     diff.add_argument("--from", dest="from_version", default="previous")
     diff.add_argument("--to", dest="to_version", help="default: the active version")
@@ -447,6 +453,10 @@ def _diff_xml(build: str, session: Session) -> str | None:
 
 
 def _run_versions(args: argparse.Namespace, session: Session) -> Any:
+    if args.command == "patch-day":
+        from . import patch_day
+
+        return patch_day.run(ref=args.ref, update_data=not args.no_data, update_bases=not args.no_base, dry_run=args.dry_run)
     if args.command == "data":
         sub = args.data_command
         if sub == "status":
@@ -1146,7 +1156,7 @@ def run(args: argparse.Namespace, session: Session) -> Any:
             return data.search_mods(args.query)
     if command == "library":
         return _run_library(args, ItemLibrary(session, data))
-    if command in ("data", "refs", "diff"):
+    if command in ("data", "refs", "diff", "patch-day"):
         return _run_versions(args, session)
     if command == "filter":
         return _run_filters(args, session)
@@ -1513,6 +1523,8 @@ def main(argv: list[str] | None = None) -> int:
     finally:
         session.close()
     print(json.dumps(result, indent=None if args.compact else 2, ensure_ascii=False))
+    if args.command == "patch-day":
+        return int(not result["ok"])
     if args.command == "data":
         if args.data_command == "check":
             return int(not result["ok"])

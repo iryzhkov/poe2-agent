@@ -87,7 +87,10 @@ SHOW_LEVELS = tuple(level for level in styles.LEVELS if level != "hidden")
 SETUP_PROFILE_WAYSTONE_OVERRIDES = False
 # The only classes the campaign's catch-all rules quiet or hide. Anything else, and above all an
 # item or a class the game data does not know yet, is left to the base filter, which shows it.
-CAMPAIGN_GEAR_CLASSES = (*sorted(GEAR_CLASSES), "Life Flasks", "Mana Flasks", "Charms")
+# The flask and charm classes the rules hide by name. A class a new game version adds is not
+# among them, so it is left to the base filter until it is listed here.
+FLASK_CLASSES = ("Life Flasks", "Mana Flasks", "Charms")
+CAMPAIGN_GEAR_CLASSES = (*sorted(GEAR_CLASSES), *FLASK_CLASSES)
 # While Rares for gold is on, every Magic and Rare gear drop shows from the start of the campaign up
 # to this milestone (not included), so the first zones pay for a useful wand or sceptre. The default
 # is area level 11, Freythorn (G1_12), the zone after The Hunting Grounds (area level 10), so the
@@ -1628,7 +1631,9 @@ def _extra_rules(effective: dict, resolve: Callable, game) -> list[dict]:
                 add(f"flasks-bases-{rarity.lower()}", {**match, "BaseType": exact(sorted(set(names)))},
                     "flasks_and_charms", "on_the_way", MAPS_AREA_LEVEL, rarity=rarity)
         if "hide_from" in flasks:
-            add("flasks-hide", {**classes, "Rarity": "<= Rare"}, "flasks_and_charms", "hidden",
+            # The hide names the known flask and charm classes exactly, so a class that a new game
+            # version adds and that merely contains "Flask" or "Charm" is left to the base filter.
+            add("flasks-hide", {"Class": exact(FLASK_CLASSES), "Rarity": "<= Rare"}, "flasks_and_charms", "hidden",
                 resolve(flasks["hide_from"]), action="hide")
     # Uniques take NeverSink's unique tiers from the base filter unless the campaign asks for more.
     uniques = effective.get("campaign", {}).get("levels", {}).get("unique", "on_the_way")

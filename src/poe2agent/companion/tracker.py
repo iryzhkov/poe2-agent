@@ -702,9 +702,15 @@ class Tracker:
 
     def _on_loading(self, event: Event) -> bool:
         """The name of the zone just entered. It can come in a later poll than the zone, so a new one is a
-        change of its own."""
+        change of its own.
+
+        A loading screen that follows another one with no zone line between them (the companion
+        counts them in unmatched_loading) is not for the zone last read: when the game changes how
+        it writes zone lines, the names of the zones it cannot read must not be saved under the last
+        zone it could."""
         name = event.data.get("zoneName")
-        renamed = bool(self.area and name and self.area_name(self.area) != name)
+        unmatched = int(self._meta("unmatched_loading") or 0)
+        renamed = bool(self.area and name and unmatched <= 1 and self.area_name(self.area) != name)
         if renamed:
             saved = self._meta("area_names")
             names = json.loads(saved) if saved else {}

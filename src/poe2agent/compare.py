@@ -393,15 +393,36 @@ def diff(
         "from": {k: old_entry.get(k) for k in ("id", "pobVersion", "pobCommitDate", "treeVersion", "gameVersion")},
         "to": {k: new_entry.get(k) for k in ("id", "pobVersion", "pobCommitDate", "treeVersion", "gameVersion")},
     }
+    # The game data comparison reads RePoE only, so it is made before Path of Building starts. On a
+    # patch day the new PoB can fail to start (it was then activated with --force); the bases and
+    # modifiers that changed are still reported, with the PoB error instead of the PoB sections.
+    game_data = diff_game_data(GameData(Path(old_entry["repoe"])), GameData(Path(new_entry["repoe"])), limit) if include_data else None
+    try:
+        _diff_with_pob(result, old_entry, new_entry, xml, game_data, threshold_pct, limit)
+    except BridgeError as error:
+        if game_data is None:
+            raise
+        result["data"] = _cap(game_data, limit)
+        result["pobError"] = (f"{str(error).rstrip('.')}. Uniques, gems, passives and the build were not compared; "
+                              "the bases and modifiers below come from the game data alone.")
+    result["note"] = (
+        "Lists are capped at `limit` entries; counts are complete. Build numbers are PoB's on each side; "
+        "latestTree shows the build after PoB's own tree conversion, as the tree selector does it."
+    )
+    return result
+
+
+def _diff_with_pob(result: dict[str, Any], old_entry: dict[str, Any], new_entry: dict[str, Any], xml: str | None,
+                   game_data: dict[str, Any] | None, threshold_pct: float, limit: int) -> None:
+    """The parts of diff() that need Path of Building on both sides, written into result."""
     with ExitStack() as stack:
         old_bridge = stack.enter_context(_bridge_for(old_entry))
         new_bridge = stack.enter_context(_bridge_for(new_entry))
         catalogs = None
-        if include_data:
+        if game_data is not None:
             # Full lists first, so the build section can pick out its own items; capped for display.
             catalogs = diff_catalogs(old_bridge.call("data_catalog"), new_bridge.call("data_catalog"), limit=10**9)
-            data = {**catalogs, **diff_game_data(GameData(Path(old_entry["repoe"])), GameData(Path(new_entry["repoe"])), limit)}
-            result["data"] = _cap(data, limit)
+            result["data"] = _cap({**catalogs, **game_data}, limit)
         if xml:
             before = measure(old_bridge, xml)
             after = measure(new_bridge, xml, convert=True)
@@ -423,8 +444,3 @@ def diff(
                     "removedNotables": sorted(n for n in nodes["removed"]["items"] if short(n) in before["notables"]),
                 }
             result["build"] = build
-    result["note"] = (
-        "Lists are capped at `limit` entries; counts are complete. Build numbers are PoB's on each side; "
-        "latestTree shows the build after PoB's own tree conversion, as the tree selector does it."
-    )
-    return result

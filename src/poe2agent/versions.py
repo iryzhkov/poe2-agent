@@ -160,6 +160,10 @@ def _get(registry: dict[str, Any], version_id: str | None) -> dict[str, Any]:
     version_id = version_id or registry.get("active")
     if version_id == "previous":
         version_id = registry.get("previous")
+        if not version_id:
+            # A first install has nothing to roll back to; say so instead of naming the version None.
+            known = ", ".join(registry["versions"]) or "none"
+            raise KeyError(f"There is no previous data version: only one version has been active. Known versions: {known}.")
     entry = registry["versions"].get(version_id or "")
     if entry is None:
         known = ", ".join(registry["versions"]) or "none"
