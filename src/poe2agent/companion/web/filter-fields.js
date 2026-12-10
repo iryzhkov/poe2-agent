@@ -82,7 +82,7 @@ function filterFieldErrors(path, context) {
 function filterInput(schema, value, path, context, label) {
   const attr = 'data-fm-value="' + filterFieldPath(path) + '" aria-label="' + esc(label) + '"';
   const key = path.at(-1);
-  const milestone = schema.anyOf && ["from", "to", "quiet_from", "hide_from"].includes(key);
+  const milestone = schema.anyOf && ["from", "to", "quiet_from", "hide_from", "all_gear_until"].includes(key);
   if (milestone && context.milestones) {
     const options = [...new Set([...(value ? [value] : []), ...context.milestones])];
     const choiceLabels = Object.fromEntries(options.map(option => [option, filterMilestoneLabel(option)]));

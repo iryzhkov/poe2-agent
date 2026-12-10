@@ -88,6 +88,12 @@ SETUP_PROFILE_WAYSTONE_OVERRIDES = False
 # The only classes the campaign's catch-all rules quiet or hide. Anything else, and above all an
 # item or a class the game data does not know yet, is left to the base filter, which shows it.
 CAMPAIGN_GEAR_CLASSES = (*sorted(GEAR_CLASSES), "Life Flasks", "Mana Flasks", "Charms")
+# While Rares for gold is on, every Magic and Rare gear drop shows from the start of the campaign up
+# to this milestone (not included), so the first zones pay for a useful wand or sceptre. The default
+# is area level 11, Freythorn (G1_12), the zone after The Hunting Grounds (area level 10), so the
+# window covers Act 1 up to and including The Hunting Grounds. It is an area level rather than the
+# zone id so that it resolves with any area data. campaign.rares.all_gear_until changes it.
+DEFAULT_ALL_GEAR_UNTIL = 11
 # The keys of the two ascension trials. NeverSink hides the low ones, which a campaign character needs.
 TRIAL_KEYS = ("Djinn Barya", "Inscribed Ultimatum")
 # The keys that open the chests at the end of a Trial of the Sekhemas. They drop inside the trial
@@ -278,8 +284,10 @@ def _campaign(value: Any) -> None:
     for field, endpoints in (("rares", {"from", "to"}), ("crafting", {"from", "to"})):
         if field not in campaign:
             continue
-        optional = {"before_action"} if field == "rares" else {"rarities"}
+        optional = {"before_action", "all_gear_until"} if field == "rares" else {"rarities"}
         rule = _object(campaign[field], f"{path}.{field}", {"action", *endpoints, *optional})
+        if "all_gear_until" in rule:
+            _milestone(rule["all_gear_until"], f"{path}.{field}.all_gear_until")
         if "before_action" in rule:
             if "from" not in rule:
                 raise FilterError(f"{path}.{field}.before_action needs a start milestone.")
@@ -1352,7 +1360,41 @@ def campaign_rules(campaign: dict, resolve: Callable[[Any], int | None]) -> list
         add("other-armour", {"Class": exact(ARMOUR), "Rarity": "<= Rare"}, action="hide")
     # The rest of the gear is hidden. Everything that is not gear falls through to the base filter.
     add("ignore", {"Class": exact(CAMPAIGN_GEAR_CLASSES), "Rarity": "<= Rare"}, "hide", "ignore")
-    return rules
+    return _with_early_gold(rules, campaign, resolve, levels["rares"])
+
+
+def early_gold_end(campaign: dict, resolve: Callable[[Any], int | None]) -> int | None:
+    """The area level where the early all-gear window of Rares for gold ends, or None without one."""
+    rares = campaign.get("rares")
+    if not rares or rares.get("action") == "hide":
+        return None
+    end = resolve(rares.get("all_gear_until", DEFAULT_ALL_GEAR_UNTIL))
+    if end is None or end <= 1:
+        raise FilterError("policy.campaign.rares.all_gear_until needs a milestone after the start of the campaign.")
+    # The campaign's rules end at the first map, and so does the window.
+    return min(end, MAPS_AREA_LEVEL)
+
+
+def _with_early_gold(rules: list[dict], campaign: dict, resolve: Callable[[Any], int | None],
+                     level: str) -> list[dict]:
+    """Insert the early all-gear rules of Rares for gold into the campaign's ordered rules.
+
+    Every Magic and Rare gear drop shows at the rares level until the window ends. The rules go
+    after the leading campaign rules that already show at that level or higher (the chosen weapons
+    and off-hands, the armour windows and the salvage rules), so those keep their level, and ahead
+    of every hide, minimal and lower rule, so the window wins over them.
+    """
+    end = early_gold_end(campaign, resolve)
+    if end is None:
+        return rules
+    rank = SHOW_LEVELS.index(level)
+    early = [make_rule(f"early-all-gear-{rarity.lower()}",
+                       {"Class": exact(CAMPAIGN_GEAR_CLASSES), "Rarity": rarity}, 1, end,
+                       verdict="sell", category="wanted_gear", level=level, rarity=rarity)
+             for rarity in ("Magic", "Rare")]
+    at = next((index for index, rule in enumerate(rules)
+               if rule["action"] != "show" or SHOW_LEVELS.index(rule["tier"]) < rank), len(rules))
+    return [*rules[:at], *early, *rules[at:]]
 
 
 def early_maps_rules(campaign: dict, resolve: Callable[[Any], int | None]) -> list[dict]:

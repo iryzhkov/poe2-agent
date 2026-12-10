@@ -228,7 +228,10 @@ def test_campaign_filter_and_vendor_weapon_families(weapons, spell, attack, game
     for text in ("Iron Ring", "Amber Amulet", "Abyssal Signet", "Veridical Chain",
                  "15% increased Movement Speed"):
         assert search_matches(regex, [text])
-    assert search_matches(regex, ["40% increased Spell Damage"]) == spell
+    # Spell damage is an Act 1 term of the campaign search; level 50 is long past it.
+    assert not search_matches(regex, ["40% increased Spell Damage"])
+    act_one = vendor_targets.view(10, families=families)["cards"][0]["regex"]
+    assert search_matches(act_one, ["40% increased Spell Damage"]) == spell
     for text in ("+15 to Spirit", "21% increased Spirit"):
         assert not search_matches(regex, [text])
     for text in ("110% increased Physical Damage", "Adds 10 to 18 Physical Damage"):
@@ -500,7 +503,8 @@ def test_mapping_spell_minimum_in_vendor_search():
 @pytest.mark.parametrize("families", [{"spell"}, {"spell", "attack"}])
 @pytest.mark.parametrize("spell_minimum", [0, 3])
 def test_campaign_vendor_search_shows_any_spell_damage_on_spell_weapons(families, spell_minimum):
-    regex = vendor.campaign_search(65, frozenset(families), spell_minimum=spell_minimum).regex
+    # Act 1 only: tests/test_early_gold_and_vendor_levels.py covers Act 2 on.
+    regex = vendor.campaign_search(10, frozenset(families), spell_minimum=spell_minimum).regex
     assert search_matches(regex, ["Withered Wand", "15% increased Spell Damage", "+17 to maximum Mana"])
     assert search_matches(regex, ["Withered Wand", "105% increased Spell Damage"])
     assert not search_matches(regex, ["Withered Wand", "35% increased Critical Spell Damage Bonus",

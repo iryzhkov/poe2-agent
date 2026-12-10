@@ -71,6 +71,7 @@ function vendorSheetHtml() {
     <div class="vt-presets"><span class="lab">Start from</span><div class="vt-chips">${presetButtons}</div></div>
     ${sum}
     ${view.campaignFamilies ? '<p class="vt-note">The first search follows your campaign profile. Extra targets get their own search.</p>' : ""}
+    ${(view.dropped || []).length ? `<p class="vt-note">Left out after Act 1: ${esc(view.dropped.join(", "))}. Only spell and minion levels stay in the campaign search.</p>` : ""}
     <div class="vt-groups">${groups}</div>
     <p class="vt-note">Saved for this class. Minimums for movement speed, life and resistances follow the level band.</p>
   </div>`;

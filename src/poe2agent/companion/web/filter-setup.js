@@ -71,7 +71,12 @@ function setQuickCampaignDefaults(campaign) {
   campaign.gear_rarities = ["Magic", "Rare"];
   campaign.hide_other_armour = true;
   setSetupSalvage(campaign, campaign.crafting?.action !== "hide");
-  campaign.rares = { action: campaign.rares?.action === "hide" ? "hide" : "minimal" };
+  campaign.rares = { ...setupRaresKept(campaign.rares), action: campaign.rares?.action === "hide" ? "hide" : "minimal" };
+}
+
+// Quick setup sets only the action of Rares for gold; a chosen end for the early all-gear window stays.
+function setupRaresKept(rares) {
+  return rares?.all_gear_until === undefined ? {} : { all_gear_until: rares.all_gear_until };
 }
 
 function setSetupSalvage(campaign, enabled) {
@@ -1227,8 +1232,10 @@ async function setupClick(wizard, event) {
     const on = button.getAttribute("aria-pressed") !== "true";
     const campaign = draft.document.campaign;
     if (action === "salvage") setSetupSalvage(campaign, on);
-    else campaign.rares = { action: on ? "minimal" : "hide" };
+    else campaign.rares = { ...setupRaresKept(campaign.rares), action: on ? "minimal" : "hide" };
     button.setAttribute("aria-pressed", on);
+    const note = button.closest(".fm-salvage-section")?.querySelector("[data-early-gold]");
+    if (note) note.textContent = setupEarlyGoldNote(campaign);
     saveSetupDraft(wizard);
     return;
   }

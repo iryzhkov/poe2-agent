@@ -98,6 +98,8 @@ class TargetSearch(vendor.VendorSearch):
     cards: tuple[Card, ...] = ()
     picks: tuple[str, ...] = ()  # every pick, ready or waiting
     waiting: tuple[str, ...] = ()  # picks whose mods cannot roll yet at this level
+    # Picks the campaign search leaves out at this level: spell damage after Act 1.
+    dropped: tuple[str, ...] = ()
     default: bool = True  # no saved picks: the profile's own search
     character_class: str | None = None
     campaign_families: frozenset[str] | None = None
@@ -108,6 +110,7 @@ class TargetSearch(vendor.VendorSearch):
             "regex": self.regex, "band": self.band, "default": self.default,
             "cards": [card.json(labels) for card in self.cards],
             "picks": len(self.picks), "waiting": [labels.get(pick, pick) for pick in self.waiting],
+            "dropped": [labels.get(pick, pick) for pick in self.dropped],
             **({"campaignFamilies": sorted(self.campaign_families)} if self.campaign_families is not None else {}),
         }
 
@@ -211,14 +214,24 @@ def split(alternatives: list[tuple[str, str]], room: int) -> list[list[tuple[str
     return chunks
 
 
+def campaign_dropped(level: int) -> frozenset[str]:
+    """The picks the campaign town search leaves out at a character level. After Act 1 only spell
+    and minion levels stay of the caster picks, so increased Spell Damage goes, even when the
+    player picked it."""
+    return frozenset({"spell-damage"}) if level >= vendor.CAMPAIGN_SPELL_DAMAGE_BEFORE else frozenset()
+
+
 def compile_picks(level: int, picks: list[str], profile: str | None = None,
-                  character_class: str | None = None, *, spell_minimum: int = 0) -> TargetSearch:
-    """The search for saved picks at a character level: one card per search, split in priority order."""
+                  character_class: str | None = None, *, spell_minimum: int = 0,
+                  campaign: bool = False) -> TargetSearch:
+    """The search for saved picks at a character level: one card per search, split in priority order.
+    campaign leaves out the picks campaign_dropped names for the level."""
     name, config, band, upper = vendor.band_for(level, profile)
     known = targets()
     chosen = sorted((known[pick] for pick in dict.fromkeys(picks) if pick in known),
                     key=lambda target: (target.priority, list(known).index(target.id)))
-    ready = [target for target in chosen if target.min_level <= level]
+    left_out = campaign_dropped(level) if campaign else frozenset()
+    ready = [target for target in chosen if target.min_level <= level and target.id not in left_out]
     placeholders = values(band)
     gates = " ".join(f'"{gate.format_map(placeholders)}"' for gate in config.get("gates", ()))
     # Two quotes around the alternatives, and a space before the gates when there are any.
@@ -237,6 +250,7 @@ def compile_picks(level: int, picks: list[str], profile: str | None = None,
     return TargetSearch(cards[0].regex if cards else "", band["level"], upper, cards=cards,
                         picks=tuple(key for key in known if key in wanted),
                         waiting=tuple(key for key in known if key in wanted and known[key].min_level > level),
+                        dropped=tuple(key for key in known if key in wanted and key in left_out),
                         default=False, character_class=character_class)
 
 
@@ -246,12 +260,13 @@ def search(level: int, character_class: str | None = None, profile: str | None =
     saved = load_picks(character_class)
     if families is not None:
         plain = vendor.campaign_search(level, families, profile, spell_minimum=spell_minimum)
-        extras = compile_picks(level, saved or [], profile, character_class, spell_minimum=spell_minimum)
+        extras = compile_picks(level, saved or [], profile, character_class, spell_minimum=spell_minimum,
+                               campaign=True)
         card = Card(plain.regex, ("Rings", "Amulets", "Movement speed", "Skill levels", *(
             f"{family.capitalize()} weapons" for family in sorted(families)
         )))
         return TargetSearch(plain.regex, plain.min_level, plain.max_level, cards=(card, *extras.cards),
-                            picks=extras.picks, waiting=extras.waiting, default=saved is None,
+                            picks=extras.picks, waiting=extras.waiting, dropped=extras.dropped, default=saved is None,
                             character_class=character_class, campaign_families=families)
     if saved is not None or spell_minimum:
         return compile_picks(level, saved if saved is not None else default_picks(profile), profile, character_class,

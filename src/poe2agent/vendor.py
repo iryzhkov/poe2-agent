@@ -28,6 +28,10 @@ SEARCH_LIMIT = 250
 # Bloodthirsty increased physical damage and Gleaming added physical damage
 # are the first high physical tiers in the RePoE weapon pools.
 PHYSICAL_AFFIX_MIN_LEVEL = 46
+# The campaign town search shows increased Spell Damage only in Act 1. Act 2 starts at Vastiri
+# Outskirts, area level 16, and the search knows only the character level, so a character of
+# this level or higher counts as past Act 1. From there only spell and minion levels stay.
+CAMPAIGN_SPELL_DAMAGE_BEFORE = 16
 # The largest value a placeholder's line can show, so a minimum needs no alternative for longer
 # numbers. Movement speed rolls at most 35% on boots (tests/test_vendor_targets.py checks the data).
 MAXIMUMS = {"movement": 99}
@@ -127,8 +131,9 @@ def campaign_search(level: int, families: frozenset[str], profile: str | None = 
     """The vendor text search corresponding to a campaign loot profile.
 
     Every kind of + skill levels matches whatever the profile's weapons are. spell_minimum only
-    raises the roll that spell levels need. Spell weapons also show any increased Spell Damage roll;
-    Spirit is left out, the player judges it by eye.
+    raises the roll that spell levels need. In Act 1 (below CAMPAIGN_SPELL_DAMAGE_BEFORE) spell
+    weapons also show any increased Spell Damage roll; after it only the skill levels stay. Spirit
+    is left out, the player judges it by eye.
     """
     _, _, band, upper = band_for(level, profile)
     terms = [r"\b(ring|amulet)\b", "veridical chain", "abyssal signet", "increased movement"]
@@ -139,7 +144,7 @@ def campaign_search(level: int, families: frozenset[str], profile: str | None = 
         terms += [rf"\+{_at_least(spell_minimum, 99)} to.*spell s", r"f all [amp]\w+ skills"]
     else:
         terms.append("to level of all")
-    if "spell" in families:
+    if "spell" in families and level < CAMPAIGN_SPELL_DAMAGE_BEFORE:
         # "#% increased Spell Damage", alone or with mana. In the item text only "...on Hit with Spell
         # Damage" and "Triggered Spells deal #% increased Spell Damage" also end this way, not
         # "Critical Spell Damage Bonus" or "Spell Physical Damage".

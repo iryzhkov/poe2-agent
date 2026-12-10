@@ -291,8 +291,10 @@ function setupCampaignMarkup(wizard, editor) {
           pressed: campaign.rares?.action !== "hide", action: "gold-rares",
         })}
       </div>
+      <p class="fm-help" role="status" data-early-gold>${esc(setupEarlyGoldNote(campaign))}</p>
       ${filterFieldErrors(["campaign", "crafting", "action"], editor.context)}
       ${filterFieldErrors(["campaign", "rares", "action"], editor.context)}
+      ${filterFieldErrors(["campaign", "rares", "all_gear_until"], editor.context)}
     </section>
     ${setupCraftingMarkup(wizard, editor)}
     <details class="fm-group" data-quick-more${more ? " open" : ""}>
@@ -340,6 +342,25 @@ function setupCraftingMarkup(wizard, editor) {
   </section>`;
 }
 
+// The end of the early all-gear window of Rares for gold (campaign.rares.all_gear_until). The
+// default, area level 11, is Freythorn, the zone after The Hunting Grounds.
+const setupEarlyGoldDefault = 11;
+
+function setupEarlyGoldSpan(campaign) {
+  if (campaign.rares?.action === "hide") return "";
+  const until = campaign.rares?.all_gear_until ?? setupEarlyGoldDefault;
+  if (String(until) === String(setupEarlyGoldDefault) || String(until).toUpperCase() === "G1_12") {
+    return "through The Hunting Grounds";
+  }
+  return "until " + String(until).replace(/^act:(\d+)$/, "Act $1").replace(/^(\d+)$/, "area level $1");
+}
+
+function setupEarlyGoldNote(campaign) {
+  const span = setupEarlyGoldSpan(campaign);
+  return span ? "Rares for gold also shows every magic and rare item " + span + ", for the first gold." :
+    "Rares for gold is off: no early magic and rare items for gold.";
+}
+
 function setupCampaignReview(wizard) {
   const { draft, info, preview } = wizard;
   const campaign = draft.document.campaign;
@@ -365,6 +386,7 @@ function setupCampaignReview(wizard) {
         ". Magic weapons can highlight on the ground. Rare drops are unidentified. Check the shop search or identify the rare to see its affixes.") : ""}
       ${row("craft", "Salvage gear", campaign.crafting.action === "hide" ? "Salvage highlighting off" : "White, magic and rare gear with quality or sockets")}
       ${row("currency", "Other rares for gold", campaign.rares?.action === "hide" ? "Hidden" : "Barely shown")}
+      ${setupEarlyGoldSpan(campaign) ? row("currency", "Early gold", "Every magic and rare item " + setupEarlyGoldSpan(campaign)) : ""}
       ${row("craft", "Crafting bases", setupCraftingSummary(wizard))}
       ${row("jewellery", "Jewellery", "Rings and amulets at every rarity")}
       ${row("currency", "Crafting materials", "Always shown · the base filter's tiers highlight valuable drops")}

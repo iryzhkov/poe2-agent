@@ -111,7 +111,7 @@ def _validate_milestones(document, milestones, path=()):
     elif isinstance(document, dict):
         for key, value in document.items():
             field = (*path, key)
-            if key in {"from", "to", "hide_from", "quiet_from"} and isinstance(value, str):
+            if key in {"from", "to", "hide_from", "quiet_from", "all_gear_until"} and isinstance(value, str):
                 try:
                     milestones.level(value)
                 except FilterError as exc:

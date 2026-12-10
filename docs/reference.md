@@ -889,7 +889,13 @@ The companion's last-seen character record has class and level. Equipment comes
 from the saved build. Without one, the gear selections start empty.
 **Salvage: quality and sockets** shows white, magic and rare gear with quality or
 sockets. **Rares for gold** is on by default and shows other rares in the quietest
-style. Turn it off to hide rares that match neither the build nor the salvage rules. Build drops
+style. While it is on, every Magic and Rare gear item (weapons, armour, off-hands,
+jewellery, jewels, flasks and charms) also shows at the rares level (`on_the_way`
+unless `campaign.levels.rares` changes it) from the start of the campaign until
+`campaign.rares.all_gear_until`, for the first gold to buy a useful wand or sceptre.
+By default that is area level 11, Freythorn (`G1_12`), so The Riverbank, Clearfell, Mud Burrow,
+The Grelwood, The Red Vale, The Grim Tangle, the Cemetery of the Eternals and its two
+tombs, and The Hunting Grounds are covered. Turn it off to hide rares that match neither the build nor the salvage rules. Build drops
 keep their stronger styles and gear text keeps its rarity colour. **More options**
 includes currency tiers, wanted drops and updating the active profile.
 
@@ -909,7 +915,12 @@ These rules work throughout the campaign. Magic weapons can highlight on the
 ground. Rare drops are unidentified, so use the shop search or identify the item
 to see its affixes. The first vendor search for the loaded campaign profile
 matches rings, amulets, movement-speed boots, and terms for its weapon families.
-Additional saved vendor targets get their own search cards.
+Additional saved vendor targets get their own search cards. For spell weapons the
+first search also matches increased Spell Damage in Act 1 only. From character
+level 16, where Act 2 starts (Vastiri Outskirts, area level 16), the campaign
+search keeps only spell and minion levels: increased Spell Damage is left out,
+also when the **Spell damage** target is ticked, and the picker says so. Cast
+speed and the other targets are unchanged.
 
 Mapping defaults keep Waystones from current tier minus one at detour, and Magic
 and Rare Tablets. Rare gear that no collection rule picks out is sorted by size:
@@ -998,6 +1009,7 @@ Unique display tiers start at on-the-way.
 | `campaign.defence` | Base Armour, Base Evasion, Base Energy Shield | Exclusive `from`/`to` windows. A mix is written in Armour, Evasion, Energy Shield order |
 | `campaign.defence_colours` | Defence colours | No longer has any effect. It is still accepted, so saved settings that have it keep loading, but armour pieces look like any other wanted gear: the label's colour shows why an item is shown, not its defence type |
 | `campaign.rares`, `crafting` | Other Rare items, Quality and Sockets for salvage | `show`, `minimal` or `hide` in the configured windows |
+| `campaign.rares.all_gear_until` | Early gold: all Magic and Rare gear | A milestone. Unless `campaign.rares.action` is `hide`, every Magic and Rare weapon, armour piece, off-hand, piece of jewellery, jewel, flask and charm shows at the `campaign.levels.rares` level from the start of the campaign up to this milestone, which is not included. It wins over the campaign's hide rules, `hide_other_armour` and its other-gear hide. Rules that show an item at a higher level, such as the chosen weapons and armour, keep their level. Defaults to area level 11, Freythorn (`G1_12`), so the window ends after The Hunting Grounds. It must fall after the start of the campaign; a milestone past the first map ends the window there. `2` keeps the window to The Riverbank alone, which shows every drop anyway |
 | `campaign.levels` | Display tier by group | Weapon, off-hand and defence matches default to `detour` |
 | `early_league` | Early league | On by default, also when the settings file lacks the key. Every currency and crafting item is shown and raised to the minimums in `loot_types.yaml` (see Early league below), in the campaign and in all maps, and Rare gear of the campaign's last choice stays visible up to Waystone Tier 5. Turn it off when the market settles |
 | `signals_from` | Sound, beam and minimap icon from | `wanted` by default. Drops at this level and above, in generated rules and restyled base filter blocks alike, get an alert sound, a beam and a minimap icon; they always come together. Quest items always carry them |
