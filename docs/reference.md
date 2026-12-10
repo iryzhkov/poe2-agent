@@ -912,7 +912,10 @@ matches rings, amulets, movement-speed boots, and terms for its weapon families.
 Additional saved vendor targets get their own search cards.
 
 Mapping defaults keep Waystones from current tier minus one at detour, and Magic
-and Rare Tablets. Other map gear is quiet after collection rules.
+and Rare Tablets. Rare gear that no collection rule picks out is sorted by size:
+small rares stay barely shown for selling, and big rares are hidden from Waystone
+Tier 11 (see `mapping.small_rares` below). Other Normal and Magic map gear follows
+`mapping.other_gear`.
 `mapping.rares_by_class` maps item classes to display tiers. Mapping compilation
 warns about unmatched map samples, with a target of zero.
 
@@ -922,7 +925,11 @@ sound, beam and minimap icon (`signals_from`), and for each band the level below
 are hidden and the lowest Waystone Tier; **Change band edges** moves band edges or splits a
 band. The default bands are T1–4, T5–10, T11–14, T15 and T16; T1–10 hide nothing extra,
 T11–14 hide below notable, and T15 and T16 hide below detour. The level of a drop comes from
-the base filter's tiers (see Levels from NeverSink tiers below).
+the base filter's tiers (see Levels from NeverSink tiers below). From T11 the default bands
+also make late maps quieter: big rares are hidden, Runes, Soul Cores and Talismans the base
+filter tiers below notable are hidden, single Orbs of Transmutation and Augmentation and
+splinter stacks below 5 are hidden, and a large Gold stack is 1000 (T11–14) or 2000 (T15
+and T16) instead of 500.
 
 The second screen shows one card per category. Each card has a switch where the
 policy has one (the mapping collectables), a one-line summary, and settings:
@@ -947,6 +954,10 @@ policy has one (the mapping collectables), a one-line summary, and settings:
 - **Always visible**: the `mapping.always_show` switches.
 - **Currency**: a summary of the hidden levels, which are set on the first screen.
 - **Waystones and tablets**, **Jewels**, **Crafting bases** and **Boot reroll bases**.
+- **Quieter late maps**: small and big rares, the large Gold stack in maps, the level
+  below which Runes, Soul Cores and Talismans are hidden, and the smallest Transmutation,
+  Augmentation and splinter stacks shown. The shipped values of the T11–14, T15 and T16
+  bands differ from the shared ones, so the summary names them.
 
 A card changes the shared value only. Band overrides stay as saved, and the card
 summary names the bands that differ, for example "T16 differs". A preset adds the
@@ -1004,7 +1015,11 @@ Unique display tiers start at on-the-way.
 | `jewels.levels` | Magic and Rare Jewels | Magic `on_the_way`, Rare `detour` |
 | `unidentified.rules` | Unidentified Item Tier on gear | Numeric `item_tier`, display `tier`, and optional `classes` and `rarities`. Magic above rare: Tier 5 and Tier 4 Magic `top`, Tier 5 Rare `on_the_way` |
 | `gems` | Uncut and Lineage Support Gems | In the campaign every uncut gem is `wanted`. In maps uncut Skill and Spirit Gems of level 20 are `top`, those from `min_gem_level` (default 19) `valuable`, and the rest are shown `on_the_way`. Lineage Support Gems take NeverSink's `gems->lineage` tiers |
-| `gold` | Gold stack size | 500 is a large stack. Small Gold goes quiet at Waystone Tier 11. `hide_small_from` (a milestone such as `waystone:11`, unset by default) hides stacks below `large_stack` from that point |
+| `gold` | Gold stack size | 500 is a large stack in the campaign and in maps unless a band sets `mapping.gold_large_stack`. Stacks below the large stack go quiet from `quiet_from` (Waystone Tier 11) and are hidden from `hide_small_from` (Waystone Tier 15) |
+| `mapping.small_rares`, `big_rares` | Small and big Rare gear | `quiet` (barely shown) or `hide`, per band, for Rare gear in maps that no other rule shows. A small rare takes at most 4 inventory cells (width times height in the game data): rings, amulets, belts, gloves, boots, helmets, wands, daggers, claws, spears, staves and talismans. Bigger ones are big; in the game data they take 6 or 8 cells, as body armours, one-handed axes, maces and swords, sceptres, foci, shields, quivers, bows, crossbows, quarterstaves and two-handed weapons do. No gear base takes exactly 5 cells. Both default to `quiet`, and the shipped bands hide big rares from Waystone Tier 11. Wanted gear, crafting and breakpoint bases, `rares_by_class`, extra-socket and quality gear, jewellery modifiers and bases, unidentified tier rules and the early league gear come first and keep their level. Jewels have their own levels. An unset value leaves those rares to `other_gear` |
+| `mapping.gold_large_stack` | Large Gold stack in maps | Per band, the Gold stack size that counts as large; it replaces `gold.large_stack` in maps. Unset in the shared settings, 1000 in the T11–14 band and 2000 in the T15 and T16 bands |
+| `mapping.socketables_hide_below` | Hide Runes, Soul Cores and Talismans below | Per band, a level: Augment class drops (Runes, Soul Cores, Talismans and Idols) whose tier in the base filter has a lower level are hidden, although the `socketables` always-show switch keeps them from `hide_below`. The level comes from NeverSink's `sockets->general` tiers through `loot_types.yaml`, so plain and Lesser Runes (NeverSink's lowest tiers, `on_the_way`) count as low. `quiet` hides nothing and is the shared value; the shipped bands from Waystone Tier 11 use `notable`. Item levels and wanted entries still win |
+| `mapping.orb_min_stack`, `splinter_min_stack` | Smallest stacks shown | Per band, stacks smaller than this are hidden: Orbs of Transmutation and Augmentation, and the Breach, Simulacrum, Ritual, Petition, Crescent and Runic Splinters. 1 hides nothing and is the shared value; the shipped bands from Waystone Tier 11 use 3 and 5. Greater and Perfect orbs, Breachlord and Timeless splinters and other currency are never hidden by stack size. The account's own currency `always_show` entries, wanted entries and item levels still win |
 | `flasks_and_charms` | Flask and Charm bases and Quality | In the campaign the best flask of the area and every charm, as each charm does something else. In maps the highest drop-level base by class or explicit `bases`, at least 15% Quality, and other drops hidden from Waystone Tier 6 |
 | `jewellery.bases`, `wanted_mods`, `counts` | Identified jewellery bases and modifiers | The Breach rings (Breach Ring, Refined Breach Ring, Mnemonic Ring) and Breach amulets (Lament, Portent, Absent and Corona Amulet) are `wanted` whatever their mods. Modifier counts 1, 2 and 3 raise the drop to `on_the_way`, `detour` and `wanted`; a skill level paired with Spirit on an amulet is `wanted`, and a chase modifier (spell, minion, melee or projectile skill levels) makes the item `top` on its own. The route signals follow `signals_from` like every other rule |
 | `chance_bases` | Orb of Chance bases | Normal, uncorrupted bases. `always_include` is an editable list of `{base, unique, note}` entries shown at `detour` from the item level their Unique drops at, checked before reroll bases; NeverSink's chancing tiers cover other chance bases: Heavy Belt (Headhunter), Utility Belt (Mageblood), Stellar Amulet (Astramentis) and Gold Ring (Andvarius) by default. An older saved base-to-Unique object is read as a list over the earlier Heavy Belt and Utility Belt defaults, matching base names without regard to case |

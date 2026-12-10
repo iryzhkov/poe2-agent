@@ -77,9 +77,9 @@ def test_campaign_invariant(store, ladder, game):
     ]
     expected = [
         "keep", "keep", "keep", "keep", "keep", "keep", "keep", "keep", "keep", "keep", "keep", "keep",
-        # In a new league the campaign's Rare gear stays up to Waystone Tier 5. After that gear no
-        # rule picked out is hidden.
-        "keep", "keep", "keep", "sell", "salvage", "salvage", "keep", "sell", "keep", "ignore",
+        # In a new league the campaign's Rare gear stays up to Waystone Tier 5. After that a small
+        # Rare that no rule picked out is barely shown, to sell for gold.
+        "keep", "keep", "keep", "sell", "salvage", "salvage", "keep", "sell", "keep", "sell",
     ]
     rows = compare_policy(plan, compiler, samples)
     assert [row["verdict"] for row in rows] == expected
@@ -89,7 +89,7 @@ def test_campaign_invariant(store, ladder, game):
     assert all(row["filter"]["shown"] for row in rows[:7])
     assert rows[9]["visibility"] == "Show" and rows[9]["searchMatches"] == ["keep"]
     assert rows[14]["noOpinion"] == "base-defences"
-    assert rows[-1]["tier"] == "hidden"
+    assert rows[-1]["tier"] == "quiet"
 
     cards = compile_policy_searches(plan, compiler, 16)
     assert all(len(regex) <= SEARCH_LIMIT for group in cards["searches"].values() for regex in group)
@@ -348,9 +348,11 @@ def test_map_bands_hide_below_and_base_coverage(store, ladder, game):
     ]
     samples.append(_sample(make_item({"base_type": "Iron Ring", "area_level": 80}, game=game)))
     rows = compare_policy(plan, compiler, samples)
-    # Currency is left to the base filter, which has no tier tags here, so nothing hides it.
-    assert [row["tier"] for row in rows] == [None, None, None, "hidden"]
-    assert all(row["filter"]["shown"] for row in rows[:3]) and rows[0]["decidedByBase"]
+    # Currency is left to the base filter, which has no tier tags here, so nothing hides it, but
+    # from Waystone Tier 11 the shipped bands hide a single Orb of Transmutation.
+    assert [row["tier"] for row in rows] == [None, None, "hidden", "hidden"]
+    assert all(row["filter"]["shown"] for row in rows[:2]) and rows[0]["decidedByBase"]
+    assert not rows[2]["filter"]["shown"]
     assert not rows[-1]["decidedByBase"]
     assert all(not row["disagreements"] for row in rows), rows
 
@@ -574,10 +576,12 @@ def test_map_collection_and_crafting_flows(store, ladder, game):
     # The shipped unidentified rules put magic above rare: a Tier 5 rare is on the way and a
     # Tier 4 magic item is a top drop.
     assert [row["tier"] for row in rows] == [
-        "detour", "on_the_way", "on_the_way", "top", "wanted", "detour", "quiet", "on_the_way", "hidden",
+        # Small Gold is hidden from Waystone Tier 15.
+        "detour", "on_the_way", "on_the_way", "top", "wanted", "detour", "hidden", "on_the_way", "hidden",
         # Quality above 20% is no longer exceptional by default: only extra sockets are.
-        # Item level 82 crafting bases show at valuable for every class.
-        "detour", "hidden", "wanted", "hidden", "valuable", "valuable",
+        # Item level 82 crafting bases show at valuable for every class. A rare boot below the
+        # reroll item level is small, so it stays quiet rather than hidden.
+        "detour", "quiet", "wanted", "hidden", "valuable", "valuable",
     ]
     for index, flow in ((2, "unidentified"), (11, "reroll"), (13, "crafting")):
         assert flow in rows[index]["searchFlows"], rows[index]
@@ -760,7 +764,7 @@ def test_shared_saves_store_deltas_and_null_resets(tmp_path, monkeypatch):
     monkeypatch.setattr(loot_policy, "default_shared_policy", future_defaults)
     current = store.shared_policy()
     assert current["signals_from"] == "detour"
-    assert current["gold"] == {"large_stack": 700, "quiet_from": "waystone:12"}
+    assert current["gold"] == {"large_stack": 700, "quiet_from": "waystone:12", "hide_small_from": "waystone:15"}
     reset = store.save_shared_policy({"signals_from": None, "gold": None})
     assert reset == future_defaults()
     assert json.loads(path.read_text(encoding="utf-8")) == {}

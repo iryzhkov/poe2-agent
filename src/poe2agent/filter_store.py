@@ -1838,15 +1838,42 @@ def exotic_bases(base: Filter) -> dict[str, list[str]]:
     return found
 
 
+def socketable_levels(base: Filter) -> dict[str, str]:
+    """The level loot_types.yaml gives each Rune, Soul Core and Talisman's tier in a NeverSink filter.
+
+    Show and Hide blocks alike count, because NeverSink hides its lowest tier. The first block
+    that names a base decides, as in the game. Blocks with other conditions, such as the
+    campaign's Area Level limited levelling tiers, are skipped, as are tiers loot_types.yaml
+    does not map.
+    """
+    found: dict[str, str] = {}
+    for block in base.blocks:
+        tag = NEVERSINK_TAG.search(block.comment or "")
+        if tag is None:
+            continue
+        spec = loot_policy_styles.NEVERSINK["types"].get(tag.group(1))
+        if not spec or spec["type"] != "socketables" or block.continues:
+            continue
+        if not {line.keyword for line in block.conditions} <= {"Class", "BaseType"}:
+            continue
+        level = loot_policy_styles.neversink_level(*tag.groups())
+        names = _exact_names(block, "BaseType")
+        if level is None or not names:
+            continue
+        for name in names:
+            found.setdefault(name, level)
+    return found
+
+
 def plan_rules(plan: dict, milestones: Milestones, shared: dict | None = None, *, game=None, catalogue=None,
-               exotic: dict[str, list[str]] | None = None) -> list[dict]:
+               exotic: dict[str, list[str]] | None = None, socketables: dict[str, str] | None = None) -> list[dict]:
     """Keep protected quest drops first, then custom rules and other generated rules."""
     rules = list(plan.get("rules", []))
     if "policy" in plan:
         effective = loot_policy.effective_policy(
             plan["policy"], PlanStore().shared_policy() if shared is None else shared
         )
-        generated = loot_policy.rules_for(effective, milestones.level, catalogue, game, exotic)
+        generated = loot_policy.rules_for(effective, milestones.level, catalogue, game, exotic, socketables)
         def protected(rule: dict) -> bool:
             return rule["name"] == "policy-campaign-uncut-gems" or rule["name"].startswith("policy-quest")
 
@@ -1996,7 +2023,8 @@ class PlanCompiler:
             except (FilterError, OSError):
                 pass  # compiling reports a missing base; the plan's own rules resolve without it
         for rule in plan_rules(plan, milestones, shared, game=self.store.game, catalogue=self._catalogue,
-                               exotic=exotic_bases(base) if base is not None else None):
+                               exotic=exotic_bases(base) if base is not None else None,
+                               socketables=socketable_levels(base) if base is not None else None):
             if rule.get("disabled"):
                 continue
             start, end = milestones.level(rule.get("from")), milestones.level(rule.get("to"))

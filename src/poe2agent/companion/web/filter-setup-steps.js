@@ -781,6 +781,53 @@ function mappingChoiceTiles(wizard, path, label, values, labels = {}, fallback =
   })).join("")}</div>`;
 }
 
+function mappingSelect(wizard, path, label, options, fallback) {
+  const value = mappingValue(wizard, path, fallback);
+  return `<label class="fm-level-field">${esc(label)}<select data-mapping-set="${esc(JSON.stringify(path))}">${options.map(([option, name]) =>
+    `<option value="${esc(option)}"${option === value ? " selected" : ""}>${esc(name)}</option>`).join("")}
+    </select></label>`;
+}
+
+// The late map settings: rares by size, the large Gold stack, low tier socketables and small currency stacks.
+const mappingLateFields = ["small_rares", "big_rares", "gold_large_stack", "socketables_hide_below", "orb_min_stack",
+  "splinter_min_stack"];
+const mappingRareActions = [["quiet", "Barely shown"], ["hide", "Hidden"]];
+
+function mappingLateSummary(wizard) {
+  const value = (key, fallback) => mappingValue(wizard, ["mapping", key], fallback);
+  const rare = key => value(key, "quiet") === "hide" ? "hidden" : "quiet";
+  const socketables = value("socketables_hide_below", "quiet");
+  const orbs = value("orb_min_stack", 1), splinters = value("splinter_min_stack", 1);
+  return [
+    "Small rares " + rare("small_rares"), "big rares " + rare("big_rares"),
+    "large Gold " + value("gold_large_stack", mappingValue(wizard, ["gold", "large_stack"], 500)) + "+",
+    socketables === "quiet" ? "" : "socketables hidden " + mappingHideWords(wizard.info, socketables),
+    orbs > 1 ? "Transmutation and Augmentation below " + orbs + " hidden" : "",
+    splinters > 1 ? "splinters below " + splinters + " hidden" : "",
+  ].filter(Boolean).join(" · ");
+}
+
+function mappingLateMarkup(wizard) {
+  const field = key => ["mapping", key];
+  return `<p class="fm-help">Rares are picked up to sell for gold. A small rare takes at most 4 inventory cells:
+      rings, amulets, belts, gloves, boots, helmets, wands, daggers, claws, spears, staves and talismans. Anything
+      bigger, such as body armours, one-handed maces, axes and swords, foci, shields, bows and two-handed weapons, is big.
+      Rules that show a rare for a better reason still win.</p>
+    ${mappingSelect(wizard, field("small_rares"), "Small rares", mappingRareActions, "quiet")}
+    ${mappingSelect(wizard, field("big_rares"), "Big rares", mappingRareActions, "quiet")}
+    ${mappingNumber(wizard, field("gold_large_stack"), "Large Gold stack", 1, 1000000,
+      mappingValue(wizard, ["gold", "large_stack"], 500))}
+    <p class="fm-help">Smaller Gold stacks go quiet and then hidden at the tiers the Gold settings name.</p>
+    ${mappingSelect(wizard, field("socketables_hide_below"), "Hide Runes, Soul Cores and Talismans",
+      mappingLevels.map(level => [level, mappingHideLabel(wizard.info, level)]), "quiet")}
+    ${mappingNumber(wizard, field("orb_min_stack"), "Smallest Transmutation and Augmentation stack shown", 1, 100, 1)}
+    ${mappingNumber(wizard, field("splinter_min_stack"), "Smallest splinter stack shown", 1, 100, 1)}
+    <p class="fm-help">These values apply to every band. The shipped bands from T11 on hide big rares, Runes, Soul Cores
+      and Talismans the base filter tiers below notable, single Transmutation and Augmentation orbs and splinter stacks
+      below 5, and raise the large Gold stack to 1000 (T11 to T14) and 2000 (T15 and T16). Your own currency
+      always-show entries still show.</p>`;
+}
+
 function mappingNumber(wizard, path, label, min, max, fallback) {
   return `<label class="fm-number-field">${esc(label)}<input type="number" min="${min}" max="${max}" step="1" required
     value="${esc(mappingValue(wizard, path, fallback))}" data-mapping-set="${esc(JSON.stringify(path))}"></label>`;
@@ -828,6 +875,7 @@ function mappingCategorySummaries(wizard) {
       (value(["crafting_bases", "hide_below_top", "classes"], []).length ?
         " · below top breakpoint hidden for " + value(["crafting_bases", "hide_below_top", "classes"], []).length + " classes" : ""),
     reroll: !on("reroll") ? "Off in maps" : "Boots item level 65+, 82+ from T16",
+    late: mappingLateSummary(wizard),
   };
 }
 
@@ -887,6 +935,8 @@ function mappingCategories(wizard, editor) {
         ${craftingBreakpointMarkup(wizard, ["crafting_bases"], true)}` },
     { key: "reroll", icon: "armour", title: "Boot reroll bases", toggle: collectable("reroll", "Boot reroll bases"),
       bands: mapped("collectables.reroll") },
+    { key: "late", icon: "maps", title: "Quieter late maps", errors: mappingLateFields.map(key => ["mapping", key]),
+      bands: mapped(...mappingLateFields), body: mappingLateMarkup(wizard) },
   ];
 }
 
@@ -1177,6 +1227,11 @@ function setupMappingReview(wizard) {
     ["Rare unidentified tiers", ["mapping", "rare_tiers"], []], ["Rare tier highlight", ["mapping", "rare_level"], "detour"],
     ["Relic rarities", ["relics", "rarities"], []], ["Hidden non-unique relic sizes", ["relics", "hide_non_unique_sizes"], []],
     ["Tablet rarities", ["mapping", "tablets", "rarities"], []], ["Quality above 20%", ["mapping", "exceptional"], false],
+    ["Small rares", ["mapping", "small_rares"], "quiet"], ["Big rares", ["mapping", "big_rares"], "quiet"],
+    ["Large Gold stack in maps", ["mapping", "gold_large_stack"], filterGet(wizard.metadata.defaults, ["gold", "large_stack"]) ?? 500],
+    ["Runes, Soul Cores and Talismans hidden below", ["mapping", "socketables_hide_below"], "quiet"],
+    ["Smallest Transmutation and Augmentation stack", ["mapping", "orb_min_stack"], 1],
+    ["Smallest splinter stack", ["mapping", "splinter_min_stack"], 1],
     ["Magic jewels", ["jewels", "levels", "Magic"], "on_the_way"], ["Rare jewels", ["jewels", "levels", "Rare"], "detour"],
     ["Crafting base item level", ["crafting_bases", "min_item_level"], 82],
     ["Breakpoints of slack", ["crafting_bases", "slack_breakpoints"], 1],

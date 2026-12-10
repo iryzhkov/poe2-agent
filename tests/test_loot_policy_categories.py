@@ -116,12 +116,15 @@ def test_first_maps_of_a_league_keep_the_campaign_gear(game):
     def gear(area, early=True, item_class="Wands", rarity="Rare", **fields):
         return tier(decide(shared(early_league=early), game, FilterItem(item_class, "Gear", rarity=rarity, area_level=area, **fields)))
 
-    assert gear(T1) == gear(last) == "on_the_way" and gear(last + 1) == "hidden"
-    assert gear(T1, early=False) == gear(T1, rarity="Magic") == gear(T1, item_class="Bows") == "hidden"
+    # After that, and for other gear, a Rare falls to the rules by size: the small ones in this
+    # fixture are barely shown. Magic gear no rule picked out is hidden.
+    assert gear(T1) == gear(last) == "on_the_way" and gear(last + 1) == "quiet"
+    assert gear(T1, early=False) == gear(T1, item_class="Bows") == "quiet"
+    assert gear(T1, rarity="Magic") == "hidden"
     assert gear(T1, item_class="Rings") == "on_the_way"
     # The storm caster ends the campaign in energy shield, alone or with evasion.
     assert gear(T1, item_class="Boots", base_energy_shield=10) == "on_the_way"
-    assert gear(T1, item_class="Boots", base_armour=10) == "hidden"
+    assert gear(T1, item_class="Boots", base_armour=10) == "quiet"
     # A campaign that did not look for Rare weapons does not start in maps.
     magic = loot_policy.effective_policy({"campaign": {"weapons": ["Wands"], "gear_rarities": ["Magic"]}}, shared())["campaign"]
     assert [rule["match"]["Class"]["values"] for rule in loot_policy.early_maps_rules(magic, LEVEL)] == [list(loot_policy.JEWELLERY_CLASSES)]
@@ -166,11 +169,13 @@ def test_small_gold_can_be_hidden_in_maps(game):
         item = FilterItem("Stackable Currency", "Gold", stack_size=stack, area_level=area)
         return tier(decide(shared(gold=settings), game, item))
 
-    default = {"large_stack": 500, "quiet_from": "waystone:11"}
-    assert gold(100, T16, default) == "quiet"
+    default = {"large_stack": 500, "quiet_from": "waystone:11", "hide_small_from": "waystone:15"}
+    assert gold(100, T16, default) == "hidden"
+    assert gold(100, loot_policy.WAYSTONE_TIER_OFFSET + 11, default) == "quiet"
     hiding = {**default, "hide_small_from": "waystone:11"}
-    assert gold(100, T16, hiding) == "hidden"
-    assert gold(500, T16, hiding) == "on_the_way"
+    assert gold(100, loot_policy.WAYSTONE_TIER_OFFSET + 11, hiding) == "hidden"
+    # The large stack rises to 2000 from Waystone Tier 15.
+    assert gold(2000, T16, hiding) == "on_the_way"
     # Earlier in maps small gold still shows; the campaign is untouched.
     assert gold(100, loot_policy.WAYSTONE_TIER_OFFSET + 5, hiding) == "on_the_way"
     assert gold(100, 30, hiding) == "on_the_way"
@@ -181,7 +186,9 @@ def test_small_gold_can_be_hidden_in_maps(game):
 def test_currency_is_left_to_the_base_filter_tiers(game):
     for name in ("Exalted Orb", "Blacksmith's Whetstone", "Orb of Transmutation"):
         for area in (40, T16):
-            assert decide(shared(), game, FilterItem("Stackable Currency", name, area_level=area)) is None, (name, area)
+            # From Waystone Tier 11 single cheap orbs are hidden; a stack of three is not.
+            item = FilterItem("Stackable Currency", name, area_level=area, stack_size=3)
+            assert decide(shared(), game, item) is None, (name, area)
     assert decide(shared(), game, FilterItem("Augment", "Iron Rune", area_level=T16)) is None
 
 

@@ -298,6 +298,7 @@ MAPPING_FIELDS = {
     "waystones", "tablets", "currency", "magic_tiers", "hide_below",
     "exceptional", "magic_classes", "keep_search", "rares_by_class", "collectables", "spell_levels",
     "magic_level", "rare_tiers", "rare_level", "always_show",
+    "small_rares", "big_rares", "gold_large_stack", "socketables_hide_below", "orb_min_stack", "splinter_min_stack",
 }
 # What happens in maps to Normal, Magic and Rare gear that no other rule picked out. It is one
 # setting for every band, so bands cannot override it.
@@ -305,6 +306,21 @@ OTHER_GEAR_ACTIONS = ("hide", "quiet")
 # hide_below in a waystone band hides drops the base filter tiers below this level. quiet, the
 # lowest shown level, hides nothing extra.
 NO_EXTRA_HIDING = "quiet"
+# Rare gear that no earlier rule picked out is sorted by its inventory size in maps. A base of at
+# most this many cells (width times height in the game data) is small: rings, amulets, belts,
+# gloves, boots, helmets, wands, daggers, claws, spears, staves and talismans. Anything bigger is
+# big: in the game data that is 6 or 8 cells, such as body armours, one-handed axes, maces and
+# swords, sceptres, foci, shields, bows, crossbows, quarterstaves and the two-handed weapons. No
+# gear base takes exactly 5 cells; one would count as big.
+SMALL_RARE_MAX_CELLS = 4
+# The cheap orbs whose small stacks the mapping setting orb_min_stack hides. The Greater and
+# Perfect orbs are worth more and are never hidden by stack size.
+LOW_ORBS = ("Orb of Transmutation", "Orb of Augmentation")
+# The cheap splinters whose small stacks the mapping setting splinter_min_stack hides. The
+# Breachlord splinters ("Splinter of Xoph" and the like) and the Timeless splinters are left alone.
+CHEAP_SPLINTERS = ("Breach Splinter", "Simulacrum Splinter", "Ritual Splinter", "Petition Splinter",
+                   "Crescent Splinter", "Runic Splinter")
+MAX_MIN_STACK = 100
 
 def _mapping_settings(data: dict, path: str) -> None:
     for key, enabled in _object(data.get("collectables", {}), f"{path}.collectables", set(MAPPING_COLLECTABLES)).items():
@@ -341,6 +357,16 @@ def _mapping_settings(data: dict, path: str) -> None:
     if "rares_by_class" in data:
         for name, level in _object(data["rares_by_class"], f"{path}.rares_by_class", set(GEAR_CLASSES)).items():
             _choice(level, f"{path}.rares_by_class.{name}", SHOW_LEVELS)
+    for field in ("small_rares", "big_rares"):
+        if field in data:
+            _choice(data[field], f"{path}.{field}", OTHER_GEAR_ACTIONS)
+    if "gold_large_stack" in data:
+        _integer(data["gold_large_stack"], f"{path}.gold_large_stack", 1, 1000000)
+    if "socketables_hide_below" in data:
+        _choice(data["socketables_hide_below"], f"{path}.socketables_hide_below", SHOW_LEVELS)
+    for field in ("orb_min_stack", "splinter_min_stack"):
+        if field in data:
+            _integer(data[field], f"{path}.{field}", 1, MAX_MIN_STACK)
     if "magic_classes" in data:
         _names(data["magic_classes"], f"{path}.magic_classes")
     if "exceptional" in data and type(data["exceptional"]) is not bool:
@@ -385,15 +411,32 @@ def _mapping(value: Any) -> None:
 # entering the atlas and T5-10 ramping up hide nothing extra, T11-14 early endgame hides below
 # notable, and T15 and T16, where most endgame drops come from, hide below detour.
 BAND_HIDE_BELOW = (((5, 11), NO_EXTRA_HIDING), ((11, 15), "notable"), ((15, 16), "detour"), ((16, None), "detour"))
+# From this Waystone Tier the shipped bands make late maps quieter: big rares are hidden, Runes,
+# Soul Cores and Talismans the base filter tiers below notable are hidden, and single Orbs of
+# Transmutation and Augmentation and splinter stacks below 5 are hidden.
+LATE_MAPS_TIER = 11
+LATE_MAPS_OVERRIDES = {"big_rares": "hide", "socketables_hide_below": "notable", "orb_min_stack": 3,
+                       "splinter_min_stack": 5}
+# The Gold stack size that counts as large rises with the tier: gold.large_stack (500) up to
+# Waystone Tier 10, then 1000 from Tier 11 and 2000 from Tier 15.
+BAND_GOLD_LARGE_STACK = ((11, 1000), (15, 2000))
 # The worth cutoffs in Exalted Orbs that older settings used, by the level they started. An old
 # hide floor becomes the level whose cutoff range holds it.
 LEGACY_CUTOFFS = ((0.2, "notable"), (1.5, "detour"), (6, "valuable"), (40, "wanted"))
 
 
 def _bands() -> list[dict]:
-    """The shipped waystone bands, which set the level drops are hidden below."""
-    return [{"from": start, **({"to": end} if end else {}), "overrides": {"hide_below": level}}
-            for (start, end), level in BAND_HIDE_BELOW]
+    """The shipped waystone bands: the level drops are hidden below, and the late map settings."""
+    bands = []
+    for (start, end), level in BAND_HIDE_BELOW:
+        overrides: dict[str, Any] = {"hide_below": level}
+        if start >= LATE_MAPS_TIER:
+            overrides.update(LATE_MAPS_OVERRIDES)
+        for tier, stack in BAND_GOLD_LARGE_STACK:
+            if start >= tier:
+                overrides["gold_large_stack"] = stack
+        bands.append({"from": start, **({"to": end} if end else {}), "overrides": overrides})
+    return bands
 
 
 def default_shared_policy() -> dict:
@@ -408,7 +451,9 @@ def default_shared_policy() -> dict:
         "wanted": [{"class": "Talismans", "to": 6, "note": "Talisman for the wolf form"}],
         "mapping": {"waystones": {"relative_to_current": -1}, "other_gear": "hide",
                     "always_show": dict.fromkeys(MAPPING_ALWAYS_SHOW, True),
-                    "tablets": {"rarities": ["Magic", "Rare"]}, "rares_by_class": {}, "bands": _bands()},
+                    "tablets": {"rarities": ["Magic", "Rare"]}, "rares_by_class": {},
+                    # Rares are picked up to sell for gold, so small ones stay shown quietly.
+                    "small_rares": "quiet", "big_rares": "quiet", "bands": _bands()},
         "relics": {"rarities": list(RARITIES), "levels": {}, "hide_non_unique_sizes": []},
         "jewels": {"levels": {"Magic": "on_the_way", "Rare": "detour"}},
         # Unidentified high tier magic items are worth more than rare ones: a magic item has
@@ -419,7 +464,7 @@ def default_shared_policy() -> dict:
             {"item_tier": 5, "tier": "on_the_way", "rarities": ["Rare"]},
         ]},
         "gems": {"min_gem_level": 19},
-        "gold": {"large_stack": 500, "quiet_from": "waystone:11"},
+        "gold": {"large_stack": 500, "quiet_from": "waystone:11", "hide_small_from": "waystone:15"},
         "flasks_and_charms": {"quality": 15, "hide_from": "waystone:6"},
         "crafting_bases": {
             "min_item_level": 82,
@@ -1480,16 +1525,18 @@ def _extra_rules(effective: dict, resolve: Callable, game) -> list[dict]:
         quiet_from = resolve(gold["quiet_from"]) if "quiet_from" in gold else None
         # From hide_small_from on, stacks below large_stack are hidden: the game has no Minimal blocks.
         hide_from = resolve(gold["hide_small_from"]) if "hide_small_from" in gold else None
-        edges = sorted({1, *(edge for edge in (quiet_from, hide_from) if edge)})
+        large_stack = gold_large_stacks(gold, effective.get("mapping") or {})
+        edges = sorted({1, *(edge for edge in (quiet_from, hide_from) if edge), *large_stack})
         parts = []
         for index, start in enumerate(edges):
             end = edges[index + 1] if index + 1 < len(edges) else None
             late = quiet_from is not None and start >= quiet_from
             small = "hidden" if hide_from is not None and start >= hide_from else "quiet" if late else "on_the_way"
-            parts.append((start, end, small, "on_the_way" if late else "detour"))
-        for start, end, small, large in parts:
+            stack = next(value for edge, value in reversed(large_stack.items()) if edge <= start)
+            parts.append((start, end, small, "on_the_way" if late else "detour", stack))
+        for start, end, small, large, stack in parts:
             match = {"BaseType": exact(["Gold"])}
-            add(f"gold-large-{start}", {**match, "StackSize": f">= {gold.get('large_stack', 500)}"}, "currency", large, start, end, kind="gold")
+            add(f"gold-large-{start}", {**match, "StackSize": f">= {stack}"}, "currency", large, start, end, kind="gold")
             if small == "hidden":
                 add(f"gold-small-{start}", match, "currency", "hidden", start, end, kind="gold", action="hide")
             else:
@@ -1546,6 +1593,115 @@ def _extra_rules(effective: dict, resolve: Callable, game) -> list[dict]:
     if uniques not in {"quiet", "on_the_way"}:
         add("campaign-unique", {"Rarity": "Unique"}, "unique", uniques, 1, MAPS_AREA_LEVEL)
     return rules
+
+
+def gold_large_stacks(gold: dict, mapping: dict) -> dict[int, int]:
+    """The smallest large Gold stack from each Area Level where it changes, starting at 1.
+
+    The campaign uses gold.large_stack (500 by default). In maps a band's gold_large_stack
+    replaces it, so the threshold can rise with the Waystone Tier.
+    """
+    stacks = {1: gold.get("large_stack", 500)}
+    previous = stacks[1]
+    for tier in range(1, MAX_WAYSTONE_TIER + 1) if mapping else ():
+        stack = mapping_settings_at(mapping, tier).get("gold_large_stack", gold.get("large_stack", 500))
+        if stack != previous:
+            stacks[WAYSTONE_TIER_OFFSET + tier] = previous = stack
+    return stacks
+
+
+def _big_gear(game, classes: list[str]) -> tuple[list[str], dict[str, list[str]]]:
+    """Gear classes whose every base is big, and the big bases of classes that also have small ones."""
+    sizes: dict[str, dict[str, int]] = {}
+    for base in game.bases if game is not None else ():
+        if base["itemClass"] in classes and not base["name"].startswith("["):
+            sizes.setdefault(base["itemClass"], {})[base["name"]] = base["width"] * base["height"]
+    whole, mixed = [], {}
+    for item_class, bases in sorted(sizes.items()):
+        big = sorted(name for name, cells in bases.items() if cells > SMALL_RARE_MAX_CELLS)
+        if len(big) == len(bases):
+            whole.append(item_class)
+        elif big:
+            mixed[item_class] = big
+    return whole, mixed
+
+
+def rare_size_rules(mapping: dict, game) -> list[dict]:
+    """Rare gear that no earlier rule picked out, quiet or hidden by its inventory size in maps.
+
+    Rares are picked up to sell for gold. Small ones (at most SMALL_RARE_MAX_CELLS cells) fit
+    many to an inventory, so they stay shown quietly; big ones fill it, so late maps hide them.
+    mapping.small_rares and mapping.big_rares choose quiet or hide per band; an unset one leaves
+    those rares to other_gear. These rules come after every rule that shows a Rare for a better
+    reason: wanted gear, crafting and breakpoint bases, rares_by_class, extra sockets, jewellery,
+    unidentified tiers and the early league gear. Jewels have their own levels and are not
+    included. Without game data every rare counts as small.
+    """
+    if not mapping:
+        return []
+    classes = sorted(GEAR_CLASSES - {"Jewels"})
+    whole, mixed = _big_gear(game, classes)
+    big = [*([{"Class": exact(whole), "Rarity": "Rare"}] if whole else []),
+           *([{"Class": exact(sorted(mixed)), "BaseType": exact(sorted(name for names in mixed.values() for name in names)),
+               "Rarity": "Rare"}] if mixed else [])]
+    other = "hide" if mapping.get("other_gear", "hide") == "hide" else "quiet"
+    slots: dict = {}
+    for tier in range(1, MAX_WAYSTONE_TIER + 1):
+        settings = mapping_settings_at(mapping, tier)
+        if "small_rares" not in settings and "big_rares" not in settings:
+            continue
+        start = WAYSTONE_TIER_OFFSET + tier
+        end = start + 1 if tier < MAX_WAYSTONE_TIER else None
+        for size, matches in (("big", big), ("small", [{"Class": exact(classes), "Rarity": "Rare"}])):
+            action = settings.get(f"{size}_rares", other)
+            for index, match in enumerate(matches):
+                append_window_rule(slots, (size, index), make_rule(
+                    f"mapping-rares-{size}-{index}-{tier}", match, start, end,
+                    action="hide" if action == "hide" else "minimal", verdict="sell", category="wanted_gear",
+                    rarity="Rare", kind="rare_size"))
+    return [rule for key in sorted(slots, key=lambda key: (key[0] != "big", key[1])) for rule in slots[key]]
+
+
+def late_map_hides(mapping: dict, socketables: dict[str, str] | None = None) -> list[dict]:
+    """Hide small stacks of cheap orbs and splinters, and low tier socketables, per waystone band.
+
+    orb_min_stack and splinter_min_stack hide stacks of LOW_ORBS and CHEAP_SPLINTERS smaller
+    than the minimum; 1 hides nothing. socketables_hide_below hides Runes, Soul Cores, Talismans
+    and Idols whose base filter tier (socketables, the NeverSink level of each base) is below that
+    level, although the always_show switch keeps socketables from hide_below. The account's own
+    currency always_show entries are never hidden here, and the rules come after wanted entries,
+    item levels and currency always_show entries with a level, which therefore still win.
+    """
+    if not mapping:
+        return []
+    rank = styles.LEVEL_NAMES.index
+    slots: dict = {}
+    for tier in range(1, MAX_WAYSTONE_TIER + 1):
+        settings = mapping_settings_at(mapping, tier)
+        exempt = hide_exempt(mapping, tier)
+        typed_bases = {name.casefold() for name in exempt.typed_bases}
+        typed_classes = {name.casefold() for name in exempt.typed_classes}
+        start = WAYSTONE_TIER_OFFSET + tier
+        end = start + 1 if tier < MAX_WAYSTONE_TIER else None
+
+        def kept(names, item_class: str) -> list[str]:
+            if item_class.casefold() in typed_classes:
+                return []
+            return [name for name in names if name.casefold() not in typed_bases]
+
+        for field, label, names in (("orb_min_stack", "orbs", LOW_ORBS), ("splinter_min_stack", "splinters", CHEAP_SPLINTERS)):
+            minimum = settings.get(field, 1)
+            if minimum > 1 and (bases := kept(names, CURRENCY)):
+                append_window_rule(slots, (0, label), make_rule(
+                    f"maps-small-{label}-{tier}", {"BaseType": exact(bases), "StackSize": f"< {minimum}"}, start, end,
+                    action="hide", kind="currency_hide"))
+        level = settings.get("socketables_hide_below", NO_EXTRA_HIDING)
+        low = sorted(name for name, found in (socketables or {}).items() if rank(found) < rank(level))
+        if low and (bases := kept(low, SOCKETABLE_CLASSES[0])):
+            append_window_rule(slots, (1, "socketables"), make_rule(
+                f"maps-low-socketables-{tier}", {"Class": exact(SOCKETABLE_CLASSES), "BaseType": exact(bases)},
+                start, end, action="hide", category="socketables", kind="socketable_hide"))
+    return [rule for key in sorted(slots) for rule in slots[key]]
 
 
 def mapping_disabled_tiers(mapping: dict) -> dict[str, set[int]]:
@@ -1742,7 +1898,10 @@ def exotic_rules(exotic: dict[str, list[str]], effective: dict, disabled: set[in
 
 
 def rules_for(effective: dict, resolve: Callable, catalogue=None, game=None,
-              exotic: dict[str, list[str]] | None = None) -> list[dict]:
+              exotic: dict[str, list[str]] | None = None,
+              socketables: dict[str, str] | None = None) -> list[dict]:
+    """The ordered policy rules. socketables maps Rune, Soul Core and Talisman bases to the level of
+    their tier in the base filter, for the mapping setting socketables_hide_below."""
     from .loot_policy_bases import (breakpoint_rules, breakpoint_table, breakpoint_windows, crafting_rules,
                                     exceptional_rules, hide_below_top_rules, reroll_rules)
 
@@ -1827,9 +1986,11 @@ def rules_for(effective: dict, resolve: Callable, catalogue=None, game=None,
     rules = [*quests, *essentials, *top_items, *exceptional_sockets, *items, *top_jewellery, *wanted,
              *relic_uniques, *relics,
              *mapping_spell_rules(mapping, game), *jewellery, *currency_overrides, *shard_hides,
+             *late_map_hides(mapping, socketables),
              *exotic_rules(exotic or {}, effective, disabled["high_tier"]),
              *crafts, *chances, *rerolls, *weapon_highlights, *mapping_rules(mapping),
-             *extras, *breakpoints, *campaign, *reroll_hides, *crafting_hides, *early_gear, *(
+             *extras, *breakpoints, *campaign, *reroll_hides, *crafting_hides, *early_gear,
+             *rare_size_rules(mapping, game), *(
         make_rule(f"mapping-other-gear-{rarity.lower()}", {"Class": exact(sorted(GEAR_CLASSES)), "Rarity": rarity},
                   MAPS_AREA_LEVEL, None, kind="mapping_fallback", category="wanted_gear", rarity=rarity,
                   action="hide" if mapping.get("other_gear", "hide") == "hide" else "minimal")

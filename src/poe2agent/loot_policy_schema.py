@@ -74,6 +74,12 @@ MAPPING_VALUES = {
     "exceptional": BOOL,
     "collectables": obj(dict.fromkeys(policy.MAPPING_COLLECTABLES, BOOL)),
     "spell_levels": integer(0, 10),
+    "small_rares": choice(policy.OTHER_GEAR_ACTIONS),
+    "big_rares": choice(policy.OTHER_GEAR_ACTIONS),
+    "gold_large_stack": integer(1, 1000000),
+    "socketables_hide_below": LEVEL,
+    "orb_min_stack": integer(1, policy.MAX_MIN_STACK),
+    "splinter_min_stack": integer(1, policy.MAX_MIN_STACK),
 }
 MAPPING_BANDS = array(obj({
     "from": integer(1, MAX_WAYSTONE_TIER), "to": integer(2, MAX_WAYSTONE_TIER + 1),

@@ -17,6 +17,9 @@ const filterLabels = {
   chance_bases: "Orb of Chance bases", reroll_bases: "Reroll bases", crafting_bases: "Crafting bases",
   min_item_level: "Minimum Item Level", item_tier: "Item Tier", min_gem_level: "Minimum Gem Level",
   from: "Starts at", to: "Ends before", class: "Item Class", tiers: "Tiers",
+  small_rares: "Small Rare gear", big_rares: "Big Rare gear", gold_large_stack: "Large Gold stack in maps",
+  socketables_hide_below: "Hide Runes, Soul Cores and Talismans below",
+  orb_min_stack: "Smallest Transmutation and Augmentation stack shown", splinter_min_stack: "Smallest splinter stack shown",
 };
 const filterHelp = {
   early_league: "Every currency and crafting item is shown and raised. Turn it off when the market settles.",
@@ -30,6 +33,12 @@ const filterHelp = {
   chance_bases: "Normal, uncorrupted bases with a valuable eligible Unique.",
   crafting_bases: "Uncorrupted Normal and Magic bases at item level breakpoints, Magic above Normal. Add or remove bases from the computed list.",
   overrides: "Add only the shared settings this profile should change.",
+  small_rares: "Rare gear of at most 4 inventory cells that no other rule shows, in maps.",
+  big_rares: "Rare gear of more than 4 inventory cells that no other rule shows, in maps.",
+  gold_large_stack: "Gold stacks of at least this size count as large in maps; it replaces the Gold large stack there.",
+  socketables_hide_below: "Runes, Soul Cores and Talismans the base filter tiers below this level are hidden. Quiet hides nothing.",
+  orb_min_stack: "Smaller stacks of Orbs of Transmutation and Augmentation are hidden. 1 hides nothing.",
+  splinter_min_stack: "Smaller stacks of cheap splinters are hidden. 1 hides nothing.",
   from: "Area Level, act:2, maps, waystone:6, or a named milestone.",
   to: "Area Level, act:2, maps, waystone:6, or a named milestone.",
 };

@@ -381,16 +381,19 @@ def test_neversink_tiers_restyle_the_base_by_type_and_level(game, ladder, tmp_pa
         assert not evaluate(compiled, item(game, name))["shown"], name
         early = evaluate(compiled, item(game, name, T1))
         assert early["shown"] and early["style"] == styles.filter_style(styles.item_category(None, name), level), name
-    # NeverSink hides plain runes, but socketables are always shown in maps.
+    # NeverSink hides plain runes, but socketables are always shown in maps, until the late map
+    # bands hide the ones the base filter tiers below notable.
     assert not evaluate(compiled, item(game, "Iron Rune", 30))["shown"]
-    rune = evaluate(compiled, item(game, "Iron Rune"))
+    rune = evaluate(compiled, item(game, "Iron Rune", T1))
     assert rune["shown"] and rune["style"] == styles.filter_style("socketables", "on_the_way")
+    assert not evaluate(compiled, item(game, "Iron Rune"))["shown"]
     # Unknown items and unmapped tiers keep NeverSink's look and are listed. The block holds the
     # pattern "Orb"; the report names the one item no earlier block tiers.
     assert report["neversink"]["unknownItems"] == ["Orb of Augmentation"]
     assert {"currency zz", "newthing a"} <= set(report["neversink"]["unmapped"])
     assert any("currency zz" in warning for warning in report["warnings"])
-    augmentation = evaluate(compiled, item(game, "Orb of Augmentation"))
+    # A single orb is hidden by the late-map stack minimum, so look at it on Waystone Tier 1.
+    augmentation = evaluate(compiled, item(game, "Orb of Augmentation", T1))
     assert augmentation["style"] == {"SetFontSize": "30"}
     for block in parsed.blocks:
         if "poe2-agent: " in (block.comment or ""):
@@ -527,7 +530,9 @@ def test_exotic_bases_come_before_the_rules_for_their_class(game, ladder, tmp_pa
         for result in (ring(None, rarity), ring(None, rarity, 30), ring(no_floors, rarity, plan=mapping_only)):
             # In the colour of its own rarity, though NeverSink's block covers all three.
             assert result["shown"] and result["style"] == styles.filter_style("high_tier_or_exceptional", "wanted", rarity)
-    assert not ring(None, name="Iron Ring")["shown"]
+    # Other rings fall to the rules for their class: a small rare is barely shown, a Normal one hidden.
+    assert ring(None, name="Iron Ring")["style"] == styles.filter_style("wanted_gear", "quiet", "Rare")
+    assert not ring(None, "Normal", name="Iron Ring")["shown"]
     # The account's own choices still hide them.
     for hide in ({"bases": ["Topaz Ring"]}, {"classes": ["Rings"]}):
         hidden = settled_league()
@@ -535,6 +540,8 @@ def test_exotic_bases_come_before_the_rules_for_their_class(game, ladder, tmp_pa
         assert not ring(hidden)["shown"] and ring(hidden, area=T11)["shown"]
     for band in (bands := settled_league())["mapping"]["bands"]:
         band["overrides"]["hide_below"] = "top"
+        # Small rares are quiet by default, so hide them as well.
+        band["overrides"]["small_rares"] = "hide"
     assert not ring(bands)["shown"]
     assert not ring({**settled_league(), "items": {"Topaz Ring": "hidden"}})["shown"]
 
@@ -668,9 +675,17 @@ def early_game(tmp_path, monkeypatch) -> GameItems:
     return game_items(tmp_path / "early", [*EARLY_ITEMS, "Scroll of Wisdom"])
 
 
+def without_stack_hides(shared: dict) -> dict:
+    """Settings whose bands hide no small currency stacks, so a single orb or splinter shows its level."""
+    for band in shared["mapping"]["bands"]:
+        band["overrides"].update(orb_min_stack=1, splinter_min_stack=1)
+    return shared
+
+
 def test_early_league_raises_and_shows_currency_everywhere(early_game, ladder, tmp_path):  # noqa: F811
     game = early_game
-    off, on, older = (compiler_for(game, ladder, tmp_path, shared, EARLY_BASE).build(tagged_plan())[0] for shared in (
+    off, on, older = (compiler_for(game, ladder, tmp_path, without_stack_hides(shared), EARLY_BASE).build(tagged_plan())[0]
+                      for shared in (
         settled_league(), loot_policy.default_shared_policy(),
         # A settings file saved before the switch existed.
         {key: value for key, value in loot_policy.default_shared_policy().items() if key != "early_league"}))
@@ -687,6 +702,12 @@ def test_early_league_raises_and_shows_currency_everywhere(early_game, ladder, t
     # Scrolls stay as NeverSink has them.
     assert early_levels(on, game, "Scroll of Wisdom") == early_levels(off, game, "Scroll of Wisdom") == [
         "look", "hidden", "hidden", "hidden"]
+    # The shipped late map bands hide single cheap orbs and small splinter stacks from Tier 11, over
+    # the early league raise; a stack at the minimum keeps its raised level.
+    shipped = compiler_for(game, ladder, tmp_path, loot_policy.default_shared_policy(), EARLY_BASE).build(tagged_plan())[0]
+    assert early_levels(shipped, game, "Orb of Transmutation") == ["detour", "detour", "hidden", "hidden"]
+    assert early_levels(shipped, game, "Orb of Transmutation", 3) == ["detour"] * 4
+    assert early_levels(shipped, game, "Breach Splinter", 4) == ["on_the_way", "on_the_way", "hidden", "hidden"]
 
 
 def test_early_league_covers_drops_the_base_or_the_game_data_does_not_know(ladder, tmp_path):  # noqa: F811
@@ -749,7 +770,7 @@ def test_early_league_leaves_a_class_of_exceptions_alone(ladder, tmp_path, monke
 def test_early_league_drops_get_the_signals_of_their_level(early_game, ladder, tmp_path, signals_from, look):  # noqa: F811
     base = (f'Show # $type->currency->leveling $tier->magic {look}\n\tAreaLevel <= 64\n'
             '\tBaseType == "Orb of Transmutation"\n\tSetFontSize 40\n\n' + EARLY_BASE)
-    shared = {**loot_policy.default_shared_policy(), "signals_from": signals_from}
+    shared = without_stack_hides({**loot_policy.default_shared_policy(), "signals_from": signals_from})
     compiled, *_ = compiler_for(early_game, ladder, tmp_path, shared, base).build(tagged_plan())
     for name, (_, level) in EARLY_ITEMS.items():
         for area in EARLY_AREAS.values():
