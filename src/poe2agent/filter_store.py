@@ -87,7 +87,7 @@ STYLE_PRESETS: dict[str, dict[str, str]] = {
         "SetBorderColor": "175 96 37 255",
         "SetBackgroundColor": "53 13 13 255",
         "PlayEffect": "Brown",
-        "MinimapIcon": "0 Brown Star",
+        "MinimapIcon": "1 Brown UpsideDownHouse",
     },
     "gem": {"SetFontSize": "38", "SetTextColor": "20 240 240 255", "SetBorderColor": "20 240 240 255", "PlayEffect": "Cyan Temp"},
     "salvage": loot_policy_styles.filter_style("salvage", "on_the_way"),
@@ -811,7 +811,7 @@ Show # uniques
 \tSetFontSize 42
 \tSetBorderColor 175 96 37 255
 \tPlayEffect Brown
-\tMinimapIcon 0 Brown Star
+\tMinimapIcon 1 Brown UpsideDownHouse
 
 Show # rares
 \tRarity Rare
