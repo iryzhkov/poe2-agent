@@ -17,6 +17,12 @@ def _mod(level, text="text", generation="prefix"):
     return {"required_level": level, "text": text, "domain": "item", "generation_type": generation}
 
 
+def test_caster_bases_group_by_spell_element():
+    locked = {"tags": [f"no_{element}_spell_mods" for element in ("fire", "lightning", "chaos", "physical")]}
+    assert bases._spell_element(locked) == "cold"
+    assert bases._spell_element({"tags": ["staff", "twohand"]}) == "unrestricted"
+
+
 def test_class_breakpoints_floor_merge_and_currency():
     mods = {f"MovementVelocity{n}": _mod(level, f"{n}% movement speed")
             for n, level in enumerate((1, 16, 33, 46, 65, 82), 1)}

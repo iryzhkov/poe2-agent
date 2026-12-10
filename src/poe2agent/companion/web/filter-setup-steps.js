@@ -307,20 +307,25 @@ function setupCampaignMarkup(wizard, editor) {
 
 const setupCraftingPrefix = ["overrides", "crafting_bases"];
 
+// A profile override falls back to the shared crafting base setting, then the shipped default.
+function setupCraftingValue(wizard, key, fallback) {
+  return mappingValue(wizard, [...setupCraftingPrefix, key], mappingValue(wizard, ["crafting_bases", key], fallback));
+}
+
 function setupCraftingFrom(wizard) {
-  const from = mappingValue(wizard, [...setupCraftingPrefix, "breakpoint_from"], "act:4");
+  const from = setupCraftingValue(wizard, "breakpoint_from", "act:4");
   return String(from).replace(/^act:(\d+)$/, "Act $1");
 }
 
 function setupCraftingSummary(wizard) {
-  return mappingValue(wizard, [...setupCraftingPrefix, "breakpoints_in_campaign"], true) === false ?
+  return setupCraftingValue(wizard, "breakpoints_in_campaign", true) === false ?
     "Off in the campaign" : "Magic and white bases at item level breakpoints, from " + setupCraftingFrom(wizard);
 }
 
 function setupCraftingMarkup(wizard, editor) {
   // Breakpoint crafting bases in the campaign are a profile override of the shared crafting base settings.
-  const on = mappingValue(wizard, [...setupCraftingPrefix, "breakpoints_in_campaign"], true) !== false;
-  const from = mappingValue(wizard, [...setupCraftingPrefix, "breakpoint_from"], "act:4");
+  const on = setupCraftingValue(wizard, "breakpoints_in_campaign", true) !== false;
+  const from = setupCraftingValue(wizard, "breakpoint_from", "act:4");
   return `<section class="fm-quick-section fm-crafting-section">
     <h4>${deskIcon("craft")}Crafting bases</h4>
     <div class="fm-switch-row">${deskIcon("craft")}<span><strong>Breakpoint bases in the campaign</strong>
@@ -1003,7 +1008,7 @@ function mappingChanceMarkup(wizard) {
 }
 
 const craftingRanks = [["preferred", "Your classes"], ["other", "Other classes"]];
-const craftingDefaultLevels = { preferred: { Magic: "valuable", Normal: "detour" }, other: { Magic: "notable", Normal: "quiet" } };
+const craftingDefaultLevels = { preferred: { Magic: "valuable", Normal: "detour" }, other: { Magic: "valuable", Normal: "detour" } };
 const craftingDefaultHide = ["Body Armours", "Helmets", "Gloves", "Boots", "Shields", "Bucklers", "Foci", "Rings", "Amulets"];
 const craftingHideClasses = ["Body Armours", "Boots", "Gloves", "Helmets", "Shields", "Bucklers", "Foci", "Rings", "Amulets", "Belts",
   "Wands", "Staves", "Sceptres", "Bows", "Crossbows", "Quarterstaves", "Spears", "One Hand Maces", "Two Hand Maces", "Talismans"];

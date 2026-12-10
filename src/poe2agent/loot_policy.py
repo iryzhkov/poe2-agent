@@ -152,8 +152,10 @@ DEFAULT_CURRENCY_BREAKPOINTS = (
 # The crafting bench opens in Act 4, so campaign breakpoint bases start there.
 DEFAULT_BREAKPOINT_FROM = "act:4"
 # Magic bases rank above Normal ones: a magic base at a breakpoint is better crafting stock than a rare.
+# Bases are crafted for other players too, so every class gets the same levels by default; the
+# preferred group (the profile's own classes) can still be raised.
 DEFAULT_BREAKPOINT_LEVELS = {"preferred": {"Magic": "valuable", "Normal": "detour"},
-                             "other": {"Magic": "notable", "Normal": "quiet"}}
+                             "other": {"Magic": "valuable", "Normal": "detour"}}
 DEFAULT_KEEP_PER_FAMILY = 2
 DEFAULT_NEAR_BEST = 0.9
 # A breakpoint window shows bases from the item level of the breakpoint before its own.

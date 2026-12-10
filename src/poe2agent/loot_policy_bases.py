@@ -73,10 +73,11 @@ def _implicits(base: dict, mods: dict) -> list[tuple[str, float]]:
     return lines
 
 
-def _spell_restricted(base: dict) -> bool:
-    """Whether a caster base is locked to one element: it cannot roll the other spell level mods."""
+def _spell_element(base: dict) -> str:
+    """The one element a locked caster base rolls spell levels for, or 'unrestricted'."""
     tags = set(base.get("tags") or ())
-    return any(f"no_{element}_spell_mods" in tags for element in SPELL_ELEMENTS)
+    allowed = [element for element in SPELL_ELEMENTS if f"no_{element}_spell_mods" not in tags]
+    return allowed[0] if len(allowed) == 1 else "unrestricted"
 
 
 def _ward(properties: dict) -> float:
@@ -118,7 +119,8 @@ def _candidates(game, wanted_implicits, plain: bool = False) -> tuple[list[tuple
     implicit. Each armour class and defence mix also keeps its runic pick: the normal base whose
     Runeforged form has the most Runic Ward. Jewellery is grouped by implicit. Wands and Staves
     have no damage, so the family that matters is whether a base can roll every element's spell
-    level mods: element-locked bases are left out, and the unrestricted ones rank by drop level.
+    level mods. Unrestricted bases form one family and each element's locked bases another, all
+    ranked by drop level: locked bases are slightly less wanted but still good crafting stock.
     Other weapons keep the most base damage and the best base of each implicit family.
     Runeforged and Runemastered bases never drop, so they are never picked themselves.
     """
@@ -157,7 +159,7 @@ def _candidates(game, wanted_implicits, plain: bool = False) -> tuple[list[tuple
         elif item_class in policy.JEWELLERY_CLASSES:
             keys = _implicits(current, mods)
         elif item_class in CASTER_CLASSES and current:
-            keys = [] if _spell_restricted(current) else [("spell:unrestricted", 0)]
+            keys = [(f"spell:{_spell_element(current)}", 0)]
             keys += _implicits(current, mods)
         elif item_class in policy.SALVAGE_CLASSES and (not plain or item_class not in RUNIC_CLASSES):
             # Armour without defences, such as a Golden Greaves, is a damage base only to computed_bases.
@@ -409,9 +411,12 @@ def breakpoint_rules(windows: list[dict], config: dict, campaign: dict, game) ->
                          "Corrupted": False, "ItemLevel": f">= {window['min_level']}"}
                 for start, end in spans:
                     shown = level
-                    if is_preferred and group and start < policy.MAPS_AREA_LEVEL and rank in campaign.get(
-                            "gear_rarities", policy.RARITIES[:-1]):
-                        shown = max(level, group_levels[group], key=policy.SHOW_LEVELS.index)
+                    # Breakpoint rules come before the campaign gear and salvage rules, so in the
+                    # campaign they never show a base lower than those rules would.
+                    if campaign and start < policy.MAPS_AREA_LEVEL:
+                        shown = max(shown, "on_the_way", key=policy.SHOW_LEVELS.index)
+                        if is_preferred and group and rank in campaign.get("gear_rarities", policy.RARITIES[:-1]):
+                            shown = max(shown, group_levels[group], key=policy.SHOW_LEVELS.index)
                     rules.append(policy.make_rule(
                         f"crafting-breakpoint-{len(rules)}", match, start, end, category="crafting_bases",
                         level=shown, rarity=rank, kind="crafting", breakpoint=window["level"]))
@@ -453,22 +458,20 @@ def crafting_rules(config: dict, campaign: dict, game, resolve) -> list[dict]:
     computed = computed_bases(game, config.get("armour_implicits", []), additions)
     removed = set(config.get("remove", []))
     selected = (set(additions) | {base["name"] for bases in computed.values() for base in bases}) - removed
-    is_preferred = _preference(campaign)
-    groups: dict[bool, list[str]] = defaultdict(list)
-    for base in game.bases:
-        if base["name"] in selected:
-            groups[is_preferred(base)].append(base["name"])
+    names = sorted({base["name"] for base in game.bases if base["name"] in selected})
+    if not names:
+        return []
 
-    # Exceptional quality and sockets show on any base at any item level: see exceptional_rules.
+    # Exceptional sockets show on any base at any item level: see exceptional_rules. Bases are
+    # crafted for other players too, so every class shows at the same level.
     ordinary = []
-    for preferred, names in sorted(groups.items()):
-        for rank in ("Normal", "Magic"):
-            match = {"BaseType": policy.exact(sorted(set(names))), "Rarity": rank, "Corrupted": False,
-                     "ItemLevel": f">= {min_level}"}
-            ordinary.append(policy.make_rule(
-                f"crafting-base-{len(ordinary)}", match, start, end,
-                category="crafting_bases", level="wanted" if preferred else "detour", rarity=rank, kind="crafting",
-            ))
+    for rank in ("Normal", "Magic"):
+        match = {"BaseType": policy.exact(names), "Rarity": rank, "Corrupted": False,
+                 "ItemLevel": f">= {min_level}"}
+        ordinary.append(policy.make_rule(
+            f"crafting-base-{len(ordinary)}", match, start, end,
+            category="crafting_bases", level="valuable", rarity=rank, kind="crafting",
+        ))
     return ordinary
 
 

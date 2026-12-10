@@ -569,7 +569,8 @@ def test_map_collection_and_crafting_flows(store, ladder, game):
     assert [row["tier"] for row in rows] == [
         "detour", "on_the_way", "on_the_way", "detour", "wanted", "detour", "quiet", "on_the_way", "hidden",
         # Quality above 20% is no longer exceptional by default: only extra sockets are.
-        "detour", "hidden", "wanted", "hidden", "wanted", "wanted",
+        # Item level 82 crafting bases show at valuable for every class.
+        "detour", "hidden", "wanted", "hidden", "valuable", "valuable",
     ]
     for index, flow in ((2, "unidentified"), (11, "reroll"), (13, "crafting")):
         assert flow in rows[index]["searchFlows"], rows[index]
