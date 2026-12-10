@@ -269,7 +269,9 @@ def test_quick_campaign_armour_windows_and_salvage(store, ladder):
             result = evaluate(compiled, item)
             assert result["shown"] == (action == "show")
             if action == "show":
-                assert result["style"]["SetBorderColor"] == "105 135 100 255"
+                # Salvage text keeps the rarity's colour; its border shows from notable up.
+                assert result["style"]["SetTextColor"] == loot_policy_styles.RARITY_COLOURS[item.rarity]
+                assert result["style"].get("SetBorderColor", "105 135 100 255") == "105 135 100 255"
         matching = FilterItem("Wands", "Quality Wand", rarity="Rare", area_level=15, quality=15)
         assert evaluate(compiled, matching)["style"]["SetFontSize"] == str(loot_policy_styles.LEVELS["detour"]["font"])
 
@@ -320,10 +322,11 @@ def test_generated_gear_blocks_keep_the_rarity_colour(store, ladder, game):
         rarity = block.get("Rarity")
         assert rarity is not None and rarity.op in (None, "=", "==") and len(rarity.values) == 1, name
         rank, = rarity.values
-        # As text, or as the background once the level fills the label. Top drops all look the same.
+        # As text, or as the fill at the wanted level. Top drops have the top look or, with an
+        # extra socket, NeverSink's look for it.
         text, behind = (block.get(key) for key in ("SetTextColor", "SetBackgroundColor"))
-        filled = [loot_policy_styles.filter_style("wanted_gear", level, rank)["SetBackgroundColor"]
-                  for level in ("notable", "detour", "valuable", "top")]
+        filled = [loot_policy_styles.RARITY_COLOURS[rank], loot_policy_styles.TOP_STYLE["SetBackgroundColor"],
+                  loot_policy_styles.exceptional_style()["SetBackgroundColor"]]
         assert (text is not None and " ".join(text.values) == loot_policy_styles.RARITY_COLOURS[rank]
                 or behind is not None and " ".join(behind.values) in filled), name
         found.add(rank)
@@ -387,7 +390,7 @@ def test_default_mapping_rules_match_main_golden():
     rendered = Filter(blocks=[block for _, block in loot_policy.decision_blocks(rules)]).render()
     # Rendered from the same shipped policy with the shared value steps of loot_types.yaml. The rules
     # themselves are unchanged from main at bbf1ec2; only their styles differ.
-    assert sha256(rendered.encode()).hexdigest() == "62949046427320dbb5494487cc2f0df760496480a661a6b41af3464a8331ebb4"
+    assert sha256(rendered.encode()).hexdigest() == "1dfe3a52fd715308c78b575ee0e06b7661e950c27012991adf01dda3af60928d"
 
 
 def test_untouched_mapping_setup_keeps_compiled_filter_bytes(desk):

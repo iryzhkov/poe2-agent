@@ -402,7 +402,7 @@ def default_shared_policy() -> dict:
         "early_league": True,
         "signals_from": styles.DEFAULT_SIGNALS_FROM,
         "items": {},
-        "campaign": {"jewellery": {"Rare": "detour", "Magic": "on_the_way"}, "defence_colours": True},
+        "campaign": {"jewellery": {"Rare": "detour", "Magic": "on_the_way"}},
         # Every character can use a Talisman's wolf form, so the first ones are shown up to
         # The Red Vale (area level 5); the window ends at area level 6, The Grim Tangle.
         "wanted": [{"class": "Talismans", "to": 6, "note": "Talisman for the wolf form"}],
@@ -412,10 +412,10 @@ def default_shared_policy() -> dict:
         "relics": {"rarities": list(RARITIES), "levels": {}, "hide_non_unique_sizes": []},
         "jewels": {"levels": {"Magic": "on_the_way", "Rare": "detour"}},
         # Unidentified high tier magic items are worth more than rare ones: a magic item has
-        # fewer mods, so a high tier roll is easier to use or sell.
+        # fewer mods, so a high tier roll is easier to use or sell. Tiers 4 and 5 are top drops.
         "unidentified": {"rules": [
-            {"item_tier": 5, "tier": "wanted", "rarities": ["Magic"]},
-            {"item_tier": 4, "tier": "detour", "rarities": ["Magic"]},
+            {"item_tier": 5, "tier": "top", "rarities": ["Magic"]},
+            {"item_tier": 4, "tier": "top", "rarities": ["Magic"]},
             {"item_tier": 5, "tier": "on_the_way", "rarities": ["Rare"]},
         ]},
         "gems": {"min_gem_level": 19},
@@ -927,12 +927,12 @@ def make_rule(name: str, match: dict, start: int, end: int | None, *, action: st
               rarity: str = "Normal", kind: str = "policy", **fields: Any) -> dict:
     tier = "hidden" if action == "hide" else "quiet" if action == "minimal" else level
     # The compiler restyles a priced currency rule by the type of each base it selects.
-    return {
+    rule = {
         "name": f"policy-{name}", "generated": True, "tier": tier, "kind": kind,
         "verdict": "ignore" if action == "hide" else verdict,
         "action": action, "match": match, "from": start, "to": end, "category": category, "rarity": rarity,
-        "style": styles.filter_style(category, tier, rarity), **fields,
     }
+    return {**rule, "style": rule_style(rule) if action != "hide" else {}, **fields}
 
 
 
@@ -1272,18 +1272,16 @@ def campaign_rules(campaign: dict, resolve: Callable[[Any], int | None]) -> list
             raise FilterError("policy.campaign.defence windows must not overlap.")
         windows.append((start, end, defence["allow"]))
     defence_slots = {}
-    # With defence_colours the background tells armour, evasion and energy shield apart.
-    coloured = {"defence": None} if campaign.get("defence_colours") else {}
+    # campaign.defence_colours is still accepted so saved settings load, but it has no effect: the
+    # label's colour shows the type of drop, not the defence type.
     for index, (start, end, mixes) in enumerate(sorted(windows), 1):
         for mix in dict.fromkeys(mixes):
             match = {"Class": exact(ARMOUR), **defence_match(mix)}
-            extra = {key: mix for key in coloured}
             for rarity in gear_rarities:
                 name = f"defence-{index}-{mix.replace('/', '-')}-{rarity.lower()}"
                 append_window_rule(defence_slots, (mix, rarity),
                                    make_rule(name, {**match, "Rarity": rarity}, start, end,
-                                             category="wanted_gear", level=levels["defence"], rarity=rarity,
-                                             **extra))
+                                             category="wanted_gear", level=levels["defence"], rarity=rarity))
     rules.extend(rule for series in defence_slots.values() for rule in series)
 
     if crafting := campaign.get("crafting"):
@@ -1842,10 +1840,15 @@ def rules_for(effective: dict, resolve: Callable, catalogue=None, game=None,
     signals_from = effective.get("signals_from", styles.DEFAULT_SIGNALS_FROM)
     for rule in rules:
         if rule["action"] != "hide":
-            rule["style"] = styles.filter_style(rule["category"], rule["tier"], rule["rarity"], signals_from)
-            if "defence" in rule:
-                rule["style"] = styles.defence_style(rule["style"], rule["defence"], rule["tier"], rule["rarity"])
+            rule["style"] = rule_style(rule, signals_from)
     return rules
+
+
+def rule_style(rule: dict, signals_from: str = styles.DEFAULT_SIGNALS_FROM) -> dict[str, str]:
+    """The look of a shown rule: its type at its level, or the extra-socket look for such top gear."""
+    if rule.get("kind") == "exceptional" and rule["tier"] == "top":
+        return styles.exceptional_style()
+    return styles.filter_style(rule["category"], rule["tier"], rule["rarity"], signals_from)
 
 
 def decision_blocks(rules: list[dict]) -> list[tuple[dict, Block]]:

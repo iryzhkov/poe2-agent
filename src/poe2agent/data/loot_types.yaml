@@ -22,30 +22,38 @@
 # How to give one item a fixed level: add it under items with a level (or hidden). It wins over
 # NeverSink's tier everywhere; the account settings can override it again.
 #
-# How to add a new type: add an entry under types with a label, a text colour, a background, a
-# beam and minimap icon colour (colour) and an icon shape (shape). The pair of colour and shape
-# and the background must differ from every other type's, so drops can be told apart. Colours
-# are "red green blue alpha" from 0 to 255; colour must be one of Red, Green, Blue, Brown, White,
-# Yellow, Cyan, Grey, Orange, Pink or Purple; shape one of Circle, Diamond, Hexagon, Square,
-# Star, Triangle, Cross, Moon, Raindrop, Kite, Pentagon or UpsideDownHouse. Gear types
+# How to add a new type: add an entry under types with a label, a text colour (the type colour), a
+# beam and minimap icon colour (colour), an icon shape (shape) and an alert sound (sound). The pair
+# of colour and shape must differ from every other type's, so drops can be told apart. Colours are
+# "red green blue alpha" from 0 to 255; colour must be one of Green, Blue, Brown, White, Yellow,
+# Cyan, Grey, Orange, Pink or Purple; shape one of Circle, Diamond, Hexagon, Square, Triangle,
+# Cross, Moon, Raindrop, Kite, Pentagon or UpsideDownHouse; sound a built-in sound from 1 to 16.
+# Red, the Star shape and sound 6 are kept for top drops, so no type may use them. Gear types
 # (gear: true) have the colour of the item's rarity, and only a border of their own.
 schema: 1
 
 # The display levels, from hidden to top. The levels match NeverSink's tiers S to E.
-# font is the font size and fill how much of the type's colour the background has. The look gets
-# stronger with every level, so the worth can be read without knowing the type.
-# signal is the alert sound (sound and volume) and minimap icon size a level gets when it is at
-# or above the account's signals_from level (wanted unless changed); a drop with the signals
-# also gets a beam. The sound, beam and icon always come together.
+#
+# The construction of the label shows the level and its colour shows the type (see
+# loot_policy_styles.filter_style): on_the_way has only the type's text colour, notable adds a
+# border in that colour, detour and valuable put the label on their background below, valuable
+# also gets a short beam, and wanted fills the label with the type's colour behind black text.
+# Top drops look the same for every type (top_style).
+#
+# font is the font size and background the fill of a level that has one. signal is the alert
+# volume and minimap icon size a level gets when it is at or above the account's signals_from
+# level (wanted unless changed); the sound is the type's own, and a drop with the signals also
+# gets a lasting beam. The sound, beam and icon always come together.
 levels:
   hidden: {label: Hidden, font: 0}
   quiet: {label: Barely shown, font: 26}
-  on_the_way: {label: Pick up if on the way, font: 32, signal: {sound: 4, volume: 160, size: 2}}
-  notable: {label: Worth a look, font: 35, fill: 0.25, signal: {sound: 4, volume: 180, size: 2}}
-  detour: {label: Go out of the way, font: 38, fill: 0.5, signal: {sound: 3, volume: 200, size: 1}}
-  valuable: {label: "Valuable: go out of the way", font: 42, fill: 1, signal: {sound: 2, volume: 220, size: 1}}
-  wanted: {label: Go out of the way for a wanted item, font: 45, fill: 1, signal: {sound: 5, volume: 240, size: 0}}
-  top: {label: Top, font: 45, signal: {sound: 6, volume: 300, size: 0}}
+  on_the_way: {label: Pick up if on the way, font: 32, signal: {volume: 160, size: 2}}
+  notable: {label: Worth a look, font: 35, signal: {volume: 180, size: 2}}
+  detour: {label: Go out of the way, font: 38, background: 55 55 60 255, signal: {volume: 200, size: 2}}
+  valuable: {label: "Valuable: go out of the way", font: 42, background: 28 40 115 255,
+             signal: {volume: 220, size: 2}}
+  wanted: {label: Go out of the way for a wanted item, font: 45, signal: {volume: 250, size: 1}}
+  top: {label: Top, font: 45, signal: {volume: 300, size: 0}}
 
 rarity_colours:
   Normal: 200 200 200 255
@@ -63,33 +71,42 @@ top_style:
   PlayEffect: Red
   MinimapIcon: 0 Red Star
 
+# Gear with more sockets than its class normally takes is a top drop with NeverSink's look for it
+# instead of top_style.
+exceptional_style:
+  SetFontSize: "45"
+  SetTextColor: 125 255 89 255
+  SetBorderColor: 125 255 89 255
+  SetBackgroundColor: 0 50 0 255
+  PlayAlertSound: 6 300
+  PlayEffect: Red
+  MinimapIcon: 0 Red Star
+
 types:
-  currency: {label: Currency, text: 240 207 132 255, background: 245 105 90 255, colour: Yellow, shape: Circle}
-  sagas: {label: Sagas, text: 130 205 255 255, background: 60 145 255 255, colour: Blue, shape: Cross}
-  ritual: {label: Omens, text: 255 130 190 255, background: 235 60 150 255, colour: Pink, shape: Moon}
-  delirium: {label: Delirium, text: 225 225 240 255, background: 160 160 195 255, colour: Grey, shape: Raindrop}
-  breach: {label: Breach, text: 195 145 255 255, background: 165 85 255 255, colour: Purple, shape: Kite}
-  expedition: {label: Expedition, text: 225 205 160 255, background: 190 160 110 255, colour: Brown, shape: Kite}
-  abyss: {label: Abyss, text: 140 235 140 255, background: 80 195 100 255, colour: Green, shape: Moon}
-  fragments: {label: Fragments and splinters, text: 240 130 255 255, background: 220 0 255 255, colour: Pink,
-              shape: Hexagon}
-  socketables: {label: "Runes, soul cores and idols", text: 240 230 140 255, background: 215 200 60 255,
-                colour: Yellow, shape: Hexagon}
-  gems: {label: Gems, text: 20 240 240 255, background: 20 190 225 255, colour: Cyan, shape: Triangle}
-  unique: {label: Uniques, text: 175 96 37 255, background: 188 96 37 255, colour: Brown, shape: Star}
-  relics: {label: Relics, text: 210 188 237 255, background: 165 115 230 255, colour: Purple, shape: Square}
-  waystones: {label: Waystones, text: 200 200 200 255, background: 215 215 215 255, colour: White, shape: Square}
-  tablets: {label: Tablets, text: 255 145 60 255, background: 240 125 40 255, colour: Orange, shape: Diamond}
-  jewels: {label: Jewels, text: 100 150 255 255, background: 90 125 255 255, colour: Blue, shape: Diamond}
-  flasks_and_charms: {label: Flasks and charms, text: 225 75 135 255, background: 220 80 150 255, colour: Pink,
-                      shape: Raindrop}
-  wanted_gear: {label: Wanted gear, gear: true, border: 0 200 150 255, colour: Green, shape: Kite}
+  currency: {label: Currency, text: 240 207 132 255, colour: Yellow, shape: Circle, sound: 2}
+  sagas: {label: Sagas, text: 130 205 255 255, colour: Blue, shape: Cross, sound: 5}
+  ritual: {label: Omens, text: 255 130 190 255, colour: Pink, shape: Moon, sound: 5}
+  delirium: {label: Delirium, text: 225 225 240 255, colour: Grey, shape: Raindrop, sound: 5}
+  breach: {label: Breach, text: 195 145 255 255, colour: Purple, shape: Kite, sound: 5}
+  expedition: {label: Expedition, text: 225 205 160 255, colour: Brown, shape: Kite, sound: 5}
+  abyss: {label: Abyss, text: 140 235 140 255, colour: Green, shape: Moon, sound: 5}
+  fragments: {label: Fragments and splinters, text: 240 130 255 255, colour: Pink, shape: Hexagon, sound: 8}
+  socketables: {label: "Runes, soul cores and idols", text: 240 230 140 255, colour: Yellow, shape: Hexagon,
+                sound: 8}
+  gems: {label: Gems, text: 20 240 240 255, colour: Cyan, shape: Triangle, sound: 7}
+  unique: {label: Uniques, text: 175 96 37 255, colour: Brown, shape: UpsideDownHouse, sound: 3}
+  relics: {label: Relics, text: 210 188 237 255, colour: Purple, shape: Square, sound: 10}
+  waystones: {label: Waystones, text: 200 200 200 255, colour: White, shape: Square, sound: 10}
+  tablets: {label: Tablets, text: 255 145 60 255, colour: Orange, shape: Diamond, sound: 10}
+  jewels: {label: Jewels, text: 100 150 255 255, colour: Blue, shape: Diamond, sound: 12}
+  flasks_and_charms: {label: Flasks and charms, text: 225 75 135 255, colour: Pink, shape: Raindrop, sound: 4}
+  wanted_gear: {label: Wanted gear, gear: true, border: 0 200 150 255, colour: Green, shape: Kite, sound: 9}
   crafting_bases: {label: Crafting and chance bases, gear: true, border: 145 215 40 255, colour: Yellow,
-                   shape: Pentagon}
+                   shape: Pentagon, sound: 9}
   high_tier_or_exceptional: {label: High tier or exceptional gear, gear: true, border: 255 50 180 255, colour: Pink,
-                             shape: UpsideDownHouse}
-  salvage: {label: Salvage, gear: true, border: 105 135 100 255, colour: Green, shape: Square}
-  # Quest items keep NeverSink Campaign's look; see filter_style().
+                             shape: Triangle, sound: 9}
+  salvage: {label: Salvage, gear: true, border: 105 135 100 255, colour: Green, shape: Square, sound: 9}
+  # Quest items keep NeverSink Campaign's look and sound; see filter_style().
   quest: {label: Quest items, text: 74 230 58 255, colour: Green, shape: Pentagon}
 
 # Which type a currency-like drop belongs to. First match wins; see the header.

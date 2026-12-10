@@ -70,6 +70,12 @@
   max-width: 100%;
 }
 .fm-icon { display: inline-block; aspect-ratio: 1; vertical-align: .1em; }
+.fm-legend h5 { margin: 0; font-size: 13px; color: var(--dim); }
+.fm-legend-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.fm-legend-row > li { display: grid; justify-items: start; align-content: start; gap: 2px; min-width: 0; }
+/* The row of every type keeps one small size, so the card stays compact; the ladder shows the sizes. */
+.fm-legend-compact { gap: 6px; }
+.fm-legend-compact .fm-drop { font-size: 15px; }
 
 .fm-section-body, .fm-field-group, .fm-row-fields {
   display: grid;

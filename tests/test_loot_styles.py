@@ -151,16 +151,18 @@ def test_value_levels_look_different_and_route_signals_follow_signals_from(signa
         for level, look in zip(shown, looks):
             route = level != "quiet" and styles.LEVEL_NAMES.index(level) >= start
             assert ("MinimapIcon" in look) == (route and ("colour" in palette or level == "top")), (category, level)
-            assert ("PlayEffect" in look) == ("MinimapIcon" in look), (category, level)
-            # The alert sound, beam and icon always come together; only quiet drops the drop sound.
+            # The alert sound, lasting beam and icon always come together; only quiet drops the drop
+            # sound. Valuable drops below signals_from keep their short beam, which is not a signal.
+            lasting = "PlayEffect" in look and not look["PlayEffect"].endswith(" Temp")
+            assert lasting == ("MinimapIcon" in look), (category, level)
+            assert look.get("PlayEffect", "").endswith(" Temp") == (level == "valuable" and not route), (category, level)
             assert ("PlayAlertSound" in look) == route, (category, level)
             assert ("DisableDropSound" in look) == (level == "quiet"), (category, level)
     currency = {level: styles.filter_style("currency", level) for level in shown}
-    assert "SetBackgroundColor" not in currency["on_the_way"]
-    assert [currency[level]["SetBackgroundColor"] for level in ("notable", "detour", "valuable", "wanted")] == [
-        "61 26 22 255", "122 52 45 255", "245 105 90 255", "245 105 90 255"]
+    assert [currency[level].get("SetBackgroundColor") for level in ("on_the_way", "notable", "detour", "valuable", "wanted")] == [
+        None, None, "55 55 60 255", "28 40 115 255", "240 207 132 255"]
     assert currency["wanted"]["SetBorderColor"] == "255 255 255 255"
-    assert currency["wanted"]["SetTextColor"] == currency["valuable"]["SetTextColor"] == "0 0 0 255"
+    assert currency["wanted"]["SetTextColor"] == "0 0 0 255"
     assert currency["top"] == styles.TOP_STYLE
 
 
@@ -176,13 +178,15 @@ def brightness(colour: str) -> float:
 def test_worth_reads_without_the_type_and_without_colour_vision(category, rarity):
     looks = [styles.filter_style(category, level, rarity) for level in styles.SIGNAL_LEVELS]
     sizes = [int(look["SetFontSize"]) for look in looks]
-    # Every step is larger, up to the game's largest label, and no step has a darker background.
+    # Every step is larger, up to the game's largest label, and adds to the label's construction:
+    # a border, then a dark grey fill, a navy fill with a short beam, and a fill of the colour.
     assert all(lower + 3 <= higher for lower, higher in zip(sizes[:-1], sizes[1:-1])) and sizes[-1] == 45
-    fills = [brightness(look.get("SetBackgroundColor", "0 0 0")) for look in looks]
-    assert fills == sorted(fills) and len(set(fills)) == len(fills) - 1  # valuable and wanted differ in border and signals
+    construction = [("SetBorderColor" in look, look.get("SetBackgroundColor"), "PlayEffect" in look) for look in looks]
+    assert len(set(construction)) == len(construction)
     for level, look in zip(styles.SIGNAL_LEVELS, looks):
         text, behind = (brightness(look[key]) + 0.05 if key in look else 0.05 for key in ("SetTextColor", "SetBackgroundColor"))
-        assert max(text, behind) / min(text, behind) > 3.5, level
+        # The darkest type colours (Unique brown, flask pink) on the dark grey fill are the floor.
+        assert max(text, behind) / min(text, behind) > 2.5, level
 
 
 @pytest.mark.parametrize("item_class, name, expected", [
@@ -225,7 +229,9 @@ def test_loot_types_file_is_valid_and_feeds_the_module():
 
 @pytest.mark.parametrize("change, expected", [
     # Keys filter_style() needs for the kind of type.
-    (lambda d: d["types"]["sagas"].pop("background"), "types.sagas.background is missing"),
+    (lambda d: d["types"]["sagas"].pop("sound"), "types.sagas.sound is missing"),
+    (lambda d: d["types"]["salvage"].pop("sound"), "types.salvage.sound is missing"),
+    (lambda d: d.pop("exceptional_style"), "exceptional_style is missing"),
     (lambda d: d["types"]["sagas"].pop("text"), "types.sagas.text is missing"),
     (lambda d: d["types"]["salvage"].pop("border"), "types.salvage.border is missing"),
     (lambda d: d["types"]["quest"].pop("text"), "types.quest.text is missing"),
@@ -233,7 +239,10 @@ def test_loot_types_file_is_valid_and_feeds_the_module():
     (lambda d: d["levels"]["wanted"]["signal"].pop("size"), "levels.wanted.signal.size is missing"),
     (lambda d: d["levels"]["quiet"].pop("font"), "levels.quiet.font is missing"),
     # Wrong types.
-    (lambda d: d["types"]["currency"].update(background=[245, 105, 90, 255]), "types.currency.background must be a colour"),
+    (lambda d: d["types"]["currency"].update(background="245 105 90 255"), "types.currency.background is not a known key"),
+    (lambda d: d["types"]["currency"].update(sound=17), "types.currency.sound must be a number from 1 to 16"),
+    (lambda d: d["types"]["currency"].update(sound="2"), "types.currency.sound must be a number"),
+    (lambda d: d["levels"]["detour"].update(background=[55, 55, 60]), "levels.detour.background must be a colour"),
     (lambda d: d["types"]["currency"].update(colour=["Yellow"]), "types.currency.colour must be one of"),
     (lambda d: d["types"].update(currency=None), "types.currency must be a mapping"),
     (lambda d: d.update(types=[]), "types must be a mapping"),
@@ -264,12 +273,15 @@ def test_loot_types_file_is_valid_and_feeds_the_module():
     # Values the game refuses, and types that could not be told apart.
     (lambda d: d["types"]["sagas"].update(colour="Gold"), "types.sagas.colour must be one of"),
     (lambda d: d["types"]["sagas"].update(colour="Pink", shape="Moon"), "same colour and shape as types.sagas"),
-    (lambda d: d["types"]["sagas"].update(background=d["types"]["currency"]["background"]),
-     "types.sagas.background is the same"),
+    # Red, the star and sound 6 are kept for top drops.
+    (lambda d: d["types"]["sagas"].update(colour="Red"), "types.sagas.colour Red is kept for top drops"),
+    (lambda d: d["types"]["unique"].update(shape="Star"), "types.unique.shape Star is kept for top drops"),
+    (lambda d: d["types"]["gems"].update(sound=6), "types.gems.sound 6 is kept for top drops"),
+    (lambda d: d["exceptional_style"].update(PlayEffect="Gold"), "exceptional_style.PlayEffect"),
     (lambda d: d["types"]["sagas"].update(text="256 0 0 255"), "types.sagas.text"),
     (lambda d: d["levels"]["wanted"].update(font=60), "levels.wanted.font"),
-    (lambda d: d["levels"]["wanted"]["signal"].update(sound=17), "levels.wanted.signal.sound"),
-    (lambda d: d["levels"]["quiet"].update(signal={"sound": 1, "volume": 100, "size": 2}),
+    (lambda d: d["levels"]["wanted"]["signal"].update(sound=5), "levels.wanted.signal.sound is not a known key"),
+    (lambda d: d["levels"]["quiet"].update(signal={"volume": 100, "size": 2}),
      "levels.quiet.signal is not a known key"),
     (lambda d: d["levels"].pop("notable"), "levels must list exactly"),
     (lambda d: d["types"].pop("currency"), "types.currency is missing"),
@@ -488,7 +500,9 @@ def test_salvage_gets_the_sound_beam_and_icon_together(game, ladder, tmp_path): 
     for signals_from in ("on_the_way", "wanted"):
         shared = {**loot_policy.default_shared_policy(), "signals_from": signals_from}
         result = evaluate(compiler_for(game, ladder, tmp_path, shared).build(plan)[0], gear)
-        assert result["style"]["SetBorderColor"] == styles.CATEGORIES["salvage"]["border"]
+        # Salvage shows on the way: the rarity's colour as text, without a border.
+        assert result["style"] == styles.filter_style("salvage", "on_the_way", "Rare", signals_from)
+        assert result["style"]["SetTextColor"] == styles.RARITY_COLOURS["Rare"] and "SetBorderColor" not in result["style"]
         signals = {"PlayAlertSound", "PlayEffect", "MinimapIcon"} & result["style"].keys()
         assert len(signals) == (3 if signals_from == "on_the_way" else 0), signals
 
@@ -899,3 +913,137 @@ def test_jewellery_levels_share_the_signal_setting(stash_repoe, ladder):  # noqa
         "Lament Amulet", "Portent Amulet", "Absent Amulet", "Corona Amulet"}
     assert all(entry["min_tier"] == 1 for entry in defaults["wanted_mods"]
                if entry["class"] == "Rings" and entry.get("chase"))
+
+
+RED = "255 0 0"
+
+
+def red_or_star(style: dict) -> list[str]:
+    """The parts of a look that are kept for top drops: red text, border, fill or beam, or a star."""
+    found = [key for key in ("SetTextColor", "SetBorderColor", "SetBackgroundColor")
+             if " ".join(str(style.get(key, "")).split()[:3]) == RED]
+    if str(style.get("PlayEffect", "")).split()[:1] == ["Red"]:
+        found.append("PlayEffect")
+    if {"Red", "Star"} & set(str(style.get("MinimapIcon", "")).split()):
+        found.append("MinimapIcon")
+    return found
+
+
+def test_red_and_the_star_are_only_for_top(game, ladder, tmp_path):  # noqa: F811
+    assert red_or_star(styles.TOP_STYLE) and red_or_star(styles.exceptional_style())
+    for category, palette in styles.CATEGORIES.items():
+        assert palette["colour"] != "Red" and palette["shape"] != "Star", category
+        for level in styles.LEVEL_NAMES[:-1]:
+            for rarity in styles.RARITY_COLOURS:
+                for signals_from in styles.SIGNAL_LEVELS:
+                    style = styles.filter_style(category, level, rarity, signals_from)
+                    assert not red_or_star(style), (category, level, rarity, signals_from, style)
+    # Generated rules below top, with every setting that adds rules switched on.
+    shared = {**loot_policy.default_shared_policy(), "signals_from": "on_the_way"}
+    shared["mapping"] = {**shared["mapping"], "magic_tiers": [3], "rare_tiers": [5], "exceptional": True}
+    effective = loot_policy.effective_policy(loot_policy.storm_caster_policy(), shared)
+    rules = loot_policy.rules_for(effective, Milestones(ladder).level, catalogue=lambda: [], game=game)
+    shown = [rule for rule in rules if rule["action"] != "hide"]
+    assert any(rule["tier"] == "top" for rule in shown) and any(rule["tier"] != "top" for rule in shown)
+    for rule in shown:
+        assert bool(red_or_star(rule["style"])) == (rule["tier"] == "top"), (rule["name"], rule["style"])
+    # Restyled NeverSink blocks below top lose any red or star they had.
+    built = compiler_for(game, ladder, tmp_path, {**settled_league(), "signals_from": "on_the_way"}).build(tagged_plan())[0]
+    restyled = [block for block in built.blocks if "poe2-agent: " in (block.comment or "") and block.visibility == "Show"]
+    assert restyled
+    for block in restyled:
+        level = (block.comment or "").rsplit(" ", 1)[-1]
+        style = {key: " ".join(values) for key, values in block.style().items()}
+        assert bool(red_or_star(style)) == (level == "top"), (block.comment, style)
+
+
+def test_each_level_has_its_own_construction():
+    grey, navy, white, black = "55 55 60 255", "28 40 115 255", "255 255 255 255", "0 0 0 255"
+    colour = styles.CATEGORIES["currency"]["text"]
+    currency = {level: styles.filter_style("currency", level) for level in styles.LEVEL_NAMES[2:]}
+    assert currency == {
+        "on_the_way": {"SetFontSize": "32", "SetTextColor": colour},
+        "notable": {"SetFontSize": "35", "SetTextColor": colour, "SetBorderColor": colour},
+        "detour": {"SetFontSize": "38", "SetTextColor": colour, "SetBorderColor": colour, "SetBackgroundColor": grey},
+        "valuable": {"SetFontSize": "42", "SetTextColor": colour, "SetBorderColor": colour, "SetBackgroundColor": navy,
+                     "PlayEffect": "Yellow Temp"},
+        "wanted": {"SetFontSize": "45", "SetTextColor": black, "SetBorderColor": white, "SetBackgroundColor": colour,
+                   "PlayEffect": "Yellow", "MinimapIcon": "1 Yellow Circle", "PlayAlertSound": "2 250"},
+        "top": styles.TOP_STYLE,
+    }
+    # Gear: the rarity's colour as text, the type's border, and a wanted fill in the rarity's colour.
+    rare, border = styles.RARITY_COLOURS["Rare"], styles.CATEGORIES["wanted_gear"]["border"]
+    gear = {level: styles.filter_style("wanted_gear", level, "Rare") for level in styles.LEVEL_NAMES[2:]}
+    assert gear == {
+        "on_the_way": {"SetFontSize": "32", "SetTextColor": rare},
+        "notable": {"SetFontSize": "35", "SetTextColor": rare, "SetBorderColor": border},
+        "detour": {"SetFontSize": "38", "SetTextColor": rare, "SetBorderColor": border, "SetBackgroundColor": grey},
+        "valuable": {"SetFontSize": "42", "SetTextColor": rare, "SetBorderColor": border, "SetBackgroundColor": navy,
+                     "PlayEffect": "Green Temp"},
+        "wanted": {"SetFontSize": "45", "SetTextColor": black, "SetBorderColor": border, "SetBackgroundColor": rare,
+                   "PlayEffect": "Green", "MinimapIcon": "1 Green Kite", "PlayAlertSound": "9 250"},
+        "top": styles.TOP_STYLE,
+    }
+    # Below wanted, signals_from adds a smaller icon and a quieter type sound; the short beam gives way
+    # to the lasting one.
+    assert styles.filter_style("currency", "notable", signals_from="on_the_way") == {
+        **currency["notable"], "PlayEffect": "Yellow", "MinimapIcon": "2 Yellow Circle", "PlayAlertSound": "2 180"}
+    assert styles.filter_style("currency", "valuable", signals_from="valuable")["PlayEffect"] == "Yellow"
+    # With signals only for top drops, wanted keeps its fill but has no beam, icon or sound.
+    assert styles.filter_style("currency", "wanted", signals_from="top") == {
+        key: value for key, value in currency["wanted"].items() if key not in ("PlayEffect", "MinimapIcon", "PlayAlertSound")}
+
+
+def test_type_sounds():
+    expected = {"currency": 2, "sagas": 5, "ritual": 5, "delirium": 5, "breach": 5, "expedition": 5, "abyss": 5,
+                "socketables": 8, "fragments": 8, "gems": 7, "unique": 3, "wanted_gear": 9, "crafting_bases": 9,
+                "high_tier_or_exceptional": 9, "salvage": 9, "waystones": 10, "tablets": 10, "relics": 10,
+                "jewels": 12, "flasks_and_charms": 4}
+    assert {name: palette.get("sound") for name, palette in styles.CATEGORIES.items() if name != "quest"} == expected
+    for name, sound in expected.items():
+        assert styles.filter_style(name, "wanted", "Rare")["PlayAlertSound"] == f"{sound} 250", name
+        assert styles.filter_style(name, "detour", signals_from="detour")["PlayAlertSound"] == f"{sound} 200", name
+    # Sound 6 is the top sound; quest items keep theirs.
+    assert styles.TOP_STYLE["PlayAlertSound"] == "6 300" and 6 not in expected.values()
+    assert styles.filter_style("quest", "detour")["PlayAlertSound"] == "3 300"
+
+
+def test_extra_socket_gear_has_the_neversink_look(ladder):  # noqa: F811
+    from poe2agent.loot_policy_bases import exceptional_rules
+
+    look = {"SetFontSize": "45", "SetTextColor": "125 255 89 255", "SetBorderColor": "125 255 89 255",
+            "SetBackgroundColor": "0 50 0 255", "PlayEffect": "Red", "MinimapIcon": "0 Red Star",
+            "PlayAlertSound": "6 300"}
+    assert styles.exceptional_style() == look and not styles.style_problems(look)
+    sockets = exceptional_rules()
+    assert sockets and all(rule["tier"] == "top" and rule["style"] == look for rule in sockets)
+    shared = {**loot_policy.default_shared_policy(), "signals_from": "detour"}
+    shared["mapping"] = {**shared["mapping"], "exceptional": True}
+    effective = loot_policy.effective_policy(loot_policy.storm_caster_policy(), shared)
+    rules = loot_policy.rules_for(effective, Milestones(ladder).level, catalogue=lambda: [])
+    socket_rules = [rule for rule in rules if rule["name"].startswith("policy-exceptional-sockets-")]
+    assert socket_rules and all(rule["style"] == look for rule in socket_rules)
+    # More than 20% quality is not a top drop and keeps the ordinary look of its level.
+    quality = [rule for rule in rules if "exceptional-quality-" in rule["name"]]
+    assert quality and all(rule["style"] == styles.filter_style(rule["category"], rule["tier"], rule["rarity"], "detour")
+                           for rule in quality)
+    # A compiled filter shows a Rare bow with an extra socket in that look.
+    compiled = Filter(blocks=[block for _, block in loot_policy.decision_blocks(rules)])
+    bow = FilterItem("Bows", "Basic Bow", rarity="Rare", sockets=3, area_level=70)
+    result = evaluate(compiled, bow)
+    assert result["shown"] and result["style"] == look
+
+
+def test_style_legend_comes_from_the_styles():
+    legend = styles.style_ladder("detour")["legend"]
+    assert [row["level"] for row in legend["ladder"]] == list(styles.LEVEL_NAMES[2:])
+    assert all(row["style"] == styles.filter_style(legend["type"], row["level"], signals_from="detour")
+               for row in legend["ladder"])
+    plain = [name for name, palette in styles.CATEGORIES.items() if not palette.get("gear") and name != "quest"]
+    assert [row["type"] for row in legend["types"]] == plain
+    assert all(row["style"]["SetBackgroundColor"] == styles.CATEGORIES[row["type"]]["text"] for row in legend["types"])
+    labels = [row["label"] for row in legend["gear"]]
+    assert labels == ["Normal gear", "Magic gear", "Rare gear", "Crafting base", "Wanted gear",
+                      "Top: unidentified tier 5", "Top: extra socket"]
+    assert [row["style"] for row in legend["gear"][-2:]] == [styles.TOP_STYLE, styles.exceptional_style()]
+    assert "Detour (C)" in legend["key"] and "Red and the star are only for top drops" in legend["key"]

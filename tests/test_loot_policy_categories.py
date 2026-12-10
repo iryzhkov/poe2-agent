@@ -344,7 +344,8 @@ def test_unidentified_defaults_and_saved_rules_without_rarities(game):
             for rarity in ("Magic", "Rare") for rank in (4, 5)}
 
     shipped = levels(defaults)
-    assert (shipped["Magic", 5], shipped["Magic", 4], shipped["Rare", 5]) == ("wanted", "detour", "on_the_way")
+    # Unidentified Magic items of Item Tier 4 and 5 are top drops.
+    assert (shipped["Magic", 5], shipped["Magic", 4], shipped["Rare", 5]) == ("top", "top", "on_the_way")
     # A list saved before rules could name rarities still covers Magic and Rare alike.
     saved = shared(unidentified={"rules": [{"item_tier": 4, "tier": "on_the_way"}, {"item_tier": 5, "tier": "detour"}]})
     loot_policy.validate_shared_policy(saved)

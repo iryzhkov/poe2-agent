@@ -118,7 +118,8 @@ def test_salvage_crafting_windows_and_actions(store, ladder):
     assert row["verdict"] == "ignore" and row["searchMatches"] == ["ignore"]
     campaign["crafting"]["action"] = "show"
     row, = compare_policy(plan, compiler, samples[1:2])
-    assert row["filter"]["style"]["SetBorderColor"] == "105 135 100 255"
+    # Salvage shows on the way: the rarity's colour as text, without a border or fill.
+    assert row["filter"]["style"] == loot_policy_styles.filter_style("salvage", "on_the_way", "Rare")
     assert row["searchMatches"] == ["salvage"]
 
 
@@ -303,8 +304,7 @@ def test_tier_signals_and_category_accents():
     markers = [(values["colour"], values["shape"]) for name, values in categories.items()
                if name != "quest"]
     assert len(markers) == len(set(markers))
-    backgrounds = [values["background"] for name, values in categories.items() if "background" in values]
-    assert len(backgrounds) == len(set(backgrounds))
+    assert not any("background" in values for values in categories.values())
     tiers = loot_policy_styles.LEVELS
     assert list(tiers) == ["hidden", "quiet", "on_the_way", "notable", "detour", "valuable", "wanted", "top"]
     assert sorted(tier["font"] for tier in tiers.values()) == [tier["font"] for tier in tiers.values()]
@@ -317,17 +317,24 @@ def test_tier_signals_and_category_accents():
             continue
         for level in list(tiers)[1:-1]:
             style = loot_policy_styles.filter_style(category, level, "Rare")
-            # The label has the rarity's colour, as text or as background, and the type's border.
-            if "fill" in tiers[level]:
-                fill = [round(int(part) * tiers[level]["fill"]) for part in loot_policy_styles.RARITY_COLOURS["Rare"].split()[:3]]
-                assert style["SetBackgroundColor"] == " ".join(map(str, [*fill, 255]))
+            # The label has the rarity's colour, as text or as the wanted fill, and the type's border
+            # from notable up (a white one for a plain type at wanted).
+            if level == "wanted":
+                assert style["SetBackgroundColor"] == loot_policy_styles.RARITY_COLOURS["Rare"]
             else:
                 assert style["SetTextColor"] == loot_policy_styles.RARITY_COLOURS["Rare"]
-            if level not in ("quiet", "wanted"):
+                assert style.get("SetBackgroundColor") == tiers[level].get("background")
+            if level in ("notable", "detour", "valuable") or level == "wanted" and colors.get("gear"):
                 assert style["SetBorderColor"] == colors.get("border", colors.get("text"))
+            elif level == "wanted":
+                assert style["SetBorderColor"] == "255 255 255 255"
+            else:
+                assert "SetBorderColor" not in style
             route = loot_policy_styles.has_signals(level)
-            assert ("PlayEffect" in style) == (route and "colour" in colors)
-            assert ("MinimapIcon" in style) == (route and "colour" in colors)
+            # The short beam of valuable drops is part of their look; the lasting beam is a signal.
+            assert style.get("PlayEffect") == (colors["colour"] if route else f"{colors['colour']} Temp"
+                                               if level == "valuable" else None)
+            assert ("MinimapIcon" in style) == route
 
 
 def test_map_bands_hide_below_and_base_coverage(store, ladder, game):
@@ -393,33 +400,33 @@ def test_wanted_expiry_and_unique_ambiguity(store, ladder, game):
     assert [rule["wanted"]["also"] for rule in report["rules"] if rule.get("wanted", {}).get("selector") == "unique"] == [["Second Ring"]]
 
 
-def test_defence_colours_and_early_talismans(ladder):
-    """Campaign armour is backed by its defence type's colour; Talismans show up to The Red Vale."""
+def test_defence_backgrounds_are_gone_and_early_talismans(ladder):
+    """Campaign armour looks like any wanted gear whatever defence_colours says; Talismans show up to The Red Vale."""
     profile = {"campaign": {"defence": [{"allow": ["armour", "evasion", "energy_shield", "armour/energy_shield"]}],
                              "gear_rarities": ["Magic", "Rare"]}}
     shared = loot_policy.default_shared_policy()
-    effective = loot_policy.effective_policy(profile, shared)
+    assert "defence_colours" not in shared["campaign"]
     from poe2agent.filter_store import Milestones
 
     resolve = Milestones(ladder).level
-    rules = loot_policy.rules_for(effective, resolve)
-    defence = {(rule["defence"], rule["rarity"]): rule for rule in rules if "defence" in rule}
-    assert {mix for mix, _ in defence} == {"armour", "evasion", "energy_shield", "armour/energy_shield"}
-    backgrounds = {mix: rule["style"]["SetBackgroundColor"] for (mix, rarity), rule in defence.items() if rarity == "Rare"}
-    assert len(set(backgrounds.values())) == 4, "each defence type has its own background"
-    fill = loot_policy_styles.LEVELS["detour"]["fill"]
-    assert backgrounds["armour/energy_shield"] == loot_policy_styles._part_of(
-        loot_policy_styles.DEFENCE_COLOURS["armour/energy_shield"], fill)
-    for (_, rarity), rule in defence.items():
-        assert rule["style"]["SetTextColor"] == loot_policy_styles.RARITY_COLOURS[rarity], "the text keeps the rarity"
-
-    # Worth still reads first: a wanted level keeps its full-colour look, and the switch turns it all off.
-    plain = loot_policy_styles.filter_style("wanted_gear", "wanted", "Rare")
-    assert loot_policy_styles.defence_style(plain, "armour", "wanted", "Rare") == plain
-    off = loot_policy.effective_policy({"campaign": {**profile["campaign"], "defence_colours": False}}, shared)
-    assert not any("defence" in rule for rule in loot_policy.rules_for(off, resolve))
+    looks = []
+    for colours in (None, True, False):
+        campaign = profile["campaign"] if colours is None else {**profile["campaign"], "defence_colours": colours}
+        # The key is still accepted, so saved settings that have it keep loading.
+        loot_policy.validate_policy({"campaign": campaign})
+        loot_policy.validate_shared_policy({"campaign": {"defence_colours": bool(colours)}})
+        rules = loot_policy.rules_for(loot_policy.effective_policy({"campaign": campaign}, shared), resolve)
+        defence = [rule for rule in rules if rule["name"].startswith("policy-defence-")]
+        assert len(defence) == 8 and not any("defence" in rule for rule in defence)
+        for rule in defence:
+            assert rule["style"] == loot_policy_styles.filter_style("wanted_gear", rule["tier"], rule["rarity"])
+        looks.append([rule["style"] for rule in defence])
+    assert looks[0] == looks[1] == looks[2]
+    assert not hasattr(loot_policy_styles, "DEFENCE_COLOURS") and not hasattr(loot_policy_styles, "defence_style")
     with pytest.raises(FilterError):
         loot_policy.validate_policy({"campaign": {"defence_colours": "yes"}})
+    effective = loot_policy.effective_policy(profile, shared)
+    rules = loot_policy.rules_for(effective, resolve)
 
     talisman = [rule for rule in rules if rule["kind"] == "wanted" and rule["wanted"]["name"] == "Talismans"]
     assert talisman and all(rule["from"] == 1 and rule["to"] == 6 and rule["tier"] == "wanted" for rule in talisman)
@@ -565,9 +572,9 @@ def test_map_collection_and_crafting_flows(store, ladder, game):
     ]
     rows = compare_policy(plan, compiler, [_sample(item) for item in specs])
     # The shipped unidentified rules put magic above rare: a Tier 5 rare is on the way and a
-    # Tier 4 magic item is worth a detour.
+    # Tier 4 magic item is a top drop.
     assert [row["tier"] for row in rows] == [
-        "detour", "on_the_way", "on_the_way", "detour", "wanted", "detour", "quiet", "on_the_way", "hidden",
+        "detour", "on_the_way", "on_the_way", "top", "wanted", "detour", "quiet", "on_the_way", "hidden",
         # Quality above 20% is no longer exceptional by default: only extra sockets are.
         # Item level 82 crafting bases show at valuable for every class.
         "detour", "hidden", "wanted", "hidden", "valuable", "valuable",

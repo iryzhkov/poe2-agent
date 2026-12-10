@@ -131,7 +131,7 @@ function filterListMarkup(desk) {
   return '<div class="fm-controls">' + filterButton("new", "Advanced: preset profile") +
     filterButton("shared", "Shared settings") + "</div>" +
     (rows.length ? '<ul class="desk-list fm-profiles">' + rows.join("") + "</ul>" : "<p>No loot profiles yet.</p>") +
-    baseFilterMarkup(desk) + localFiltersMarkup(desk.filters);
+    filterLegendMarkup(desk.metadata?.signal) + baseFilterMarkup(desk) + localFiltersMarkup(desk.filters);
 }
 
 function baseFilterMarkup(desk) {

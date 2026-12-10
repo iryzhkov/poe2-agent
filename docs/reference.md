@@ -985,7 +985,7 @@ Unique display tiers start at on-the-way.
 | --- | --- | --- |
 | `campaign.weapons`, `offhand` | Weapon and off-hand item classes | Wands, Foci and Shields in the storm caster preset |
 | `campaign.defence` | Base Armour, Base Evasion, Base Energy Shield | Exclusive `from`/`to` windows. A mix is written in Armour, Evasion, Energy Shield order |
-| `campaign.defence_colours` | Defence colours | On by default (shared campaign setting; a profile can turn it off). Armour pieces the defence windows show get a dark background in their defence type's colour: red Armour, green Evasion, blue Energy Shield, and the mixes as light mixes: yellow Armour/Evasion, purple Armour/Energy Shield, cyan Evasion/Energy Shield, grey all three. The text keeps the rarity's colour. Valuable, wanted and top levels keep their own full-colour look |
+| `campaign.defence_colours` | Defence colours | No longer has any effect. It is still accepted, so saved settings that have it keep loading, but armour pieces look like any other wanted gear: the label's colour shows why an item is shown, not its defence type |
 | `campaign.rares`, `crafting` | Other Rare items, Quality and Sockets for salvage | `show`, `minimal` or `hide` in the configured windows |
 | `campaign.levels` | Display tier by group | Weapon, off-hand and defence matches default to `detour` |
 | `early_league` | Early league | On by default, also when the settings file lacks the key. Every currency and crafting item is shown and raised to the minimums in `loot_types.yaml` (see Early league below), in the campaign and in all maps, and Rare gear of the campaign's last choice stays visible up to Waystone Tier 5. Turn it off when the market settles |
@@ -1002,7 +1002,7 @@ Unique display tiers start at on-the-way.
 | `wanted` | Wanted items | One `base`, `class`, `currency` or `unique` per entry, optional `rarity`, `min_item_level`, `to` and `note`. The shared default wants Talismans up to The Red Vale (`to: 6`, area level 6 is The Grim Tangle), because every character can use a Talisman's wolf form; a saved shared `wanted` list replaces it |
 | `relics` | Trial of the Sekhemas Relics | `rarities` and `levels` by rarity. `hide_non_unique_sizes` hides Normal, Magic and Rare relics whose inventory size in cells (width times height from the game data) is listed, from the start of mapping. The default `[]` shows every size; `[3]` would hide Amphora and Tapestry Relics in maps. Unique relics and priced top relics are never hidden by size |
 | `jewels.levels` | Magic and Rare Jewels | Magic `on_the_way`, Rare `detour` |
-| `unidentified.rules` | Unidentified Item Tier on gear | Numeric `item_tier`, display `tier`, and optional `classes` and `rarities`. Magic above rare: Tier 5 Magic `wanted`, Tier 4 Magic `detour`, Tier 5 Rare `on_the_way` |
+| `unidentified.rules` | Unidentified Item Tier on gear | Numeric `item_tier`, display `tier`, and optional `classes` and `rarities`. Magic above rare: Tier 5 and Tier 4 Magic `top`, Tier 5 Rare `on_the_way` |
 | `gems` | Uncut and Lineage Support Gems | In the campaign every uncut gem is `wanted`. In maps uncut Skill and Spirit Gems of level 20 are `top`, those from `min_gem_level` (default 19) `valuable`, and the rest are shown `on_the_way`. Lineage Support Gems take NeverSink's `gems->lineage` tiers |
 | `gold` | Gold stack size | 500 is a large stack. Small Gold goes quiet at Waystone Tier 11. `hide_small_from` (a milestone such as `waystone:11`, unset by default) hides stacks below `large_stack` from that point |
 | `flasks_and_charms` | Flask and Charm bases and Quality | In the campaign the best flask of the area and every charm, as each charm does something else. In maps the highest drop-level base by class or explicit `bases`, at least 15% Quality, and other drops hidden from Waystone Tier 6 |
@@ -1012,62 +1012,69 @@ Unique display tiers start at on-the-way.
 | `crafting_bases` | Crafting bases, Item Level | From the first Area Level where Item Level 82 can drop, show uncorrupted Normal and Magic selected bases of every class at `valuable`. `add` and `remove` adjust the computed list; names the game data does not know give a compile warning. `from` and `to` can select a campaign window. The bases come from the game data: armour by defence mix and implicit, Runic Ward picks as the normal source base of the best Runeforged form (Runeforged and Runemastered names never drop), weapons by base damage and implicit. Wands and Staves are grouped by the spell levels they can roll: bases that roll every element's (preferred) form one family and each element's locked bases another; Chiming Staff is in the default `add`, and a Spellslinger base is added when the game data has one |
 | `crafting_bases.breakpoints` | Breakpoint crafting bases | Per class, `{class, mods}` names the key modifier families by id prefix (`MovementVelocity` matches `MovementVelocity1` to `MovementVelocity6`). A breakpoint is an item level where one of them gains a tier; levels of 5 or less are dropped and a level less than 2 below the next is merged into it. `currency_breakpoints` adds 55 (Greater Transmutation and Augmentation) and 70 (Perfect). Each breakpoint has a window from its eligible Area Level (item level minus 2) to the next one's, showing uncorrupted Normal and Magic items of the class at or above the breakpoint `slack_breakpoints` before it (default 1, 0 is strict) and only the bases picked for that window: up to `keep_per_family` (default 2, 1 to 5) per family, a runner-up only within `near_best` (default 0.9) of the best. `breakpoint_levels` sets the level for `preferred` (the profile's own classes and armour mixes) and `other` bases, Magic above Normal: `valuable` and `detour` for both by default, because bases are crafted for other players too. Rares are left alone. In the campaign the windows start at `breakpoint_from` (`act:4` by default) and `breakpoints_in_campaign: false` turns them off. Exceptional, Orb of Chance, wanted and unidentified tier rules come first. Belts and Flails have no default breakpoints |
 | `crafting_bases.hide_below_top` | Hide below the top breakpoint | `{from, classes}`. From `from` (default Waystone Tier 15, Area Level 79) Normal and Magic uncorrupted items of these classes below their highest breakpoint are hidden, and only the top breakpoint's window shows. Default classes: Body Armours, Helmets, Gloves, Boots, Shields, Bucklers, Foci, Rings and Amulets. It never hides extra-socket, Orb of Chance, wanted or unidentified tier matches |
-| Exceptional gear | Extra sockets | Uncorrupted Normal, Magic and Rare gear with more sockets than its class normally takes (two for Body Armours and two-handed weapons, one for other socketed gear, from Path of Building's socket limits of 4 and 3) shows at `top` everywhere, on any base and at any item level, ahead of every hide or quiet rule. `mapping.exceptional` (off by default) adds more than 20% quality in maps |
+| Exceptional gear | Extra sockets | Uncorrupted Normal, Magic and Rare gear with more sockets than its class normally takes (two for Body Armours and two-handed weapons, one for other socketed gear, from Path of Building's socket limits of 4 and 3) shows at `top` everywhere, on any base and at any item level, ahead of every hide or quiet rule. It has NeverSink's look for such gear instead of the usual top look (see below). `mapping.exceptional` (off by default) adds more than 20% quality in maps |
 
-Generated rules follow the colour language of NeverSink's Path of Exile 2 filter: the hue tells
-the type of item and the intensity tells its worth. The display levels match NeverSink's
-currency tiers S to E. Every step up is larger and brighter against the dark ground, in the same
-way for every kind of drop, so the worth reads before the type and without telling colours apart.
-Plain types (currency, Omens, Sagas, fragments and so on) have their type's colour. Gear, and any
-item with a Magic, Rare or Unique rarity, has the game's rarity colour instead (Normal light grey,
-Magic blue, Rare yellow, Unique orange-brown) and shows its type through the border. Top drops
-look the same whatever they are. The palette and level actions are
+Generated rules follow one visual language: the construction of a label shows its level and its
+colour shows the type of the drop. The display levels match NeverSink's currency tiers S to E.
+Every step up adds to the label in the same way for every kind of drop, so the worth reads
+without telling colours apart. Plain types (currency, Omens, Sagas, fragments and so on) use their
+type colour. Gear, and any item with a Magic, Rare or Unique rarity, has the game's rarity colour
+as its text instead (Normal light grey, Magic blue, Rare yellow, Unique orange-brown) and shows
+its type through the border. Red and the star icon are used only for top drops, and sound 6 only
+for top drops. Top drops look the same whatever they are. The palette and level actions are
 exported as data in `loot_policy_styles`, and every generated value is one that the Path of
 Exile 2 filter documentation lists, because the game refuses a whole filter for one invalid
-line.
+line. The Desk's filter manager shows a legend card with sample labels drawn from the same data.
 
-The sound, beam and icon columns are what a level gets when it is at or above `signals_from`
-(`wanted` by default); they always come together. The setup wizard shows each level by its short
-name and NeverSink letter, such as Detour (C).
+The icon and sound columns are what a level gets when it is at or above `signals_from` (`wanted`
+by default): a lasting beam in the type's colour, a minimap icon in the type's colour and shape,
+and the type's sound. They always come together. The short beam of valuable drops is part of
+their look, not a signal. The setup wizard shows each level by its short name and NeverSink
+letter, such as Detour (C).
 
-| Level | NeverSink tier | Display label | Font | Text and background | Beam and minimap icon | Sound and volume |
+| Level | NeverSink tier | Display label | Font | Text, border and fill | Beam | Icon size and volume with signals |
 | --- | --- | --- | ---: | --- | --- | --- |
 | `hidden` | | Hidden | | | | |
-| `quiet` | | Barely shown | 26 | the colour as text, no border or background | none | none |
-| `on_the_way` | E | Pick up if on the way | 32 | the colour as text, type border, no background | type colour, size 2 | 4 at 160 |
-| `notable` | D | Worth a look | 35 | the colour as text on a quarter of it, type border | type colour, size 2 | 4 at 180 |
-| `detour` | C | Go out of the way | 38 | white on half of the colour, type border | type colour, size 1 | 3 at 200 |
-| `valuable` | B | Valuable: go out of the way | 42 | black on the full colour | type colour, size 1 | 2 at 220 |
-| `wanted` | A | Go out of the way for a wanted item | 45 | black on the full colour, white border | type colour, size 0 | 5 at 240 |
-| `top` | S | Top | 45 | red on white, red border | red beam, red star, size 0 | 6 at 300 |
+| `quiet` | | Barely shown | 26 | type colour as text, no drop sound | none | none |
+| `on_the_way` | E | Pick up if on the way | 32 | type colour as text, no border or fill | none | size 2, 160 |
+| `notable` | D | Worth a look | 35 | type colour as text and border, game's default background | none | size 2, 180 |
+| `detour` | C | Go out of the way | 38 | type colour as text and border on dark grey (55 55 60) | none | size 2, 200 |
+| `valuable` | B | Valuable: go out of the way | 42 | type colour as text and border on navy (28 40 115) | short beam in the type's colour | size 2, 220 |
+| `wanted` | A | Go out of the way for a wanted item | 45 | black on a fill of the type colour, white border | lasting beam in the type's colour | size 1, 250 |
+| `top` | S | Top | 45 | red on white, red border | red beam | red star, size 0, sound 6 at 300 |
+
+Gear at `wanted` is filled with its rarity's colour behind black text and keeps its type's border,
+which says why it is shown. Extra-socket gear is a top drop with NeverSink's look: text and border
+125 255 89, background 0 50 0, font 45, a red beam, a red star of size 0 and sound 6 at 300.
+Unidentified Magic gear of Item Tier 4 and 5 is a top drop by default (`unidentified.rules`).
 
 Drops below `signals_from` stay readable on the ground without pulling the route. They keep only
 the game's own drop sound. In plans with a loot policy, base filter blocks with `Continue` lose
 their sound, beam and icon, so a drop's signals come only from its own level.
 
-| Type | Text | Background | Beam and icon |
-| --- | --- | --- | --- |
-| Currency (also Essences and Gold) | 240 207 132 | 245 105 90 | Yellow Circle |
-| Sagas (Expedition logbooks of Runes of Aldur, Omens to the game) | 130 205 255 | 60 145 255 | Blue Cross |
-| Omens (Ritual) | 255 125 125 | 225 60 75 | Orange Moon |
-| Delirium (distilled emotions, Simulacrum) | 225 225 240 | 160 160 195 | Grey Raindrop |
-| Breach (splinters, catalysts, wombgifts) | 195 145 255 | 165 85 255 | Purple Kite |
-| Expedition (artifacts, coinage, logbooks) | 230 190 130 | 205 140 65 | Brown Kite |
-| Abyss (bones) | 140 235 140 | 80 195 100 | Green Moon |
-| Fragments and splinters | 240 130 255 | 220 0 255 | Pink Hexagon |
-| Runes, Soul Cores and Idols | 110 230 210 | 45 190 170 | Cyan Hexagon |
-| Gems | 20 240 240 | 20 190 225 | Cyan Triangle |
-| Uniques | 175 96 37 | 188 96 37 | Brown Star |
-| Trial of the Sekhemas Relics | 210 188 237 | 165 115 230 | Purple Square |
-| Waystones | 200 200 200 | 215 215 215 | White Square |
-| Tablets | 255 145 60 | 240 125 40 | Orange Diamond |
-| Jewels | 100 150 255 | 90 125 255 | Blue Diamond |
-| Flasks and Charms | 225 75 135 | 220 80 150 | Pink Raindrop |
-| Wanted gear | rarity colour, border 0 200 150 | rarity colour | Green Kite |
-| Crafting and chance bases | rarity colour, border 145 215 40 | rarity colour | Yellow Pentagon |
-| High-tier and Exceptional gear | rarity colour, border 255 50 180 | rarity colour | Pink UpsideDownHouse |
-| Salvage | rarity colour, border 105 135 100 | rarity colour | Green Square |
-| Quest items | 74 230 58, game border and background | | Green Pentagon |
+| Type | Type colour | Beam and icon | Sound |
+| --- | --- | --- | ---: |
+| Currency (also Essences and Gold) | 240 207 132 | Yellow Circle | 2 |
+| Sagas (Expedition logbooks of Runes of Aldur, Omens to the game) | 130 205 255 | Blue Cross | 5 |
+| Omens (Ritual) | 255 130 190 | Pink Moon | 5 |
+| Delirium (distilled emotions, Simulacrum) | 225 225 240 | Grey Raindrop | 5 |
+| Breach (splinters, catalysts, wombgifts) | 195 145 255 | Purple Kite | 5 |
+| Expedition (artifacts, coinage, logbooks) | 225 205 160 | Brown Kite | 5 |
+| Abyss (bones) | 140 235 140 | Green Moon | 5 |
+| Fragments and splinters | 240 130 255 | Pink Hexagon | 8 |
+| Runes, Soul Cores and Idols | 240 230 140 | Yellow Hexagon | 8 |
+| Gems | 20 240 240 | Cyan Triangle | 7 |
+| Uniques | 175 96 37 | Brown UpsideDownHouse | 3 |
+| Trial of the Sekhemas Relics | 210 188 237 | Purple Square | 10 |
+| Waystones | 200 200 200 | White Square | 10 |
+| Tablets | 255 145 60 | Orange Diamond | 10 |
+| Jewels | 100 150 255 | Blue Diamond | 12 |
+| Flasks and Charms | 225 75 135 | Pink Raindrop | 4 |
+| Wanted gear | rarity colour, border 0 200 150 | Green Kite | 9 |
+| Crafting and chance bases | rarity colour, border 145 215 40 | Yellow Pentagon | 9 |
+| High-tier and Exceptional gear | rarity colour, border 255 50 180 | Pink Triangle | 9 |
+| Salvage | rarity colour, border 105 135 100 | Green Square | 9 |
+| Quest items | 74 230 58, game border and background | Green Pentagon | 3 |
 
 #### Levels from NeverSink tiers
 

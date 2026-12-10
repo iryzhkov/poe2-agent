@@ -53,6 +53,32 @@ function filterDrop(item, result, signal, caption = true) {
       (soundLabel ? '<small class="fm-display-tier">' + esc(soundLabel) + "</small>" : "") : "");
 }
 
+// What a sample label adds beyond its colours: the beam, the minimap icon and the alert sound.
+function filterLegendCues(style) {
+  const [beam, temp] = (style.PlayEffect || "").split(" ");
+  const sound = /^(\d+)\s+(\d+)$/.exec(style.PlayAlertSound || "");
+  return [beam ? (temp ? "Short beam" : "Beam") : "", style.MinimapIcon ? "Icon" : "",
+    sound ? "Sound " + sound[1] : ""].filter(Boolean).join(" · ");
+}
+
+// The legend of the filter's visual language, drawn from the compiled styles (style_legend).
+function filterLegendMarkup(signal) {
+  const legend = signal?.legend;
+  if (!legend) return "";
+  const sample = (text, style, cues = false) => {
+    const caption = cues ? filterLegendCues(style) : "";
+    return "<li>" + filterDrop(text, { style, visibility: "Show" }, signal, false) +
+      (caption ? '<small class="fm-display-tier">' + esc(caption) + "</small>" : "") + "</li>";
+  };
+  const row = (title, items, compact = false) => "<h5>" + esc(title) + '</h5><ul class="fm-legend-row' +
+    (compact ? " fm-legend-compact" : "") + '">' + items.join("") + "</ul>";
+  return '<section class="fm-quick-section fm-legend" aria-labelledby="fm-legend-title">' +
+    '<h4 id="fm-legend-title">Label legend</h4><p class="fm-help">' + esc(legend.key) + "</p>" +
+    row("Levels, shown as " + legend.typeLabel, legend.ladder.map(item => sample(item.name, item.style, true))) +
+    row("Types at Wanted (A)", legend.types.map(item => sample(item.label, item.style)), true) +
+    row("Gear", legend.gear.map(item => sample(item.label, item.style, true))) + "</section>";
+}
+
 function filterPreviewSummary(preview) {
   const bands = preview.profiles.flatMap(profile => profile.bands);
   const rows = bands.flatMap(band => band.rows);
