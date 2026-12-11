@@ -1,0 +1,151 @@
+"""Item renames, removals and class splits a game patch announces before the game data has them.
+
+Before a major patch GGG publishes its item filter information: new item classes, new bases,
+renamed and removed items. The game data export (RePoE) only catches up after the patch. The game
+refuses a filter that names an item or class that no longer exists, so a filter compiled from the
+old export would not load. Until the export reaches the patch's version, GameItems shows the
+patched item names and classes, and the filter compiler rewrites names with translate().
+
+The changes live in data/item_changes.yaml. They apply only while the export's game version, from
+its version.json, is older than the file's version. An export without a version applies nothing.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from collections.abc import Iterable
+from dataclasses import dataclass
+from functools import cache
+from importlib.resources import files
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+
+def version_key(version: str | None) -> tuple[int, ...] | None:
+    """A game version for comparing: "0.5.5.10" is (0, 5, 5, 10). None when it has no number."""
+    parts = re.findall(r"\d+", version or "")
+    return tuple(int(part) for part in parts) if parts else None
+
+
+@dataclass(frozen=True)
+class ItemChanges:
+    version: str
+    renamed: dict[str, str]
+    removed: frozenset[str]
+    class_splits: dict[str, tuple[str, ...]]
+    class_suffixes: dict[str, str]
+    new_items: dict[str, tuple[str, ...]]
+
+    @classmethod
+    def from_data(cls, data: dict[str, Any]) -> "ItemChanges":
+        return cls(
+            version=str(data["version"]),
+            renamed={str(old): str(new) for old, new in (data.get("renamed") or {}).items()},
+            removed=frozenset(map(str, data.get("removed") or ())),
+            class_splits={str(old): tuple(map(str, new)) for old, new in (data.get("class_splits") or {}).items()},
+            class_suffixes={str(name): str(suffix) for name, suffix in (data.get("class_suffixes") or {}).items()},
+            new_items={str(name): tuple(map(str, items)) for name, items in (data.get("new_items") or {}).items()},
+        )
+
+    def applies_to(self, game_version: str | None) -> bool:
+        """Whether game data of this version is older than the changes."""
+        have, patch = version_key(game_version), version_key(self.version)
+        return have is not None and patch is not None and have < patch
+
+    @property
+    def _lower_splits(self) -> dict[str, tuple[str, ...]]:
+        return {name.lower(): parts for name, parts in self.class_splits.items()}
+
+    def new_class(self, name: str, item_class: str) -> str | None:
+        """The class a base of a split class belongs to after the patch, or None when the changes do
+        not say. Other bases keep their class."""
+        parts = self._lower_splits.get(item_class.lower())
+        if parts is None:
+            return item_class
+        for part in parts:
+            if name in self.new_items.get(part, ()):
+                return part
+        for part in parts:
+            suffix = self.class_suffixes.get(part)
+            if suffix and name.endswith(suffix):
+                return part
+        return None
+
+    def bases(self, bases: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Bases as the patch has them: renamed, without removed ones, and in their new classes.
+        A base of a split class whose new class is unknown is left out."""
+        out = []
+        for base in bases:
+            old = str(base["name"])
+            name = self.renamed.get(old, old)
+            if old in self.removed or name in self.removed:
+                continue
+            item_class = self.new_class(name, base["itemClass"])
+            if item_class is None:
+                continue
+            out.append({**base, "name": name, "itemClass": item_class})
+        return out
+
+    def base_names(self, names: Iterable[str]) -> set[str]:
+        """Every item name after the patch."""
+        out = {self.renamed.get(name, name) for name in names if name not in self.removed}
+        out.update(self.renamed.values())
+        out.update(name for items in self.new_items.values() for name in items)
+        return out - self.removed
+
+    def class_names(self, names: Iterable[str]) -> set[str]:
+        """Every item class after the patch."""
+        split = {name.lower() for name in self.class_splits}
+        out = {name for name in names if name.lower() not in split}
+        out.update(part for parts in self.class_splits.values() for part in parts)
+        out.update(self.new_items)
+        return out
+
+    def translate(self, keyword: str, op: str | None, values: list[str],
+                  known: frozenset[str] | set[str] = frozenset()) -> list[str]:
+        """A Class or BaseType condition's values with the patch's names.
+
+        A split class becomes the classes that replace it. A renamed base takes its new name. A
+        removed base is left out, except a value that matches by part of the name (no ==) while a
+        known item name, given in lower case, still contains it. Other conditions are unchanged.
+        """
+        out: list[str] = []
+        if keyword == "Class":
+            splits = self._lower_splits
+            for value in values:
+                out.extend(splits.get(value.lower(), (value,)))
+        elif keyword == "BaseType":
+            exact = op == "=="
+            for value in values:
+                value = self.renamed.get(value, value)
+                if value in self.removed and (exact or not any(value.lower() in name for name in known)):
+                    continue
+                out.append(value)
+        else:
+            return values
+        return list(dict.fromkeys(out))
+
+
+@cache
+def shipped() -> ItemChanges:
+    """The changes in data/item_changes.yaml."""
+    text = files("poe2agent").joinpath("data", "item_changes.yaml").read_text(encoding="utf-8")
+    return ItemChanges.from_data(yaml.safe_load(text))
+
+
+def game_version(repoe_dir: Path) -> str | None:
+    """The game version of a RePoE export, from its version.json, or None."""
+    try:
+        version = json.loads((repoe_dir / "version.json").read_text(encoding="utf-8")).get("gameVersion")
+    except (OSError, ValueError, AttributeError):
+        return None
+    return version if isinstance(version, str) else None
+
+
+def pending(repoe_dir: Path) -> ItemChanges | None:
+    """The shipped changes when the export in this folder is older than them, else None."""
+    changes = shipped()
+    return changes if changes.applies_to(game_version(repoe_dir)) else None

@@ -49,6 +49,16 @@ so run `poe2 filter base preview` first when you want to look at what the new ba
   data does not know, so an old data version can still name something the game no longer has. That is
   why the data update comes before the compile.
 
+  GGG usually publishes the item filter information for a major patch before the game data export
+  has it. For 1.0 it is in `data/item_changes.yaml` (from https://pathofexile2.com/news/1420): the
+  Shield class split into Tower Shields, Crest Shields and Targes, and the renamed and removed items.
+  While the installed export is older than that version, every compile renames and removes those
+  names and splits the classes, in the plan rules and in the base filter, so the old NeverSink base
+  still gives a filter the new game loads. New bases are known by name and class only: until the
+  export has them, they reach the rules that choose items by class, not those that choose by base
+  level or defences. The file stops applying by itself once the export is of the new version. For a
+  later patch, replace the file with that patch's information.
+
 ## Before
 
 1. Have a second filter in the game's filter folder that the game is known to load, such as the NeverSink

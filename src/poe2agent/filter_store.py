@@ -36,7 +36,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile, mkdtemp
 from typing import Any, Callable, Iterable
 
-from . import loot_policy, loot_policy_styles, paths
+from . import item_changes, loot_policy, loot_policy_styles, paths
 from .gamedata import game_data_revision
 from .filters import (
     ACTIONS,
@@ -138,6 +138,12 @@ class GameItems:
             return {}, {}
         return bases, classes
 
+    @cached_property
+    def changes(self) -> item_changes.ItemChanges | None:
+        """A patch's announced item changes when this export is older than the patch, else None.
+        While they apply, names, classes and bases are shown as the patch has them."""
+        return item_changes.pending(self.dir) if self._data[0] else None
+
     @property
     def complete(self) -> bool:
         """Whether this is a full game export rather than a small excerpt. Only a full export can
@@ -149,11 +155,13 @@ class GameItems:
         """Every named base in the export, whatever its release state. Filters may name bases that
         only exist as a unique's base, such as Timeless Jewel, so this is the list a name is checked
         against before it is left out of a filter."""
-        return {base["name"] for base in self._data[0].values() if base.get("name")}
+        names = {base["name"] for base in self._data[0].values() if base.get("name")}
+        return self.changes.base_names(names) if self.changes else names
 
     @cached_property
     def class_names(self) -> set[str]:
-        return {info["name"] for info in self._data[1].values() if info.get("name")}
+        names = {info["name"] for info in self._data[1].values() if info.get("name")}
+        return self.changes.class_names(names) if self.changes else names
 
     @cached_property
     def bases(self) -> list[dict[str, Any]]:
@@ -183,7 +191,7 @@ class GameItems:
                     "energyShield": defence("energy_shield"),
                 }
             )
-        return out
+        return self.changes.bases(out) if self.changes else out
 
     @cached_property
     def stackable_base_names(self) -> set[str]:
@@ -2102,6 +2110,7 @@ class PlanCompiler:
         else:
             base = Filter()
             header.append("# No base filter: items that match no rule are shown.")
+        base = self._patched(base)
         ranges = self.ranges(plan, shared=self._compiled_shared, base=base)
         self._validation_base = base
         base_names = set(_listed_names(base))
@@ -2114,8 +2123,11 @@ class PlanCompiler:
                 # Rules that selected items by price are not compiled: filters no longer use prices.
                 self.skipped_rules.append(rule["name"])
                 continue
-            block = self._known_names_only(rule["name"], rule_block(rule, entry["from"], entry["to"]), base_names,
-                                           generated=bool(rule.get("generated")))
+            block = rule_block(rule, entry["from"], entry["to"])
+            block = self._patched_block(block) if self.store.game.changes else block
+            if block is None:
+                continue
+            block = self._known_names_only(rule["name"], block, base_names, generated=bool(rule.get("generated")))
             if block is None:
                 continue
             span = f"area level {entry['from'] or 1} to {entry['to'] - 1 if entry['to'] else 'end'}"
@@ -2135,9 +2147,57 @@ class PlanCompiler:
         elif not blocks:
             trailer = header + trailer
         self.policy_block_count = len(blocks)
-        compiled = Filter(blocks=blocks + base_blocks, trailer=trailer)
+        # Restyling and policy blocks also name classes, so the whole filter takes the patch's names.
+        compiled = self._patched(Filter(blocks=blocks + base_blocks, trailer=trailer))
         return compiled, ranges, base_info
 
+
+    def _patched(self, base: Filter) -> Filter:
+        """The base filter with the names a patch the game data does not have yet changes.
+
+        NeverSink's filter for the previous version names bases the patch removed or renamed and
+        classes it split, and the game refuses a filter with such a name. A block whose list loses
+        every value is left out, because an empty list would match everything.
+        """
+        if not self.store.game.changes:
+            return base
+        blocks = [patched for block in base.blocks if (patched := self._patched_block(block)) is not None]
+        return dataclasses.replace(base, blocks=blocks)
+
+    def _patched_block(self, block: Block) -> Block | None:
+        """A block with its Class and BaseType values translated by the pending item changes."""
+        changes = self.store.game.changes
+        if changes is None:
+            return block
+        known = self.store.game.lower_any_base_names
+        lines = []
+        # A parsed block renders from its raw text, so a changed line's raw text is replaced there too
+        # (None drops it). Comment lines inside the block stay as they are.
+        raw_changes: dict[str, str | None] = {}
+        changed = False
+        for line in block.lines:
+            if line.keyword in ("Class", "BaseType"):
+                values = changes.translate(line.keyword, line.op, list(line.values), known)
+                if not values:
+                    if (line.op or "").startswith("!"):
+                        changed = True
+                        if line.raw is not None:
+                            raw_changes[line.raw] = None
+                        continue
+                    return None
+                if values != list(line.values):
+                    new = dataclasses.replace(line, values=values, raw=None)
+                    changed = True
+                    if line.raw is not None:
+                        raw_changes[line.raw] = new.render()
+                    line = new
+            lines.append(line)
+        if not changed:
+            return block
+        raw = None if block.raw is None else [
+            text if text not in raw_changes else raw_changes[text]
+            for text in block.raw if text not in raw_changes or raw_changes[text] is not None]
+        return dataclasses.replace(block, lines=lines, raw=raw)
 
     def _known_names_only(self, rule: str, block: Block, base_names: set[tuple[str, str]], *,
                           generated: bool = False) -> Block | None:
