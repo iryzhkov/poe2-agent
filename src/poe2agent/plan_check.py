@@ -62,6 +62,8 @@ def _presets(session: Session) -> tuple[dict[str, Row], list[tuple[int, str]]]:
     chapters = {act["act"]: act["areaLevels"][1] for act in ladder.acts() if act["act"] <= 4}
     content = Content()
     for act in content.acts:
+        if not isinstance(act["act"], int) or act["act"] > 6:
+            continue  # the 0.5 interludes' notes (numbered 7): their brackets are set below
         levels = [zone.get("areaLevel") or area_levels.get(key) for key, (owner, zone) in content.zones.items()
                   if owner is act and key != act["town"]]
         companion_max = max(filter(None, levels), default=None)
