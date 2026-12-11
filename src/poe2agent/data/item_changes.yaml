@@ -638,4 +638,22 @@ removed:
   - "Omen of Chaotic Monsters"
   - "Omen of Chaotic Effectiveness"
   - "Brutus' Brain"
+  # Not in the news post, but gone from the 1.0 game: the game refused a filter naming Grand
+  # Mitts on launch day, and none of these is listed on poe2db for 1.0 (checked 2026-12-11).
+  # The [DNT] bases are 0.5 placeholders that never dropped.
+  - "Grand Mitts"
+  - "Devout Garb"
+  - "Mail Coat"
+  - "Torment Jacket"
+  - "Steeltoe Boots"
+  - "Elegant Focus"
+  - "Magus Focus"
+  - "Pious Sceptre"
+  - "Spriggan Staff"
+  - "[DNT] Crescent Dagger"
+  - "[DNT] Crested Greatsword"
+  - "[DNT] Intricate Greataxe"
+  - "[DNT] Molten Blade"
+  - "[DNT] Twofold Flail"
+  - "[DNT] Vagabond Axe"
   - "Shrouded Mail"
