@@ -15,7 +15,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import cache
 from importlib.resources import files
 from pathlib import Path
@@ -39,6 +39,8 @@ class ItemChanges:
     class_suffixes: dict[str, str]
     new_items: dict[str, tuple[str, ...]]
     removed_prefixes: tuple[str, ...] = ()
+    # A new class the old filters do not know, and the old class whose rules it joins.
+    class_like: dict[str, str] = field(default_factory=dict)
 
     def gone(self, name: str) -> bool:
         """Whether the patch removes this name, by name or by the start of it."""
@@ -54,6 +56,7 @@ class ItemChanges:
             class_suffixes={str(name): str(suffix) for name, suffix in (data.get("class_suffixes") or {}).items()},
             new_items={str(name): tuple(map(str, items)) for name, items in (data.get("new_items") or {}).items()},
             removed_prefixes=tuple(map(str, data.get("removed_prefixes") or ())),
+            class_like={str(new): str(old) for new, old in (data.get("class_like") or {}).items()},
         )
 
     def applies_to(self, game_version: str | None) -> bool:
@@ -114,15 +117,19 @@ class ItemChanges:
                   known: frozenset[str] | set[str] = frozenset()) -> list[str]:
         """A Class or BaseType condition's values with the patch's names.
 
-        A split class becomes the classes that replace it. A renamed base takes its new name. A
-        removed base is left out, except a value that matches by part of the name (no ==) while a
-        known item name, given in lower case, still contains it. Other conditions are unchanged.
+        A split class becomes the classes that replace it, and a class a new class is like brings
+        the new class along. A renamed base takes its new name. A removed base is left out, except
+        a value that matches by part of the name (no ==) while a known item name, given in lower
+        case, still contains it. Other conditions are unchanged.
         """
         out: list[str] = []
         if keyword == "Class":
             splits = self._lower_splits
+            twins = {old.lower(): new for new, old in self.class_like.items()}
             for value in values:
                 out.extend(splits.get(value.lower(), (value,)))
+                if value.lower() in twins:
+                    out.append(twins[value.lower()])
         elif keyword == "BaseType":
             exact = op == "=="
             for value in values:

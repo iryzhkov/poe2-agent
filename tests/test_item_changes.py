@@ -15,6 +15,7 @@ CHANGES = item_changes.ItemChanges.from_data({
     "renamed": {"Sword Spear": "Bladed Spear"},
     "removed": ["Ceremonial Robe", "Vision Rune"],
     "removed_prefixes": ["[DNT]"],
+    "class_like": {"Traps": "Crossbows"},
 })
 
 
@@ -35,6 +36,11 @@ def test_translate_splits_classes_renames_and_removes_bases():
     assert CHANGES.translate("Rarity", None, ["Rare"]) == ["Rare"]
     # A name removed by how it starts goes the same way.
     assert CHANGES.translate("BaseType", "==", ["[DNT] Ferric Flail", "Silk Robe"]) == ["Silk Robe"]
+    # A new class joins every rule that names the class it is like, once.
+    assert CHANGES.translate("Class", "==", ["Bows", "Crossbows", "Wands"]) == ["Bows", "Crossbows", "Traps", "Wands"]
+    assert CHANGES.translate("Class", "==", ["Crossbows", "Traps"]) == ["Crossbows", "Traps"]
+    assert CHANGES.translate("Class", "==", ["Bows"]) == ["Bows"]
+    assert item_changes.shipped().class_like == {"Traps": "Crossbows"}
 
 
 def test_bases_take_new_names_and_classes():

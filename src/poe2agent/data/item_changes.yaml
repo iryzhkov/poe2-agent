@@ -19,6 +19,12 @@ class_suffixes:
   Crest Shields: " Crest Shield"
   Targes: " Targe"
 
+# A new class that no rule of an older filter names, and the existing class whose rules it
+# joins. Without one the new class falls to the base filter's catch-all for unknown items.
+# Traps are two-handed ranged weapons, so they are shown like Crossbows.
+class_like:
+  Traps: Crossbows
+
 # Items by class. The Shield class lists hold every base of the new classes, old and new.
 new_items:
   "Tower Shields":
