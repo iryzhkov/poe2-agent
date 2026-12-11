@@ -61,6 +61,9 @@ SEKHEMA_FLOOR = re.compile(r"^Sanctum_([1-4])(?:_Foyer_([1-3]))?$")
 CHAOS_LOBBIES = frozenset({"G3_10_Airlock", "C_G3_10_Airlock"})  # C_ (endgame) is data only
 CHAOS_AREAS = frozenset({"G3_10"})  # a fresh instance, with a new seed, per attempt (seen in a log)
 ENDGAME_AREA_LEVEL = 65  # trials below this area level are the campaign's (Act 2: 28, Act 3: 38)
+# A campaign trial is one step of the run, not a race against earlier trials: it is recorded, but
+# only endgame trials take the page over (live screen, summary, the lobby's route plan).
+SHOW_CAMPAIGN_TRIALS = False
 
 # The four Sekhema floors (game data, sanctumfloors).
 FLOORS = {
@@ -1597,13 +1600,15 @@ def plan(trials: Trials) -> dict[str, Any]:
 def trial_state(trials: Trials, now: float) -> dict[str, Any] | None:
     """What the page shows for the trials: the live trial, else the last trial's summary until it is
     dismissed or the player goes on to play elsewhere, else in the Sekhema lobby the route plan,
-    else None."""
+    else None. Campaign trials show none of these unless SHOW_CAMPAIGN_TRIALS."""
     tracker = trials.tracker
     # One query on every page push: the active trial if any, else the one that ended last.
     row = trials.db.execute(
         "select * from trial_runs order by outcome = 'active' desc, coalesce(ended, started) desc, id desc limit 1"
     ).fetchone()
     last = trials._load(row)
+    if last is not None and last["mode"] == "campaign" and not SHOW_CAMPAIGN_TRIALS:
+        last = None
     area = tracker.area or ""
     if last is not None and last["outcome"] == "active":
         compare = Comparison(last, trials._comparable(last))
@@ -1617,6 +1622,6 @@ def trial_state(trials: Trials, now: float) -> dict[str, Any] | None:
             return summary(last, Comparison(last, trials._comparable(last)))
     # Before a run, at the relic altar: the route plan. (The endgame's lobby is not confirmed to be
     # the same area; SEKHEMA_LOBBIES holds the ones known.)
-    if area in SEKHEMA_LOBBIES:
+    if area in SEKHEMA_LOBBIES and (SHOW_CAMPAIGN_TRIALS or (tracker.area_level or 0) >= ENDGAME_AREA_LEVEL):
         return plan(trials)
     return None

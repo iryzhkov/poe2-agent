@@ -26,6 +26,13 @@ def version(monkeypatch):
     monkeypatch.setattr(trials, "league_version", lambda: ("Example League", "0.4"))
 
 
+@pytest.fixture
+def shown_as_endgame(monkeypatch):
+    """Only endgame trials take the page over. The logs here have the shape of campaign trials, so a
+    test of the trial screens shows campaign trials too."""
+    monkeypatch.setattr(trials, "SHOW_CAMPAIGN_TRIALS", True)
+
+
 class TrialLog:
     """A synthetic Client.txt written at given clock times (HH:MM:SS on one day), hour offsets allowed."""
 
@@ -194,7 +201,7 @@ def test_a_sekhema_floor_splits_into_rooms_with_types_and_unknown_gaps(tmp_path)
     assert floor["rooms"][3]["events"][0]["colour"] == "silver"
 
 
-def test_the_live_view_follows_the_countdown_and_holds_a_finished_room(tmp_path):
+def test_the_live_view_follows_the_countdown_and_holds_a_finished_room(tmp_path, shown_as_endgame):
     log = sekhema(TrialLog())
     log.lines = log.lines[: next(i for i, line in enumerate(log.lines) if "01:21:47" in line) + 1]
     companion = companion_for(tmp_path, log)
@@ -209,7 +216,7 @@ def test_the_live_view_follows_the_countdown_and_holds_a_finished_room(tmp_path)
     assert trial["justDone"] is None
 
 
-def test_a_room_just_done_stays_on_the_view_for_a_few_seconds(tmp_path):
+def test_a_room_just_done_stays_on_the_view_for_a_few_seconds(tmp_path, shown_as_endgame):
     log = sekhema(TrialLog())
     log.lines = log.lines[: next(i for i, line in enumerate(log.lines) if "Good riddance" in line) + 1]
     companion = companion_for(tmp_path, log)
@@ -314,7 +321,7 @@ def test_chaos_attempts_split_into_rounds_with_modifiers_and_outcomes(tmp_path):
     assert round(second["seconds"]) == 536, "entering to the reward room"
 
 
-def test_the_live_chaos_view_shows_the_round_and_the_modifiers_as_warnings(tmp_path):
+def test_the_live_chaos_view_shows_the_round_and_the_modifiers_as_warnings(tmp_path, shown_as_endgame):
     log = chaos(TrialLog())
     log.lines = log.lines[: next(i for i, line in enumerate(log.lines) if "01:40:44" in line) + 1]
     companion = companion_for(tmp_path, log)
@@ -328,7 +335,7 @@ def test_the_live_chaos_view_shows_the_round_and_the_modifiers_as_warnings(tmp_p
     assert trial["paceScope"] == "rounds 1–2", "and names the rounds it covers"
 
 
-def test_a_chaos_death_shows_as_failed_until_the_player_is_ejected(tmp_path):
+def test_a_chaos_death_shows_as_failed_until_the_player_is_ejected(tmp_path, shown_as_endgame):
     log = chaos(TrialLog())
     log.lines = log.lines[: next(i for i, line in enumerate(log.lines) if "Better luck" in line) + 1]
     companion = companion_for(tmp_path, log)
@@ -414,7 +421,7 @@ def test_the_summary_colours_every_delta_by_one_band_and_words_spread_and_trend_
     assert boss["label"] == "Rattlecage", "the icon says boss; the name stands alone"
 
 
-def test_live_chips_compare_with_the_median_and_the_run_keeps_a_running_pace(tmp_path):
+def test_live_chips_compare_with_the_median_and_the_run_keeps_a_running_pace(tmp_path, shown_as_endgame):
     log = TrialLog(hours=1)
     for index, slow in enumerate((60, 40, 20, 0)):
         log.lines += sekhema(TrialLog(hours=1 + index), slow=slow).lines
@@ -433,7 +440,7 @@ def test_live_chips_compare_with_the_median_and_the_run_keeps_a_running_pace(tmp
     assert trial["room"]["median"] is None and not trial["room"]["known"], "the next room's type is not known yet"
 
 
-def test_the_live_run_is_compared_with_the_best_run_at_its_last_room_exit(tmp_path):
+def test_the_live_run_is_compared_with_the_best_run_at_its_last_room_exit(tmp_path, shown_as_endgame):
     log = TrialLog(hours=1)
     for index, slow in enumerate((60, 40, 20, 0)):
         log.lines += sekhema(TrialLog(hours=1 + index), slow=slow).lines
@@ -454,7 +461,7 @@ def test_the_live_run_is_compared_with_the_best_run_at_its_last_room_exit(tmp_pa
     assert (trial["paceWords"], trial["paceScope"]) == ("Run vs median", "rooms so far")
 
 
-def test_a_finished_floor_is_compared_with_the_best_run_at_the_floor_end_and_its_median(tmp_path):
+def test_a_finished_floor_is_compared_with_the_best_run_at_the_floor_end_and_its_median(tmp_path, shown_as_endgame):
     log = TrialLog(hours=1)
     for index, slow in enumerate((60, 40, 20, 0)):
         log.lines += sekhema(TrialLog(hours=1 + index), slow=slow).lines
@@ -476,7 +483,7 @@ def test_a_finished_floor_is_compared_with_the_best_run_at_the_floor_end_and_its
     assert trial["pace"]["band"] == 20
 
 
-def test_vs_best_prefers_the_best_run_of_the_same_class_and_says_which(tmp_path):
+def test_vs_best_prefers_the_best_run_of_the_same_class_and_says_which(tmp_path, shown_as_endgame):
     log = TrialLog(hours=1)
     for index, slow in enumerate((60, 40, 20, 0)):
         log.lines += sekhema(TrialLog(hours=1 + index), slow=slow).lines
@@ -520,7 +527,7 @@ def test_a_room_of_unknown_type_carries_a_ladder_of_the_types_it_may_be(tmp_path
         "no Hourglass on floor 2 before this run: all floors, marked"
 
 
-def test_the_live_view_puts_the_ladder_on_an_unknown_room_only(tmp_path):
+def test_the_live_view_puts_the_ladder_on_an_unknown_room_only(tmp_path, shown_as_endgame):
     log = TrialLog(hours=1)
     for index, slow in enumerate((60, 40, 20, 0)):
         log.lines += sekhema(TrialLog(hours=1 + index), slow=slow).lines
@@ -568,7 +575,7 @@ def test_the_route_plan_shares_a_rank_on_a_tie_and_lists_the_steadier_first(tmp_
         ("hourglass", 30, 1, True), ("escape", 30, 1, True)], "the same median: the steadier Hourglass first, both 1="
 
 
-def test_a_running_escape_room_carries_its_median_for_the_room_clock(tmp_path):
+def test_a_running_escape_room_carries_its_median_for_the_room_clock(tmp_path, shown_as_endgame):
     log = TrialLog(hours=1)
     log.lines += sekhema(TrialLog(hours=1)).lines
     part = sekhema(TrialLog(hours=3))
@@ -671,12 +678,30 @@ def test_a_new_best_point_on_a_chart_is_marked(tmp_path):
     assert not view["pb"] and view["pbClass"], "the warrior's 713 is the best overall; 743 is this class's best"
 
 
-def test_the_lobby_plan_says_plainly_when_there_is_no_history(tmp_path):
+def test_the_lobby_plan_says_plainly_when_there_is_no_history(tmp_path, shown_as_endgame):
     log = TrialLog()
     character(log, "01:00:00")
     log.zone("01:00:10", "G2_13", 22)
     trial = live_state(companion_for(tmp_path, log).tracker, SHIPPED, now=stamp("01:00:20"))["trial"]
     assert trial["phase"] == "plan" and trial["mode"] == "campaign" and trial["trials"] == 0 and trial["floors"] == []
+
+
+def test_a_campaign_trial_is_recorded_but_never_takes_the_page_over(tmp_path):
+    # In the campaign the trial is one step of the run: no route plan in the lobby, no live trial
+    # screen racing earlier trials, no summary after it. The run is still stored.
+    lobby = TrialLog()
+    character(lobby, "01:00:00")
+    lobby.zone("01:00:10", "G2_13", 22)
+    assert live_state(companion_for(tmp_path / "lobby", lobby).tracker, SHIPPED, now=stamp("01:00:20"))["trial"] is None
+    log = sekhema(TrialLog())
+    playing = TrialLog()
+    playing.lines = log.lines[: next(i for i, line in enumerate(log.lines) if "01:21:47" in line) + 1]
+    live = companion_for(tmp_path / "live", playing)
+    assert live.trials.active()["mode"] == "campaign"
+    assert live_state(live.tracker, SHIPPED, now=stamp("01:21:49"))["trial"] is None
+    done = companion_for(tmp_path / "done", log)
+    assert done.trials.get(1)["outcome"] == "completed"
+    assert live_state(done.tracker, SHIPPED, now=stamp("01:32:30"))["trial"] is None
 
 
 def test_band_and_tone_are_one_rule_both_ways():
@@ -698,7 +723,7 @@ def test_a_best_has_a_small_fixed_band_not_a_share_of_it():
     assert trials._versus_best(571, 568)["bestTone"] == "bad"
 
 
-def test_a_growing_deficit_stays_red_through_the_floor_and_at_its_finish(tmp_path):
+def test_a_growing_deficit_stays_red_through_the_floor_and_at_its_finish(tmp_path, shown_as_endgame):
     # Four earlier floors of 743 s; this run loses 40 s in its Ritual room and keeps the deficit.
     log = TrialLog(hours=1)
     for index in range(4):
@@ -900,7 +925,7 @@ def test_statistics_helpers():
 # ---------- the summary on the page ----------
 
 
-def test_the_summary_shows_after_the_trial_until_closed_or_played_past(tmp_path):
+def test_the_summary_shows_after_the_trial_until_closed_or_played_past(tmp_path, shown_as_endgame):
     log = sekhema(TrialLog())
     companion = companion_for(tmp_path, log)
     state = live_state(companion.tracker, SHIPPED, now=stamp("01:32:30"))
@@ -924,7 +949,7 @@ def test_the_summary_goes_once_the_player_plays_elsewhere(tmp_path):
     assert live_state(companion.tracker, SHIPPED, now=stamp("01:33:10"))["trial"] is None
 
 
-def test_trial_fixtures_have_the_shape_the_server_produces(tmp_path):
+def test_trial_fixtures_have_the_shape_the_server_produces(tmp_path, shown_as_endgame):
     companion = companion_for(tmp_path, sekhema(TrialLog()))
     summary = live_state(companion.tracker, SHIPPED, now=stamp("01:32:30"))["trial"]
     names = sorted(path.stem for path in (WEB_DIR / "fixtures").glob("trial-*.json"))
