@@ -14,6 +14,7 @@ CHANGES = item_changes.ItemChanges.from_data({
     "new_items": {"Targes": ["Hardwood Targe", "Golden Targe"], "Wands": ["Searing Wand"]},
     "renamed": {"Sword Spear": "Bladed Spear"},
     "removed": ["Ceremonial Robe", "Vision Rune"],
+    "removed_prefixes": ["[DNT]"],
 })
 
 
@@ -32,16 +33,18 @@ def test_translate_splits_classes_renames_and_removes_bases():
     assert CHANGES.translate("BaseType", None, ["Vision Rune"], {"lesser vision rune"}) == ["Vision Rune"]
     assert CHANGES.translate("BaseType", None, ["Vision Rune"], set()) == []
     assert CHANGES.translate("Rarity", None, ["Rare"]) == ["Rare"]
+    # A name removed by how it starts goes the same way.
+    assert CHANGES.translate("BaseType", "==", ["[DNT] Ferric Flail", "Silk Robe"]) == ["Silk Robe"]
 
 
 def test_bases_take_new_names_and_classes():
     bases = [{"name": "Hardwood Targe", "itemClass": "Shields"}, {"name": "Braced Tower Shield", "itemClass": "Shields"},
              {"name": "Golden Shield", "itemClass": "Shields"}, {"name": "Sword Spear", "itemClass": "Spears"},
-             {"name": "Ceremonial Robe", "itemClass": "Body Armours"}]
+             {"name": "Ceremonial Robe", "itemClass": "Body Armours"}, {"name": "[DNT] Rider Blade", "itemClass": "One Hand Swords"}]
     assert [(base["name"], base["itemClass"]) for base in CHANGES.bases(bases)] == [
         ("Hardwood Targe", "Targes"), ("Braced Tower Shield", "Tower Shields"), ("Bladed Spear", "Spears")]
     assert CHANGES.class_names({"Shields", "Foci"}) == {"Foci", "Tower Shields", "Targes", "Wands"}
-    names = CHANGES.base_names({"Sword Spear", "Ceremonial Robe", "Silk Robe"})
+    names = CHANGES.base_names({"Sword Spear", "Ceremonial Robe", "Silk Robe", "[DNT] Wide Greatsword"})
     assert names == {"Bladed Spear", "Silk Robe", "Hardwood Targe", "Golden Targe", "Searing Wand"}
 
 
@@ -50,7 +53,8 @@ def test_shipped_changes_hold_the_1_0_filter_information():
     assert changes.version == "1.0"
     assert changes.class_splits["Shields"] == ("Tower Shields", "Crest Shields", "Targes")
     assert changes.renamed["Sword Spear"] == "Bladed Spear"
-    assert {"Ceremonial Robe", "Omen of Chaotic Rarity", "Arrayed Focus"} <= changes.removed
+    assert {"Ceremonial Robe", "Omen of Chaotic Rarity", "Arrayed Focus", "Grand Mitts"} <= changes.removed
+    assert changes.gone("[DNT] Towering Axe") and not changes.gone("Titan Mitts")
     assert "Searing Wand" in changes.new_items["Wands"]
     assert len(changes.new_items["Tower Shields"]) >= 17
     # A name is never both removed and the result of a rename or a new item.

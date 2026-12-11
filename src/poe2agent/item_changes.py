@@ -38,6 +38,11 @@ class ItemChanges:
     class_splits: dict[str, tuple[str, ...]]
     class_suffixes: dict[str, str]
     new_items: dict[str, tuple[str, ...]]
+    removed_prefixes: tuple[str, ...] = ()
+
+    def gone(self, name: str) -> bool:
+        """Whether the patch removes this name, by name or by the start of it."""
+        return name in self.removed or name.startswith(self.removed_prefixes)
 
     @classmethod
     def from_data(cls, data: dict[str, Any]) -> "ItemChanges":
@@ -48,6 +53,7 @@ class ItemChanges:
             class_splits={str(old): tuple(map(str, new)) for old, new in (data.get("class_splits") or {}).items()},
             class_suffixes={str(name): str(suffix) for name, suffix in (data.get("class_suffixes") or {}).items()},
             new_items={str(name): tuple(map(str, items)) for name, items in (data.get("new_items") or {}).items()},
+            removed_prefixes=tuple(map(str, data.get("removed_prefixes") or ())),
         )
 
     def applies_to(self, game_version: str | None) -> bool:
@@ -81,7 +87,7 @@ class ItemChanges:
         for base in bases:
             old = str(base["name"])
             name = self.renamed.get(old, old)
-            if old in self.removed or name in self.removed:
+            if self.gone(old) or self.gone(name):
                 continue
             item_class = self.new_class(name, base["itemClass"])
             if item_class is None:
@@ -91,10 +97,10 @@ class ItemChanges:
 
     def base_names(self, names: Iterable[str]) -> set[str]:
         """Every item name after the patch."""
-        out = {self.renamed.get(name, name) for name in names if name not in self.removed}
+        out = {self.renamed.get(name, name) for name in names}
         out.update(self.renamed.values())
         out.update(name for items in self.new_items.values() for name in items)
-        return out - self.removed
+        return {name for name in out if not self.gone(name)}
 
     def class_names(self, names: Iterable[str]) -> set[str]:
         """Every item class after the patch."""
@@ -121,7 +127,7 @@ class ItemChanges:
             exact = op == "=="
             for value in values:
                 value = self.renamed.get(value, value)
-                if value in self.removed and (exact or not any(value.lower() in name for name in known)):
+                if self.gone(value) and (exact or not any(value.lower() in name for name in known)):
                     continue
                 out.append(value)
         else:

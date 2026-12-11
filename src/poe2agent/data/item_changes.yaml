@@ -640,7 +640,6 @@ removed:
   - "Brutus' Brain"
   # Not in the news post, but gone from the 1.0 game: the game refused a filter naming Grand
   # Mitts on launch day, and none of these is listed on poe2db for 1.0 (checked 2026-12-11).
-  # The [DNT] bases are 0.5 placeholders that never dropped.
   - "Grand Mitts"
   - "Devout Garb"
   - "Mail Coat"
@@ -650,10 +649,10 @@ removed:
   - "Magus Focus"
   - "Pious Sceptre"
   - "Spriggan Staff"
-  - "[DNT] Crescent Dagger"
-  - "[DNT] Crested Greatsword"
-  - "[DNT] Intricate Greataxe"
-  - "[DNT] Molten Blade"
-  - "[DNT] Twofold Flail"
-  - "[DNT] Vagabond Axe"
+  - "Ultra Greatsword"
+
+# Names removed by how they start. The "[DNT]" (do not translate) bases are 0.5 placeholders that
+# never dropped; 1.0 has none of them, and the game refuses a filter that names one.
+removed_prefixes:
+  - "[DNT]"
   - "Shrouded Mail"
