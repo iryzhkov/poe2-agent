@@ -5,6 +5,8 @@ const deskSections = [
   { id: "filters", title: "Filter manager", icon: "waystones", mount: mountFilterDesk, refreshEveryMs: 15000 },
   { id: "game", title: "Game", icon: "game", render: deskGame, live: true },
   { id: "runs", title: "Runs", icon: "runs", render: deskRuns },
+  { id: "exchange", title: "Exchange trades", icon: "grid",
+    render: () => '<p>Exalted and Chaos three-way trades, busy items near a small Chaos ratio, and Greater and Perfect orbs worth breaking down, from the last price scan.</p><p><a href="/exchange">Open the Exchange page</a></p>' },
 ];
 
 let deskOpen = false;

@@ -1743,7 +1743,7 @@ swing between the cheapest and dearest slot exceeds three times its standard err
 `--item`, it scans every item that trades at least 20 Divine Orbs a day, and the Divine-to-Exalted
 rate. Small swings are eaten by trading costs.
 
-**Arbitrage** (`economy arbitrage [spot|temporal]`, MCP `economy_arbitrage`) looks for trades that
+**Arbitrage** (`economy arbitrage [spot|temporal|exchange]`, MCP `economy_arbitrage`) looks for trades that
 poe.ninja's averages say should pay. Both kinds take `--min-spread` (default 0.15, that is 15%)
 and `--league`, and print JSON. Spot also takes `--min-loop-gain` (default 0.05) and
 `--min-volume-exalted` (default 150: every leg must trade 150 Exalted Orbs' worth a day, converted
@@ -1754,8 +1754,19 @@ day instead; for temporal it is the liquidity bar (default 20).
 ```sh
 poe2 economy arbitrage                    # spot routes in the current league
 poe2 economy arbitrage temporal           # hourly moves, momentum and seasonal picks
+poe2 economy arbitrage exchange           # Exalted-Chaos three-way trades and orbs worth breaking down
 poe2 economy arbitrage --min-spread 0.25 --max-items 30
 ```
+
+The exchange kind looks for trades that come from the exchange's whole-number ratios. The Chaos Orb
+is worth far more than the Exalted Orb, so a cheap item's price in Chaos sits on a coarse grid of
+small ratios while its price in Exalted can be almost exact. When the two disagree, buying the item
+with one currency, selling it for the other and converting back pays. The result lists the trades
+that beat a 2% allowance for the gold fee, ranked by that edge times the thinner side's daily
+volume; a watch list of busy items whose Chaos price sits within 3% of a small ratio but that do not
+pay now; and the Greater and Perfect orbs that cost less than the three orbs of the tier below they
+break into. The companion shows the same lists, from its hourly scan, on the Exchange page
+(`/exchange`, linked from the Desk).
 
 - **Spot** compares an item's price in Divine, Exalted and Chaos Orbs (poe.ninja's per-pair
   rates) with the market's own exchange rate. Buying the item with one currency and selling it for

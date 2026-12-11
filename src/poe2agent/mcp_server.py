@@ -1648,6 +1648,11 @@ def economy_arbitrage(kind: str = "spot", min_spread: float = 0.15, min_volume: 
     line; a reason when data is short. Temporal also returns momentum (items up 15% or more over 48
     hours, with leagueDay and weekOne: momentum paid only in a league's first week) and seasonal
     (items that gained 30% or more over the next three league days in every archived league).
+    kind="exchange": trades that come from the exchange's whole-number ratios. threeWay: Exalted ->
+    item -> Chaos -> Exalted, or the reverse, that beat a 2% gold-fee allowance (edgePct), ranked by
+    edge times the thinner leg's volume, each with the nearest small Chaos ratio (chaosRatio, such as
+    "2 : 7") and nearRound; watch: busy items whose Chaos price sits within 3% of a small ratio but
+    do not pay now; disenchant: Greater and Perfect orbs against three orbs of the tier below.
     Pass on the caveats: these are poe.ninja averages, not a live order book; the in-game exchange's
     gold fee and order-book depth decide whether a lead is real, so check it in game first; in a
     league's first week prices trend fast and most spreads are lag, not profit.

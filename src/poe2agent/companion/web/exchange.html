@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>Exchange trades</title>
+<link rel="icon" href="/static/icons/app-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/exchange.css">
+</head>
+<body>
+<main>
+  <header>
+    <a class="back" href="/">Companion</a>
+    <h1>Exchange trades</h1>
+    <p id="meta" role="status">Loading…</p>
+  </header>
+  <section aria-labelledby="three-title">
+    <h2 id="three-title">Exalted and Chaos</h2>
+    <p class="lead">Buy an item with one currency, sell it for the other, and convert back. The exchange only takes
+      whole-number ratios, so a cheap item's Chaos price sits on a coarse grid. Ranked by the gap left after the
+      fee allowance times the thinner side's daily volume.</p>
+    <div id="three"></div>
+  </section>
+  <section aria-labelledby="watch-title">
+    <h2 id="watch-title">Watch: busy items near a small Chaos ratio</h2>
+    <p class="lead">No gap in the averages now, but the Chaos price sits close to a small ratio and the item trades a
+      lot. Look at the order book in game: these are the ones that open up.</p>
+    <div id="watch"></div>
+  </section>
+  <section aria-labelledby="dis-title">
+    <h2 id="dis-title">Break down Greater and Perfect orbs</h2>
+    <p class="lead" id="dis-lead"></p>
+    <div id="dis"></div>
+  </section>
+  <p class="caveat" id="caveat"></p>
+</main>
+<script src="/static/exchange.js"></script>
+</body>
+</html>

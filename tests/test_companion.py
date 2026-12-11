@@ -481,6 +481,23 @@ def test_static_files_are_revalidated(tmp_path, content):
     assert response.headers["etag"]
 
 
+def test_exchange_page_and_api(tmp_path, content, monkeypatch):
+    from poe2agent import arbitrage
+
+    scan = {"scannedAt": "2027-01-15T08:00:00Z", "league": "Fixture League", "spot": {
+        "units": {"divine": 1.0, "exalted": 400.0, "chaos": 10.0}, "minVolumeDivine": 0.0,
+        "exchange": [{"item": "Cheap Orb", "category": "Currency", "rates": {"exalted": 50.0, "chaos": 1.5},
+                      "volumes": {"exalted": 60.0, "chaos": 60.0}}],
+        "currencyValues": {}}}
+    monkeypatch.setattr(arbitrage, "_latest", scan)
+    companion = make(tmp_path, content, [zone(0, "G1_1", 1)])
+    with TestClient(create_app(companion)) as client:
+        page = client.get("/exchange")
+        data = client.get("/api/exchange").json()
+    assert page.status_code == 200 and "/static/exchange.js" in page.text
+    assert data["threeWay"][0]["item"] == "Cheap Orb" and data["league"] == "Fixture League"
+
+
 def test_points_best_rewards_and_game_status(tmp_path, content):
     lines = [
         zone(0, "G1_1", 1), zone(2, "G1_2", 2), zone(4, "G1_3", 3), zone(6, "G1_town", 15), zone(7, "G2_1", 16),  # an earlier, faster run

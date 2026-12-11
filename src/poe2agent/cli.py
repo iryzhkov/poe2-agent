@@ -264,8 +264,9 @@ def _add_filter_parser(sub: Any) -> None:
     cyc.add_argument("--by", choices=["hour", "weekday"], default="hour")
     cyc.add_argument("--unit", choices=["divine", "exalted"], default="divine")
     cyc.add_argument("--limit", type=int, default=10)
-    arb = esub.add_parser("arbitrage", help="spreads between an item's Divine, Exalted and Chaos prices (spot), or hourly moves (temporal)")
-    arb.add_argument("kind", nargs="?", default="spot", choices=["spot", "temporal"])
+    arb = esub.add_parser("arbitrage", help="spreads between an item's Divine, Exalted and Chaos prices (spot), hourly moves "
+                                            "(temporal), or Exalted-Chaos and break-down trades (exchange)")
+    arb.add_argument("kind", nargs="?", default="spot", choices=["spot", "temporal", "exchange"])
     arb.add_argument("--league", help="default: the current softcore challenge league (Standard between leagues)")
     arb.add_argument("--min-spread", type=float, default=0.15, help="smallest spread or move to report, as a fraction (default 0.15)")
     arb.add_argument("--min-volume-exalted", type=float, default=150.0,

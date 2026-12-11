@@ -392,6 +392,7 @@ def spot(
     errors: list[str] = []
     fallback_core: dict[str, Any] | None = None
     candidates: list[tuple[float, str, dict[str, Any]]] = []
+    currency_values: dict[str, dict[str, float]] = {}  # every currency's Divine value, for exchange_trades
     for kind in kinds:
         try:
             data = paced(lambda: get_overview(league, kind), economy.overview_cache_name(league, kind))
@@ -405,6 +406,8 @@ def spot(
         for line in data.get("lines", []):
             item = items.get(line.get("id"))
             volume = line.get("volumePrimaryValue") or 0.0
+            if kind == "Currency" and item and item.get("name") and (line.get("primaryValue") or 0) > 0:
+                currency_values[item["name"]] = {"divine": float(line["primaryValue"]), "volume": round(float(volume), 2)}
             if item and item.get("detailsId") and item.get("name") and volume >= minimum:
                 candidates.append((float(volume), kind, item))
     candidates.sort(key=lambda entry: -entry[0])
@@ -412,6 +415,7 @@ def spot(
 
     routes: list[dict[str, Any]] = []
     loops: list[dict[str, Any]] = []
+    exchange: list[dict[str, Any]] = []  # each scanned item's rates and volumes, for exchange_trades
     skipped_rates = 0
     scan_units = market_units(fallback_core)
     drift: dict[str, float] = {"divine": 0.0}
@@ -434,6 +438,11 @@ def spot(
             continue
         category = item.get("category") or kind
         pairs = data.get("pairs") or []
+        legs, _ = item_legs(item["name"], item.get("id"), pairs)
+        if legs:
+            exchange.append({"item": item["name"], "category": category,
+                             "rates": {currency: _sig(rate, 6) for currency, (rate, _) in legs.items()},
+                             "volumes": {currency: round(volume, 2) for currency, (_, volume) in legs.items()}})
         found, skipped = item_routes(item["name"], category, item.get("id"), pairs, units, min_spread, leg_minimum(units))
         routes.extend(found)
         loops.extend(item_loops(item["name"], category, item.get("id"), pairs, units, min_loop_gain, leg_minimum(units)))
@@ -464,6 +473,7 @@ def spot(
         "minVolumeExalted": None if min_volume is not None else min_volume_exalted,
         "minVolumeDivine": min_volume if min_volume is not None else _sig(leg_minimum(scan_units)),
         "exaltedPerDivine": scan_units["exalted"] if scan_units else None,
+        "units": scan_units,
         "scanned": {"categories": len(kinds), "liquidItems": len(candidates), "items": len(chosen)},
         "requests": counts["requests"],
         "cached": counts["cached"],
@@ -476,6 +486,8 @@ def spot(
                   for currency, change in drift.items()},
         "errors": errors,
         "notes": SPOT_NOTES,
+        "exchange": exchange,
+        "currencyValues": currency_values,
     }
     if not candidates:
         bar = f"{min_volume:g} Divine Orbs" if min_volume is not None else f"{min_volume_exalted:g} Exalted Orbs' worth"
@@ -943,14 +955,25 @@ def arbitrage(kind: str = "spot", league: str | None = None, min_spread: float =
     """The CLI's `poe2 economy arbitrage KIND` and the MCP tool economy_arbitrage.
 
     min_volume (Divine Orbs a day), when given, overrides the spot scan's min_volume_exalted; the
-    temporal scan uses it as its liquidity bar, MIN_VOLUME Divine Orbs when it is not given.
+    temporal scan uses it as its liquidity bar, MIN_VOLUME Divine Orbs when it is not given. kind
+    "exchange" runs the spot scan and returns exchange_trades.build's lists instead: Exalted and
+    Chaos three-way trades, busy items near a small Chaos ratio, and Greater and Perfect orbs
+    against three of the tier below.
     """
     if (min_spread < 0 or min_loop_gain < 0 or min_volume_exalted < 0 or (min_volume is not None and min_volume < 0)
             or max_items < 1):
         raise ValueError("Spreads, gains and volumes must not be negative, and max_items must be at least 1.")
-    if kind == "spot":
-        return spot(league, min_spread, min_volume, max_items, min_volume_exalted=min_volume_exalted,
-                    min_loop_gain=min_loop_gain)
+    if kind in ("spot", "exchange"):
+        result = spot(league, min_spread, min_volume, max_items, min_volume_exalted=min_volume_exalted,
+                      min_loop_gain=min_loop_gain)
+        if kind == "exchange":
+            from . import exchange_trades
+
+            return {"kind": "exchange", **exchange_trades.build(
+                {"scannedAt": economy.utc_stamp(time.time()), "league": result.get("league"), "spot": result})}
+        for key in ("exchange", "currencyValues"):  # raw inputs for the exchange page, too long to show
+            result.pop(key, None)
+        return result
     if kind == "temporal":
         return temporal(league, min_spread, MIN_VOLUME if min_volume is None else min_volume, max_items)
-    raise ValueError("kind must be 'spot' or 'temporal'.")
+    raise ValueError("kind must be 'spot', 'temporal' or 'exchange'.")

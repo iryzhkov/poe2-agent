@@ -1248,8 +1248,20 @@ def create_app(companion: Companion | None = None) -> Starlette:
         market."""
         return JSONResponse(await asyncio.to_thread(trade_panel.panel))
 
+    async def exchange_page(request: Request) -> Response:
+        return FileResponse(WEB_DIR / "exchange.html", headers={"Cache-Control": "no-cache"})
+
+    async def exchange_view(request: Request) -> Response:
+        """The Exchange page (exchange_trades.build) from the last arbitrage scan. Nothing asks a market."""
+        from .. import exchange_trades
+
+        return JSONResponse(await asyncio.to_thread(lambda: exchange_trades.build(arbitrage.latest_scan())),
+                            headers={"Cache-Control": "no-store"})
+
     routes = [
         Route("/api/trade", trade),
+        Route("/exchange", exchange_page),
+        Route("/api/exchange", exchange_view),
         Route("/api/stash/flows", stash_flows),
         Route("/api/stash/bands", stash_bands_view),
         Route("/api/stash/{action:str}", stash_action, methods=["POST"]),
