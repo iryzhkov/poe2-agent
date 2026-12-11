@@ -19,7 +19,7 @@ from . import maps as maps_view
 from . import plan as build_plan_view
 from . import trials as trials_view
 from .content import DEFAULT_ZONE_SECONDS, Content, option_for, pick_words, quest_points, upgrade_kind
-from .areas import INTERLUDES, OTHER, act_number, act_of, act_title, is_campaign, is_endgame, is_town, place
+from .areas import ENDGAME_TOWN, INTERLUDES, OTHER, act_number, act_of, act_title, is_campaign, is_endgame, is_town, place
 from .tracker import UNDER_LEVEL_MARGIN, Tracker, boss_status
 
 INFERENCE_LIMITS = (
@@ -1510,7 +1510,8 @@ def finished_act(visits: list[Any]) -> dict[str, Any] | None:
 def campaign_end(content: Content, seen: dict[str, Any], visits: list[Any]) -> dict[str, Any] | None:
     """When the run finished the known campaign: the last act with a route in the notes
     (Content.final_act). Either the log heard that act's last boss beaten (its actBoss defeat lines:
-    how "boss"), or the run went on from that act into a later one (how "next"). at is the
+    how "boss"), or the run went on from that act into a later one or into the endgame's town (how
+    "next"). at is the
     moment; act is the act's key ("Act 4") and title its name. None before that. The campaign may go
     on past these notes (a later patch's acts): this is the end of what the notes know."""
     final = content.final_act()
@@ -1526,7 +1527,7 @@ def campaign_end(content: Content, seen: dict[str, Any], visits: list[Any]) -> d
     for visit in visits:
         if act_of(visit["area"]) == key and not is_town(visit["area"]):
             reached = True
-        elif reached and is_campaign(visit["area"]) and act_number(act_of(visit["area"])) > act_number(key):
+        elif reached and (visit["area"] == ENDGAME_TOWN or is_campaign(visit["area"]) and act_number(act_of(visit["area"])) > act_number(key)):
             return {"act": key, "title": title, "at": visit["entered"], "how": "next", "boss": boss.get("name")}
     return None
 

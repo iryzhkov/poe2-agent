@@ -140,12 +140,13 @@ def content_version_hint(content: Content, data_versions: list[str] | None = Non
 
     {"notesPatch": "0.5.5", "dataVersion": "4.6.0.3" or None, "dataPatch": "0.6.0" or None,
     "newer": bool, "message": str}. newer is true when the game data is for a later league
-    (major.minor) than the notes, which is when zones and rewards may have changed. None when no act
-    of the notes names its patch."""
+    (major.minor) than the notes, which is when zones and rewards may have changed. The notes count as
+    written for their oldest act's patch: acts added for a later patch (Acts V and VI for 1.0) do not
+    make the older acts' notes current. None when no act of the notes names its patch."""
     patches = [str(act["patch"]) for act in content.acts if act.get("patch") and patch_tuple(str(act["patch"]))]
     if not patches:
         return None
-    notes = max(patches, key=lambda patch: patch_tuple(patch) or ())
+    notes = min(patches, key=lambda patch: patch_tuple(patch) or ())
     candidates = local_data_versions() if data_versions is None else [v for v in data_versions if patch_tuple(v)]
     data = max(candidates, key=lambda version: patch_tuple(version) or (), default=None)
     data_patch = ".".join(str(part) for part in patch_tuple(data) or ()) or None

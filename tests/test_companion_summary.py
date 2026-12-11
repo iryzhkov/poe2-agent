@@ -86,4 +86,4 @@ def test_projection_names_the_acts_counted_with_the_sum_of_best(tmp_path):
     zones = [{"area": "G2_1", "status": "current", "seconds": 100, "best": 2000, "record": 2000}]
     act3 = {zone_id: 100 for zone_id in next(act for act in content.acts if act.get("act") == 3)["route"]}
     result = projection(tracker, content, tracker.run(2), "G2_1", {"zones": zones}, 100, 1300, act3)
-    assert result is not None and result["run"]["fallbackActs"] == ["Act III"] and result["run"]["missing"] == 1
+    assert result is not None and result["run"]["fallbackActs"] == ["Act III"] and result["run"]["missing"] == 3

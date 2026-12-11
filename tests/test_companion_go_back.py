@@ -20,7 +20,7 @@ from poe2agent.companion.views import (
     run_report,
     waypoint_path,
 )
-from test_companion_campaign_signals import HERO, SHIPPED, begun, companion_for
+from test_companion_campaign_signals import HERO, SHIPPED, begun, companion_for, notes_before_1_0
 from test_companion_summary import two_runs
 
 
@@ -152,19 +152,20 @@ TAVAKAI = "Tavakai: What... what have I done?"
 
 def test_boss_defeats_in_an_older_log_are_backfilled_once(tmp_path):
     log = begun().zone("G4_10", 48).line(TAVAKAI).zone("G4_11_2", 50).line(TAVAKAI)
-    companion = companion_for(tmp_path, log)
+    notes = notes_before_1_0(tmp_path / "content")  # Tavakai ends the campaign only in the 0.5 notes
+    companion = companion_for(tmp_path / "run", log, notes)
     tracker = companion.tracker
     run_id = tracker.active_run()["id"]
     # An older database: the lines were read before defeat lines were parsed.
     tracker.db.execute("update bosses set confirmed = null")
     tracker.db.execute("delete from meta where key = 'defeats_backfill'")
-    assert live_state(tracker, SHIPPED, now=tracker.entered + 5)["campaign"] is None
+    assert live_state(tracker, notes, now=tracker.entered + 5)["campaign"] is None
     companion.backfill_defeats()
     row = tracker.db.execute("select area, confirmed from bosses where run_id = ? and name = 'Tavakai'", (run_id,)).fetchone()
     assert row["confirmed"] is not None and row["area"] == "G4_11_2", "only the line heard in the boss's zone counts"
-    campaign = live_state(tracker, SHIPPED, now=tracker.entered + 5)["campaign"]
+    campaign = live_state(tracker, notes, now=tracker.entered + 5)["campaign"]
     assert campaign is not None and campaign["how"] == "boss"
-    lines = (tmp_path / "Client.txt").read_text(encoding="utf-8").splitlines()
+    lines = (tmp_path / "run" / "Client.txt").read_text(encoding="utf-8").splitlines()
     assert tracker.backfill_defeats(lines, companion.speakers, companion.defeats, run_id) == 0, "never twice"
     tracker.set_boss(run_id, "Tavakai", "open")
     tracker.db.execute("delete from meta where key = 'defeats_backfill'")

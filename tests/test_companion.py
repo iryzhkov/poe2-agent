@@ -648,7 +648,8 @@ def test_notes_and_run_resolution(tmp_path, content):
 
 def test_shipped_content_is_consistent():
     shipped = Content()
-    assert len(shipped.acts) == 5, "four acts and the interludes"
+    assert len(shipped.acts) == 7, "six acts and the 0.5 interludes"
+    assert shipped.final_act()["act"] == 6, "the campaign ends with Act VI"
     compass = {"N", "NE", "E", "SE", "S", "SW", "W", "NW", "C"}
     towns = {act["town"] for act in shipped.acts} | {town for act in shipped.acts for town in act.get("towns") or {}}
     for act in shipped.acts:
@@ -665,6 +666,16 @@ def test_shipped_content_is_consistent():
                     assert step.get("at") is None or step["at"] in compass, (zone_id, step)
                     assert step.get("zone") is None or shipped.zone(step["zone"]) or step["zone"] in towns, (zone_id, step)
     assert "The King in the Mists" in shipped.known_speakers()
+
+
+def test_reaching_the_endgame_town_after_act_six_ends_the_campaign():
+    from poe2agent.companion.views import campaign_end
+
+    shipped = Content()
+    visits = [{"area": "G6_town", "entered": 1.0}, {"area": "G6_6_2", "entered": 2.0}, {"area": "G_Endgame_Town", "entered": 3.0}]
+    end = campaign_end(shipped, {}, visits)
+    assert end and end["act"] == "Act 6" and end["at"] == 3.0 and end["how"] == "next"
+    assert campaign_end(shipped, {}, [visits[0], visits[2]]) is None, "the town alone is not the end of Act VI"
 
 
 def test_uncut_gem_sources_are_tracked_whatever_their_verdict(tmp_path):
@@ -701,8 +712,8 @@ def test_uncut_gem_sources_are_tracked_whatever_their_verdict(tmp_path):
 def test_shipped_content_passes_the_schema_check():
     shipped = Content()
     assert shipped.problems() == []
-    assert shipped.revision == "0.5.5 r5"
-    assert all(act["patch"] == "0.5.5" for act in shipped.acts)
+    assert shipped.revision == "0.5.5 r5, 1.0 r1"
+    assert all(act["patch"] == ("1.0" if act["act"] in (5, 6) else "0.5.5") for act in shipped.acts), "Acts V and VI are new in 1.0"
     speakers = shipped.known_speakers()
     for name in ("Goddess of Justice (Chapel)", "The Silent Hall (Navali's Gift)", "Yama, the White", "Omniphobia, Fear Manifest"):
         assert shipped.side_boss(name)["detect"] == "manual", "altars and quests are confirmed by hand"

@@ -18,6 +18,8 @@ _INTERLUDE = re.compile(r"^P[123]_")
 _ROMAN = ("0", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X")
 
 INTERLUDES = "Interludes"
+# The Ziggurat Refuge, where the endgame starts: from 1.0 the campaign leads there after Act VI.
+ENDGAME_TOWN = "G_Endgame_Town"
 OTHER = "Other"  # the bucket for time outside every act: hideouts, trials, league areas
 
 

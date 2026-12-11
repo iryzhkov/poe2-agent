@@ -1,8 +1,9 @@
-# The three interludes after Act IV, kept as one chapter numbered 5 so it sorts after Act IV (the
-# log reports their zones as P1_* to P3_*). Only names and the permanent rewards are written up so
-# far: no route or layout notes. Zone ids and names are from PoB's WorldAreas for game 0.5.5;
+# The three interludes after Act IV in game 0.5, kept as one chapter (the log reports their zones as
+# P1_* to P3_*). 1.0 replaced them with Acts V and VI and moved their zones into the endgame, so the
+# chapter is numbered 7: after every act, and never behind a 1.0 run. It stays for runs played on
+# 0.5. Only names and the permanent rewards are written up: no route or layout notes. Zone ids and names are from PoB's WorldAreas for game 0.5.5;
 # rewards from PoB's QuestRewards for 0.5.5, checked against poe2db's quest page.
-act: 5
+act: 7
 title: Interludes
 patch: 0.5.5
 contentRevision: 5

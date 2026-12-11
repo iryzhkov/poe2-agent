@@ -127,16 +127,16 @@ def test_league_launch_replay(league, capsys):
     )
     assert state["zoneName"] == "Isle of Kin" and not state["noNotes"]
 
-    # A new act's first zone: the notes do not know G5_1. Name and level come from the log.
-    state = _step(log, companion, client, log.zone("G5_1", 52), log.loading("The Shattered Coast"))
-    assert state["area"] == "G5_1" and state["noNotes"] is True
+    # A new act's first zone: the notes do not know G7_1 (an act after the 1.0 campaign). Name and level come from the log.
+    state = _step(log, companion, client, log.zone("G7_1", 52), log.loading("The Shattered Coast"))
+    assert state["area"] == "G7_1" and state["noNotes"] is True
     assert state["zoneName"] == "The Shattered Coast" and state["areaLevel"] == 52
-    assert state["act"] == "Act V" and state["mode"] == "field"
+    assert state["act"] == "Act VII" and state["mode"] == "field"
     assert state["run"]["id"] == run_id, "the run goes on into content the notes do not know"
     assert state["verdict"] is None or isinstance(state["verdict"], dict)
 
     # Before its loading screen line arrives, an unknown zone still has a readable name.
-    state = _step(log, companion, client, log.zone("G5_2", 53))
+    state = _step(log, companion, client, log.zone("G7_2", 53))
     assert state["noNotes"] and state["zoneName"], "a zone without a loading screen yet still has a name"
 
     # Level-ups, a death, an unknown boss talking and dying, a reward line the notes do not know.
@@ -146,9 +146,9 @@ def test_league_launch_replay(league, capsys):
         log.info(": Hero (Sorceress) is now level 53"),
         log.info("Zarakh, the Drowned King: You will join my tide!"),
         log.info(": Hero has been slain."),
-        log.zone("G5_town", 53),
+        log.zone("G7_town", 53),
         log.loading("Saltwind Camp"),
-        log.zone("G5_2", 53),
+        log.zone("G7_2", 53),
         log.info("Zarakh, the Drowned King: The tide... recedes..."),
         log.info(": Hero has received +5% to Example Resistance."),
         log.info(": Hero (Sorceress) is now level 54"),
@@ -157,17 +157,17 @@ def test_league_launch_replay(league, capsys):
     assert tracker.run(run_id)["level"] == 54
 
     # An unknown town of a new act: a town, not a field zone, with the log's name.
-    state = _step(log, companion, client, log.zone("G6_town", 60), log.loading("The Ember Hold"))
-    assert state["mode"] == "items" and state["zoneName"] == "The Ember Hold" and state["act"] == "Act VI"
+    state = _step(log, companion, client, log.zone("G8_town", 60), log.loading("The Ember Hold"))
+    assert state["mode"] == "items" and state["zoneName"] == "The Ember Hold" and state["act"] == "Act VIII"
 
     # Campaign zones as high as 60-64 stay campaign zones, never a map, and the run goes on.
     state = _step(
         log, companion, client,
-        log.zone("G6_3", 64),
+        log.zone("G8_3", 64),
         log.loading("The Ashen Steppe"),
         log.info(": Hero (Sorceress) is now level 61"),
     )
-    assert state["area"] == "G6_3" and state["noNotes"] and state["areaLevel"] == 64
+    assert state["area"] == "G8_3" and state["noNotes"] and state["areaLevel"] == 64
     assert state["run"]["id"] == run_id and tracker.active_run()["id"] == run_id, "a level 64 campaign zone is no map"
     assert tracker._meta("mapping") != "1"
 
@@ -181,24 +181,24 @@ def test_league_launch_replay(league, capsys):
     state = _step(log, companion, client, log.zone("G4_99", 47))
     dots = [dot for dot in state["actDots"] if dot.get("unknown")]
     assert [dot["zone"] for dot in dots] == ["G4_99"], "a zone of a known act the notes lack ends the act's strip"
-    state = _step(log, companion, client, log.zone("G6_3", 64))
+    state = _step(log, companion, client, log.zone("G8_3", 64))
 
     # Log lines whose format changed or broke: none of them may stop the companion.
     garbled = [
         log.info("\x00\x01 garbage � line"),
         log.info(": Hero (Sorceress) is now level"),  # truncated level-up
-        log.info('Generating level 63 area "G6_4" with seed 99 difficulty 3 extra=1'),  # extra fields
+        log.info('Generating level 63 area "G8_4" with seed 99 difficulty 3 extra=1'),  # extra fields
         log.info("[LOADING SCREEN] (The Ember Spire) Duration = 2.0 seconds"),
         "2026/13/45 25:61:61 1 a [INFO Client 7] an impossible timestamp",
         log.info(": Hero (Sorceress) is now level 99999999999999999999999"),
-        log.zone("G6_5", 10**25)[:-2] + "99",  # an area level that does not fit in the database
+        log.zone("G8_5", 10**25)[:-2] + "99",  # an area level that does not fit in the database
         log.info("[LOADING SCREEN] (") ,
         "2026/12/11 2",  # a line cut short
         b"2026/12/11 23:59:59 1 a [INFO Client 7] \xff\xfe not utf-8 \xc3",
         log.info("x" * 20000),
     ]
     state = _step(log, companion, client, *garbled)
-    assert state["area"] == "G6_4" and state["zoneName"] == "The Ember Spire" and state["areaLevel"] == 63
+    assert state["area"] == "G8_4" and state["zoneName"] == "The Ember Spire" and state["areaLevel"] == 63
     assert state["run"]["id"] == run_id and state["run"]["level"] == 61
     out = capsys.readouterr().out
     assert "Traceback" not in out
@@ -214,16 +214,16 @@ def test_league_launch_replay(league, capsys):
 
     report = _report(client, run_id)
     areas = [row["area"] for row in report["zones"]]
-    assert {"G5_1", "G5_2", "G6_3"} <= set(areas), "unknown zones are timed in the report"
+    assert {"G7_1", "G7_2", "G8_3"} <= set(areas), "unknown zones are timed in the report"
     by_area = {row["area"]: row for row in report["zones"]}
-    assert by_area["G5_1"]["seconds"] > 0
+    assert by_area["G7_1"]["seconds"] > 0
     assert len(report["deaths"]) == 1
 
     # A changed "Generating level" line: zones stop being read, the page says so, and nothing stalls.
     changed = []
     for number in range(4):
         changed += [
-            log.info(f'Area generated: "G6_{number + 6}" level 64 seed 5', after=60),
+            log.info(f'Area generated: "G8_{number + 6}" level 64 seed 5', after=60),
             log.info(f"[LOADING SCREEN] (New Zone {number}) Duration = 1.0 seconds", after=1),
         ]
     state = _step(log, companion, client, *changed)
@@ -235,7 +235,7 @@ def test_league_launch_replay(league, capsys):
     # A new endgame map id ends the campaign run and is shown as a map.
     state = _step(
         log, companion, client,
-        log.zone("G6_town", 65),
+        log.zone("G8_town", 65),
         log.zone("MapSomethingNew", 79),
         log.loading("Something New"),
         log.info(": Hero has been slain."),
@@ -252,14 +252,14 @@ def test_league_launch_replay(league, capsys):
     full = agent.state("full")
     assert full["area"] == "MapSomethingNew"
     assert agent.report(run_id)["run"]["id"] == run_id
-    assert agent.report(run_id, detail="full", act=6)["zones"], "an act the notes do not know still filters"
+    assert agent.report(run_id, detail="full", act=8)["zones"], "an act the notes do not know still filters"
     json.dumps(agent.next_events(since=0, limit=200))
 
     # The unknown content list names what the notes should add.
     found = unknown.unknown_content(tracker, companion.content)
     listed = {zone["area"]: zone for zone in found["zones"]}
-    assert {"G5_1", "G5_2", "G5_town", "G6_town", "G6_3", "G6_4"} <= set(listed)
-    assert listed["G5_1"]["name"] == "The Shattered Coast" and listed["G6_3"]["act"] == 6
+    assert {"G7_1", "G7_2", "G7_town", "G8_town", "G8_3", "G8_4"} <= set(listed)
+    assert listed["G7_1"]["name"] == "The Shattered Coast" and listed["G8_3"]["act"] == 8
     assert "MapSomethingNew" not in listed
     assert any(reward["text"] == "+5% to Example Resistance" for reward in found["rewards"])
 
@@ -274,7 +274,7 @@ def test_restart_mid_league_reads_the_rest(tmp_path):
     """A restart while standing in an unknown zone keeps the state and reads on from the saved offset."""
     log = Log(tmp_path / "Client.txt")
     log.write(log.zone("G1_1", 1), log.info(": Hero (Mercenary) is now level 2"),
-              log.zone("G5_1", 52), log.loading("The Shattered Coast"))
+              log.zone("G7_1", 52), log.loading("The Shattered Coast"))
     first = Companion(db_path=tmp_path / "companion.db", log=log.path, content=Content())
     first.catch_up()
     first.tracker.close()
@@ -282,10 +282,10 @@ def test_restart_mid_league_reads_the_rest(tmp_path):
     try:
         again.catch_up()
         state = again.state()
-        assert state["area"] == "G5_1" and state["zoneName"] == "The Shattered Coast" and state["noNotes"]
-        log.write(log.zone("G6_2", 61), log.loading("Embers"))
+        assert state["area"] == "G7_1" and state["zoneName"] == "The Shattered Coast" and state["noNotes"]
+        log.write(log.zone("G8_2", 61), log.loading("Embers"))
         again.poll(now=log.now)
         state = again.state()
-        assert state["area"] == "G6_2" and state["areaLevel"] == 61 and state["zoneName"] == "Embers"
+        assert state["area"] == "G8_2" and state["areaLevel"] == 61 and state["zoneName"] == "Embers"
     finally:
         again.tracker.close()

@@ -2361,8 +2361,13 @@ missing there. A tap on a row or chip marks it done, a tap on a done row takes t
 rewards come from the act files' `upgrade` lines, with `passives` and `ascendancy` giving the points;
 they were checked against PoB's `QuestRewards` data for game 0.5.5 and poe2db's quest page, and the
 entries the sources disagree on are marked unverified in the act files. An ascendancy trial counts
-as done by itself once the log shows its ascendancy nodes allocated. The interludes have their own
-file (`act5-interludes.yaml`) with their permanent rewards and zone names, but no route notes yet.
+as done by itself once the log shows its ascendancy nodes allocated. Acts V and VI, new in 1.0,
+have files (`act5.yaml`, `act6.yaml`) written from poe2db before any 1.0 log was read: zone names,
+area levels, the route from the main quests' steps and the known rewards, but no layouts and no boss
+lines yet. Until the log has the Beast's lines, the campaign counts as done when the run reaches the
+Ziggurat Refuge (`G_Endgame_Town`) after Act VI. The 0.5 interludes keep their own file
+(`act5-interludes.yaml`, numbered 7 so it sorts after every act) with their permanent rewards and
+zone names, for runs played on 0.5.
 
 The game announces most permanent rewards in its log ("You have received 2 Passive Skill Points.",
 "Hero has received +30 to [Spirit|Spirit].", the Trialmaster's blessing). The companion stores them

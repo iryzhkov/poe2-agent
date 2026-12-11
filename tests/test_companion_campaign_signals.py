@@ -9,7 +9,7 @@ from pathlib import Path
 
 from starlette.testclient import TestClient
 
-from poe2agent.companion.content import Content, option_for, pick_words
+from poe2agent.companion.content import CONTENT_DIR, Content, option_for, pick_words
 from poe2agent.companion.logwatch import is_chat, parse_line
 from poe2agent.companion.server import Companion, create_app
 from poe2agent.companion.views import UNRECOGNISED, live_state, reward_matches, run_report
@@ -60,6 +60,16 @@ def companion_for(tmp_path: Path, log: Log, content: Content = SHIPPED) -> Compa
     companion = Companion(db_path=tmp_path / "companion.db", log=path, content=content)
     companion.catch_up()
     return companion
+
+
+def notes_before_1_0(folder: Path) -> Content:
+    """The shipped notes without Acts V and VI (new in 1.0): the campaign as it ended in 0.5, with
+    Tavakai, which is what the recorded 0.5 run below played."""
+    folder.mkdir(parents=True, exist_ok=True)
+    for path in CONTENT_DIR.glob("*.yaml"):
+        if path.name not in ("act5.yaml", "act6.yaml"):
+            (folder / path.name).write_text(path.read_text(encoding="utf-8"), encoding="utf-8")
+    return Content(folder)
 
 
 def campaign() -> Log:
@@ -136,10 +146,11 @@ EXPECTED = {
 
 
 def test_a_whole_campaign_matches_every_upgrade_taken_and_keeps_the_last_pick(tmp_path):
-    companion = companion_for(tmp_path, campaign())
+    notes = notes_before_1_0(tmp_path / "content")
+    companion = companion_for(tmp_path / "run", campaign(), notes)
     tracker = companion.tracker
     run_id = tracker.active_run()["id"]
-    matches = reward_matches(SHIPPED, tracker.rewards(run_id), tracker.visits(run_id))
+    matches = reward_matches(notes, tracker.rewards(run_id), tracker.visits(run_id))
     for name, words in EXPECTED.items():
         assert name in matches and words in matches[name]["text"], name
     assert UNRECOGNISED not in matches, "every line of the run is recognised"
@@ -150,7 +161,7 @@ def test_a_whole_campaign_matches_every_upgrade_taken_and_keeps_the_last_pick(tm
     tests = {matches[name]["choice"] for name in EXPECTED if "Test" in name}
     assert tests == {"fire", "cold", "lightning"}, "the three totems tick one by one"
     for town in ("Una's Lute", "Fallen Dekhara (Tradition's Toll)", "Omniphobia, Fear Manifest"):
-        assert SHIPPED.canonical(matches[town]["area"]).endswith("town"), town
+        assert notes.canonical(matches[town]["area"]).endswith("town"), town
 
     # The run is stopped by hand after the campaign: the page keeps the last run's upgrades.
     with TestClient(create_app(companion)) as client:
@@ -165,12 +176,13 @@ def test_a_whole_campaign_matches_every_upgrade_taken_and_keeps_the_last_pick(tm
 
 
 def test_the_known_campaign_ends_at_the_last_boss_and_the_report_marks_it(tmp_path):
-    companion = companion_for(tmp_path, campaign())
+    notes = notes_before_1_0(tmp_path / "content")
+    companion = companion_for(tmp_path / "run", campaign(), notes)
     tracker = companion.tracker
     run_id = tracker.active_run()["id"]
     rows = tracker.bosses_seen(run_id)
     assert {name for name, row in rows.items() if row.get("confirmed")} >= {"Count Geonor", "Jamanra, the Abomination", "Doryani", "Tavakai"}
-    report = run_report(tracker, SHIPPED, run_id)
+    report = run_report(tracker, notes, run_id)
     assert [split["finished"] for split in report["splits"]] == [True, True, True, True]
     assert report["splits"][-1].get("campaignEnd") is True and report["campaign"]["words"] == "Known campaign done"
 

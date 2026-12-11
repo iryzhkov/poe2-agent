@@ -185,8 +185,9 @@ def test_shipped_upgrades_add_up_to_the_campaign_points():
     entries = [(act, boss) for act in shipped.acts for boss in act["sideBosses"] if boss.get("upgrade")]
     assert all(shipped.zone(boss["zone"]) or shipped.zone_name(boss["zone"]) != boss["zone"] for _, boss in entries)
     campaign = sum(quest_points(boss)[0] for act, boss in entries if act["act"] <= 4)
-    interludes = sum(quest_points(boss)[0] for act, boss in entries if act["act"] == 5)
-    assert (campaign, interludes) == (16, 8), "poe2db: 4 points per act, 8 in the interludes, 24 in all"
+    later = sum(quest_points(boss)[0] for act, boss in entries if act["act"] in (5, 6))
+    interludes = sum(quest_points(boss)[0] for act, boss in entries if act["act"] == 7)
+    assert (campaign, later, interludes) == (16, 8, 8), "poe2db: 4 points per act, 8 in Acts V and VI (1.0), 8 in the 0.5 interludes"
     for act, boss in entries:
         if quest_points(boss) != (0, 0):
             assert boss["upgrade"] == f"+{boss['passives']} passives", boss["name"]

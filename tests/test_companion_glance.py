@@ -220,9 +220,9 @@ def test_projection_of_the_run_counts_later_acts(tmp_path):
     result = projection(tracker, content, run, "G2_1", {"zones": zones}, 100, 1300, {})
     assert result is not None
     assert result["act"]["eta"] == 100 + 1900 * 1.2 and result["act"]["baseline"] == 2000
-    # Acts III and IV have no finished baseline and no records: left out, counted. The interludes
+    # Acts III to VI have no finished baseline and no records: left out, counted. The interludes
     # have no route, so they are not part of the way through the campaign at all.
-    assert result["run"]["eta"] == 1200 + result["act"]["eta"] and result["run"]["missing"] == 2 and result["run"]["partial"] is True
+    assert result["run"]["eta"] == 1200 + result["act"]["eta"] and result["run"]["missing"] == 4 and result["run"]["partial"] is True
     assert result["run"]["fallbackActs"] == []
     assert result["run"]["baseline"] is None, "no run total while an act has no baseline"
 

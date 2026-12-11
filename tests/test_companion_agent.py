@@ -73,7 +73,7 @@ def test_compact_report_ranks_differences_against_the_baseline(tmp_path, monkeyp
     assert top["evidence"] == {"reentries": 1, "deaths": 1}
     assert top["route"] == "required" and top["objective"], "the zone's route advice from the notes"
     assert any("unknown gap" in line for line in report["limits"])
-    assert report["contentRevision"] == "0.5.5 r5"
+    assert report["contentRevision"] == "0.5.5 r5, 1.0 r1"
     assert agent.report("current", baseline=earlier)["baselineRun"] == earlier
     full = agent.report(current, detail="full", act=1)
     assert {row["act"] for row in full["zones"]} == {"Act 1"} and "reentries" in full and "actBreakdown" in full

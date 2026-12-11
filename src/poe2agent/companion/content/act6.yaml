@@ -1,0 +1,131 @@
+# Act VI, new in 1.0: inside the Beast. Written before any 1.0 log was read: zone ids, names and
+# area levels are from poe2db's Act 6 page and its area cards (data-mined from the 1.0 client), the
+# route follows the quests Saving the Sekhema, Saving the Thaumaturge, Saving the Chieftain and The
+# Edge of Oblivion on poe2db, and the two passive rewards follow poe2db's list of Books of
+# Specialisation (OrianaSkillBook, BeastKilledSkillBook). No layout notes and no boss lines yet.
+# Beating the Beast leads to the Ziggurat Refuge (G_Endgame_Town), where the endgame starts.
+act: 6
+title: Act VI
+patch: '1.0'
+contentRevision: 1
+summary: 'The Beast: free Asala, Doryani and Tavakai from their dreams in any order, then beat Oriana and the Beast.'
+town: G6_town
+townName: All That Remains
+# The three dreams open from the Corrupted Expanse and can be played in any order.
+anyOrder:
+  name: The three dreams
+  legs:
+  - [G6_2]
+  - [G6_3]
+  - [G6_4]
+route:
+- G6_1
+- G6_2
+- G6_3
+- G6_4
+- G6_5
+- G6_6_1
+- G6_6_2
+sideBosses:
+- id: oriana
+  name: Oriana, the Fractured
+  zone: G6_5
+  reward: +2 Passive Skill Points and 2 Weapon Set Passive Skill Points (Book of Specialisation)
+  upgrade: +2 passives
+  passives: 2
+  verdict: must
+  reason: On the route; the book is the only reward known so far.
+  confidence: medium
+- id: the-beast
+  name: The Beast
+  zone: G6_6_2
+  reward: +2 Passive Skill Points and 2 Weapon Set Passive Skill Points (Book of Specialisation)
+  upgrade: +2 passives
+  passives: 2
+  verdict: must
+  reason: The campaign's last boss; the book is the only reward known so far.
+  confidence: medium
+zones:
+  G6_1:
+    name: Corrupted Expanse
+    route: required
+    objective: Explore the Expanse and enter the three dreams, then find the way into Oriana's Dream.
+    steps:
+    - Speak to the Hooded One
+    - text: Enter Asala's Dream
+      kind: zone-exit
+      zone: G6_2
+    - text: Enter Doryani's Dream
+      kind: zone-exit
+      zone: G6_3
+    - text: Enter Tavakai's Dream
+      kind: zone-exit
+      zone: G6_4
+    - text: Once all three are free, return to the Hooded One and enter Oriana's Dream
+      kind: zone-exit
+      zone: G6_5
+    sources: [https://poe2db.tw/us/Act_6, https://poe2db.tw/us/The_Edge_of_Oblivion]
+  G6_2:
+    name: Asala's Dream
+    route: required
+    objective: Kill Asala, the Divine Sekhema, and open the cocoon to free her.
+    steps:
+    - text: Kill Asala, the Divine Sekhema
+      kind: boss
+    - Open the cocoon and speak to Asala
+    bosses: [Asala, the Divine Sekhema]
+    sources: [https://poe2db.tw/us/Act_6, https://poe2db.tw/us/Saving_the_Sekhema]
+  G6_3:
+    name: Doryani's Dream
+    route: required
+    objective: Kill Doryani, the Prodigium, and open the cocoon to free him.
+    steps:
+    - text: Kill Doryani, the Prodigium
+      kind: boss
+    - Open the cocoon and speak to Doryani
+    bosses: [Doryani, the Prodigium]
+    sources: [https://poe2db.tw/us/Act_6, https://poe2db.tw/us/Saving_the_Thaumaturge]
+  G6_4:
+    name: Tavakai's Dream
+    route: required
+    objective: Kill Tavakai, the Ngakuramakoi, and open the cocoon to free him.
+    steps:
+    - text: Kill Tavakai, the Ngakuramakoi
+      kind: boss
+    - Open the cocoon and speak to Tavakai
+    bosses: [Tavakai, the Ngakuramakoi]
+    sources: [https://poe2db.tw/us/Act_6, https://poe2db.tw/us/Saving_the_Chieftain]
+  G6_5:
+    name: Oriana's Dream
+    route: required
+    objective: Find Oriana, hear her out and kill Oriana, the Fractured.
+    steps:
+    - Find Oriana and listen to her
+    - text: Kill Oriana, the Fractured
+      kind: sideboss
+    - text: Enter the Domain of the Beast
+      kind: zone-exit
+      zone: G6_6_1
+    sideBoss: oriana
+    sources: [https://poe2db.tw/us/Act_6, https://poe2db.tw/us/The_Edge_of_Oblivion]
+  G6_6_1:
+    name: Domain of the Beast
+    route: required
+    objective: Find the way into the Nexus of Nightmare.
+    steps:
+    - text: Enter the Nexus of Nightmare
+      kind: zone-exit
+      zone: G6_6_2
+    sources: [https://poe2db.tw/us/Act_6, https://poe2db.tw/us/The_Edge_of_Oblivion]
+  G6_6_2:
+    name: Nexus of Nightmare
+    route: required
+    objective: Kill the Beast to finish the campaign.
+    steps:
+    - text: Kill the Beast
+      kind: sideboss
+    - Speak to Doryani, then travel to the Ziggurat Refuge
+    sideBoss: the-beast
+    tips:
+    - The campaign ends here; the Ziggurat Refuge is the endgame's town.
+    sources: [https://poe2db.tw/us/Act_6, https://poe2db.tw/us/The_Edge_of_Oblivion]

@@ -81,7 +81,33 @@ levels:
   G4_11_2: 53  # Heart of the Tribe
   G4_9_: 53  # Isle of Decay
   G4_14: 53  # Brinerot Cove
-  # act5-interludes.yaml
+  # act5.yaml: from poe2db's Act 5 page (game 1.0), not yet in PoB's data
+  G5_1: 54  # Oriath Harbour
+  G5_2: 54  # Slums of Theopolis
+  G5_3_1: 55  # The Cisterns
+  G5_4: 59  # Den of Pleasure
+  G5_5: 55  # Plaza of Patrons
+  G5_6: 56  # The Grand Arena
+  G5_7: 56  # Eternal Pantheon
+  G5_8_1: 56  # The Hallowed Tombs
+  G5_8_2: 58  # Blighted Crypt
+  G5_9: 57  # Gardens of Cecilia
+  G5_10: 57  # Fallen Estates
+  G5_11: 58  # Estate of the High Templar
+  G5_12: 58  # The Undercroft
+  G5_13: 59  # Cradle of the Nine
+  G5_14: 59  # The Procession Hall
+  G5_15: 60  # Noble Terraces
+  G5_16: 60  # Square of the Saviour
+  # act6.yaml: from poe2db's Act 6 page (game 1.0), not yet in PoB's data
+  G6_1: 61  # Corrupted Expanse
+  G6_2: 61  # Asala's Dream
+  G6_3: 61  # Doryani's Dream
+  G6_4: 61  # Tavakai's Dream
+  G6_5: 63  # Oriana's Dream
+  G6_6_1: 64  # Domain of the Beast
+  G6_6_2: 64  # Nexus of Nightmare
+  # act5-interludes.yaml (game 0.5 only)
   P1_1: 54  # Scorched Farmlands
   P1_2: 54  # Stones of Serle
   P1_3: 55  # The Blackwood

@@ -1,0 +1,277 @@
+# Act V, new in 1.0: Oriath, where the Twilight Order holds the city. Written before any 1.0 log was
+# read: zone ids, names and area levels are from poe2db's Act 5 page and its area cards (data-mined
+# from the 1.0 client), the route follows the steps of the main quest The Siege of Oriath on poe2db,
+# and the rewards follow poe2db's quest pages and its list of Books of Specialisation. There are no
+# layout notes and no boss lines yet: `poe2 content unknown` lists what a first run shows.
+# Varric's battles (quests A Call to Arms, Eternal Servants and Blood Beneath the Tombs) are played in
+# zones with Conquerors_ ids (Garrisoned Estate, Twilight Watchtower, Enslavement Quarry, Heretical
+# Temple); they are left out here until a log shows how they fit the act.
+act: 5
+title: Act V
+patch: '1.0'
+contentRevision: 1
+summary: 'Oriath: land at the harbour, reach the Hideaway, then go through the slums, the Pantheon, the estates and
+  the Cradle of the Nine to Lumerius in the Square of the Saviour.'
+town: G5_town
+townName: The Hideaway
+route:
+- G5_1
+- G5_2
+- G5_3_1
+- G5_5
+- G5_7
+- G5_8_1
+- G5_9
+- G5_10
+- G5_11
+- G5_12
+- G5_13
+- G5_14
+- G5_15
+- G5_16
+sideBosses:
+- id: waterwheel
+  detect: manual
+  name: Waterwheel (Restoring the Supply)
+  zone: G5_3_1
+  reward: Mysterious Vial from Elwynian in the Hideaway after destroying the Roach Nests on the Waterwheel; drinking it
+    grants 5% increased maximum Life
+  upgrade: +5% max life
+  verdict: must
+  reason: 'Not a boss: an objective in the Cisterns, which are on the route anyway.'
+  confidence: high
+- id: thrax
+  name: Thrax, Cyclops of Trarthus
+  zone: G5_6
+  reward: +2 Passive Skill Points and 2 Weapon Set Passive Skill Points (Book of Specialisation, quest Dear Veronica,
+    handed over in the Hideaway)
+  upgrade: +2 passives
+  passives: 2
+  verdict: must
+  reason: Permanent points. The Grand Arena opens from the Plaza of Patrons once Cedrus is summoned there.
+  confidence: medium
+- id: armando
+  name: Armando, the Showman
+  zone: G5_4
+  reward: +2 Passive Skill Points and 2 Weapon Set Passive Skill Points (Book of Specialisation he drops) and 5
+    Rogue's Markers (quest Pleasure and Pain)
+  upgrade: +2 passives
+  passives: 2
+  verdict: must
+  reason: Permanent points. The Den of Pleasure is entered from the Fallen Estates or the Undercroft.
+  confidence: medium
+- id: heart-of-the-blight
+  name: Heart of the Blight
+  zone: G5_8_2
+  reward: Level 14 uncut skill gem from Elwynian (quest The Blighted)
+  gems: [{type: skill, level: 14, from: Elwynian}]
+  verdict: skip
+  reason: Gem only, in an optional crypt off the Hallowed Tombs.
+  confidence: medium
+zones:
+  G5_1:
+    name: Oriath Harbour
+    route: required
+    objective: Free Cedrus, kill Odyg, the Watch Sergeant, and reach the Hideaway.
+    steps:
+    - Travel inland and speak to the Hooded One
+    - Free the crucified man (Cedrus) at the city walls
+    - text: Kill Odyg, the Watch Sergeant
+      kind: boss
+    - text: Enter the Hideaway
+      kind: zone-exit
+      zone: G5_town
+    waypoint: true
+    bosses: [Odyg, the Watch Sergeant]
+    sources: [https://poe2db.tw/us/Act_5, https://poe2db.tw/us/The_Siege_of_Oriath]
+  G5_2:
+    name: Slums of Theopolis
+    route: required
+    objective: Find the entrance to the Cisterns.
+    steps:
+    - text: Enter the Cisterns
+      kind: zone-exit
+      zone: G5_3_1
+    bosses: [Ursea, Matron of the Slumborn]
+    sources: [https://poe2db.tw/us/Act_5, https://poe2db.tw/us/The_Siege_of_Oriath]
+  G5_3_1:
+    name: The Cisterns
+    route: required
+    objective: Kill the Vermin Lord and find the way up to the Plaza of Patrons.
+    steps:
+    - text: Destroy the Roach Nests on the Waterwheel (Restoring the Supply, for Elwynian)
+      kind: sideboss
+    - text: Kill the Vermin Lord
+      kind: boss
+    - text: Enter the Plaza of Patrons
+      kind: zone-exit
+      zone: G5_5
+    sideBoss: waterwheel
+    bosses: [The Vermin Lord]
+    sources: [https://poe2db.tw/us/Act_5, https://poe2db.tw/us/The_Siege_of_Oriath, https://poe2db.tw/us/Restoring_the_Supply]
+  G5_4:
+    name: Den of Pleasure
+    route: optional
+    objective: Kill Armando, the Showman, and pick up the Book of Specialisation.
+    steps:
+    - text: Kill Armando, the Showman
+      kind: sideboss
+    - Pick up and read the Book of Specialisation
+    sideBoss: armando
+    sources: [https://poe2db.tw/us/Act_5, https://poe2db.tw/us/Pleasure_and_Pain]
+  G5_5:
+    name: Plaza of Patrons
+    route: required
+    objective: Find the entrance to the Eternal Pantheon.
+    steps:
+    - text: Summon Cedrus and enter the Grand Arena for Thrax (Dear Veronica)
+      kind: sideboss
+      zone: G5_6
+    - text: Enter the Eternal Pantheon
+      kind: zone-exit
+      zone: G5_7
+    bosses: [The Profane Colossus]
+    sources: [https://poe2db.tw/us/Act_5, https://poe2db.tw/us/The_Siege_of_Oriath, https://poe2db.tw/us/Dear_Veronica]
+  G5_6:
+    name: The Grand Arena
+    route: optional
+    objective: Kill Thrax, Cyclops of Trarthus, and pick up Veronica.
+    steps:
+    - text: Kill Thrax, Cyclops of Trarthus
+      kind: sideboss
+    - Pick up Veronica, then talk to Cedrus and Elwynian in the Hideaway for the Book of Specialisation
+    sideBoss: thrax
+    sources: [https://poe2db.tw/us/Act_5, https://poe2db.tw/us/Dear_Veronica]
+  G5_7:
+    name: Eternal Pantheon
+    route: required
+    objective: Find the Temple of Innocence and speak to Innocence.
+    steps:
+    - Find the Temple of Innocence and summon Cedrus and the Hooded One
+    - Speak to Innocence
+    - text: Enter the Hallowed Tombs
+      kind: zone-exit
+      zone: G5_8_1
+    bosses: [Phanos, Last Disciple of Auria]
+    sources: [https://poe2db.tw/us/Act_5, https://poe2db.tw/us/The_Siege_of_Oriath]
+  G5_8_1:
+    name: The Hallowed Tombs
+    route: required
+    objective: Find the entrance to the Gardens of Cecilia.
+    steps:
+    - text: Optional side path to the Blighted Crypt (gem only)
+      kind: skip
+      zone: G5_8_2
+    - text: Enter the Gardens of Cecilia
+      kind: zone-exit
+      zone: G5_9
+    bosses: [Caelus, Blighted Knight]
+    sources: [https://poe2db.tw/us/Act_5, https://poe2db.tw/us/The_Siege_of_Oriath]
+  G5_8_2:
+    name: Blighted Crypt
+    route: skip
+    objective: Optional; destroy the Heart of the Blight for a level 14 uncut skill gem.
+    steps:
+    - text: Destroy the Heart of the Blight and defeat the Blighted Revulsion
+      kind: sideboss
+    sideBoss: heart-of-the-blight
+    sources: [https://poe2db.tw/us/Act_5, https://poe2db.tw/us/The_Blighted]
+  G5_9:
+    name: Gardens of Cecilia
+    route: required
+    objective: Find the entrance to the Fallen Estates.
+    steps:
+    - text: Enter the Fallen Estates
+      kind: zone-exit
+      zone: G5_10
+    sources: [https://poe2db.tw/us/Act_5, https://poe2db.tw/us/The_Siege_of_Oriath]
+  G5_10:
+    name: Fallen Estates
+    route: required
+    objective: Reach the gate and enter the Estate of the High Templar.
+    steps:
+    - text: Side entrance to the Den of Pleasure (Armando, +2 passives)
+      kind: sideboss
+      zone: G5_4
+    - Reach the gate and speak to Cedrus
+    - text: Enter the Estate of the High Templar
+      kind: zone-exit
+      zone: G5_11
+    sources: [https://poe2db.tw/us/Act_5, https://poe2db.tw/us/The_Siege_of_Oriath, https://poe2db.tw/us/Pleasure_and_Pain]
+  G5_11:
+    name: Estate of the High Templar
+    route: required
+    objective: Find the four busts, place them in the Dining Hall and kill Siro, the Tortured Beast.
+    steps:
+    - Search the estate for the four busts
+    - Place the busts on the plinths in the Dining Hall
+    - text: Kill Siro, the Tortured Beast
+      kind: boss
+    - text: Enter the Undercroft
+      kind: zone-exit
+      zone: G5_12
+    bosses: [Siro, the Tortured Beast]
+    sources: [https://poe2db.tw/us/Act_5, https://poe2db.tw/us/The_Siege_of_Oriath]
+  G5_12:
+    name: The Undercroft
+    route: required
+    objective: Find the exit to the Cradle of the Nine.
+    steps:
+    - Rafe, the deranged man here, gives leads to the Blighted Crypt, the Den of Pleasure and a treasure (The Rat Eater)
+    - text: Enter the Cradle of the Nine
+      kind: zone-exit
+      zone: G5_13
+    sources: [https://poe2db.tw/us/Act_5, https://poe2db.tw/us/The_Siege_of_Oriath, https://poe2db.tw/us/The_Rat_Eater]
+  G5_13:
+    name: Cradle of the Nine
+    route: required
+    objective: Witness the Choosing Ceremony and kill Paulius, Protector of the Nine.
+    steps:
+    - Witness the Choosing Ceremony and reach the sarcophagus
+    - text: Kill Paulius, Protector of the Nine
+      kind: boss
+    - Speak to Innocence and the Hooded One
+    - text: Enter the Procession Hall
+      kind: zone-exit
+      zone: G5_14
+    bosses: [Paulius, Protector of the Nine]
+    sources: [https://poe2db.tw/us/Act_5, https://poe2db.tw/us/The_Siege_of_Oriath]
+  G5_14:
+    name: The Procession Hall
+    route: required
+    objective: Kill Nero, Pontifex of Utopia.
+    steps:
+    - text: Kill Nero, Pontifex of Utopia
+      kind: boss
+    - text: Enter the Noble Terraces
+      kind: zone-exit
+      zone: G5_15
+    bosses: [Nero, Pontifex of Utopia]
+    sources: [https://poe2db.tw/us/Act_5, https://poe2db.tw/us/The_Siege_of_Oriath]
+  G5_15:
+    name: Noble Terraces
+    route: required
+    objective: Kill Magnus, Gavel of the Saviour, and open the Sea Gate.
+    steps:
+    - Find the Sea Gate and witness Lumerius' speech
+    - text: Kill Magnus, Gavel of the Saviour
+      kind: boss
+    - Pull the lever to open the Sea Gate
+    - text: Enter the Square of the Saviour
+      kind: zone-exit
+      zone: G5_16
+    bosses: [Magnus, Gavel of the Saviour]
+    sources: [https://poe2db.tw/us/Act_5, https://poe2db.tw/us/The_Siege_of_Oriath]
+  G5_16:
+    name: Square of the Saviour
+    route: required
+    objective: Kill Lumerius, the Saviour, to finish the act.
+    steps:
+    - Speak to the Hooded One
+    - text: Kill Lumerius, the Saviour (act boss)
+      kind: boss
+    - Witness Oriana and the Beast
+    bosses: [Lumerius, the Saviour]
+    tips:
+    - The act's last boss; his lines in the log are not known yet, so the act ends when Act VI starts.
+    sources: [https://poe2db.tw/us/Act_5, https://poe2db.tw/us/The_Siege_of_Oriath]

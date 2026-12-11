@@ -375,7 +375,7 @@ def test_one_function_places_every_area():
     assert (act_of("G5_1"), act_of("Z5_2"), act_title("G6_2"), act_title("P2_1"), act_title("Z5_2")) == ("Act 5", "Other", "Act VI", "Interludes", None)
 
 
-@pytest.mark.parametrize(("area", "act"), [("G5_1", "Act V"), ("G6_1", "Act VI"), ("Z5_2", None), ("Abyss_Intro", None)])
+@pytest.mark.parametrize(("area", "act"), [("G7_1", "Act VII"), ("G8_1", "Act VIII"), ("Z5_2", None), ("Abyss_Intro", None)])
 def test_a_zone_without_notes_shows_its_name_level_and_clocks(tmp_path, area, act):
     log = begun().zone("G4_11_2", 54).line("The Hooded One: It is over, Tavakai.").zone(area, 74)
     log.line("[LOADING SCREEN] (The Example Reach) Duration = 1.5 seconds", gap=2)
@@ -392,7 +392,7 @@ def test_a_zone_without_notes_shows_its_name_level_and_clocks(tmp_path, area, ac
 
 
 def test_the_name_of_a_new_zone_is_news_in_a_poll_of_its_own(tmp_path):
-    log = begun().zone("G6_1", 54)
+    log = begun().zone("G7_1", 54)
     companion = companion_for(tmp_path, log)
     assert companion.state()["goal"]["text"] == "Push on", "never the bare id"
     for again in (True, False):
