@@ -191,8 +191,12 @@ def test_shipped_upgrades_add_up_to_the_campaign_points():
     for act, boss in entries:
         if quest_points(boss) != (0, 0):
             assert boss["upgrade"] == f"+{boss['passives']} passives", boss["name"]
-    spirit = sum(int(boss["upgrade"].split()[0]) for _, boss in entries if boss["upgrade"].endswith(" spirit"))
-    assert spirit == 100, "30 + 30 + 40 Spirit"
+    def spirit(acts):
+        return sum(int(boss["upgrade"].split()[0]) for act, boss in entries
+                   if act["act"] in acts and boss["upgrade"].endswith(" spirit"))
+    # 1.0 moved the last +40 from Lythara in the 0.5 interludes to the Gemcrust Skull in Act V.
+    assert spirit(range(1, 7)) == 100, "1.0: 30 + 30 + 40 Spirit in Acts I to VI"
+    assert spirit((7,)) == 40, "0.5: Lythara's +40 in the interludes"
     assert sum(boss.get("ascendancy", 0) for _, boss in entries) == 4, "two campaign trials"
     assert shipped.zone_name("P2_Town") == "The Khari Bazaar" and (shipped.act("P3_Town") or {}).get("title") == "Interludes"
 

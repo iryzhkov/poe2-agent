@@ -63,11 +63,12 @@ sideBosses:
 - id: heart-of-the-blight
   name: Heart of the Blight
   zone: G5_8_2
-  reward: Level 14 uncut skill gem from Elwynian (quest The Blighted)
+  reward: +40 Spirit (the Gemcrust Skull) and a level 14 uncut skill gem from Elwynian (quest The Blighted)
+  upgrade: +40 spirit
   gems: [{type: skill, level: 14, from: Elwynian}]
-  verdict: skip
-  reason: Gem only, in an optional crypt off the Hallowed Tombs.
-  confidence: medium
+  verdict: must
+  reason: The campaign's last Spirit reward, in a side crypt off the Hallowed Tombs.
+  confidence: high
 zones:
   G5_1:
     name: Oriath Harbour
@@ -157,10 +158,10 @@ zones:
   G5_8_1:
     name: The Hallowed Tombs
     route: required
-    objective: Find the entrance to the Gardens of Cecilia.
+    objective: Clear the Blighted Crypt for +40 Spirit, then find the entrance to the Gardens of Cecilia.
     steps:
-    - text: Optional side path to the Blighted Crypt (gem only)
-      kind: skip
+    - text: Enter the Blighted Crypt (+40 Spirit)
+      kind: zone-exit
       zone: G5_8_2
     - text: Enter the Gardens of Cecilia
       kind: zone-exit
@@ -169,13 +170,14 @@ zones:
     sources: [https://poe2db.tw/us/Act_5, https://poe2db.tw/us/The_Siege_of_Oriath]
   G5_8_2:
     name: Blighted Crypt
-    route: skip
-    objective: Optional; destroy the Heart of the Blight for a level 14 uncut skill gem.
+    route: required
+    objective: Destroy the Heart of the Blight, then pick up and consume the Gemcrust Skull for +40 Spirit.
     steps:
     - text: Destroy the Heart of the Blight and defeat the Blighted Revulsion
       kind: sideboss
+    - Pick up the Gemcrust Skull and right-click it for +40 Spirit
     sideBoss: heart-of-the-blight
-    sources: [https://poe2db.tw/us/Act_5, https://poe2db.tw/us/The_Blighted]
+    sources: [https://poe2db.tw/us/Act_5, https://poe2db.tw/us/The_Blighted, https://poe2db.tw/us/Gemcrust_Skull]
   G5_9:
     name: Gardens of Cecilia
     route: required
