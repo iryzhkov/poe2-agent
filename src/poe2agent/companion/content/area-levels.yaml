@@ -3,6 +3,11 @@
 # game 0.5.5.10); the game fixes a campaign zone's level, so these do not vary between runs.
 # The companion uses them to look ahead along the route (views.level_ahead); content.problems()
 # reports a zone in an act file without a level here.
+# In 1.0 the zones an act lets the player take in any order (the Vastiri zones of Act II, the
+# islands of Act IV, the dreams of Act VI) are generated at a level that rises with how far the
+# act has got, not at a fixed one: a 1.0 run on 2026-12-11 had Keth at 23 and the Titan Grotto at
+# 27 when taken one after the other, and Kedge Bay at 50 when taken late. The levels here are the
+# lowest each zone can have.
 patch: 0.5.5
 levels:
   # act1.yaml

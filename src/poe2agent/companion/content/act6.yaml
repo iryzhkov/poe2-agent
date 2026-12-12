@@ -18,6 +18,9 @@ anyOrder:
   - [G6_2]
   - [G6_3]
   - [G6_4]
+# Other bosses whose last words are known (from a 1.0 Client.txt); any other is only heard.
+defeats:
+- {name: 'Oriana, the Fractured', zone: G6_5, defeat: [{speaker: 'Oriana, the Fractured', line: 'I could have... saved us all.'}]}
 route:
 - G6_1
 - G6_2

@@ -39,6 +39,8 @@ actBoss:
   zone: G3_17
   defeat:
   - {speaker: Doryani, line: 'Ugh... how could this happen'}
+  # 1.0 names him by his title.
+  - {speaker: 'Doryani, Royal Thaumaturge', line: 'Ugh... how could this happen'}
 # Other bosses whose last words are known (from a 0.5.5 Client.txt); any other is only heard.
 defeats:
 - {name: 'Ketzuli, High Priest of the Sun', zone: G3_12, defeat: [{speaker: 'Ketzuli, High Priest of the Sun', line: 'Your flame... extinguished'}]}

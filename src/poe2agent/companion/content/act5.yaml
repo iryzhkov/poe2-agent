@@ -2,7 +2,7 @@
 # read: zone ids, names and area levels are from poe2db's Act 5 page and its area cards (data-mined
 # from the 1.0 client), the route follows the steps of the main quest The Siege of Oriath on poe2db,
 # and the rewards follow poe2db's quest pages and its list of Books of Specialisation. There are no
-# layout notes and no boss lines yet: `poe2 content unknown` lists what a first run shows.
+# layout notes yet. The boss lines and area levels were checked against a full 1.0 run (2026-12-11).
 # Varric's battles (quests A Call to Arms, Eternal Servants and Blood Beneath the Tombs) are played in
 # zones with Conquerors_ ids (Garrisoned Estate, Twilight Watchtower, Enslavement Quarry, Heretical
 # Temple); they are left out here until a log shows how they fit the act.
@@ -14,6 +14,15 @@ summary: 'Oriath: land at the harbour, reach the Hideaway, then go through the s
   the Cradle of the Nine to Lumerius in the Square of the Saviour.'
 town: G5_town
 townName: The Hideaway
+# The act's last boss and his words on losing (from a 1.0 Client.txt).
+actBoss:
+  name: Lumerius, the Saviour
+  zone: G5_16
+  defeat:
+  - {speaker: 'Lumerius, the Saviour', line: 'Ugh! I have failed you... mother.'}
+# Other bosses whose last words are known (from a 1.0 Client.txt); any other is only heard.
+defeats:
+- {name: 'Thrax, Cyclops of Trarthus', zone: G5_6, defeat: [{speaker: 'Thrax, Cyclops of Trarthus', line: 'Ugh... no... Thrax...'}]}
 route:
 - G5_1
 - G5_2
@@ -21,8 +30,10 @@ route:
 - G5_5
 - G5_7
 - G5_8_1
+- G5_8_2
 - G5_9
 - G5_10
+- G5_4
 - G5_11
 - G5_12
 - G5_13
@@ -112,7 +123,7 @@ zones:
     sources: [https://poe2db.tw/us/Act_5, https://poe2db.tw/us/The_Siege_of_Oriath, https://poe2db.tw/us/Restoring_the_Supply]
   G5_4:
     name: Den of Pleasure
-    route: optional
+    route: required
     objective: Kill Armando, the Showman, and pick up the Book of Specialisation.
     steps:
     - text: Kill Armando, the Showman

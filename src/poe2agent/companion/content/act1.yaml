@@ -58,6 +58,8 @@ actBoss:
     note: Aim for about level 14 and decent cold resistance before Geonor.
   defeat:
   - {speaker: 'Geonor, the Putrid Wolf', line: 'The madness... It consumed my being.'}
+  # 1.0 writes it in lower case.
+  - {speaker: 'Geonor, the Putrid Wolf', line: 'The madness... it consumed my being.'}
   - {speaker: The Hooded One, line: 'Allow me to clear your mind'}
 # Other bosses whose last words are known (from a 0.5.5 Client.txt); any other is only heard.
 defeats:
