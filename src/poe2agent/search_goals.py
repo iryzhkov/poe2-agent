@@ -654,6 +654,12 @@ class SearchGoals:
             spec = self.goals(settings).get(goal)
             if spec is None:
                 raise ValueError(f"Unknown search goal: {goal}")
+        if goal is not None and "regex" in spec:
+            # A hand-written search for wording the game data export does not have yet.
+            regex = spec["regex"]
+            return {"goal": goal, "name": spec["name"], "regex": regex, "length": len(regex),
+                    "limit": vendor.SEARCH_LIMIT, "depth": None, "item_level": None,
+                    "notes": list(spec.get("notes", [])), "includes": [], "excludes": []}
         if goal is not None and spec.get("mapping"):
             from . import mapping_mods
 

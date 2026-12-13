@@ -23,6 +23,16 @@ generic:
     stats: [local_armour_and_evasion_+%]
 
 goals:
+  # Written by hand because the game data export predates 1.0, where staff spell damage
+  # prefixes changed from "increased" to "more" ("(88-99)% more Spell Damage" at the top tier).
+  sell-candidates:
+    name: Mapping · sell candidates
+    item_class: Any
+    regex: '"[34][0-9]% increased mov|[89][0-9]% more spell|\+[34] to level of all"'
+    notes:
+      - Boots with 30% or 35% increased Movement Speed.
+      - Staves with 80% or more "more Spell Damage", including the element-specific lines.
+      - +3 or +4 to Level of all Spell, Minion, Melee or Projectile Skills (amulets, wands, staves).
   body-armour:
     name: Body armour
     item_class: Body Armour

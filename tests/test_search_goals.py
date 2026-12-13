@@ -479,6 +479,28 @@ def test_amulet_spirit_and_spell_levels_is_first_and_requires_both(searches):
     assert search_goals.presets()["goals"]["amulet"]["stats"][:2] == ["spirit", "spell-levels"]
 
 
+@pytest.mark.parametrize("line, wanted", [
+    ("30% increased Movement Speed", True),
+    ("35% increased Movement Speed", True),
+    ("25% increased Movement Speed", False),
+    ("88% more Spell Damage", True),
+    ("91% more Spell Fire Damage", True),
+    ("77% more Spell Damage", False),
+    ("95% increased Spell Damage", False),
+    ("+3 to Level of all Spell Skills", True),
+    ("+4 to Level of all Spell Skills", True),
+    ("+3 to Level of all Minion Skills", True),
+    ("+2 to Level of all Spell Skills", False),
+    ("+13 to Level of all Spell Skills", False),
+])
+def test_sell_candidates_is_a_fixed_search_for_one_good_roll(searches, line, wanted):
+    result = searches.compile("sell-candidates")
+    assert result["name"] == "Mapping · sell candidates"
+    assert result["length"] <= result["limit"]
+    assert matches(result, "Item Class: Staves", line) is wanted
+    assert "sell-candidates" in {goal["id"] for goal in searches.listing()["goals"]}
+
+
 def test_top_defence_boots_need_speed_flat_and_relative(searches):
     result = searches.compile_guided({"item_class": "Boots", "defence": "int_armour",
                                       "goals": ["Top defence"], "strictness": "top"})
