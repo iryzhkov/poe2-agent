@@ -378,7 +378,7 @@ def test_always_show_keeps_higher_tiers_and_explicit_choices(game):
     # Tablet rarities remain an explicit choice.
     tablet = FilterItem("Tablet", "Breach Tablet", rarity="Normal", area_level=T16)
     assert tier(decide(shared(), game, tablet)) == "hidden"
-    assert tier(decide(shared(), game, FilterItem("Tablet", "Breach Tablet", rarity="Magic", area_level=T16))) == "detour"
+    assert tier(decide(shared(), game, FilterItem("Tablet", "Breach Tablet", rarity="Magic", area_level=T16))) == "wanted"
 
 
 def test_always_show_tablets_without_atlas_highlights(game):

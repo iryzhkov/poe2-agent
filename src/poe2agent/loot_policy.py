@@ -1133,11 +1133,13 @@ def mapping_rules(mapping: dict) -> list[dict]:
                 add(0, "waystones-quiet", match, "waystones", level="quiet", kind="waystone")
         if "tablets" in settings or not atlas:
             # The rarity selection is an explicit choice and also applies without atlas highlights.
+            # Tablets are rare drops, so a wanted one gets the full fill, sound, beam and icon: at
+            # detour it was a grey label that looked like any other item.
             ranked = settings["tablets"]["rarities"] if "tablets" in settings else RARITIES
             for rarity in RARITIES[:-1]:
                 add(2, f"tablets-{rarity.lower()}", {"Class": ["Tablet"], "Rarity": rarity}, "tablets",
                     action="show" if rarity in ranked else "hide",
-                    level="detour" if atlas else "quiet", rarity=rarity)
+                    level="wanted" if atlas else "quiet", rarity=rarity)
         # Extra sockets always show (loot_policy_bases.exceptional_rules); this switch adds quality.
         if collectables.get("crafting", True) and settings.get("exceptional"):
             for rarity in RARITIES[:-1]:

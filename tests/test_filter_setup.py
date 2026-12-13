@@ -392,8 +392,9 @@ def test_default_mapping_rules_match_main_golden():
     rules = loot_policy.mapping_rules(mapping)
     rendered = Filter(blocks=[block for _, block in loot_policy.decision_blocks(rules)]).render()
     # Rendered from the same shipped policy with the shared value steps of loot_types.yaml. The rules
-    # themselves are unchanged from main at bbf1ec2; only their styles differ.
-    assert sha256(rendered.encode()).hexdigest() == "1dfe3a52fd715308c78b575ee0e06b7661e950c27012991adf01dda3af60928d"
+    # themselves are unchanged from main at bbf1ec2; only their styles differ, and tablets are
+    # now shown at the wanted level.
+    assert sha256(rendered.encode()).hexdigest() == "5d7ed3ec064ebd0ea78f60e0d14fdb461990798ce4d1b590e11d8a1905ca8c78"
 
 
 def test_untouched_mapping_setup_keeps_compiled_filter_bytes(desk):
