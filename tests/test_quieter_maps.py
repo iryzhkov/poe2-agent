@@ -68,7 +68,8 @@ def decide(settings: dict, game, item: FilterItem, profile: dict | None = None):
 
 
 def rare(item_class: str, name: str, level: int, **fields) -> FilterItem:
-    return FilterItem(item_class, name, rarity="Rare", area_level=level, item_level=level, **fields)
+    # Item level 82 by default: a map rare below it shows only from unidentified tier 2.
+    return FilterItem(item_class, name, rarity="Rare", area_level=level, **{"item_level": 82, **fields})
 
 
 def stack(name: str, size: int, level: int) -> FilterItem:
@@ -135,6 +136,19 @@ def test_rares_by_size_leave_the_campaign_alone(game):
         assert decide(shared(), game, item) == decide(shared(mapping={"small_rares": "hide", "big_rares": "hide"}), game, item)
     rules = loot_policy.rare_size_rules(loot_policy.default_shared_policy()["mapping"], game)
     assert rules and all(rule["from"] >= loot_policy.MAPS_AREA_LEVEL for rule in rules)
+
+
+def test_map_rares_below_item_level_82_show_only_from_unidentified_tier_2(game):
+    gloves = ("Gloves", "Stocky Mitts")
+    for tier in (6, 16):
+        assert decide(shared(), game, rare(*gloves, area(tier), item_level=81)) == "hidden"
+        assert decide(shared(), game, rare(*gloves, area(tier), item_level=81, identified=False,
+                                           unidentified_tier=1)) == "hidden"
+        assert decide(shared(), game, rare(*gloves, area(tier), item_level=81, identified=False,
+                                           unidentified_tier=2)) == "quiet"
+        assert decide(shared(), game, rare(*gloves, area(tier), item_level=82)) == "quiet"
+    # other_gear quiet still shows the rest.
+    assert decide(shared(mapping={"other_gear": "quiet"}), game, rare(*gloves, area(6), item_level=70)) == "quiet"
 
 
 def test_rares_by_size_follow_band_overrides(game):

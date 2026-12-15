@@ -288,6 +288,13 @@ def _compile_searches(compiled: Filter | None, ranges: list[dict], game: GameIte
             terms = ("^Rarity: (Normal|Magic)$", "!^Corrupted$",
                      f"!^Item Level: {_at_least(int(level.values[0]))}$")
             no_opinion["reroll-item-level"].extend(_class_cards(names, terms))
+    # Rares kept to sell depend on item level or unidentified tier, which the class cards cannot see.
+    gated = sorted({name for rule, block in decisions if rule.get("kind") == "rare_size" and rule["action"] != "hide"
+                    and (block.get("ItemLevel") or block.get("UnidentifiedItemTier"))
+                    for name in classes if all(condition_holds(line, FilterItem(name, "", rarity="Rare"))
+                                               for line in block.conditions if line.keyword == "Class")})
+    if gated:
+        no_opinion["rare-sell-gate"].extend(_class_cards(gated, ("^Rarity: Rare$",)))
     groups = defaultdict(list)
     for item_class in classes:
         outcomes = defaultdict(list)

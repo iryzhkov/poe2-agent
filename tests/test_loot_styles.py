@@ -530,8 +530,9 @@ def test_exotic_bases_come_before_the_rules_for_their_class(game, ladder, tmp_pa
         for result in (ring(None, rarity), ring(None, rarity, 30), ring(no_floors, rarity, plan=mapping_only)):
             # In the colour of its own rarity, though NeverSink's block covers all three.
             assert result["shown"] and result["style"] == styles.filter_style("high_tier_or_exceptional", "wanted", rarity)
-    # Other rings fall to the rules for their class: a small rare is barely shown, a Normal one hidden.
-    assert ring(None, name="Iron Ring")["style"] == styles.filter_style("wanted_gear", "quiet", "Rare")
+    # Other rings fall to the rules for their class: a small rare below item level 82 and a Normal
+    # one are hidden.
+    assert not ring(None, name="Iron Ring")["shown"]
     assert not ring(None, "Normal", name="Iron Ring")["shown"]
     # The account's own choices still hide them.
     for hide in ({"bases": ["Topaz Ring"]}, {"classes": ["Rings"]}):

@@ -196,14 +196,16 @@ def test_first_maps_of_a_league_keep_the_campaign_gear(game):
         return tier(decide(shared(early_league=early), game, FilterItem(item_class, "Gear", rarity=rarity, area_level=area, **fields)))
 
     # After that, and for other gear, a Rare falls to the rules by size: the small ones in this
-    # fixture are barely shown. Magic gear no rule picked out is hidden.
-    assert gear(T1) == gear(last) == "on_the_way" and gear(last + 1) == "quiet"
-    assert gear(T1, early=False) == gear(T1, item_class="Bows") == "quiet"
+    # fixture are barely shown from item level 82, and hidden below it. Magic gear no rule picked
+    # out is hidden.
+    assert gear(T1) == gear(last) == "on_the_way" and gear(last + 1, item_level=82) == "quiet"
+    assert gear(last + 1) == "hidden"
+    assert gear(T1, early=False, item_level=82) == gear(T1, item_class="Bows", item_level=82) == "quiet"
     assert gear(T1, rarity="Magic") == "hidden"
     assert gear(T1, item_class="Rings") == "on_the_way"
     # The storm caster ends the campaign in energy shield, alone or with evasion.
     assert gear(T1, item_class="Boots", base_energy_shield=10) == "on_the_way"
-    assert gear(T1, item_class="Boots", base_armour=10) == "quiet"
+    assert gear(T1, item_class="Boots", base_armour=10) == "hidden"
     # A campaign that did not look for Rare weapons does not start in maps.
     magic = loot_policy.effective_policy({"campaign": {"weapons": ["Wands"], "gear_rarities": ["Magic"]}}, shared())["campaign"]
     assert [rule["match"]["Class"]["values"] for rule in loot_policy.early_maps_rules(magic, LEVEL)] == [list(loot_policy.JEWELLERY_CLASSES)]

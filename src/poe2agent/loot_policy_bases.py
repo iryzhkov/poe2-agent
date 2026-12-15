@@ -407,9 +407,14 @@ def breakpoint_rules(windows: list[dict], config: dict, campaign: dict, game) ->
         for is_preferred, names in sorted(groups.items(), reverse=True):
             for rank in ("Magic", "Normal"):
                 level = levels["preferred" if is_preferred else "other"][rank]
-                match = {"Class": policy.exact([item_class]), "BaseType": policy.exact(sorted(names)), "Rarity": rank,
-                         "Corrupted": False, "ItemLevel": f">= {window['min_level']}"}
                 for start, end in spans:
+                    # In maps a base below min_item_level is not crafting stock, whatever breakpoint
+                    # it reaches: the slack breakpoint behind the newest one only helps the campaign.
+                    floor = window["min_level"]
+                    if start >= policy.MAPS_AREA_LEVEL and "min_item_level" in config:
+                        floor = max(floor, config["min_item_level"])
+                    match = {"Class": policy.exact([item_class]), "BaseType": policy.exact(sorted(names)), "Rarity": rank,
+                             "Corrupted": False, "ItemLevel": f">= {floor}"}
                     shown = level
                     # Breakpoint rules come before the campaign gear and salvage rules, so in the
                     # campaign they never show a base lower than those rules would.

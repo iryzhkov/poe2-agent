@@ -74,16 +74,19 @@ def test_campaign_invariant(store, ladder, game):
         _sample(make("Twig Circlet", rarity="Rare", area_level=15, base_evasion=12)),
         _sample(make("Twig Circlet", rarity="Rare", area_level=69)),
         _sample(make("Twig Circlet", rarity="Rare", area_level=70)),
+        _sample(make("Twig Circlet", rarity="Rare", area_level=82, item_level=82)),
+        _sample(make("Twig Circlet", rarity="Rare", area_level=70, identified=False, unidentified_tier=2)),
     ]
     expected = [
         "keep", "keep", "keep", "keep", "keep", "keep", "keep", "keep", "keep", "keep", "keep", "keep",
         # In a new league the campaign's Rare gear stays up to Waystone Tier 5. After that a small
-        # Rare that no rule picked out is barely shown, to sell for gold.
-        "keep", "keep", "keep", "sell", "salvage", "salvage", "keep", "sell", "keep", "sell",
+        # Rare that no rule picked out is barely shown, to sell for gold, but only from item level 82
+        # or unidentified tier 2: a lower one is not worth the inventory space.
+        "keep", "keep", "keep", "sell", "salvage", "salvage", "keep", "sell", "keep", "ignore", "sell", "sell",
     ]
     rows = compare_policy(plan, compiler, samples)
     assert [row["verdict"] for row in rows] == expected
-    assert all(row["disagreements"] == [] for row in rows), rows
+    assert [(row["item"], row["areaLevel"], row["disagreements"]) for row in rows if row["disagreements"]] == []
     assert [row["visibility"] for row in rows[:3]] == ["Show", "Show", "Show"]
     # Currency takes its level from the base filter's tiers; on the Riverbank everything is shown.
     assert all(row["filter"]["shown"] for row in rows[:7])
@@ -580,8 +583,8 @@ def test_map_collection_and_crafting_flows(store, ladder, game):
         "detour", "on_the_way", "on_the_way", "top", "wanted", "detour", "hidden", "on_the_way", "hidden",
         # Quality above 20% is no longer exceptional by default: only extra sockets are.
         # Item level 82 crafting bases show at valuable for every class. A rare boot below the
-        # reroll item level is small, so it stays quiet rather than hidden.
-        "detour", "quiet", "wanted", "hidden", "valuable", "valuable",
+        # reroll item level is quiet in its band; from the next one it is below item level 82, so hidden.
+        "detour", "hidden", "wanted", "hidden", "valuable", "valuable",
     ]
     for index, flow in ((2, "unidentified"), (11, "reroll"), (13, "crafting")):
         assert flow in rows[index]["searchFlows"], rows[index]

@@ -105,6 +105,11 @@ SANCTUM_KEYS = ("Bronze Key", "Silver Key", "Gold Key")
 # While early_league is on, Rare gear of the kinds the campaign was still looking for at its end
 # stays visible up to this Waystone Tier: the first maps are run in campaign gear.
 EARLY_GEAR_MAX_TIER = 5
+# In maps a rare kept only to sell for gold shows at this item level or above, or below it from
+# this unidentified item tier up; magic gear below the crafting base item level shows only
+# through the unidentified tier rules.
+SELL_RARE_MIN_ITEM_LEVEL = 82
+SELL_RARE_MIN_TIER = 2
 # Classes whose drops the early league switch can raise.
 EARLY_LEAGUE_CLASSES = (*CRAFTING_MATERIAL_CLASSES, "Map Fragments", "Misc Map Items", "Vault Keys", "Breachstones",
                         "Wombgifts", "Expedition Logbook", "Expedition Logbooks")
@@ -1694,6 +1699,9 @@ def rare_size_rules(mapping: dict, game) -> list[dict]:
            *([{"Class": exact(sorted(mixed)), "BaseType": exact(sorted(name for names in mixed.values() for name in names)),
                "Rarity": "Rare"}] if mixed else [])]
     other = "hide" if mapping.get("other_gear", "hide") == "hide" else "quiet"
+    # A shown rare must be worth its gold: item level SELL_RARE_MIN_ITEM_LEVEL or more, or an
+    # unidentified tier of SELL_RARE_MIN_TIER or more. Other rares fall through to other_gear.
+    worth = ({"ItemLevel": f">= {SELL_RARE_MIN_ITEM_LEVEL}"}, {"UnidentifiedItemTier": f">= {SELL_RARE_MIN_TIER}"})
     slots: dict = {}
     for tier in range(1, MAX_WAYSTONE_TIER + 1):
         settings = mapping_settings_at(mapping, tier)
@@ -1704,11 +1712,16 @@ def rare_size_rules(mapping: dict, game) -> list[dict]:
         for size, matches in (("big", big), ("small", [{"Class": exact(classes), "Rarity": "Rare"}])):
             action = settings.get(f"{size}_rares", other)
             for index, match in enumerate(matches):
-                append_window_rule(slots, (size, index), make_rule(
-                    f"mapping-rares-{size}-{index}-{tier}", match, start, end,
-                    action="hide" if action == "hide" else "minimal", verdict="sell", category="wanted_gear",
-                    rarity="Rare", kind="rare_size"))
-    return [rule for key in sorted(slots, key=lambda key: (key[0] != "big", key[1])) for rule in slots[key]]
+                if action == "hide":
+                    append_window_rule(slots, (size, index, 0), make_rule(
+                        f"mapping-rares-{size}-{index}-{tier}", match, start, end, action="hide",
+                        verdict="sell", category="wanted_gear", rarity="Rare", kind="rare_size"))
+                    continue
+                for part, gate in enumerate(worth):
+                    append_window_rule(slots, (size, index, part), make_rule(
+                        f"mapping-rares-{size}-{index}-{('ilvl', 'tier')[part]}-{tier}", {**match, **gate}, start, end,
+                        action="minimal", verdict="sell", category="wanted_gear", rarity="Rare", kind="rare_size"))
+    return [rule for key in sorted(slots, key=lambda key: (key[0] != "big", key[1:])) for rule in slots[key]]
 
 
 def late_map_hides(mapping: dict, socketables: dict[str, str] | None = None) -> list[dict]:
