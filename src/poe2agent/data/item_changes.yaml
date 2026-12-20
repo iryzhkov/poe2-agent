@@ -4,7 +4,9 @@
 # GGG publishes these before the game data export (RePoE) has them. The game refuses a filter
 # that names a removed base or class, so while the export is older than this version the
 # filter compiler renames and removes these names itself and splits the classes; see
-# item_changes.py. Once the export reaches this version, the file has no effect.
+# item_changes.py. Once the export reaches this version, the compiler still applies what a
+# filter written before the patch needs: old names, the split class, new classes joining the
+# rules of the class they are like, and removed bases.
 version: "1.0"
 source: https://pathofexile2.com/news/1420
 

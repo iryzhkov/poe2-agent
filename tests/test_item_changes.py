@@ -175,6 +175,8 @@ def test_names_the_export_still_has_are_not_rewritten(tmp_path, monkeypatch):
     assert '\tClass == "Shields" "Foci"' in text
     assert '\tBaseType "Sword Spear"' in text
     assert '\tBaseType == "Silk Robe"' in text
+    # A new class still joins the rules of the class it is like, although the export knows both.
+    assert CHANGES.for_old_filters(set(), {"Crossbows", "Traps"}).class_like == {"Traps": "Crossbows"}
     # An export older than the patch gets the patch; one without a version gets nothing.
     unversioned = export(tmp_path / "plain", "")
     assert unversioned.filter_changes is None

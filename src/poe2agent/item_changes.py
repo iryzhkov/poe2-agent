@@ -64,13 +64,15 @@ class ItemChanges:
         """The changes still needed to load a filter written before the patch, once the export has
         caught up: renames and class splits whose old name the export no longer has. A filter base
         such as NeverSink's for the previous version keeps the old names until it is updated.
-        Removed bases stay removed, because the export keeps some of them as unreleased rows."""
+        Removed bases stay removed, because the export keeps some of them as unreleased rows.
+        A new class keeps joining the rules of the class it is like: the export knowing both
+        classes says nothing about whether the old filter names the new one, and translate adds
+        it only once when the filter already does."""
         bases, classes = set(base_names), {name.lower() for name in class_names}
         return dataclasses.replace(
             self,
             renamed={old: new for old, new in self.renamed.items() if old not in bases},
             class_splits={old: new for old, new in self.class_splits.items() if old.lower() not in classes},
-            class_like={new: old for new, old in self.class_like.items() if old.lower() not in classes},
         )
 
     def applies_to(self, game_version: str | None) -> bool:
