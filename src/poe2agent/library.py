@@ -105,8 +105,10 @@ class AreaLadder:
             except ValueError:
                 continue
             # Campaign zones have keys like G1_4 (acts) or P2_3 (interludes); towns are skipped
-            # because nothing drops there.
-            if not re.match(r"^[GP]\d+_", key) or "town" in key.lower() or level <= 0:
+            # because nothing drops there, and so is each act's world map (G2_WorldMap since 1.0),
+            # which is listed at level 1 and would make every act start at area level 1.
+            if (not re.match(r"^[GP]\d+_", key) or "town" in key.lower() or key.lower().endswith("_worldmap")
+                    or level <= 0):
                 continue
             if fields.get("isMap") == "true" or fields.get("isHideout") == "true":
                 continue

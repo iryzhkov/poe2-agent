@@ -40,6 +40,19 @@ def test_area_ladder_campaign_then_waystones():
     assert ladder.acts() == [{"act": 1, "areaLevels": [1, 1]}, {"act": 2, "areaLevels": [16, 16]}, {"act": 3, "areaLevels": [33, 33]}]
 
 
+def test_area_ladder_skips_act_world_maps(tmp_path):
+    data = tmp_path / "src" / "Data"
+    data.mkdir(parents=True)
+    blocks = [("G1_1", "The Riverbank", 1, 1), ("G2_WorldMap", "Act 2", 2, 1), ("G2_1", "Vastiri Outskirts", 2, 16),
+              ("G3_WorldMap", "Act 3", 3, 1), ("G3_1", "Sandswept Marsh", 3, 33)]
+    (data / "WorldAreas.lua").write_text("local worldAreas = {}\n" + "".join(
+        f'\nworldAreas["{key}"] = {{\n\tname = "{name}",\n\tact = {act},\n\tlevel = {level},\n'
+        f'\tisMap = false,\n\tisHideout = false,\n}}\n' for key, name, act, level in blocks), encoding="utf-8")
+    ladder = AreaLadder.from_pob(tmp_path)
+    assert ladder.acts() == [{"act": 1, "areaLevels": [1, 1]}, {"act": 2, "areaLevels": [16, 16]},
+                             {"act": 3, "areaLevels": [33, 33]}]
+
+
 needs_pob = pytest.mark.skipif(
     shutil.which("luajit") is None
     or not (paths.pob_dir() / "src" / "Launch.lua").is_file()
