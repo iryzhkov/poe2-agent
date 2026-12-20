@@ -12,6 +12,7 @@ its version.json, is older than the file's version. An export without a version 
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import re
 from collections.abc import Iterable
@@ -57,6 +58,19 @@ class ItemChanges:
             new_items={str(name): tuple(map(str, items)) for name, items in (data.get("new_items") or {}).items()},
             removed_prefixes=tuple(map(str, data.get("removed_prefixes") or ())),
             class_like={str(new): str(old) for new, old in (data.get("class_like") or {}).items()},
+        )
+
+    def for_old_filters(self, base_names: Iterable[str], class_names: Iterable[str]) -> "ItemChanges":
+        """The changes still needed to load a filter written before the patch, once the export has
+        caught up: renames and class splits whose old name the export no longer has. A filter base
+        such as NeverSink's for the previous version keeps the old names until it is updated.
+        Removed bases stay removed, because the export keeps some of them as unreleased rows."""
+        bases, classes = set(base_names), {name.lower() for name in class_names}
+        return dataclasses.replace(
+            self,
+            renamed={old: new for old, new in self.renamed.items() if old not in bases},
+            class_splits={old: new for old, new in self.class_splits.items() if old.lower() not in classes},
+            class_like={new: old for new, old in self.class_like.items() if old.lower() not in classes},
         )
 
     def applies_to(self, game_version: str | None) -> bool:

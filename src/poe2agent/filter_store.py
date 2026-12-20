@@ -144,6 +144,20 @@ class GameItems:
         While they apply, names, classes and bases are shown as the patch has them."""
         return item_changes.pending(self.dir) if self._data[0] else None
 
+    @cached_property
+    def filter_changes(self) -> item_changes.ItemChanges | None:
+        """The item changes a filter's Class and BaseType lines are translated with: the pending
+        changes, or after the export reaches the patch, the part an older filter still needs."""
+        if self.changes or not self._data[0]:
+            return self.changes
+        shipped = item_changes.shipped()
+        exported = item_changes.version_key(item_changes.game_version(self.dir))
+        if exported is None or exported < (item_changes.version_key(shipped.version) or ()):
+            return None
+        names = {base["name"] for base in self._data[0].values() if base.get("name")}
+        classes = {info["name"] for info in self._data[1].values() if info.get("name")}
+        return shipped.for_old_filters(names, classes)
+
     @property
     def complete(self) -> bool:
         """Whether this is a full game export rather than a small excerpt. Only a full export can
@@ -2124,7 +2138,7 @@ class PlanCompiler:
                 self.skipped_rules.append(rule["name"])
                 continue
             block = rule_block(rule, entry["from"], entry["to"])
-            block = self._patched_block(block) if self.store.game.changes else block
+            block = self._patched_block(block) if self.store.game.filter_changes else block
             if block is None:
                 continue
             block = self._known_names_only(rule["name"], block, base_names, generated=bool(rule.get("generated")))
@@ -2159,14 +2173,14 @@ class PlanCompiler:
         classes it split, and the game refuses a filter with such a name. A block whose list loses
         every value is left out, because an empty list would match everything.
         """
-        if not self.store.game.changes:
+        if not self.store.game.filter_changes:
             return base
         blocks = [patched for block in base.blocks if (patched := self._patched_block(block)) is not None]
         return dataclasses.replace(base, blocks=blocks)
 
     def _patched_block(self, block: Block) -> Block | None:
-        """A block with its Class and BaseType values translated by the pending item changes."""
-        changes = self.store.game.changes
+        """A block with its Class and BaseType values translated by the item changes (filter_changes)."""
+        changes = self.store.game.filter_changes
         if changes is None:
             return block
         known = self.store.game.lower_any_base_names

@@ -1,4 +1,5 @@
-"""A patch's announced item changes, applied while the game data export is older than the patch."""
+"""A patch's announced item changes: applied while the game data export is older than the patch,
+and afterwards to the old names a filter written before the patch still uses."""
 
 import json
 from pathlib import Path
@@ -139,10 +140,41 @@ def test_compiler_rewrites_base_filter_names(tmp_path, monkeypatch):
     assert [line.values for line in parsed.blocks[0].lines if line.keyword == "BaseType"] == [["Silk Robe"]]
 
 
-def test_compiler_leaves_filters_alone_once_the_export_has_the_patch(tmp_path, monkeypatch):
+def test_compiler_still_rewrites_an_old_base_filter_once_the_export_has_the_patch(tmp_path, monkeypatch):
+    # NeverSink's filter for the previous version keeps the old names after the export catches up.
+    monkeypatch.setattr(item_changes, "shipped", lambda: CHANGES)
+    folder = tmp_path / "repoe"
+    export(folder, "1.0.1")
+    bases = {f"Metadata/{index}": {"name": name, "item_class": item_class, "release_state": "released",
+                                   "drop_level": 10, "properties": {}}
+             for index, (name, item_class) in enumerate([
+                 ("Braced Tower Shield", "Tower"), ("Hardwood Targe", "Targe"), ("Bladed Spear", "Spear"),
+                 ("Ceremonial Robe", "Body"), ("Silk Robe", "Body")])}
+    classes = {"Tower": {"name": "Tower Shields"}, "Targe": {"name": "Targes"}, "Spear": {"name": "Spears"},
+               "Body": {"name": "Body Armours"}}
+    (folder / "base_items.json").write_text(json.dumps(bases), encoding="utf-8")
+    (folder / "item_classes.json").write_text(json.dumps(classes), encoding="utf-8")
+    game = GameItems(folder)
+    assert game.changes is None
+    filters = tmp_path / "filters"
+    filters.mkdir()
+    text = PlanCompiler(FilterStore(filters, game))._patched(Filter.parse(BASE_FILTER)).render()
+    assert '\tClass == "Tower Shields" "Targes" "Foci"' in text
+    assert '\tBaseType "Bladed Spear"' in text
+    # Removed bases stay out even though the export keeps the row.
+    assert '\tBaseType == "Silk Robe"' in text
+
+
+def test_names_the_export_still_has_are_not_rewritten(tmp_path, monkeypatch):
     monkeypatch.setattr(item_changes, "shipped", lambda: CHANGES)
     game = export(tmp_path / "repoe", "1.0.1")
+    assert game.changes is None
     folder = tmp_path / "filters"
     folder.mkdir()
-    base = Filter.parse(BASE_FILTER)
-    assert PlanCompiler(FilterStore(folder, game))._patched(base) is base
+    text = PlanCompiler(FilterStore(folder, game))._patched(Filter.parse(BASE_FILTER)).render()
+    assert '\tClass == "Shields" "Foci"' in text
+    assert '\tBaseType "Sword Spear"' in text
+    assert '\tBaseType == "Silk Robe"' in text
+    # An export older than the patch gets the patch; one without a version gets nothing.
+    unversioned = export(tmp_path / "plain", "")
+    assert unversioned.filter_changes is None
